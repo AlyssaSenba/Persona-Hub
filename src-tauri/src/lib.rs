@@ -168,20 +168,23 @@ pub fn run() {
             let config_dir = data_dir.join("config");
             std::fs::create_dir_all(&config_dir)?;
             let pref_file = config_dir.join("autostart");
-            let autostart_enabled = if pref_file.exists() {
+            let autostart_enabled = if cfg!(debug_assertions) {
+                false
+            } else if pref_file.exists() {
                 std::fs::read_to_string(&pref_file)
                     .map(|value| value.trim() == "1")
                     .unwrap_or(false)
             } else {
-                let default = !cfg!(debug_assertions);
-                let _ = std::fs::write(&pref_file, if default { "1" } else { "0" });
-                default
+                let _ = std::fs::write(&pref_file, "1");
+                true
             };
-            let autolaunch = app.autolaunch();
-            if autostart_enabled {
-                let _ = autolaunch.enable();
-            } else {
-                let _ = autolaunch.disable();
+            if !cfg!(debug_assertions) {
+                let autolaunch = app.autolaunch();
+                if autostart_enabled {
+                    let _ = autolaunch.enable();
+                } else {
+                    let _ = autolaunch.disable();
+                }
             }
             let background = std::env::args().any(|arg| arg == "--autostart");
 
