@@ -134,7 +134,7 @@ out/                       构建产物（git 忽略）
 
 ## A7. 天气、饭点与主动消息
 
-- 城市：设置页手动搜索（Open-Meteo geocoding），存 `config/preferences.json`；不自动定位、不读 IP/系统定位。
+- 城市：设置页手动搜索（Open-Meteo geocoding），存 `config/preferences.json`；不自动定位、不读 IP/系统定位。搜索先拆省份（“海南陵水”→“陵水”），失败重试一次，成功写 `data/cache/places.json`，下次直接命中。
 - 天气：Open-Meteo current/daily/hourly；缓存 `data/cache/weather.json`；每轮聊天注入【当前天气】；未设城市时提示词明确“没有数据，不要编”。
 - 播报：sidecar 内 scheduler 每 20 秒检查；07:30–10:00 早报一次；12:00/18:00 拉取并和上次快照对比，只有下雨/温度≥3℃/降水概率≥30% 变化才播报；失败静默。
 - 饭点：默认 07:30 / 12:00 / 17:30，可在设置里开关/改时间；到点只说到点，不猜吃没吃。

@@ -52,6 +52,7 @@
 - 服务端事件不带 `requestId`，`webLab.ts` 在转成 `ChatEvent` 时补上。
 - `/api/events` 是独立的主动消息 SSE：连接后先收到 `: connected`，之后每条 `data: <ProactiveMessage>`；用于天气/饭点消息写入聊天记录。
 - 天气城市只由用户在设置里手动搜索选择；服务端不读 IP 或系统定位。未选城市时不请求天气。
+- `/api/weather/search` 对“海南陵水”这种省份+地名会先拆出“陵水”搜索；单次失败自动重试一次；成功结果写入 `data/cache/places.json`，同一地名下次直接命中缓存。
 - 演示模式（`demoMode` 为真或未配置 Key）由本地关键词回复，不访问网络。
 - 否则调用 DeepSeek `chat/completions`（`deepseek-flash`，`stream: true`，`thinking: disabled`，`max_tokens: 1200`，`temperature: 0.7`）。
 - 历史只取最近 20 条，过滤空消息和以 `[错误]` 开头的消息。

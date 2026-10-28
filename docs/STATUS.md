@@ -88,6 +88,7 @@
 - 单实例：启动第二次 `persona-hub.exe` 后进程数仍为 1，未新建 sidecar；`Failed to fetch` 的两个实例/端口错位场景不再出现。
 - 无黑窗：安装版启动后枚举可见 `ConsoleWindowClass` 为 0；sidecar `node.exe` 的 `MainWindowTitle` 为空，不再弹控制台。
 - 天气：`/api/weather/search?q=北京` 返回地点；保存后 `/api/weather?force=1` 返回北京 8℃ 晴、今天 6–17℃、降水概率 0%。
+- 城市搜索降级：`海南陵水` 先拆成 `陵水` 搜，首次约 10 秒（含一次重试），写入 `data/cache/places.json` 后同一地名约 3ms；UI 能显示“陵水 · 海南 · 中国”。
 - 天气聊天：真实模型回答“北京现在 8℃，晴，体感 6℃，湿度 77%…”，确认【当前天气】注入生效。
 - 饭点：把午饭时间设为当前分钟后，scheduler 在 20 秒内写入 proactive，`/api/proactive` 可读到“先去吃饭”。
 - 设置页（无头 Edge）：能打开“天气与提醒”，显示“未选择（不会自动定位）”，城市只来自手动搜索。
@@ -170,7 +171,7 @@
 - **安装版/快捷方式**：已安装到 `%LOCALAPPDATA%\PersonaHub\app`，桌面和开始菜单有 `Persona Hub`；日常从快捷方式启动，不要用 `start-persona-hub-app.cmd`（开发用，关终端会结束）。更新后重跑 `scripts/install-windows.ps1`。
 - **安装版 Key / `Failed to fetch`**：安装版只读 `data\.env`，不读仓库根 `.env`；安装脚本首次会复制，已装过的需要手动把 `.env` 复制到 `data\.env`。`Failed to fetch` 当时是两个实例/端口错位，已加单实例；如果再现，先看 `data\logs\sidecar.log` 的端口和 `netstat`。
 - **不要看到黑窗**：侧车 `node.exe` 启动时带 `CREATE_NO_WINDOW`；如果你看到控制台窗口，说明跑的是旧安装/开发版，重新安装或从桌面快捷方式启动。
-- **天气城市**：只由你在设置里手动搜索选择，不自动定位、不读 IP；未选城市时不请求天气；失败静默，不编造。
+- **天气城市**：只由你在设置里手动搜索选择，不自动定位、不读 IP；未选城市时不请求天气；失败静默，不编造。搜索全名带省份时可能先拆地名；失败会重试并缓存，成功过一次就快。
 - **主动消息**：只在 app/sidecar 运行时触发（含桌宠常驻）；托盘退出后不播报。现在写进主窗口聊天记录，桌宠气泡还没接。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview` 和 `webview-pet`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
