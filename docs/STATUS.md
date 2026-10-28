@@ -1,8 +1,8 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-28（最新改动：人设 v0.9 不每轮开话题 + 家人称呼 + 用户资料 + patch 可重新启用）
-> 分支：`main`（本地领先 `origin/main` 15 个提交，尚未 push）
-> 当前可用形态：P0.5 Persona Lab 浏览器版（Node + Vite + React）
+> 更新时间：2026-10-28（最新：完成 Tauri / WebView2 启动排查；人设 v0.9 + 家人称呼 + 用户资料 + patch 可重新启用）
+> 分支：`main`（`082b68a` 已推送并与 `origin/main` 同步；本次状态更新尚未 push）
+> 当前可用形态：P0.5 Persona Lab 浏览器版（Node + Vite + React）；Tauri 工具链可用，app 尚未落地
 
 ## 1. 已完成
 
@@ -40,9 +40,10 @@
 - Rust：`1.99.1`；Cargo：`1.99.1`；toolchain：`stable-x86_64-pc-windows-msvc`。
 - MSVC：Visual Studio 生成工具 2022（用户目录安装）。
 - Windows SDK：`10.0.26100.0`。
-- WebView2：`155.0.4283.62`。
+- WebView2：当前 `156.0.4314.50`（机器上仍保留 `155.0.4283.62`）。
 - PowerShell `CurrentUser` 执行策略已设为 `RemoteSigned`，否则 `tauri.ps1` 会被拦截。
-- `tauri info` 当前环境项全绿；**没有创建 `src-tauri`，没有安装 `@tauri-apps/api`，没有执行 Tauri 构建**。
+- `tauri info` 当前环境项全绿；**仓库里没有保留 `src-tauri`，没有安装 `@tauri-apps/api`，没有落地 Tauri app**。
+- 2026-10-28 凌晨做过临时最小 Tauri 壳诊断；测试结束后已删除，工作区恢复干净。
 
 ### 1.4 验证记录
 
@@ -58,16 +59,36 @@
 - 本次接手复核：`npm run typecheck`、`npm run build` 再次通过。
 - `git status`：干净；历史上唯一的未跟踪文件 `关于用户.txt` 已作为需求来源提交。
 
+### 1.5 Tauri / WebView2 启动问题排查（2026-10-28）
+
+- 现象：原项目 `tauri dev` 在创建窗口阶段报 `Failed to setup app: 拒绝访问 (os error 5)`；换自定义 `dataDirectory` 也一样。
+- 测试矩阵（临时最小壳，均非仓库内文件）：
+  - ASCII 路径：✅ 开窗
+  - 中文路径 + 新 identifier：✅ 开窗
+  - 原 identifier `com.personahub.app`：✅ 开窗
+  - 自定义 `dataDirectory`：✅ 开窗
+  - `capabilities/default.json`：✅ 开窗
+  - `bundle.active + icon`：✅ 开窗
+  - `tauri dev` + `devUrl: http://127.0.0.1:4173`：✅ 开窗
+- 结论：**不是管理员权限，也不是中文路径、identifier、dataDirectory、capabilities、bundle 配置本身**。最可能是第一次失败（当时带 `tauri-plugin-log`）留下 WebView2 残留锁，叠加当晚 WebView2 `155 → 156` 更新；全新最小壳无残留时可正常开窗。
+- 旁证：账户 `a` 的 SID 正确映射到 `C:\Users\6fish`；`%LOCALAPPDATA%` ACL 正常；Controlled Folder Access 关闭；WebView2 文件 ACL 正常；没有 Defender 拦截事件；画图可正常开窗。
+- 清理：临时诊断 app、target、临时 WebView2 数据目录均已删除；仓库没有 `src-tauri`。
+
 ## 2. 接下来要做的任务
 
-### 2.1 用网页版验证 v0.9（当前优先级）
+### 2.1 先做最小 Tauri app，再在 app 端验证 v0.9（当前优先级）
 
-- 打开 `http://127.0.0.1:4173`（服务已在跑；改了 `server/` 或前端要重启/刷新）。
-- 用 7 个探针问题对比：你是谁 / 你是男的女的 / 你是真人吗 / 你哄哄我 / 你刚才是不是编的 / 夸他一句 / 你挑个话题。
-- 重点看：还有没有“A 还是 B”式反问、“别……/不然呢/这还用问”、“我是被调出来的角色”、顺着编却不点明；病句、漏虚词、半截句、问句用句号；以及“挑话题”时是否总用同一种开场（每次都要你“描述一件事”）。
+- 先只做“能开窗口”的最小壳，不接完整 UI；确认窗口出现后，再加载现有 `http://127.0.0.1:4173` 或静态 `out/renderer`。
+- 建议的干净启动参数：
+  - dev 使用独立 identifier，例如 `com.personahub.app.dev`；
+  - `dataDirectory` 放 `%LOCALAPPDATA%\PersonaHub\WebView2`，不要放 `%TEMP%`；
+  - 不要在 setup 里接 `tauri-plugin-log`，先让窗口跑通；
+  - 不用管理员权限运行。
+- 如果再次 `access denied`：先杀残留 `app.exe` / 对应 `msedgewebview2.exe`，再重开；必要时重启一次，检查 WebView2 是否正在更新。
+- 窗口正常后，在 app 端做 7 个探针：你是谁 / 你是男的女的 / 你是真人吗 / 你哄哄我 / 你刚才是不是编的 / 夸他一句 / 你挑个话题。
+- 重点看：还有没有“A 还是 B”式反问、“别……/不然呢/这还用问”、“我是被调出来的角色”、顺着编却不点明；病句、漏虚词、半截句、问句用句号；以及“挑话题”时是否总用同一种开场。
 - 追问“你刚才为什么那样说”时，看它会不会编“我故意的”这类动机。
-- 哪条退化：设置 → persona patch → 已停用 → 重新启用对应 patch 再对比；如果是规则写法问题，改 `persona.md` 出 v1.0。
-- 一次只改一处，方便判断是哪条规则起了作用；规则不是越多越好。
+- 哪条退化：设置 → persona patch → 已停用 → 重新启用对应 patch 再对比；如果是规则写法问题，改 `persona.md` 出 v1.0。一次只改一处。
 
 ### 2.2 用户资料调查（来自 `关于用户.txt`）
 
@@ -75,13 +96,14 @@
 - 仍待 P1：首次引导里的资料调查（必填/选填分组、可跳过）、对话中改资料自动写回设置（需要工具调用/记忆）、字段清洗与迁移策略。
 - `关于用户.txt` 继续作为需求来源保留，并入 P1 引导设计后可以移进 `docs/`。
 
-### 2.3 最终桌面 app（等用户确认后再做）
+### 2.3 最终桌面 app（已进入准备阶段）
 
-- 用已装好的 Tauri 2 搭最小 `src-tauri` 骨架，先验证窗口能启动。
-- 迁移方案二选一：
+- 第 1 步：最小 Tauri 壳只开窗口，确认 WebView2 正常；这一步通过后再做功能。
+- 第 2 步：把外部 Node 后端变成 app 内置后端，二选一：
   - Rust 后端重写设置/人设/patch/DeepSeek 调用；
   - 或 Node 作为 sidecar，复用现有 `server/` 逻辑。
-- 之后再接托盘、系统通知、开机自启、全局快捷键。
+- 第 3 步：接托盘、系统通知、开机自启、全局快捷键。
+- 浏览器版可以保留为 dev/preview；app 版和浏览器版共用同一套前端，不要复制两套 UI。
 - 正式分发前处理代码签名；本地未签名构建仍可能触发 SmartScreen/Defender。
 
 ### 2.4 P1 完整 app
@@ -99,9 +121,11 @@
 
 - **Key 安全**：真实 Key 只在 `.env`；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
 - **不要重新引入 Electron**：这台 Windows 11 26200 上本地未签名 dev Electron 连 `--version` 都返回 `STATUS_BREAKPOINT`；DSH 能跑是因为它是签名成品、自带运行时。最终桌面壳用 Tauri 或正式签名方案。
-- **Tauri 只装了工具链**：`tauri info` 绿不等于已有 app；需要先建 `src-tauri` 并确认构建方案。不要在没有确认前跑 `tauri build` 生成一堆构建产物。
+- **Tauri 只装了工具链**：`tauri info` 绿不等于已有 app；仓库当前没有 `src-tauri`。临时诊断壳已删除，明天重建时先验证窗口，不要直接堆完整功能。
+- **Tauri `access denied` 不是管理员权限问题**：最小壳在普通权限下能开窗；不要用管理员权限跑。若复现，优先清理残留 `app.exe` / `msedgewebview2.exe`，再用独立 dev identifier 和 LocalAppData 下的 `dataDirectory` 重试。
+- **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：远程 SSH 22 端口当前被网络阻断；HTTPS fetch 可用。本地 `main` 领先 `origin/main` 15 个提交，未 push；不要 force push。
+- **Git**：`082b68a` 已推送并与 `origin/main` 同步；本次状态文档更新尚未 push。远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；改 `.env` 后下一次请求生效，不用重启服务。
 - **P0.5 边界**：没有记忆/日程/专注/外语/咨询/游戏；不要把这些模块的未实现能力写进聊天承诺。
