@@ -6,11 +6,13 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_autostart::ManagerExt;
 
 struct Sidecar(Mutex<Option<Child>>);
+struct AutostartItem(CheckMenuItem<tauri::Wry>);
 
 fn free_port() -> std::io::Result<u16> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
@@ -80,11 +82,21 @@ fn show_main(app: tauri::AppHandle) {
     }
 }
 
-fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+fn setup_tray(app: &tauri::App, autostart_enabled: bool) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "显示对话", true, None::<&str>)?;
+    let autostart = CheckMenuItem::with_id(
+        app,
+        "autostart",
+        "开机自启动",
+        true,
+        autostart_enabled,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &autostart, &quit])?;
     let icon = Image::from_bytes(include_bytes!("../icons/pet.png"))?;
+
+    app.manage(AutostartItem(autostart));
 
     TrayIconBuilder::new()
         .icon(icon)
@@ -93,6 +105,23 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main(app.clone()),
+            "autostart" => {
+                if let Some(item) = app.try_state::<AutostartItem>() {
+                    let next = !item.0.is_checked().unwrap_or(false);
+                    let _ = item.0.set_checked(next);
+                    let autolaunch = app.autolaunch();
+                    if next {
+                        let _ = autolaunch.enable();
+                    } else {
+                        let _ = autolaunch.disable();
+                    }
+                    if let Ok(root) = app.path().local_data_dir() {
+                        let dir = root.join("PersonaHub").join("data").join("config");
+                        let _ = std::fs::create_dir_all(&dir);
+                        let _ = std::fs::write(dir.join("autostart"), if next { "1" } else { "0" });
+                    }
+                }
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -114,6 +143,10 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--autostart"]),
+        ))
         .invoke_handler(tauri::generate_handler![show_main])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -131,6 +164,26 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             std::fs::create_dir_all(&webview_dir)?;
             std::fs::create_dir_all(&pet_webview_dir)?;
+
+            let config_dir = data_dir.join("config");
+            std::fs::create_dir_all(&config_dir)?;
+            let pref_file = config_dir.join("autostart");
+            let autostart_enabled = if pref_file.exists() {
+                std::fs::read_to_string(&pref_file)
+                    .map(|value| value.trim() == "1")
+                    .unwrap_or(false)
+            } else {
+                let default = !cfg!(debug_assertions);
+                let _ = std::fs::write(&pref_file, if default { "1" } else { "0" });
+                default
+            };
+            let autolaunch = app.autolaunch();
+            if autostart_enabled {
+                let _ = autolaunch.enable();
+            } else {
+                let _ = autolaunch.disable();
+            }
+            let background = std::env::args().any(|arg| arg == "--autostart");
 
             let url = if cfg!(debug_assertions) {
                 "http://127.0.0.1:4173".to_string()
@@ -150,17 +203,23 @@ pub fn run() {
                 builder = builder.data_directory(webview_dir);
             }
 
+            if background {
+                builder = builder.visible(false);
+            }
+
             let window = builder.build()?;
-            // 从后台进程（脚本/计划任务）启动时，Windows 可能把首个窗口
-            // 按隐藏/最小化状态创建；窗口出现后再还原一次。
-            let restore = window.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(700));
-                let _ = restore.unminimize();
-                let _ = restore.show();
-                let _ = restore.set_focus();
-            });
-            let _ = window.show();
+            if !background {
+                // 从后台进程（脚本/计划任务）启动时，Windows 可能把首个窗口
+                // 按隐藏/最小化状态创建；窗口出现后再还原一次。
+                let restore = window.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(700));
+                    let _ = restore.unminimize();
+                    let _ = restore.show();
+                    let _ = restore.set_focus();
+                });
+                let _ = window.show();
+            }
 
             let mut pet_builder = WebviewWindowBuilder::new(
                 app,
@@ -195,7 +254,7 @@ pub fn run() {
             let pet = pet_builder.build()?;
             let _ = pet.show();
 
-            if let Err(error) = setup_tray(app) {
+            if let Err(error) = setup_tray(app, autostart_enabled) {
                 eprintln!("tray setup failed: {error}");
             }
 
