@@ -1,4 +1,5 @@
 import type {
+  AppPreferences,
   ChatEvent,
   DebugApplyInput,
   DebugPreviewInput,
@@ -8,11 +9,39 @@ import type {
   PersonaPatch,
   PersonaPatchProposal,
   PreviewResult,
+  ProactiveMessage,
   PublicSettings,
   SettingsSaveInput,
+  WeatherPlace,
+  WeatherReport,
 } from '@shared/types';
 
 const listeners = new Set<(event: ChatEvent) => void>();
+const proactiveListeners = new Set<(message: ProactiveMessage) => void>();
+let proactiveSource: EventSource | null = null;
+
+function ensureProactiveSource(): void {
+  if (proactiveSource) return;
+  proactiveSource = new EventSource('/api/events');
+  proactiveSource.onmessage = (event) => {
+    try {
+      const message = JSON.parse(event.data) as ProactiveMessage;
+      for (const listener of proactiveListeners) listener(message);
+    } catch {
+      // ignore malformed event
+    }
+  };
+  proactiveSource.onerror = () => {
+    // EventSource 会自己重连；这里不关闭，避免丢消息。
+  };
+}
+
+function closeProactiveSourceIfIdle(): void {
+  if (proactiveListeners.size > 0 || !proactiveSource) return;
+  proactiveSource.close();
+  proactiveSource = null;
+}
+
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -134,5 +163,36 @@ export function createWebLab(): LabApi {
       }),
 
     listPatches: () => request<PersonaPatch[]>('/api/debug/patches'),
+
+    getPreferences: () => request<AppPreferences>('/api/preferences'),
+    savePreferences: (input: AppPreferences) =>
+      request<AppPreferences>('/api/preferences', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    searchPlaces: async (query: string) => {
+      const result = await request<{ places: WeatherPlace[] }>(
+        `/api/weather/search?q=${encodeURIComponent(query)}`,
+      );
+      return result.places;
+    },
+    getWeather: async (force = false) => {
+      const result = await request<{ report: WeatherReport | null }>(
+        `/api/weather${force ? '?force=1' : ''}`,
+      );
+      return result.report;
+    },
+    getProactive: async () => {
+      const result = await request<{ messages: ProactiveMessage[] }>('/api/proactive?limit=20');
+      return result.messages;
+    },
+    onProactiveEvent: (callback: (message: ProactiveMessage) => void) => {
+      proactiveListeners.add(callback);
+      ensureProactiveSource();
+      return () => {
+        proactiveListeners.delete(callback);
+        closeProactiveSourceIfIdle();
+      };
+    },
   };
 }

@@ -25,6 +25,10 @@ import {
   buildSystemPrompt,
 } from './persona.ts';
 import { randomTopicHint, wantsTopic } from './topics.ts';
+import { loadPreferences, savePreferences } from './preferences.ts';
+import { ensureWeather, searchPlaces, weatherPrompt } from './weather.ts';
+import { ProactiveStore } from './proactive.ts';
+import { startScheduler } from './scheduler.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -44,6 +48,7 @@ const RENDERER_DIR = path.resolve(
   process.env.PERSONA_WEB_ROOT ?? path.join(ROOT, 'out', 'renderer'),
 );
 const PARENT_PID = Number(process.env.PERSONA_PARENT_PID) || 0;
+const proactiveStore = new ProactiveStore(path.join(DATA_DIR, 'proactive.json'));
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -466,6 +471,12 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
   const settings = loadSettings();
   const key = resolveApiKey().key;
   const persona = getPersonaText().text;
+  const preferences = loadPreferences(CONFIG_DIR);
+  const weather =
+    key && !settings.demoMode && preferences.weatherEnabled && preferences.city
+      ? await ensureWeather(DATA_DIR, preferences.city)
+      : null;
+  const weatherLines = weather ? weatherPrompt(weather) : undefined;
   const controller = new AbortController();
   controllers.set(input.requestId, controller);
   res.writeHead(200, {
@@ -490,7 +501,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
       const messages = [
         {
           role: 'system',
-          content: buildSystemPrompt(persona, settings, activePatches(), topicHint),
+          content: buildSystemPrompt(persona, settings, activePatches(), topicHint, weatherLines),
         },
         ...toHistory(input.history),
         { role: 'user', content: input.text },
@@ -532,6 +543,50 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (method === 'GET' && p === '/api/persona') {
     json(res, 200, getPersonaText());
+    return;
+  }
+  if (method === 'GET' && p === '/api/preferences') {
+    json(res, 200, loadPreferences(CONFIG_DIR));
+    return;
+  }
+  if (method === 'POST' && p === '/api/preferences') {
+    const body = await readBody(req);
+    json(res, 200, savePreferences(CONFIG_DIR, body));
+    return;
+  }
+  if (method === 'GET' && p === '/api/weather/search') {
+    const places = await searchPlaces(url.searchParams.get('q') ?? '');
+    json(res, 200, { places });
+    return;
+  }
+  if (method === 'GET' && p === '/api/weather') {
+    const preferences = loadPreferences(CONFIG_DIR);
+    if (!preferences.weatherEnabled || !preferences.city) {
+      json(res, 200, { report: null });
+      return;
+    }
+    const report = await ensureWeather(
+      DATA_DIR,
+      preferences.city,
+      15 * 60 * 1000,
+      url.searchParams.get('force') === '1',
+    );
+    json(res, 200, { report });
+    return;
+  }
+  if (method === 'GET' && p === '/api/proactive') {
+    const limit = Number(url.searchParams.get('limit')) || 20;
+    json(res, 200, { messages: proactiveStore.list(Math.min(Math.max(limit, 1), 100)) });
+    return;
+  }
+  if (method === 'GET' && p === '/api/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'Access-Control-Allow-Origin': '*',
+    });
+    proactiveStore.subscribe(res);
     return;
   }
   if (method === 'POST' && p === '/api/chat') {
@@ -702,3 +757,5 @@ server.listen(PORT, '127.0.0.1', () => {
     openBrowser(url);
   }
 });
+
+startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore });

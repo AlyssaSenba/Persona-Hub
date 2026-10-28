@@ -153,6 +153,7 @@ export function buildSystemPrompt(
   settings: LabSettings,
   patches: PersonaPatch[],
   topicHint?: string,
+  weatherLines?: string[],
 ): string {
   const persona = fillPersona(stripMetaSections(personaText), settings);
   const relationship = RELATIONSHIP_LABEL[settings.relationship];
@@ -181,6 +182,12 @@ export function buildSystemPrompt(
     ...profileLines(settings),
     '',
     ...timeBlock(),
+    ...(weatherLines ??
+      [
+        '【天气】',
+        '- 没有可用的实时天气数据；用户问天气时说明还没设置城市或没取到，不要编造。',
+        '',
+      ]),
     '【用户资料怎么用】',
     '- 上面的资料只用来调称呼、语气和分寸，不当成话题反复提起。',
     '- 没填的项不要猜、不要追问；真需要时可以直接问一次。',
