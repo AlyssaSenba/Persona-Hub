@@ -453,3 +453,11 @@
 - 理由：安装版和浏览器版数据目录不同，用户把 Key 留在仓库 `.env` 时会误进演示模式；同时开两个实例会让窗口指向已失效的 sidecar 端口，表现为 `Failed to fetch`。
 - 替代：让安装版读仓库路径（发布后没有仓库）；共享同一 data（会互相覆盖）；不加单实例（多窗口/多端口）。
 - 后果：Key 在 data 目录多一份（本地、gitignore）；已安装过的需要手动复制一次；单实例后不能再开第二个窗口，调试要退出现有 app。
+
+## D057 侧车 node.exe 用 CREATE_NO_WINDOW 启动
+
+- 状态：accepted（Windows 已验证）
+- 决定：Tauri 启动 sidecar 时给 `Command` 加 Windows `CREATE_NO_WINDOW`（`0x08000000`），stdout/stderr 继续写 `data\logs\sidecar.log`。
+- 理由：安装版是 GUI 程序，子进程 `node.exe` 是控制台程序，默认会弹一个黑窗；关掉它也不影响 app，但很影响“这是个 app”的观感。
+- 替代：把 Node 编成无控制台 exe（SEA，复杂）；用 Rust 重写后端（更大）；隐藏窗口后立刻 ShowWindow（不稳）。
+- 后果：sidecar 完全后台；日志仍在文件里；开发版终端本来就有控制台，加 flag 不影响。

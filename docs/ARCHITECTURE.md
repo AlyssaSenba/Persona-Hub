@@ -145,7 +145,7 @@ out/                       构建产物（git 忽略）
 
 安装版：运行 `scripts/install-windows.ps1` 后，桌面/开始菜单快捷方式目标应为 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；从快捷方式启动不出现终端，关闭主窗口仍在托盘。
 
-安装版数据：安装脚本首次把仓库 `.env`/`config` 复制到 `data`（已有不覆盖）；安装版只读 `data\.env`。单实例：第二次启动只唤起已有主窗口，不会起第二个 sidecar。已用 `/api/settings`（`demoMode=false`、`hasApiKey=true`）和真实 DeepSeek 流式请求验证。
+安装版数据：安装脚本首次把仓库 `.env`/`config` 复制到 `data`（已有不覆盖）；安装版只读 `data\.env`。单实例：第二次启动只唤起已有主窗口，不会起第二个 sidecar。已用 `/api/settings`（`demoMode=false`、`hasApiKey=true`）和真实 DeepSeek 流式请求验证。sidecar 的 `node.exe` 用 `CREATE_NO_WINDOW` 启动，启动时不应出现控制台窗口。
 
 ---
 
@@ -589,6 +589,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 - 桌宠：Tauri 透明置顶窗口（初版图标），点它打开主窗口，拖动换位置；关闭主窗口隐藏到托盘，托盘菜单显示/退出。
 - 开机自启：发布版首次运行默认开启，托盘可勾选/取消；登录只启动桌宠/托盘。
 - 单实例：`tauri-plugin-single-instance`；第二次启动只唤起主窗口，避免两个 sidecar/端口。
+- 无黑窗：Windows 上 sidecar 以 `CREATE_NO_WINDOW` 启动，`node.exe` 不弹控制台。
 - 后续：系统通知；正式分发前处理代码签名。
 - 目标平台：Windows 与 Linux。通知、自启、凭据存储（Windows 凭据管理器 / libsecret）按平台分别实现。
 

@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-29（最新：修复安装版 Key 读取与 `Failed to fetch`；加单实例；安装版/快捷方式/自启可用）
+> 更新时间：2026-10-29（最新：修复 sidecar 黑窗、安装版 Key/单实例；安装版可用）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）
 
@@ -24,6 +24,7 @@
 - 安装版：`scripts/install-windows.ps1` 安装到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面和开始菜单快捷方式；`start-persona-hub-app.cmd` 只是开发启动器，关终端会结束。
 - 安装版数据/Key：首次安装把仓库 `.env` 和 `config/` 复制到 `%LOCALAPPDATA%\PersonaHub\data`（已有不覆盖）；Key 从 `data\.env` 实时读取。只把 Key 放仓库 `.env` 时，安装版会显示演示模式。
 - 单实例：`tauri-plugin-single-instance`，第二次启动只唤起已有主窗口，不再开第二个 sidecar/端口。
+- 无黑窗：sidecar 的 `node.exe` 用 Windows `CREATE_NO_WINDOW` 启动，不再弹控制台窗口。
 - 时间上下文：每轮系统提示词注入本机日期、星期、时:分、时区、时段；只作背景，不主动报时，不拿时间推断用户行为。
 - 人设调试：自然语言指令 → patch 提案 → 预览 → 应用 / 停用 / 重新启用。
 - Electron 已移除：不再有 Electron 运行时、主进程/preload、`electron-vite` 配置和依赖。
@@ -83,6 +84,7 @@
 - 安装版：`scripts/install-windows.ps1` 复制到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面/开始菜单快捷方式；从桌面快捷方式启动路径为 `...\PersonaHub\app\persona-hub.exe`，主窗口+桌宠可见、无终端；Run 键已更新为安装路径。
 - 安装版 Key：把仓库 `.env`/`config` 复制到 data 后，`GET /api/settings` 返回 `aiName=Owl`、`demoMode=false`、`hasApiKey=true`、`keySource=env`；真实 DeepSeek 流式请求返回 chunks + done。
 - 单实例：启动第二次 `persona-hub.exe` 后进程数仍为 1，未新建 sidecar；`Failed to fetch` 的两个实例/端口错位场景不再出现。
+- 无黑窗：安装版启动后枚举可见 `ConsoleWindowClass` 为 0；sidecar `node.exe` 的 `MainWindowTitle` 为空，不再弹控制台。
 - 输入框焦点回归（无头 Edge + 4199 演示实例）：Enter 发送后 `activeElement=TEXTAREA`、消息 2 条；点“发送”后同样回到 `TEXTAREA`；流式期间 `streaming=true` 时输入框仍可聚焦/输入。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
 - `git status`：提交后干净；历史上唯一的未跟踪文件 `关于用户.txt` 已作为需求来源提交。
@@ -164,6 +166,7 @@
 - **桌宠/托盘/开机自启**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`，快捷方式图标在 `src-tauri/icons/pet.ico`。点桌宠打开主窗口，拖动换位置。开机自启在托盘勾选；portable 首次运行会把注册表路径更新到当前 exe。
 - **安装版/快捷方式**：已安装到 `%LOCALAPPDATA%\PersonaHub\app`，桌面和开始菜单有 `Persona Hub`；日常从快捷方式启动，不要用 `start-persona-hub-app.cmd`（开发用，关终端会结束）。更新后重跑 `scripts/install-windows.ps1`。
 - **安装版 Key / `Failed to fetch`**：安装版只读 `data\.env`，不读仓库根 `.env`；安装脚本首次会复制，已装过的需要手动把 `.env` 复制到 `data\.env`。`Failed to fetch` 当时是两个实例/端口错位，已加单实例；如果再现，先看 `data\logs\sidecar.log` 的端口和 `netstat`。
+- **不要看到黑窗**：侧车 `node.exe` 启动时带 `CREATE_NO_WINDOW`；如果你看到控制台窗口，说明跑的是旧安装/开发版，重新安装或从桌面快捷方式启动。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview` 和 `webview-pet`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。
