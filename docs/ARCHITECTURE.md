@@ -36,7 +36,7 @@
 |---|---|
 | 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`）；桌宠是独立静态页 `src/pet/pet.html` |
 | 构建 | Vite 8（`vite.config.mts`，输出 `out/renderer`） |
-| 桌面壳 | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；主窗口 + 透明桌宠 + 托盘；发布版内置 Node 24 sidecar |
+| 桌面壳 | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；主窗口 + 透明桌宠 + 托盘 + 开机自启；发布版内置 Node 24 sidecar |
 | 服务 | Node ≥ 22，`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
 | 模型 | DeepSeek `deepseek-flash`，非思考模式，OpenAI 兼容 `chat/completions` |
 | 校验 | 暂无（P1 引入 Zod） |
@@ -80,7 +80,7 @@ src/
       styles.css
 src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
   tauri.conf.json         窗口/资源打包/构建命令
-  src/lib.rs              sidecar 启动、主窗口/桌宠/托盘、数据目录
+  src/lib.rs              sidecar 启动、主窗口/桌宠/托盘、开机自启、数据目录
   icons/pet.png           托盘图标
   resources/app/          构建生成（git 忽略）：server、persona.md、renderer、node.exe
 scripts/
@@ -137,6 +137,8 @@ out/                       构建产物（git 忽略）
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版 `npm run tauri build -- --no-bundle` 后运行 `build\release\persona-hub.exe`，应能自动拉起 sidecar、开窗并加载 UI。已验证两者；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
 桌宠/托盘：开发版和发布版都应出现 200×200 透明桌宠和托盘图标；关闭主窗口只隐藏，点桌宠恢复主窗口，拖动可换位置（均已验证）。桌宠默认放在右下角上方（1296,500），避免点击时命中 Windows 通知。时间提示词：临时脚本调用 `buildSystemPrompt`，确认含【当前时间】和真实本地时间。
+
+开机自启：设置里/托盘勾选后写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Persona Hub` 值（带 `--autostart`）；登录启动时主窗口隐藏、只显示桌宠。已用 release 验证注册值和 `--autostart` 隐藏主窗口。
 
 ---
 
@@ -577,7 +579,8 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 - 打包规则：`npm run build:app` 把 `persona.md`、`server/`、`src/shared/`、`out/renderer`、Node 运行时**复制**到 `src-tauri/resources/app`（git 忽略），不改仓库源文件；`persona.md` 首次运行再复制到 data 供直接编辑。
 - 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压可运行）；`--no-bundle` 的 exe + `app/` 资源已验证。
 - 桌宠：Tauri 透明置顶窗口（初版图标），点它打开主窗口，拖动换位置；关闭主窗口隐藏到托盘，托盘菜单显示/退出。
-- 后续：开机自启、系统通知、单实例；正式分发前处理代码签名。
+- 开机自启：发布版首次运行默认开启，托盘可勾选/取消；登录只启动桌宠/托盘。
+- 后续：系统通知、单实例；正式分发前处理代码签名。
 - 目标平台：Windows 与 Linux。通知、自启、凭据存储（Windows 凭据管理器 / libsecret）按平台分别实现。
 
 ## 17. 已知风险与应对

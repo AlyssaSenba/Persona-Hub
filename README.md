@@ -60,6 +60,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 - 不想装安装包时，可直接解压 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（约 36MB），运行里面的 `persona-hub.exe`。
 - 窗口加载 `http://127.0.0.1:<随机端口>`，该服务由 app 自己启动，退出时一起结束。
 - 桌宠：透明置顶小窗（初版图标），点它打开/聚焦聊天，拖动可以换位置。关闭主窗口只是**隐藏到托盘**，托盘菜单可“显示对话”或“退出”。
+- 开机自启动：发布版首次运行默认开启；托盘菜单勾选/取消；登录启动只显示桌宠和托盘，不弹主窗口。
 - 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；直接改这个文件，下一轮聊天生效，不用重新打包。
 - 设置、patch 在 `data\config\`；Key 可放 `data\.env`，或在设置页临时填；日志在 `data\logs\sidecar.log`。
 - 打包时**只复制、不改源文件**：`persona.md`、`server/`、`src/shared/`、`out/renderer` 和 Node 运行时会复制到 `src-tauri/resources/app`（已 gitignore），仓库里的源文件保持可编辑。

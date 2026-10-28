@@ -171,6 +171,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe，调试用
 - 想沿用浏览器版的设置：把根目录 `config\` 和 `.env` 复制到 `%LOCALAPPDATA%\PersonaHub\data\`（发布版不会自动迁移，避免覆盖已有数据）。
 - 设置/patches 在 `data\config\`，Key 放 `data\.env` 或设置页临时填，日志在 `data\logs\sidecar.log`。
 - 桌宠：透明置顶小窗（初版图标），点它打开/聚焦聊天，拖动换位置；关闭主窗口只是隐藏到托盘，托盘菜单可“显示对话/退出”。
+- 开机自启：发布版首次运行默认开启；托盘菜单“开机自启动”勾选/取消；登录启动只出桌宠，不弹主窗口。
 - 安装包首次构建要联网下载 NSIS；本机 2026-10-28 先卡住、重试报 `Peer disconnected`，未完成。可先用 `--no-bundle` 或解压便携包。
 
 本机注意：这个工作区被 Windows 沙箱标成了**低完整性**，直接在目录内构建会让 exe 继承低完整性，WebView2 无法写数据目录，报 `Failed to setup app: 拒绝访问 (os error 5)`。脚本和发布构建都把产物放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。手动跑 `npm run tauri dev` 时，先设置：
