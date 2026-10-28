@@ -162,10 +162,12 @@ pub fn run() {
             });
             let _ = window.show();
 
-            let separator = if url.as_str().contains('?') { '&' } else { '?' };
-            let pet_url: tauri::Url = format!("{url}{separator}pet=1").parse()?;
-            let mut pet_builder = WebviewWindowBuilder::new(app, "pet", WebviewUrl::External(pet_url))
-                .title("Persona Hub Pet")
+            let mut pet_builder = WebviewWindowBuilder::new(
+                app,
+                "pet",
+                WebviewUrl::App("pet.html".into()),
+            )
+            .title("Persona Hub Pet")
                 .inner_size(200.0, 200.0)
                 .resizable(false)
                 .decorations(false)
@@ -179,7 +181,10 @@ pub fn run() {
                 let scale = monitor.scale_factor();
                 let width = monitor.size().width as f64 / scale;
                 let height = monitor.size().height as f64 / scale;
-                pet_builder = pet_builder.position(width - 220.0, height - 260.0);
+                // 右下角是 Windows 通知弹出的位置；桌宠放高一点，避免点它时点到通知。
+                let x = (width - 240.0).max(80.0);
+                let y = (height - 460.0).max(80.0);
+                pet_builder = pet_builder.position(x, y);
             }
 
             #[cfg(windows)]

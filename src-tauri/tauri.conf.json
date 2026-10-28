@@ -6,6 +6,7 @@
   "build": {
     "frontendDist": "../out/renderer",
     "devUrl": "http://127.0.0.1:4173",
+    "beforeDevCommand": "npm run build",
     "beforeBuildCommand": "npm run build && npm run build:app"
   },
   "app": {
