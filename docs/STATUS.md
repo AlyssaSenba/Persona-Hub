@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-28（最新：Tauri 2 发布版已内置 Node sidecar，可独立运行；安装包构建待网络恢复；下一步 app 端回归 v0.9）
+> 更新时间：2026-10-28（最新：修复 Enter 发送后输入框失焦；Tauri 2 发布版内置 Node sidecar，可独立运行）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar，不依赖外部 Node 服务）
 
@@ -18,6 +18,7 @@
 
 - 本地 Node 服务 + 浏览器界面；服务只监听 `127.0.0.1:4173`。
 - 聊天（SSE 流式）、设置、安全词、`Ctrl+Shift+D` 调试入口。
+- 输入框：发送后保持焦点（微信/QQ 式），流式回复期间不再禁用输入框，可以先打字；Enter 发送、Shift+Enter 换行；点“发送/停止”后焦点也回到输入框。
 - 人设调试：自然语言指令 → patch 提案 → 预览 → 应用 / 停用 / 重新启用。
 - Electron 已移除：不再有 Electron 运行时、主进程/preload、`electron-vite` 配置和依赖。
 - 构建改为 Vite；启动脚本：
@@ -70,6 +71,7 @@
 - 便携包：`PersonaHub-portable.zip`（36MB）解压到临时目录后运行，窗口 `Persona Hub` 正常；sidecar 从解压目录的 `app/` 启动（端口 1100），验证了“换目录也能跑”。
 - 生命周期：强杀 `persona-hub.exe` 后，sidecar 约 4 秒内自行退出（父进程 PID 看门狗生效）。
 - 窗口还原：从后台进程启动时 Windows 会把首个窗口按最小化创建；加 700ms 延迟 `unminimize/show` 后，窗口稳定为 1114×798（开发版与发布版都验证）。
+- 输入框焦点回归（无头 Edge + 4199 演示实例）：Enter 发送后 `activeElement=TEXTAREA`、消息 2 条；点“发送”后同样回到 `TEXTAREA`；流式期间 `streaming=true` 时输入框仍可聚焦/输入。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
 - `git status`：提交后干净；历史上唯一的未跟踪文件 `关于用户.txt` 已作为需求来源提交。
 
