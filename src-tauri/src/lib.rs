@@ -51,7 +51,15 @@ fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn st
     let node = app_dir.join(if cfg!(windows) { "node.exe" } else { "node" });
     let server = app_dir.join("server").join("index.mts");
 
-    let mut child = Command::new(&node)
+    let mut command = Command::new(&node);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Node 是控制台程序；不给它控制台窗口，否则每次启动会弹一个黑窗。
+        command.creation_flags(0x0800_0000);
+    }
+
+    let mut child = command
         .arg("--experimental-strip-types")
         .arg("--no-warnings")
         .arg(&server)
