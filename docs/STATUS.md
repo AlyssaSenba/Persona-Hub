@@ -1,8 +1,8 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-28（最新：修复 Enter 发送后输入框失焦；Tauri 2 发布版内置 Node sidecar，可独立运行）
+> 更新时间：2026-10-28（最新：桌宠 + 托盘已落地，时间上下文已注入；天气/网络/主动消息下一步）
 > 分支：`main`（本次改动为本地提交，尚未 push）
-> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar，不依赖外部 Node 服务）
+> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）
 
 ## 1. 已完成
 
@@ -19,6 +19,8 @@
 - 本地 Node 服务 + 浏览器界面；服务只监听 `127.0.0.1:4173`。
 - 聊天（SSE 流式）、设置、安全词、`Ctrl+Shift+D` 调试入口。
 - 输入框：发送后保持焦点（微信/QQ 式），流式回复期间不再禁用输入框，可以先打字；Enter 发送、Shift+Enter 换行；点“发送/停止”后焦点也回到输入框。
+- 桌宠：透明置顶小窗（200×200，初版图标），点击打开/聚焦主窗口，拖动换位置；关闭主窗口只隐藏到托盘，托盘菜单可“显示对话/退出”。
+- 时间上下文：每轮系统提示词注入本机日期、星期、时:分、时区、时段；只作背景，不主动报时，不拿时间推断用户行为。
 - 人设调试：自然语言指令 → patch 提案 → 预览 → 应用 / 停用 / 重新启用。
 - Electron 已移除：不再有 Electron 运行时、主进程/preload、`electron-vite` 配置和依赖。
 - 构建改为 Vite；启动脚本：
@@ -47,7 +49,7 @@
 - WebView2：当前 `156.0.4314.50`（机器上仍保留 `155.0.4283.62`）。
 - PowerShell `CurrentUser` 执行策略已设为 `RemoteSigned`，否则 `tauri.ps1` 会被拦截。
 - `tauri info` 当前环境项全绿。
-- **`src-tauri/` 已落地**：开发版加载外部 4173；发布版启动 sidecar、准备数据目录、窗口还原；默认 capability/图标。
+- **`src-tauri/` 已落地**：开发版加载外部 4173；发布版启动 sidecar、准备数据目录；主窗口 + 透明桌宠 + 托盘；关闭主窗口只隐藏。
 - `tauri build --no-bundle` 已验证：release exe 能拉起 `resources/app` 里的 Node sidecar 并加载 UI。
 - NSIS 安装包构建：首次需从 GitHub 下载 NSIS 3.13；本机先卡住 3 小时，重试报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压可运行）。
 - 2026-10-28 凌晨的临时诊断壳已删除；仓库只保留正式壳。
@@ -71,6 +73,8 @@
 - 便携包：`PersonaHub-portable.zip`（36MB）解压到临时目录后运行，窗口 `Persona Hub` 正常；sidecar 从解压目录的 `app/` 启动（端口 1100），验证了“换目录也能跑”。
 - 生命周期：强杀 `persona-hub.exe` 后，sidecar 约 4 秒内自行退出（父进程 PID 看门狗生效）。
 - 窗口还原：从后台进程启动时 Windows 会把首个窗口按最小化创建；加 700ms 延迟 `unminimize/show` 后，窗口稳定为 1114×798（开发版与发布版都验证）。
+- 桌宠/托盘（开发版）：主窗口 1114×798 + 桌宠 200×200（右下角 1316,700）；关闭主窗口后进程仍在、主窗口隐藏；点击桌宠恢复主窗口；拖动后移到 1391,740。
+- 时间提示词：临时脚本调用 `buildSystemPrompt`，输出“2026年10月28日星期三 23:08（Asia/Shanghai），深夜”，且带“不主动报时/不推断用户行为”规则。
 - 输入框焦点回归（无头 Edge + 4199 演示实例）：Enter 发送后 `activeElement=TEXTAREA`、消息 2 条；点“发送”后同样回到 `TEXTAREA`；流式期间 `streaming=true` 时输入框仍可聚焦/输入。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
 - `git status`：提交后干净；历史上唯一的未跟踪文件 `关于用户.txt` 已作为需求来源提交。
@@ -120,11 +124,20 @@
 
 - 第 1 步（已完成）：Tauri 壳开窗，WebView2 正常。
 - 第 2 步（已完成，选 Node sidecar）：发布版自带 Node 运行时 + `server/`，随机端口，数据在 `%LOCALAPPDATA%\PersonaHub\data`；源文件只在打包时复制。
-- 第 3 步：安装包（NSIS 下载待网络恢复；已有便携包）、托盘、系统通知、开机自启、全局快捷键。
+- 第 3 步：托盘、桌宠已完成；安装包（NSIS 下载待网络恢复；已有便携包）、系统通知、开机自启、全局快捷键待做。
 - 浏览器版保留为 dev/preview；app 版和浏览器版共用同一套前端，不要复制两套 UI。
 - 正式分发前处理代码签名；本地未签名构建仍可能触发 SmartScreen/Defender。
 
-### 2.4 P1 完整 app
+### 2.4 天气 / 网络 / 主动消息（已定，下一步实现）
+
+- 范围：只读网络状态 + 天气；不做新闻、搜索、局域网设备。
+- 天气：手动选城市；Open-Meteo；07:00 / 12:00 / 18:00 各拉一次“每日 + 逐小时”，早上 07:30 播报；之后与上次快照对比，有变化才播报；用户问当前天气直接答；失败就静默，不编。
+- 网络：30 秒检测，连续 2 次失败才算断；只在“断/恢复”时播报。
+- 时间：早饭 07:30、午饭 12:00、晚饭 17:30（设置里可关、可调）；到点只说“到饭点了”，不猜吃没吃，不做久坐/手机提醒。
+- 主动消息：桌宠气泡 + 写入聊天记录；不没话找话；同一条触发每天最多一次。
+- 记忆暂不接入；快捷词“天气/开始专注/记忆”先做空壳：有天气数据就回天气，其余输出空白，不打开模块。
+
+### 2.5 P1 完整 app
 
 - 首次引导 + 用户资料调查。
 - 记忆：Markdown 真相源 + SQLite 索引、写入/召回/删除、敏感内容隔离。
@@ -139,9 +152,10 @@
 
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
 - **不要重新引入 Electron**：这台 Windows 11 26200 上本地未签名 dev Electron 连 `--version` 都返回 `STATUS_BREAKPOINT`；DSH 能跑是因为它是签名成品、自带运行时。最终桌面壳用 Tauri 或正式签名方案。
-- **Tauri 桌面壳已带 sidecar**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。托盘、通知、自启还没接。
+- **Tauri 桌面壳已带 sidecar + 桌宠 + 托盘**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。系统通知、自启还没接。
+- **桌宠/托盘**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`。点桌宠打开主窗口，拖动换位置。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
-- **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
+- **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview` 和 `webview-pet`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
@@ -149,5 +163,6 @@
 - **Git**：本地 `main` 领先 `origin/main`（含 Tauri 壳与 sidecar 提交），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
+- **记忆暂不接入**：现在不存记忆；等用户确认存什么、怎么存再做。快捷词/天气/主动消息按 2.4 的约定实现。
 - **P0.5 边界**：没有记忆/日程/专注/外语/咨询/游戏；不要把这些模块的未实现能力写进聊天承诺。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。

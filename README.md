@@ -7,7 +7,7 @@
 **P0.5 人设调试器已实现；Tauri 2 桌面壳已内置 Node sidecar，可独立运行；完整 app 仍在设计阶段。**
 
 - 已实现：本地 Node 服务 + 浏览器界面的独立人设调试器（聊天、设置、安全词、patch 预览/回滚、用户资料字段），Windows / Linux 通用。
-- 已实现（Windows）：Tauri 2 桌面壳 + 内置 Node sidecar；发布版自包含，数据在 `%LOCALAPPDATA%\PersonaHub\data`；开发版仍复用外部 4173 服务。
+- 已实现（Windows）：Tauri 2 桌面壳 + 内置 Node sidecar + 透明桌宠 + 托盘；发布版自包含，数据在 `%LOCALAPPDATA%\PersonaHub\data`；开发版仍复用外部 4173 服务。
 - 未实现：记忆、日程、专注、外语、心理、游戏等完整模块。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
 
@@ -59,6 +59,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 
 - 不想装安装包时，可直接解压 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（约 36MB），运行里面的 `persona-hub.exe`。
 - 窗口加载 `http://127.0.0.1:<随机端口>`，该服务由 app 自己启动，退出时一起结束。
+- 桌宠：透明置顶小窗（初版图标），点它打开/聚焦聊天，拖动可以换位置。关闭主窗口只是**隐藏到托盘**，托盘菜单可“显示对话”或“退出”。
 - 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；直接改这个文件，下一轮聊天生效，不用重新打包。
 - 设置、patch 在 `data\config\`；Key 可放 `data\.env`，或在设置页临时填；日志在 `data\logs\sidecar.log`。
 - 打包时**只复制、不改源文件**：`persona.md`、`server/`、`src/shared/`、`out/renderer` 和 Node 运行时会复制到 `src-tauri/resources/app`（已 gitignore），仓库里的源文件保持可编辑。

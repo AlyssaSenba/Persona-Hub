@@ -170,6 +170,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe，调试用
 - 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；改它下一轮生效。
 - 想沿用浏览器版的设置：把根目录 `config\` 和 `.env` 复制到 `%LOCALAPPDATA%\PersonaHub\data\`（发布版不会自动迁移，避免覆盖已有数据）。
 - 设置/patches 在 `data\config\`，Key 放 `data\.env` 或设置页临时填，日志在 `data\logs\sidecar.log`。
+- 桌宠：透明置顶小窗（初版图标），点它打开/聚焦聊天，拖动换位置；关闭主窗口只是隐藏到托盘，托盘菜单可“显示对话/退出”。
 - 安装包首次构建要联网下载 NSIS；本机 2026-10-28 先卡住、重试报 `Peer disconnected`，未完成。可先用 `--no-bundle` 或解压便携包。
 
 本机注意：这个工作区被 Windows 沙箱标成了**低完整性**，直接在目录内构建会让 exe 继承低完整性，WebView2 无法写数据目录，报 `Failed to setup app: 拒绝访问 (os error 5)`。脚本和发布构建都把产物放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。手动跑 `npm run tauri dev` 时，先设置：
@@ -219,6 +220,7 @@ A：设计上不允许。所有行动必须来自行动账本；没有记录就�
 | 桌面壳报 `Failed to setup app: 拒绝访问 (os error 5)` | 工作区被标为低完整性，exe 继承低完整性，写不了 WebView2 数据目录 | 用 `start-persona-hub-app.cmd`，或先把 `CARGO_TARGET_DIR` 设到工作区外（见 8.4） |
 | 桌面壳窗口空白 / 加载失败（开发版） | 4173 服务没启动 | 先 `npm start`，再重开窗口 |
 | 发布版窗口空白 / sidecar 没起来 | Node 运行时或资源缺失 | 看 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`；确认 `build\release\app\` 完整 |
+| 关闭窗口后程序还在 | 正常：主窗口隐藏到托盘，桌宠还在 | 托盘菜单“退出”才会真正结束 |
 | `tauri build` 生成安装包时卡住 | 首次要下载 NSIS，GitHub 网络不通 | 先用 `--no-bundle` 生成 exe；网络恢复后重试安装包 |
 | 端口被占用 | 4173 已有进程 | 换端口：`PORT=5000 npm start` |
 | 浏览器没自动打开 | 无图形界面 / 缺 `xdg-open` | 手动访问 `http://127.0.0.1:4173` |
