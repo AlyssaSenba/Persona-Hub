@@ -67,6 +67,19 @@ export default function App() {
   const requestRef = useRef<string | null>(null);
   const assistantRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  function focusComposer(): void {
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  }
+
+  useEffect(() => {
+    if (ready) focusComposer();
+  }, [ready]);
+
+  useEffect(() => {
+    if (ready && !settingsOpen && !debugOpen) focusComposer();
+  }, [ready, settingsOpen, debugOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -207,6 +220,7 @@ export default function App() {
     }
 
     setInput('');
+    focusComposer();
     await startRequest(text, messages);
   }
 
@@ -216,6 +230,7 @@ export default function App() {
     setStreaming(false);
     requestRef.current = null;
     assistantRef.current = null;
+    focusComposer();
   }
 
   async function regenerate(): Promise<void> {
@@ -229,6 +244,10 @@ export default function App() {
   function onComposerKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): void {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
+      if (streaming) {
+        setNotice('它还在说，等它说完再发。');
+        return;
+      }
       void send();
     }
   }
@@ -478,12 +497,16 @@ export default function App() {
 
         <footer className="composer">
           <textarea
+            ref={composerRef}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={onComposerKeyDown}
-            placeholder="说点什么。Enter 发送，Shift+Enter 换行。"
+            placeholder={
+              streaming
+                ? '它还在说……可以先打字，它说完后按 Enter 发送。'
+                : '说点什么。Enter 发送，Shift+Enter 换行。'
+            }
             rows={3}
-            disabled={streaming}
           />
           <div className="composer-actions">
             <div className="composer-hint">
