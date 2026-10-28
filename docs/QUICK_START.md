@@ -72,9 +72,10 @@ config/
   persona-patches/      每个人设 patch 一个 JSON 文件
 ```
 
-- `config/` 不进 Git；备份直接复制它即可。`persona.md` 只读，不会被改。
+- `config/` 不进 Git；备份直接复制它即可。浏览器版读取仓库里的 `persona.md`，不会改它。
 - 请在项目根目录启动服务，否则会在别处生成 `config/`。
-- 桌面壳额外在系统里写：`%LOCALAPPDATA%\com.personahub.app.dev\`（WebView2 缓存，不含聊天/Key）和 `%LOCALAPPDATA%\PersonaHub\build\`（Rust 构建产物）；都不在仓库里。
+- 桌面发布版在 **`%LOCALAPPDATA%\PersonaHub\`** 下集中放：`data\`（`persona.md`、`config\`、`.env`、`logs\`）、`build\`（构建产物）、`webview\`（WebView2 缓存）；都不在仓库里。
+- 打包只复制、不改源文件：`persona.md`、`server/`、`src/shared/`、`out/renderer` 和 Node 运行时复制到 `src-tauri/resources/app`（已 gitignore）。改默认人设 → 改仓库 `persona.md` 再打包；改已安装的 → 直接改 `data\persona.md`，下一轮生效。
 - 完整 app（P1+）计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`，同样不进 Git。
 
 ## 6.1 称呼与调试模式
@@ -149,15 +150,28 @@ Windows PowerShell 里把 `npm` 换成 `npm.cmd`。
 - P0.5 没有记忆/日程/专注；完整 app 见 P1。
 - **不要把 Key 发到聊天/截图/Git**。
 
-### 8.4 启动桌面壳（Windows，开发中）
+### 8.4 桌面壳（Windows）
 
-桌面壳目前只负责开窗并加载同一套界面，不会替代 Node 服务。
+**开发版**（复用浏览器版服务）：
 
 1. 先确认本地服务在跑：`npm start`（终端 1；已有服务可跳过）。
 2. 双击根目录的 [`start-persona-hub-app.cmd`](../start-persona-hub-app.cmd)（会自动复用/启动 4173 服务，并打开 Tauri 窗口）。
 3. 或手动：`npm run tauri dev`（首次编译较慢）。
 
-本机注意：这个工作区被 Windows 沙箱标成了**低完整性**，直接在目录内构建会让 exe 继承低完整性，WebView2 无法写数据目录，报 `Failed to setup app: 拒绝访问 (os error 5)`。启动脚本会把构建输出放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。手动跑 `npm run tauri dev` 时，先设置：
+**发布版**（自带 Node sidecar，不需要外部服务）：
+
+```powershell
+npm run tauri build                 # 生成安装包
+npm run tauri build -- --no-bundle  # 只生成 exe，调试用
+```
+
+- 生成后直接运行 `build\release\persona-hub.exe`（同目录要有 `app\` 资源）；安装包在 `build\release\bundle\`。
+- 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；改它下一轮生效。
+- 想沿用浏览器版的设置：把根目录 `config\` 和 `.env` 复制到 `%LOCALAPPDATA%\PersonaHub\data\`（发布版不会自动迁移，避免覆盖已有数据）。
+- 设置/patches 在 `data\config\`，Key 放 `data\.env` 或设置页临时填，日志在 `data\logs\sidecar.log`。
+- 安装包首次构建要联网下载 NSIS；网络不通时会卡住（本机 2026-10-28 就卡在 GitHub 下载），可先用 `--no-bundle`。
+
+本机注意：这个工作区被 Windows 沙箱标成了**低完整性**，直接在目录内构建会让 exe 继承低完整性，WebView2 无法写数据目录，报 `Failed to setup app: 拒绝访问 (os error 5)`。脚本和发布构建都把产物放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。手动跑 `npm run tauri dev` 时，先设置：
 
 ```powershell
 $env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\PersonaHub\build"
@@ -202,7 +216,9 @@ A：设计上不允许。所有行动必须来自行动账本；没有记录就�
 | 网络失败 | 代理/DNS/防火墙 | 检查系统代理；换网络 |
 | 页面显示“还没有构建前端” | 没执行 `npm run build` | 先构建再启动 |
 | 桌面壳报 `Failed to setup app: 拒绝访问 (os error 5)` | 工作区被标为低完整性，exe 继承低完整性，写不了 WebView2 数据目录 | 用 `start-persona-hub-app.cmd`，或先把 `CARGO_TARGET_DIR` 设到工作区外（见 8.4） |
-| 桌面壳窗口空白 / 加载失败 | 4173 服务没启动 | 先 `npm start`，再重开窗口 |
+| 桌面壳窗口空白 / 加载失败（开发版） | 4173 服务没启动 | 先 `npm start`，再重开窗口 |
+| 发布版窗口空白 / sidecar 没起来 | Node 运行时或资源缺失 | 看 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`；确认 `build\release\app\` 完整 |
+| `tauri build` 生成安装包时卡住 | 首次要下载 NSIS，GitHub 网络不通 | 先用 `--no-bundle` 生成 exe；网络恢复后重试安装包 |
 | 端口被占用 | 4173 已有进程 | 换端口：`PORT=5000 npm start` |
 | 浏览器没自动打开 | 无图形界面 / 缺 `xdg-open` | 手动访问 `http://127.0.0.1:4173` |
 | 安装依赖失败 | 网络 / Node 版本过低 | 检查网络和代理；确认 Node ≥ 22 |

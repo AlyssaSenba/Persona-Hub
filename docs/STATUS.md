@@ -1,8 +1,8 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-28（最新：最小 Tauri 2 桌面壳已落地并验证开窗；下一步在 app 端回归 v0.9）
+> 更新时间：2026-10-28（最新：Tauri 2 发布版已内置 Node sidecar，可独立运行；安装包构建待网络恢复；下一步 app 端回归 v0.9）
 > 分支：`main`（本次改动为本地提交，尚未 push）
-> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 最小桌面壳（只开窗，加载现有 UI）
+> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar，不依赖外部 Node 服务）
 
 ## 1. 已完成
 
@@ -33,9 +33,11 @@
 - 设置文件读取容错：`config/web-settings.json` 带 UTF-8 BOM 时不再整份回落到默认值；旧文件缺新字段时自动补默认值。
 - 人设 v0.9 已生效：4 个调试 patch 全部停用（文件保留），规则并入 `persona.md` 正文与提示词的【表达校准】段；v0.4 语句完整性，v0.5 标点与“不编造自己动机”，v0.6–v0.9 挑话题随机选方向、不每轮开题。设置页“persona patch”分组会列出已停用的 patch，可一键重新启用（`POST /api/debug/activate`）。
 - 家人称呼：关系为“家人”时设置页出现“他该叫你什么”子选项（妈妈/爸爸/姐姐/哥哥/妹妹/弟弟/女儿/儿子/自定义），选项按用户性别筛选，性别不填或“无性别”时给全部；接进提示词的称呼规则，与性别不匹配的旧值会被服务端回落为“不指定”。家人模式下 `{{RELATIONSHIP}}` 与 persona 表格不再写死“情侣”。
-- 最小 Tauri 2 桌面壳：`src-tauri/`，identifier `com.personahub.app.dev`，窗口 1100×760，dev 加载 `http://127.0.0.1:4173`；不接 `tauri-plugin-log`。`start-persona-hub-app.cmd` 会复用/启动 4173 服务，并在工作区外构建后打开窗口。
+- 最小 Tauri 2 桌面壳：`src-tauri/`，identifier `com.personahub.app.dev`，窗口 1100×760；开发版加载 `http://127.0.0.1:4173`，发布版启动内置 Node sidecar（随机端口）。不接 `tauri-plugin-log`。`start-persona-hub-app.cmd` 会复用/启动 4173 服务并在工作区外构建。
+- Node sidecar 打包：`scripts/build-app-resources.mjs` 把 `server/`、`src/shared/`、`persona.md`、`out/renderer` 和 Node 运行时**复制**到 `src-tauri/resources/app`（gitignore），仓库源文件不动；`npm run build:app` 单独执行。
+- 发布版数据目录：`%LOCALAPPDATA%\PersonaHub\data`（首次运行从包内复制 `persona.md`；`config/`、`.env`、`logs/` 也在这里）。`build/` 放构建产物，`webview/` 放 WebView2 缓存。
 
-### 1.3 本机 Tauri 2 工具链与最小桌面壳
+### 1.3 本机 Tauri 2 工具链与桌面壳
 
 - Tauri CLI：`2.12.4`（本地 devDependency 固定版本，另有全局命令）；`tauri` crate `2.12.5`。
 - Rust：`1.99.1`；Cargo：`1.99.1`；toolchain：`stable-x86_64-pc-windows-msvc`。
@@ -44,8 +46,10 @@
 - WebView2：当前 `156.0.4314.50`（机器上仍保留 `155.0.4283.62`）。
 - PowerShell `CurrentUser` 执行策略已设为 `RemoteSigned`，否则 `tauri.ps1` 会被拦截。
 - `tauri info` 当前环境项全绿。
-- **`src-tauri/` 已落地**：最小窗口、默认 capability、图标；只加载现有 UI，不接插件，不内置后端。
-- 2026-10-28 凌晨的临时诊断壳已删除；仓库只保留正式最小壳。
+- **`src-tauri/` 已落地**：开发版加载外部 4173；发布版启动 sidecar、准备数据目录、窗口还原；默认 capability/图标。
+- `tauri build --no-bundle` 已验证：release exe 能拉起 `resources/app` 里的 Node sidecar 并加载 UI。
+- NSIS 安装包构建：首次需从 GitHub 下载工具链，本机 2026-10-28 卡住 3 小时，已终止，未验证；`--no-bundle` 不受影响。
+- 2026-10-28 凌晨的临时诊断壳已删除；仓库只保留正式壳。
 
 ### 1.4 验证记录
 
@@ -61,6 +65,10 @@
 - 本次接手复核：`npm run typecheck`、`npm run build` 再次通过。
 - 桌面壳：`start-persona-hub-app.cmd`（构建输出 `%LOCALAPPDATA%\PersonaHub\build`）开窗成功；窗口加载 Persona Lab，`/api/settings` 返回 `Owl` / `couple` / 真实模型。
 - 桌面壳健康检查：4173 服务已在跑时脚本不重复启动；窗口标题 `Persona Hub`，尺寸 1100×760（含边框 1114×798）。
+- sidecar 资源：`npm run build:app` 生成 `src-tauri/resources/app`（node.exe 93.5MB、server、shared、renderer、persona.md）；用该目录单独起服务，`/api/health`、`/api/settings`、`/` 均正常。
+- 发布版：`npm run tauri build -- --no-bundle` 通过；运行 `build\release\persona-hub.exe` 自动拉起 sidecar（随机端口，例如 9418），窗口正常显示并加载 UI；`data\persona.md` 首次复制成功，`data\config`、`data\logs\sidecar.log` 生成。
+- 生命周期：强杀 `persona-hub.exe` 后，sidecar 约 4 秒内自行退出（父进程 PID 看门狗生效）。
+- 窗口还原：从后台进程启动时 Windows 会把首个窗口按最小化创建；加 700ms 延迟 `unminimize/show` 后，窗口稳定为 1114×798（开发版与发布版都验证）。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
 - `git status`：提交后干净；历史上唯一的未跟踪文件 `关于用户.txt` 已作为需求来源提交。
 
@@ -75,17 +83,26 @@
 
 - `icacls` 显示 `C:\Users\6fish\Desktop\AI伙伴` 带 `Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)`；目录内文件（包括 `src-tauri\target\debug\persona-hub.exe`）继承 `(I)(NW)` 低完整性。
 - 从该 exe 启动的进程也以 Low IL 运行：把 `whoami.exe` 复制进仓库，`whoami /groups` 显示 `Mandatory Label\Low Mandatory Level`；复制到 `%TEMP%` 则显示 Medium。
-- 因此 Tauri 在 `create_dir_all(%LOCALAPPDATA%\com.personahub.app.dev)` 建 WebView2 数据目录时被拒（Medium 对象不接受 Low 写入），`tauri::Error::Io(os error 5)`；窗口因此建不出来。
+- 因此 Tauri 在 `create_dir_all(%LOCALAPPDATA%\com.personahub.app.dev)` 建 WebView2 数据目录时被拒（Medium 对象不接受 Low 写入），`tauri::Error::Io(os error 5)`；窗口因此建不出来。现在 WebView2 目录改为 `%LOCALAPPDATA%\PersonaHub\webview`。
 - 这也是为什么：ASCII 临时目录的副本能开窗、junction 指向仓库仍失败（文件实际仍在低完整性目录）、换 identifier / WebView2 版本 / 数据目录都无效。
-- 处理：**不在工作区内构建**。`start-persona-hub-app.cmd` 默认 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，exe 与进程都是 Medium；本次已验证开窗 + UI 加载。
+- 处理：**不在工作区内构建**。`start-persona-hub-app.cmd` 默认 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，exe 与进程都是 Medium；开发版与发布版都已验证开窗 + UI 加载。
 - 没有手工改工作区 ACL/完整性标签（`S-1-4-*` 和 `Everyone (DC)` 属于 DSH 沙箱的预期产物）；如果以后要让工作区恢复正常构建，需要显式重置完整性标签，并确认不会与 DSH 沙箱冲突。
+
+### 1.7 打包与数据边界（Node sidecar，2026-10-28）
+
+- 原则：**打包只复制，不改仓库源文件**。`npm run build:app` 把 `server/`、`src/shared/`、`persona.md`、`out/renderer` 和 Node 运行时复制到 `src-tauri/resources/app`（已 gitignore）。
+- 发布版启动：Tauri `setup` 里 `start_sidecar` 用资源目录 `app/`、数据目录 `%LOCALAPPDATA%\PersonaHub\data`、随机端口；设置 `PERSONA_PARENT_PID` 看门狗，窗口退出时杀子进程。
+- 首次运行复制 `app/persona.md` → `data/persona.md`；之后读 data 副本，改完下一轮生效。改仓库 `persona.md` 要重新打包才影响新数据；已有 data 副本不会被覆盖。
+- 设置、patch、`.env` 在 data 目录；浏览器版仍用仓库 `config/` 和根 `.env`，两套数据不自动迁移。
+- 安装包：`npm run tauri build`（NSIS）首次需联网下载工具链，本机卡住未验证；`--no-bundle` 产物在 `%LOCALAPPDATA%\PersonaHub\build\release`（含 `app/`）。
 
 ## 2. 接下来要做的任务
 
 ### 2.1 在 app 端回归 v0.9（当前优先级）
 
-- 第 1 步已完成：最小 Tauri 壳能开窗并加载现有 UI；用 `start-persona-hub-app.cmd` 打开窗口。
-- 下一步：在 app 端做 7 个探针：你是谁 / 你是男的女的 / 你是真人吗 / 你哄哄我 / 你刚才是不是编的 / 夸他一句 / 你挑个话题。
+- 第 1 步已完成：Tauri 开发版和发布版都能开窗并加载 UI；发布版自带 sidecar，不再需要外部 4173 服务。
+- 下一步：用 `start-persona-hub-app.cmd`（开发版）或 `build\release\persona-hub.exe`（发布版）打开窗口，做 7 个探针：你是谁 / 你是男的女的 / 你是真人吗 / 你哄哄我 / 你刚才是不是编的 / 夸他一句 / 你挑个话题。
+- 发布版首次启动是全新数据目录（`伙伴` / 演示模式）；先在设置里填名字/关系，或把 `config/`、`.env` 复制到 `%LOCALAPPDATA%\PersonaHub\data` 再用。
 - 重点看：还有没有“A 还是 B”式反问、“别……/不然呢/这还用问”、“我是被调出来的角色”、顺着编却不点明；病句、漏虚词、半截句、问句用句号；以及“挑话题”时是否总用同一种开场。
 - 追问“你刚才为什么那样说”时，看它会不会编“我故意的”这类动机。
 - 哪条退化：设置 → persona patch → 已停用 → 重新启用对应 patch 再对比；如果是规则写法问题，改 `persona.md` 出 v1.0。一次只改一处。
@@ -96,14 +113,12 @@
 - 仍待 P1：首次引导里的资料调查（必填/选填分组、可跳过）、对话中改资料自动写回设置（需要工具调用/记忆）、字段清洗与迁移策略。
 - `关于用户.txt` 继续作为需求来源保留，并入 P1 引导设计后可以移进 `docs/`。
 
-### 2.3 最终桌面 app（最小壳已通过，进入后端准备）
+### 2.3 最终桌面 app（sidecar 已通，进入收尾）
 
-- 第 1 步（已完成）：最小 Tauri 壳只开窗口，确认 WebView2 正常。
-- 第 2 步：把外部 Node 后端变成 app 内置后端，二选一：
-  - Rust 后端重写设置/人设/patch/DeepSeek 调用；
-  - 或 Node 作为 sidecar，复用现有 `server/` 逻辑。
-- 第 3 步：接托盘、系统通知、开机自启、全局快捷键。
-- 浏览器版可以保留为 dev/preview；app 版和浏览器版共用同一套前端，不要复制两套 UI。
+- 第 1 步（已完成）：Tauri 壳开窗，WebView2 正常。
+- 第 2 步（已完成，选 Node sidecar）：发布版自带 Node 运行时 + `server/`，随机端口，数据在 `%LOCALAPPDATA%\PersonaHub\data`；源文件只在打包时复制。
+- 第 3 步：安装包（NSIS 下载待网络恢复）、托盘、系统通知、开机自启、全局快捷键。
+- 浏览器版保留为 dev/preview；app 版和浏览器版共用同一套前端，不要复制两套 UI。
 - 正式分发前处理代码签名；本地未签名构建仍可能触发 SmartScreen/Defender。
 
 ### 2.4 P1 完整 app
@@ -119,15 +134,17 @@
 
 ## 3. 注意与备注
 
-- **Key 安全**：真实 Key 只在 `.env`；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
+- **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
 - **不要重新引入 Electron**：这台 Windows 11 26200 上本地未签名 dev Electron 连 `--version` 都返回 `STATUS_BREAKPOINT`；DSH 能跑是因为它是签名成品、自带运行时。最终桌面壳用 Tauri 或正式签名方案。
-- **Tauri 桌面壳已落地**：`src-tauri/` 是最小壳，只开窗并加载现有 UI；`tauri info` 绿只代表工具链可用，后端内置、托盘、通知都还没接。
+- **Tauri 桌面壳已带 sidecar**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。托盘、通知、自启还没接。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
-- **构建产物位置**：统一放 `%LOCALAPPDATA%\PersonaHub\build`；仓库内 `src-tauri/target` 已删除，`.gitignore` 继续忽略。WebView2 缓存是 `%LOCALAPPDATA%\com.personahub.app.dev`（标准应用数据，不含聊天内容/Key）。
+- **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
+- **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。
+- **安装包**：NSIS 首次构建需从 GitHub 下载工具链，本机 2026-10-28 卡住未完成；`--no-bundle` 的 exe + `app/` 已验证。网络恢复后跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：`082b68a` 已推送并与 `origin/main` 同步；本次状态文档更新尚未 push。远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main`（含 Tauri 壳与 sidecar 提交），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
-- **`.env` 优先级**：`.env` 高于设置页临时 Key；改 `.env` 后下一次请求生效，不用重启服务。
+- **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **P0.5 边界**：没有记忆/日程/专注/外语/咨询/游戏；不要把这些模块的未实现能力写进聊天承诺。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。

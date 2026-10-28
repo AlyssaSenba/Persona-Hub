@@ -4,10 +4,10 @@
 
 ## 当前状态
 
-**P0.5 人设调试器已实现；Tauri 2 最小桌面壳已能开窗；完整 app 仍在设计阶段。**
+**P0.5 人设调试器已实现；Tauri 2 桌面壳已内置 Node sidecar，可独立运行；完整 app 仍在设计阶段。**
 
 - 已实现：本地 Node 服务 + 浏览器界面的独立人设调试器（聊天、设置、安全词、patch 预览/回滚、用户资料字段），Windows / Linux 通用。
-- 已实现（Windows，开发中）：Tauri 2 最小桌面壳，只负责开窗并加载现有界面；后端仍是外部 Node 服务，尚未内置。
+- 已实现（Windows）：Tauri 2 桌面壳 + 内置 Node sidecar；发布版自包含，数据在 `%LOCALAPPDATA%\PersonaHub\data`；开发版仍复用外部 4173 服务。
 - 未实现：记忆、日程、专注、外语、心理、游戏等完整模块。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
 
@@ -41,30 +41,40 @@ npm start          # 没有图形界面时手动访问上面的地址
 
 Windows PowerShell 里把 `npm` 换成 `npm.cmd`。可用环境变量 `PORT`（默认 4173）改端口，`NO_OPEN=1` 不自动打开浏览器。
 
-### 桌面壳（Windows，开发中）
+### 桌面壳（Windows）
 
 需要 Rust 1.99+、Visual Studio 生成工具 2022（MSVC）和 WebView2 运行时；本项目不要求 Docker。
 
-先启动本地服务（上面的 `npm start`，保持运行），再双击：
+**开发版**（复用浏览器版服务）：
 
-- [`start-persona-hub-app.cmd`](start-persona-hub-app.cmd)：自动复用/启动 4173 服务，并在工作区外构建、打开 Tauri 窗口。
-- 或手动：`npm run tauri dev`（首次编译会下载 Rust 依赖，比较慢）。
+1. 先启动本地服务：`npm start`（或让下面的脚本自动启动）。
+2. 双击 [`start-persona-hub-app.cmd`](start-persona-hub-app.cmd)，或手动 `npm run tauri dev`。
 
-窗口当前只加载 `http://127.0.0.1:4173` 的同一套界面；聊天、设置、调试 patch 都走现有 Node 服务。完整 app 还需把后端内置（Rust 重写或 Node sidecar），见 [`docs/STATUS.md`](docs/STATUS.md)。
+**发布版**（自带 Node sidecar，不需要外部服务）：
 
-> 本机注意：工作区目录被 Windows 沙箱标为低完整性，窗口可执行文件若在目录内构建会继承低完整性、无法写 WebView2 数据目录。`start-persona-hub-app.cmd` 会把构建输出放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。
+```bash
+npm run tauri build                 # 生成安装包
+npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资源）
+```
+
+- 窗口加载 `http://127.0.0.1:<随机端口>`，该服务由 app 自己启动，退出时一起结束。
+- 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；直接改这个文件，下一轮聊天生效，不用重新打包。
+- 设置、patch 在 `data\config\`；Key 可放 `data\.env`，或在设置页临时填；日志在 `data\logs\sidecar.log`。
+- 打包时**只复制、不改源文件**：`persona.md`、`server/`、`src/shared/`、`out/renderer` 和 Node 运行时会复制到 `src-tauri/resources/app`（已 gitignore），仓库里的源文件保持可编辑。
+
+> 本机注意：工作区目录被 Windows 沙箱标为低完整性，窗口可执行文件若在目录内构建会继承低完整性、无法写 WebView2 数据目录。`start-persona-hub-app.cmd` 和发布构建都把产物放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。
 
 - 服务只监听 `127.0.0.1`，没有鉴权，不要暴露到局域网 / 公网。
-- API Key 优先从根目录 `.env` 实时读取（改完不用重启）；设置页临时填的只保存在 Node 进程内存，**不落盘**，重启要重填。
+- 浏览器版 API Key 优先从根目录 `.env` 实时读取；发布版从 `data\.env` 读取。设置页临时填的只保存在 Node 进程内存，**不落盘**。
 - 关闭命令行窗口（或 `Ctrl+C`）= 关闭服务。
-- 其他脚本：`npm run typecheck` 做类型检查。
+- 其他脚本：`npm run typecheck` 做类型检查，`npm run build:app` 只做打包资源复制。
 
 ### 首次设置
 
 - 首次打开：点“设置”，填 AI 名字、称呼、关系，保存。
 - 可选“关于你”：国籍/所在地、性别（可填“无性别”）、特殊注意事项；只用来调语气和分寸，不填也行。对话里说的下一轮生效，要长期保留回设置保存。
 - 关系选“家人”后，可以再设“他该叫你什么”（按性别给选项；性别不填或“无性别”时给全部）。它只改称呼，不改关系。
-- 接真实模型（推荐）：把 `DEEPSEEK_API_KEY=...` 写进根目录 `.env`，服务端每次请求实时读取，改完不用重启；`.env` 已 gitignore。也可以设置页临时填 Key（仅本次 Node 内存），`.env` 优先。
+- 接真实模型（推荐）：浏览器版把 `DEEPSEEK_API_KEY=...` 写进根目录 `.env`；桌面发布版写进 `%LOCALAPPDATA%\PersonaHub\data\.env`。服务端每次请求实时读取，改完不用重启；`.env` 已 gitignore。也可以设置页临时填 Key（仅本次 Node 内存），`.env` 优先。
 - 调人设：点“调试人设”，或按 `Ctrl+Shift+D`；也可以设置一个安全词，在聊天里输入它打开。
 - 当前范围：只调聊天语气/称呼/情绪/主动性；没有记忆、日程、专注等模块。
 
@@ -127,13 +137,13 @@ Windows PowerShell 里把 `npm` 换成 `npm.cmd`。可用环境变量 `PORT`（�
 
 - **前端**：React 19 + TypeScript + Vite 8，手写 CSS
 - **后端**：Node ≥ 22 内置 `node:http`，无框架、无原生依赖；直接运行 `.mts`
-- **桌面壳（开发中）**：Tauri 2.12 + Rust 1.99，Windows 用 WebView2；当前只开窗并加载同一套前端
+- **桌面壳**：Tauri 2.12 + Rust 1.99；发布版内置 Node 24 sidecar（自带前端的 Node 运行时），Windows 用 WebView2；开发版复用外部服务
 - **模型**：DeepSeek `deepseek-flash`（OpenAI 兼容接口，流式 SSE）
 - **平台**：Windows、Linux（macOS 理论可用，未验证）
 
 **计划（P1+，均未锁定，搭骨架前先做最小验证）**
 
-- 桌面壳：Tauri 或正式签名 Electron（托盘、自启、系统通知）
+- 桌面能力：托盘、开机自启、系统通知（P1；壳已用 Tauri，能力待接）
 - 数据：Markdown（记忆真相源）+ SQLite（结构化数据与索引，驱动待验证）
 - UI：Tailwind CSS + shadcn/ui + Motion；状态：Zustand
 - 编排：Vercel AI SDK + 自建 DeepSeek 适配层
@@ -154,11 +164,22 @@ Persona-Hub/
   docs/          文档
   server/        Node 服务
   src/           前端与共享类型
-  src-tauri/     Tauri 2 桌面壳（Rust；当前只开窗）
+  src-tauri/     Tauri 2 桌面壳（Rust；发布版带 Node sidecar）
   out/           构建产物
 ```
 
-桌面壳的开发构建输出放在工作区外（脚本默认 `%LOCALAPPDATA%\PersonaHub\build`），不会进 Git。
+桌面壳开发构建输出放在工作区外（脚本默认 `%LOCALAPPDATA%\PersonaHub\build`），不会进 Git。
+
+发布版还会在系统里写 **一个** 根目录 `%LOCALAPPDATA%\PersonaHub`：
+
+```text
+PersonaHub/
+  build/     Rust 构建产物（开发/打包）
+  data/      发布版运行数据：persona.md、config/、.env、logs/
+  webview/   WebView2 缓存
+```
+
+`data/persona.md` 是首次运行从包内复制出来的可编辑副本；改它下一轮生效。`data/config/` 和 `data/.env` 同理，不会回写仓库。
 
 P1+ 计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`。
 `config/`、`data/`、`memory/`、`backups/`、`out/`、`.env` 已在 `.gitignore` 中排除，避免隐私进入 Git。
@@ -191,7 +212,7 @@ DeepSeek Flash 很便宜；按正常使用（每天 20–50 轮），约 **¥0.2
 
 - **P0 设计定稿（当前）**：PRD、架构、数据模型、记忆策略、安全与内容边界。
 - **P0.5 人设调试器（已实现）**：先单独调性格，不含完整模块；调顺后再进 P1。
-- **P0.5+ 桌面壳（进行中）**：Tauri 2 最小壳已能开窗并加载现有界面；下一步补 7 个探针回归、再决定后端形态。
+- **P0.5+ 桌面壳（进行中）**：Tauri 2 + Node sidecar 已能独立跑；下一步补 7 个探针回归、安装包与托盘/通知。
 - **P1 可运行垂直切片**：首次引导 + 聊天 + 记忆文件夹/记忆浏览器 + 专注计时 + 简单日程提醒。
 - **P2 学习与规划**：外语练习、技能学习、更完整的日程与条件任务。
 - **P3 深度模块**：心理咨询、小游戏、桌宠/立绘、语音、环境音等。

@@ -407,8 +407,17 @@
 
 ## D051 桌面壳先用 Tauri 2 最小壳；Windows 低完整性工作区的构建输出放工作区外
 
-- 状态：accepted（P0.5+ 桌面壳准备）；后端形态仍待定
+- 状态：accepted（P0.5+ 桌面壳准备）；后端形态由 D052 决定
 - 决定：新增 `src-tauri/` 最小 Tauri 2 壳（identifier `com.personahub.app.dev`，窗口 1100×760，dev 加载 `http://127.0.0.1:4173`，不接 `tauri-plugin-log`）；提供 `start-persona-hub-app.cmd` 一键启动。Windows 上构建输出默认放 `%LOCALAPPDATA%\PersonaHub\build`。
 - 理由：先验证窗口与 WebView2，再决定后端；本机工作区被 DSH Windows 沙箱标为低完整性，目录内构建的 exe 继承 Low IL，WebView2 写不了 `%LOCALAPPDATA%`，构建放工作区外可以绕开且不改系统 ACL。
 - 替代：把整个仓库移到普通目录（改动大）；手工重置工作区完整性标签（可能与 DSH 沙箱冲突）；继续 Electron（本机不可用，见 D047）。
 - 后果：app 版与浏览器版共用同一前端；桌面壳目前仍依赖外部 Node 服务，后端内置（Rust 重写或 Node sidecar）是下一步；安装包、托盘、签名都未做。
+
+## D052 后端选 Node sidecar；打包只复制源文件，数据集中到 LocalAppData
+
+- 状态：accepted（P0.5+）；安装包尚未验证
+- 决定：发布版内置 Node 24 sidecar（`src-tauri/resources/app`：`node.exe` + `server/` + `src/shared/` + `renderer/` + `persona.md`）。Tauri 启动时复制 `persona.md` 到数据目录、起随机端口、设父 PID 看门狗；数据统一放 `%LOCALAPPDATA%\PersonaHub\data`，构建在 `build`，WebView2 缓存在 `webview`。
+- 打包原则：`npm run build:app` 只复制，不移动或重写仓库源文件；`persona.md` 首次运行复制到 data，之后编辑 data 副本；改仓库默认值要重新打包。
+- 理由：复用已调通的人设/patch/SSE 逻辑，比 Rust 重写快，避免“语气悄悄变了”的回归；Node 生态够 P1 用；源文件保持可编辑。
+- 替代：Rust 重写（单二进制、体积小，但约 1–3 周且要重做行为对齐）；继续要求外部 Node（分发麻烦）。
+- 后果：安装包约多 90MB；本地 HTTP 仍无鉴权（仅回环、随机端口）；浏览器版与发布版数据分开；后续可保持 HTTP API 不变再用 Rust 替换 sidecar。

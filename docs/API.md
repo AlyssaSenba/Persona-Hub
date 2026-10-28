@@ -7,7 +7,7 @@
 
 ## A1. 约定
 
-- 基址：`http://127.0.0.1:4173`（`PORT` 环境变量可改）。
+- 基址：`http://127.0.0.1:4173`（`PORT` 环境变量可改；发布版 sidecar 用随机端口，由 Tauri 传入 `PORT`）。
 - 请求与响应均为 JSON（UTF-8），响应带 `Cache-Control: no-store`；请求体上限 5 MB。
 - 出错：HTTP 4xx/5xx，body 为 `{ "error": string }`；未知路径返回 404。
 - 前端通过 `window.lab`（`LabApi`，定义在 `src/shared/types.ts`）调用，由 `src/renderer/src/webLab.ts` 实现为下列 HTTP 请求。
@@ -18,6 +18,7 @@
 | 方法 | 路径 | `LabApi` 方法 | 请求 | 响应 |
 |---|---|---|---|---|
 | GET | `/api/settings` | `getSettings` | — | `PublicSettings` |
+| GET | `/api/health` | — | — | `{ ok: true, pid }`（sidecar 就绪探测；无鉴权） |
 | POST | `/api/settings` | `saveSettings` | `SettingsSaveInput`（可含 `apiKey`） | `PublicSettings` |
 | POST | `/api/clear-key` | `clearApiKey` | — | `PublicSettings` |
 | GET | `/api/persona` | `getPersona` | — | `{ text, path }`（读取根目录 `persona.md`） |

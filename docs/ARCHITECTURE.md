@@ -1,6 +1,6 @@
 # ARCHITECTURE — AI伙伴
 
-> 本文分两部分：**第一部分是当前已实现的 P0.5 人设调试器（以源码为准）**；**第二部分是 P1 及以后的规划设计（尚未实现）**。桌面壳（Tauri / 正式签名 Electron / 其他）尚未决定，见 [DECISIONS](DECISIONS.md) D047。
+> 本文分两部分：**第一部分是当前已实现的 P0.5 人设调试器（以源码为准）**；**第二部分是 P1 及以后的规划设计（尚未实现）**。桌面壳已选用 Tauri 2（见 [DECISIONS](DECISIONS.md) D051），发布版内置 Node sidecar（D052）。
 
 # 第一部分：当前实现（P0.5 人设调试器）
 
@@ -8,24 +8,27 @@
 
 ```text
 ┌──────────────────────────────────────────────┐
-│ 浏览器（Edge / Chrome / Firefox）              │
-│ 或 Tauri 2 窗口（Windows / WebView2）          │
+│ Tauri 2 窗口（Windows / WebView2）             │
+│ 或浏览器（Edge / Chrome / Firefox）            │
 │  React 19 + TypeScript，src/renderer          │
 │  window.lab = createWebLab()（fetch + SSE）   │
 └───────────────▲──────────────────────────────┘
-                │ HTTP（仅 127.0.0.1:4173）
+                │ HTTP（仅 127.0.0.1）
 ┌───────────────┴──────────────────────────────┐
 │ Node 服务 server/index.mts（无框架，node:http） │
-│  /api/*  设置 · 聊天(SSE) · 调试 patch         │
-│  静态托管 out/renderer                         │
+│  开发：外部 npm start（项目根目录）             │
+│  发布：Tauri 启动内置 sidecar（随机端口）       │
+│  /api/*  设置 · 聊天(SSE) · 调试 patch · health │
+│  静态托管 renderer/                            │
 │  server/persona.ts  提示词组装                 │
 │  DeepSeek 调用（fetch，流式 / 非流式）          │
 └───────────────┬──────────────────────────────┘
                 │
-        persona.md（只读） · config/（运行时，已忽略）
+   persona.md · config/ · .env
+   开发：项目根目录；发布：%LOCALAPPDATA%\PersonaHub\data
 ```
 
-**一句话**：浏览器或 Tauri 窗口只做 UI；模型调用、文件读写、API Key 都在本地 Node 服务里；服务只监听回环地址。桌面壳（Tauri 2，Windows 开发中）只是同一界面的另一个宿主，窗口加载 `http://127.0.0.1:4173`，不复制前端。
+**一句话**：窗口只做 UI；模型调用、文件读写、API Key 都在本地 Node 服务里；服务只监听回环地址。开发版由外部 `npm start` 提供 4173 服务；发布版由 Tauri 启动 `resources/app` 里的 Node sidecar（随机端口），退出时一并结束。前端只有一套，两种宿主共用。
 
 ## A2. 技术栈与平台
 
@@ -33,7 +36,7 @@
 |---|---|
 | 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`） |
 | 构建 | Vite 8（`vite.config.mts`，输出 `out/renderer`） |
-| 桌面壳（开发中） | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；当前只开窗并加载现有 UI |
+| 桌面壳 | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；发布版内置 Node 24 sidecar |
 | 服务 | Node ≥ 22，`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
 | 模型 | DeepSeek `deepseek-flash`，非思考模式，OpenAI 兼容 `chat/completions` |
 | 校验 | 暂无（P1 引入 Zod） |
@@ -44,8 +47,11 @@
 | 脚本 | 作用 |
 |---|---|
 | `npm run build` | `vite build`，生成 `out/renderer` |
+| `npm run build:app` | 复制 `server/`、`src/shared/`、`persona.md`、`renderer/`、Node 到 `src-tauri/resources/app`（不改源文件） |
 | `npm start` | 启动 Node 服务并自动打开浏览器 |
 | `npm run typecheck` | TypeScript 类型检查 |
+| `npm run tauri dev` | 开发版窗口（加载外部 4173 服务） |
+| `npm run tauri build` | 发布版（安装包；首次需联网下载 NSIS） |
 | `start-persona-lab-web.cmd` | Windows 一键：装依赖 → 构建 → 启动 |
 | `start-persona-lab-web.sh` | Linux/macOS 一键：同上 |
 | `start-persona-hub-app.cmd` | Windows 一键：复用/启动 4173 服务 → 在工作区外构建并打开 Tauri 窗口 |
@@ -70,11 +76,12 @@ src/
       App.tsx              聊天界面、安全词/快捷键、调试入口
       components/          SettingsModal、DebugModal
       styles.css
-src-tauri/                Tauri 2 桌面壳（Rust；当前只开窗）
-  tauri.conf.json         窗口、identifier、devUrl
-  src/                    main.rs / lib.rs
-  capabilities/           默认权限
-  icons/                  应用图标
+src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
+  tauri.conf.json         窗口/资源打包/构建命令
+  src/lib.rs              sidecar 启动、数据目录、窗口还原
+  resources/app/          构建生成（git 忽略）：server、persona.md、renderer、node.exe
+scripts/
+  build-app-resources.mjs 复制打包资源（源文件不动）
 vite.config.mts           前端构建
 config/                    运行时（git 忽略）：web-settings.json、persona-patches/*.json
 out/                       构建产物（git 忽略）
@@ -82,13 +89,14 @@ out/                       构建产物（git 忽略）
 
 ## A4. 运行时数据与密钥
 
-- 设置：`config/web-settings.json`（称呼、关系、安全词、演示模式、已启用 patch id、**用户资料**：`userGender` / `nationality` / `userNotes`、**家人称呼**：`familyRole` / `familyAddress`）。**不含 API Key。**
+- 设置：`config/web-settings.json`（开发版）或 `%LOCALAPPDATA%\PersonaHub\data\config\web-settings.json`（发布版）（称呼、关系、安全词、演示模式、已启用 patch id、**用户资料**：`userGender` / `nationality` / `userNotes`、**家人称呼**：`familyRole` / `familyAddress`）。**不含 API Key。**
 - 家人称呼：只在 `relationship === 'family'` 时进提示词；选项按用户性别筛选（女/男各一组，`none` 与 `unspecified` 给全部），与性别不匹配的值回落为 `unspecified`；`familyAddress` 截断 12 字。
 - 用户资料：`userGender` 为 `unspecified | male | female | none`（`none` = 无性别），`nationality` 截断 40 字，`userNotes` 截断 500 字；旧设置文件缺字段时由 `loadSettings` 补默认值，读 JSON 时会去掉 BOM（否则整份设置会静默回落到默认值）。
 - patch：`config/persona-patches/<uuid>.json`，一个 patch 一个文件；停用 = 从 `activePatchIds` 移除，文件保留；重新启用 = 把 id 加回（`POST /api/debug/activate`）。
-- **API Key 不进 `config/`**：优先从根目录 `.env` 每次请求实时读取；设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
-- 路径基准是启动时的工作目录（`process.cwd()`），请在项目根目录运行。
-- 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\com.personahub.app.dev\EBWebView`（不在仓库）；开发构建产物放到工作区外的 `%LOCALAPPDATA%\PersonaHub\build`（`start-persona-hub-app.cmd` 默认设置）。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
+- **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
+- 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
+- persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
+- 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\PersonaHub\webview`；构建产物在工作区外的 `%LOCALAPPDATA%\PersonaHub\build`。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
 
 ## A5. 聊天流程
 
@@ -122,13 +130,13 @@ out/                       构建产物（git 忽略）
 
 当前没有自动化测试。改动后至少执行：`npm run typecheck`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料）和调试 patch 流程。改动服务端逻辑时，可用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start` 起第二个实例做往返验证，不要动正在用的 `config/`。
 
-桌面壳改动：`start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；已验证到界面与 `/api/settings` 加载，聊天 SSE、设置保存、调试页面待在 app 端回归。
+桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版 `npm run tauri build -- --no-bundle` 后运行 `build\release\persona-hub.exe`，应能自动拉起 sidecar、开窗并加载 UI。已验证两者；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
 ---
 
 # 第二部分：规划设计（P1 及以后，尚未实现）
 
-> 以下为完整 app 的目标设计。技术选型除 React + TypeScript、Markdown + SQLite、DeepSeek 外**均未锁定**；桌面壳、SQLite 驱动（原生 / WASM / `node:sqlite`）、UI 库、校验库等在搭 P1 骨架时先做最小验证再定。目录与模块名只是目标结构。
+> 以下为完整 app 的目标设计。技术选型除 React + TypeScript、Markdown + SQLite、DeepSeek、Tauri 2 外**均未锁定**；SQLite 驱动（原生 / WASM / `node:sqlite`）、UI 库、校验库等在搭 P1 骨架时先做最小验证再定。目录与模块名只是目标结构。
 
 ## 5. 数据层
 
@@ -559,10 +567,11 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 
 ## 16. 打包与分发（进行中）
 
-- 当前运行方式：本地 Node 服务 + 浏览器；另有 Tauri 2 最小桌面壳（Windows，已开窗，加载同一前端）。
-- 桌面壳后续：先把外部 Node 后端内置（Rust 重写或 Node sidecar），再接托盘常驻、开机自启、系统通知、单实例。
+- 当前运行方式：浏览器版 + Tauri 2 发布版；发布版内置 Node sidecar（`resources/app`），数据在 `%LOCALAPPDATA%\PersonaHub\data`。
+- 打包规则：`npm run build:app` 把 `persona.md`、`server/`、`src/shared/`、`out/renderer`、Node 运行时**复制**到 `src-tauri/resources/app`（git 忽略），不改仓库源文件；`persona.md` 首次运行再复制到 data 供直接编辑。
+- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 工具链，本机 2026-10-28 卡住，待网络恢复后验证；`--no-bundle` 生成的 exe + `app/` 资源已验证可运行。
+- 后续：托盘常驻、开机自启、系统通知、单实例；正式分发前处理代码签名。
 - 目标平台：Windows 与 Linux。通知、自启、凭据存储（Windows 凭据管理器 / libsecret）按平台分别实现。
-- 正式分发前处理代码签名；本地未签名构建可能触发 SmartScreen/Defender。
 
 ## 17. 已知风险与应对
 
@@ -572,6 +581,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 | AI SDK 兼容性 | 工具调用失败 | 自定义 `DeepSeekClient`；最小验证 |
 | SQLite 驱动选型 | 安装/打包失败 | 先验证 `node:sqlite` / WASM / 原生；避免要求编译工具链 |
 | 桌面壳兼容 | 本地启动崩溃（见 D047） | 最小 Tauri 壳已验证开窗；Windows 工作区低完整性时把构建输出放工作区外 |
+| sidecar 生命周期 | 退出残留、端口占用 | 随机端口；父进程 PID 看门狗 + Tauri 退出时杀子进程（已验证强杀父进程后 sidecar 5 秒内退出） |
 | 图片解析错误 | 课表错位 | 预览确认；可编辑；不直接入库 |
 | Prompt injection | 越权/数据泄露 | 外部内容隔离；工具白名单；确认 |
 | 通知不达 | 漏提醒 | 托盘/自启；启动补发；任务列表兜底 |
