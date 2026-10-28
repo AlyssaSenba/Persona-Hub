@@ -72,8 +72,7 @@ function addressRule(settings: LabSettings): string {
   return '默认用“你”；不要每句都叫名字。';
 }
 
-function patchBlock(patches: PersonaPatch[]): string {
-  if (!patches.length) return '';
+function patchBlock(patches: PersonaPatch[]): string {  if (!patches.length) return '';
   return [
     '【生效的调试 patch】',
     ...patches.map(
@@ -105,6 +104,48 @@ export function fillPersona(personaText: string, settings: LabSettings): string 
 function stripMetaSections(text: string): string {
   const index = text.search(/\r?\n##\s*18\.\s*版本/);
   return index >= 0 ? text.slice(0, index) : text;
+}
+
+/** 每轮重建：只给真实时间，不拿时间编造用户行为。 */
+function timeBlock(): string[] {
+  const now = new Date();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '本地时区';
+  const dateText = new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  }).format(now);
+  const timeText = new Intl.DateTimeFormat('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now);
+  const hour = now.getHours();
+  const period =
+    hour < 5
+      ? '凌晨'
+      : hour < 8
+        ? '早上'
+        : hour < 11
+          ? '上午'
+          : hour < 13
+            ? '中午'
+            : hour < 17
+              ? '下午'
+              : hour < 19
+                ? '傍晚'
+                : hour < 23
+                  ? '晚上'
+                  : '深夜';
+
+  return [
+    '【当前时间】',
+    `- 现在是 ${dateText} ${timeText}（${timeZone}），${period}。`,
+    '- 用户问时间/日期时按这个回答；不要主动报时。',
+    '- 时间只是背景：不要每轮提，也不要拿时间编造用户的位置、行为、吃没吃饭或睡没睡。',
+    '',
+  ];
 }
 
 export function buildSystemPrompt(
@@ -139,6 +180,7 @@ export function buildSystemPrompt(
     '- 用户要求改称呼时：设置里已经定好就按设置来，并说明这是设定；没定就直接接受、本轮内保持，不要用“这不是我认的关系”拒绝。',
     ...profileLines(settings),
     '',
+    ...timeBlock(),
     '【用户资料怎么用】',
     '- 上面的资料只用来调称呼、语气和分寸，不当成话题反复提起。',
     '- 没填的项不要猜、不要追问；真需要时可以直接问一次。',
