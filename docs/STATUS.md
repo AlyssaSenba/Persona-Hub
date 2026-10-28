@@ -48,7 +48,7 @@
 - `tauri info` 当前环境项全绿。
 - **`src-tauri/` 已落地**：开发版加载外部 4173；发布版启动 sidecar、准备数据目录、窗口还原；默认 capability/图标。
 - `tauri build --no-bundle` 已验证：release exe 能拉起 `resources/app` 里的 Node sidecar 并加载 UI。
-- NSIS 安装包构建：首次需从 GitHub 下载工具链，本机 2026-10-28 卡住 3 小时，已终止，未验证；`--no-bundle` 不受影响。
+- NSIS 安装包构建：首次需从 GitHub 下载 NSIS 3.13；本机先卡住 3 小时，重试报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压可运行）。
 - 2026-10-28 凌晨的临时诊断壳已删除；仓库只保留正式壳。
 
 ### 1.4 验证记录
@@ -67,6 +67,7 @@
 - 桌面壳健康检查：4173 服务已在跑时脚本不重复启动；窗口标题 `Persona Hub`，尺寸 1100×760（含边框 1114×798）。
 - sidecar 资源：`npm run build:app` 生成 `src-tauri/resources/app`（node.exe 93.5MB、server、shared、renderer、persona.md）；用该目录单独起服务，`/api/health`、`/api/settings`、`/` 均正常。
 - 发布版：`npm run tauri build -- --no-bundle` 通过；运行 `build\release\persona-hub.exe` 自动拉起 sidecar（随机端口，例如 9418），窗口正常显示并加载 UI；`data\persona.md` 首次复制成功，`data\config`、`data\logs\sidecar.log` 生成。
+- 便携包：`PersonaHub-portable.zip`（36MB）解压到临时目录后运行，窗口 `Persona Hub` 正常；sidecar 从解压目录的 `app/` 启动（端口 1100），验证了“换目录也能跑”。
 - 生命周期：强杀 `persona-hub.exe` 后，sidecar 约 4 秒内自行退出（父进程 PID 看门狗生效）。
 - 窗口还原：从后台进程启动时 Windows 会把首个窗口按最小化创建；加 700ms 延迟 `unminimize/show` 后，窗口稳定为 1114×798（开发版与发布版都验证）。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
@@ -117,7 +118,7 @@
 
 - 第 1 步（已完成）：Tauri 壳开窗，WebView2 正常。
 - 第 2 步（已完成，选 Node sidecar）：发布版自带 Node 运行时 + `server/`，随机端口，数据在 `%LOCALAPPDATA%\PersonaHub\data`；源文件只在打包时复制。
-- 第 3 步：安装包（NSIS 下载待网络恢复）、托盘、系统通知、开机自启、全局快捷键。
+- 第 3 步：安装包（NSIS 下载待网络恢复；已有便携包）、托盘、系统通知、开机自启、全局快捷键。
 - 浏览器版保留为 dev/preview；app 版和浏览器版共用同一套前端，不要复制两套 UI。
 - 正式分发前处理代码签名；本地未签名构建仍可能触发 SmartScreen/Defender。
 
@@ -140,7 +141,7 @@
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。
-- **安装包**：NSIS 首次构建需从 GitHub 下载工具链，本机 2026-10-28 卡住未完成；`--no-bundle` 的 exe + `app/` 已验证。网络恢复后跑 `npm run tauri build`。
+- 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
 - **Git**：本地 `main` 领先 `origin/main`（含 Tauri 壳与 sidecar 提交），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。

@@ -166,10 +166,11 @@ npm run tauri build -- --no-bundle  # 只生成 exe，调试用
 ```
 
 - 生成后直接运行 `build\release\persona-hub.exe`（同目录要有 `app\` 资源）；安装包在 `build\release\bundle\`。
+- 安装包构建失败/不想等时：`%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（约 36MB）解压即可运行。
 - 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；改它下一轮生效。
 - 想沿用浏览器版的设置：把根目录 `config\` 和 `.env` 复制到 `%LOCALAPPDATA%\PersonaHub\data\`（发布版不会自动迁移，避免覆盖已有数据）。
 - 设置/patches 在 `data\config\`，Key 放 `data\.env` 或设置页临时填，日志在 `data\logs\sidecar.log`。
-- 安装包首次构建要联网下载 NSIS；网络不通时会卡住（本机 2026-10-28 就卡在 GitHub 下载），可先用 `--no-bundle`。
+- 安装包首次构建要联网下载 NSIS；本机 2026-10-28 先卡住、重试报 `Peer disconnected`，未完成。可先用 `--no-bundle` 或解压便携包。
 
 本机注意：这个工作区被 Windows 沙箱标成了**低完整性**，直接在目录内构建会让 exe 继承低完整性，WebView2 无法写数据目录，报 `Failed to setup app: 拒绝访问 (os error 5)`。脚本和发布构建都把产物放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。手动跑 `npm run tauri dev` 时，先设置：
 

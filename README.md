@@ -57,6 +57,7 @@ npm run tauri build                 # 生成安装包
 npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资源）
 ```
 
+- 不想装安装包时，可直接解压 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（约 36MB），运行里面的 `persona-hub.exe`。
 - 窗口加载 `http://127.0.0.1:<随机端口>`，该服务由 app 自己启动，退出时一起结束。
 - 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；直接改这个文件，下一轮聊天生效，不用重新打包。
 - 设置、patch 在 `data\config\`；Key 可放 `data\.env`，或在设置页临时填；日志在 `data\logs\sidecar.log`。
