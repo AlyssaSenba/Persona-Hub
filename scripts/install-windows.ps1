@@ -11,6 +11,7 @@ $install = Join-Path $local 'app'
 $releaseExe = Join-Path $release 'persona-hub.exe'
 $resources = Join-Path $root 'src-tauri\resources\app'
 $icon = Join-Path $root 'src-tauri\icons\pet.ico'
+$data = Join-Path $local 'data'
 
 if (-not (Test-Path $releaseExe)) {
     throw "Release exe not found: $releaseExe. Run: npm run tauri build -- --no-bundle"
@@ -32,6 +33,26 @@ New-Item -ItemType Directory -Force -Path $install | Out-Null
 Copy-Item $releaseExe (Join-Path $install 'persona-hub.exe')
 Copy-Item $resources (Join-Path $install 'app') -Recurse
 Copy-Item $icon (Join-Path $install 'pet.ico')
+
+# 首次安装时把仓库里的 Key/设置带过去；已有数据不覆盖。
+New-Item -ItemType Directory -Force -Path $data | Out-Null
+$repoEnv = Join-Path $root '.env'
+$dataEnv = Join-Path $data '.env'
+if ((Test-Path $repoEnv) -and -not (Test-Path $dataEnv)) {
+    Copy-Item $repoEnv $dataEnv
+    Write-Host 'Copied .env into app data'
+}
+$repoSettings = Join-Path $root 'config\web-settings.json'
+$dataSettings = Join-Path $data 'config\web-settings.json'
+if ((Test-Path $repoSettings) -and -not (Test-Path $dataSettings)) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $dataSettings) | Out-Null
+    Copy-Item $repoSettings $dataSettings
+    $repoPatches = Join-Path $root 'config\persona-patches'
+    if (Test-Path $repoPatches) {
+        Copy-Item $repoPatches (Join-Path $data 'config\persona-patches') -Recurse -Force
+    }
+    Write-Host 'Copied web settings into app data'
+}
 
 $shell = New-Object -ComObject WScript.Shell
 $links = @(
