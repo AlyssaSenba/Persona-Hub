@@ -26,14 +26,24 @@ import {
 } from './persona.ts';
 import { randomTopicHint, wantsTopic } from './topics.ts';
 
-const PORT = Number(process.env.PORT) || 4173;
+const PORT = (() => {
+  const value = Number(process.env.PORT);
+  return Number.isInteger(value) && value >= 0 ? value : 4173;
+})();
 const ROOT = process.cwd();
-const CONFIG_DIR = path.join(ROOT, 'config');
+/** 打包后由 Tauri 传入可写数据目录；开发时不设，沿用项目根目录。 */
+const DATA_DIR = path.resolve(process.env.PERSONA_DATA_DIR ?? ROOT);
+const CONFIG_DIR = path.join(DATA_DIR, 'config');
 const PATCH_DIR = path.join(CONFIG_DIR, 'persona-patches');
 const SETTINGS_FILE = path.join(CONFIG_DIR, 'web-settings.json');
-const ENV_FILE = path.join(ROOT, '.env');
-const PERSONA_FILE = path.join(ROOT, 'persona.md');
-const RENDERER_DIR = path.join(ROOT, 'out', 'renderer');
+const ENV_FILE = path.join(DATA_DIR, '.env');
+const PERSONA_FILE = path.resolve(
+  process.env.PERSONA_PERSONA_FILE ?? path.join(DATA_DIR, 'persona.md'),
+);
+const RENDERER_DIR = path.resolve(
+  process.env.PERSONA_WEB_ROOT ?? path.join(ROOT, 'out', 'renderer'),
+);
+const PARENT_PID = Number(process.env.PERSONA_PARENT_PID) || 0;
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -184,7 +194,7 @@ function getPersonaText(): { text: string; path: string } {
   } catch {
     return {
       path: PERSONA_FILE,
-      text: '# persona.md\n\n（未找到 persona.md。请把 persona.md 放在项目根目录。）\n',
+      text: '# persona.md\n\n（未找到 persona.md。请把 persona.md 放在数据目录，或设置 PERSONA_PERSONA_FILE。）\n',
     };
   }
 }
@@ -500,6 +510,10 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
 async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
   const method = req.method ?? 'GET';
   const p = url.pathname;
+  if (method === 'GET' && p === '/api/health') {
+    json(res, 200, { ok: true, pid: process.pid });
+    return;
+  }
 
   if (method === 'GET' && p === '/api/settings') {
     json(res, 200, publicSettings(loadSettings()));
@@ -666,9 +680,25 @@ const server = http.createServer((req, res) => {
   })();
 });
 
+if (PARENT_PID > 0) {
+  const timer = setInterval(() => {
+    try {
+      process.kill(PARENT_PID, 0);
+    } catch {
+      process.exit(0);
+    }
+  }, 2000);
+  timer.unref();
+}
+
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Persona Lab (web) is running at http://127.0.0.1:${PORT}`);
+  const address = server.address();
+  const actualPort = typeof address === 'object' && address ? address.port : PORT;
+  const url = `http://127.0.0.1:${actualPort}`;
+  console.log(`Persona Lab (web) is running at ${url}`);
+  console.log(`PERSONA_HUB_PORT=${actualPort}`);
+  console.log(`PERSONA_HUB_DATA=${DATA_DIR}`);
   if (process.env.NO_OPEN !== '1') {
-    openBrowser(`http://127.0.0.1:${PORT}`);
+    openBrowser(url);
   }
 });

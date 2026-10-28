@@ -6,21 +6,10 @@
   "build": {
     "frontendDist": "../out/renderer",
     "devUrl": "http://127.0.0.1:4173",
-    "beforeBuildCommand": "npm run build"
+    "beforeBuildCommand": "npm run build && npm run build:app"
   },
   "app": {
-    "windows": [
-      {
-        "title": "Persona Hub",
-        "width": 1100,
-        "height": 760,
-        "minWidth": 860,
-        "minHeight": 600,
-        "resizable": true,
-        "fullscreen": false,
-        "center": true
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }
@@ -28,6 +17,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": {
+      "resources/app": "app"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
