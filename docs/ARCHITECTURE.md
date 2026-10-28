@@ -8,7 +8,8 @@
 
 ```text
 ┌──────────────────────────────────────────────┐
-│ 浏览器（任意现代浏览器：Edge / Chrome / Firefox）│
+│ 浏览器（Edge / Chrome / Firefox）              │
+│ 或 Tauri 2 窗口（Windows / WebView2）          │
 │  React 19 + TypeScript，src/renderer          │
 │  window.lab = createWebLab()（fetch + SSE）   │
 └───────────────▲──────────────────────────────┘
@@ -24,7 +25,7 @@
         persona.md（只读） · config/（运行时，已忽略）
 ```
 
-**一句话**：浏览器只做 UI；模型调用、文件读写、API Key 都在本地 Node 服务里；服务只监听回环地址。
+**一句话**：浏览器或 Tauri 窗口只做 UI；模型调用、文件读写、API Key 都在本地 Node 服务里；服务只监听回环地址。桌面壳（Tauri 2，Windows 开发中）只是同一界面的另一个宿主，窗口加载 `http://127.0.0.1:4173`，不复制前端。
 
 ## A2. 技术栈与平台
 
@@ -32,6 +33,7 @@
 |---|---|
 | 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`） |
 | 构建 | Vite 8（`vite.config.mts`，输出 `out/renderer`） |
+| 桌面壳（开发中） | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；当前只开窗并加载现有 UI |
 | 服务 | Node ≥ 22，`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
 | 模型 | DeepSeek `deepseek-flash`，非思考模式，OpenAI 兼容 `chat/completions` |
 | 校验 | 暂无（P1 引入 Zod） |
@@ -46,6 +48,7 @@
 | `npm run typecheck` | TypeScript 类型检查 |
 | `start-persona-lab-web.cmd` | Windows 一键：装依赖 → 构建 → 启动 |
 | `start-persona-lab-web.sh` | Linux/macOS 一键：同上 |
+| `start-persona-hub-app.cmd` | Windows 一键：复用/启动 4173 服务 → 在工作区外构建并打开 Tauri 窗口 |
 
 环境变量：`PORT`（默认 `4173`）、`NO_OPEN=1`（不自动打开浏览器；自动打开在 Windows 用 `cmd /c start`、macOS 用 `open`、Linux 用 `xdg-open`，失败只打印网址）。
 
@@ -67,7 +70,12 @@ src/
       App.tsx              聊天界面、安全词/快捷键、调试入口
       components/          SettingsModal、DebugModal
       styles.css
-vite.config.mts            前端构建
+src-tauri/                Tauri 2 桌面壳（Rust；当前只开窗）
+  tauri.conf.json         窗口、identifier、devUrl
+  src/                    main.rs / lib.rs
+  capabilities/           默认权限
+  icons/                  应用图标
+vite.config.mts           前端构建
 config/                    运行时（git 忽略）：web-settings.json、persona-patches/*.json
 out/                       构建产物（git 忽略）
 ```
@@ -80,6 +88,7 @@ out/                       构建产物（git 忽略）
 - patch：`config/persona-patches/<uuid>.json`，一个 patch 一个文件；停用 = 从 `activePatchIds` 移除，文件保留；重新启用 = 把 id 加回（`POST /api/debug/activate`）。
 - **API Key 不进 `config/`**：优先从根目录 `.env` 每次请求实时读取；设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准是启动时的工作目录（`process.cwd()`），请在项目根目录运行。
+- 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\com.personahub.app.dev\EBWebView`（不在仓库）；开发构建产物放到工作区外的 `%LOCALAPPDATA%\PersonaHub\build`（`start-persona-hub-app.cmd` 默认设置）。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
 
 ## A5. 聊天流程
 
@@ -112,6 +121,8 @@ out/                       构建产物（git 忽略）
 ## A8. 验证方式
 
 当前没有自动化测试。改动后至少执行：`npm run typecheck`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料）和调试 patch 流程。改动服务端逻辑时，可用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start` 起第二个实例做往返验证，不要动正在用的 `config/`。
+
+桌面壳改动：`start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；已验证到界面与 `/api/settings` 加载，聊天 SSE、设置保存、调试页面待在 app 端回归。
 
 ---
 
@@ -546,11 +557,12 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 - 备份 <5s（常规数据量）。
 
 
-## 16. 打包与分发（待定）
+## 16. 打包与分发（进行中）
 
-- 当前仅有本地 Node + 浏览器运行方式。
-- 桌面壳待 P1 评估：Tauri 或正式签名 Electron；需要的能力：托盘常驻、开机自启、系统通知、单实例。
+- 当前运行方式：本地 Node 服务 + 浏览器；另有 Tauri 2 最小桌面壳（Windows，已开窗，加载同一前端）。
+- 桌面壳后续：先把外部 Node 后端内置（Rust 重写或 Node sidecar），再接托盘常驻、开机自启、系统通知、单实例。
 - 目标平台：Windows 与 Linux。通知、自启、凭据存储（Windows 凭据管理器 / libsecret）按平台分别实现。
+- 正式分发前处理代码签名；本地未签名构建可能触发 SmartScreen/Defender。
 
 ## 17. 已知风险与应对
 
@@ -559,7 +571,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 | DeepSeek 思考 + 工具 `reasoning_content` | 400/对话中断 | 工具回合关思考；或自定义适配器回传 |
 | AI SDK 兼容性 | 工具调用失败 | 自定义 `DeepSeekClient`；最小验证 |
 | SQLite 驱动选型 | 安装/打包失败 | 先验证 `node:sqlite` / WASM / 原生；避免要求编译工具链 |
-| 桌面壳兼容 | 本地启动崩溃（见 D047） | P1 先做最小壳验证，再接功能 |
+| 桌面壳兼容 | 本地启动崩溃（见 D047） | 最小 Tauri 壳已验证开窗；Windows 工作区低完整性时把构建输出放工作区外 |
 | 图片解析错误 | 课表错位 | 预览确认；可编辑；不直接入库 |
 | Prompt injection | 越权/数据泄露 | 外部内容隔离；工具白名单；确认 |
 | 通知不达 | 漏提醒 | 托盘/自启；启动补发；任务列表兜底 |

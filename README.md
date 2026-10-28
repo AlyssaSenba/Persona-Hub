@@ -4,9 +4,10 @@
 
 ## 当前状态
 
-**P0.5 人设调试器已实现；完整 app 仍在设计阶段。**
+**P0.5 人设调试器已实现；Tauri 2 最小桌面壳已能开窗；完整 app 仍在设计阶段。**
 
 - 已实现：本地 Node 服务 + 浏览器界面的独立人设调试器（聊天、设置、安全词、patch 预览/回滚、用户资料字段），Windows / Linux 通用。
+- 已实现（Windows，开发中）：Tauri 2 最小桌面壳，只负责开窗并加载现有界面；后端仍是外部 Node 服务，尚未内置。
 - 未实现：记忆、日程、专注、外语、心理、游戏等完整模块。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
 
@@ -39,6 +40,19 @@ npm start          # 没有图形界面时手动访问上面的地址
 ```
 
 Windows PowerShell 里把 `npm` 换成 `npm.cmd`。可用环境变量 `PORT`（默认 4173）改端口，`NO_OPEN=1` 不自动打开浏览器。
+
+### 桌面壳（Windows，开发中）
+
+需要 Rust 1.99+、Visual Studio 生成工具 2022（MSVC）和 WebView2 运行时；本项目不要求 Docker。
+
+先启动本地服务（上面的 `npm start`，保持运行），再双击：
+
+- [`start-persona-hub-app.cmd`](start-persona-hub-app.cmd)：自动复用/启动 4173 服务，并在工作区外构建、打开 Tauri 窗口。
+- 或手动：`npm run tauri dev`（首次编译会下载 Rust 依赖，比较慢）。
+
+窗口当前只加载 `http://127.0.0.1:4173` 的同一套界面；聊天、设置、调试 patch 都走现有 Node 服务。完整 app 还需把后端内置（Rust 重写或 Node sidecar），见 [`docs/STATUS.md`](docs/STATUS.md)。
+
+> 本机注意：工作区目录被 Windows 沙箱标为低完整性，窗口可执行文件若在目录内构建会继承低完整性、无法写 WebView2 数据目录。`start-persona-hub-app.cmd` 会把构建输出放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。
 
 - 服务只监听 `127.0.0.1`，没有鉴权，不要暴露到局域网 / 公网。
 - API Key 优先从根目录 `.env` 实时读取（改完不用重启）；设置页临时填的只保存在 Node 进程内存，**不落盘**，重启要重填。
@@ -113,6 +127,7 @@ Windows PowerShell 里把 `npm` 换成 `npm.cmd`。可用环境变量 `PORT`（�
 
 - **前端**：React 19 + TypeScript + Vite 8，手写 CSS
 - **后端**：Node ≥ 22 内置 `node:http`，无框架、无原生依赖；直接运行 `.mts`
+- **桌面壳（开发中）**：Tauri 2.12 + Rust 1.99，Windows 用 WebView2；当前只开窗并加载同一套前端
 - **模型**：DeepSeek `deepseek-flash`（OpenAI 兼容接口，流式 SSE）
 - **平台**：Windows、Linux（macOS 理论可用，未验证）
 
@@ -139,8 +154,11 @@ Persona-Hub/
   docs/          文档
   server/        Node 服务
   src/           前端与共享类型
+  src-tauri/     Tauri 2 桌面壳（Rust；当前只开窗）
   out/           构建产物
 ```
+
+桌面壳的开发构建输出放在工作区外（脚本默认 `%LOCALAPPDATA%\PersonaHub\build`），不会进 Git。
 
 P1+ 计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`。
 `config/`、`data/`、`memory/`、`backups/`、`out/`、`.env` 已在 `.gitignore` 中排除，避免隐私进入 Git。
@@ -173,6 +191,7 @@ DeepSeek Flash 很便宜；按正常使用（每天 20–50 轮），约 **¥0.2
 
 - **P0 设计定稿（当前）**：PRD、架构、数据模型、记忆策略、安全与内容边界。
 - **P0.5 人设调试器（已实现）**：先单独调性格，不含完整模块；调顺后再进 P1。
+- **P0.5+ 桌面壳（进行中）**：Tauri 2 最小壳已能开窗并加载现有界面；下一步补 7 个探针回归、再决定后端形态。
 - **P1 可运行垂直切片**：首次引导 + 聊天 + 记忆文件夹/记忆浏览器 + 专注计时 + 简单日程提醒。
 - **P2 学习与规划**：外语练习、技能学习、更完整的日程与条件任务。
 - **P3 深度模块**：心理咨询、小游戏、桌宠/立绘、语音、环境音等。

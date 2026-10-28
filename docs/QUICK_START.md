@@ -12,9 +12,10 @@
 
 ## 1.1 还需要下载什么
 
-- **现在不用额外下载**。第一次运行会自动 `npm install`，依赖只有 React、Vite、TypeScript 等纯 JS 包，不需要编译工具链。
+- **只跑浏览器版：现在不用额外下载**。第一次运行会自动 `npm install`，依赖只有 React、Vite、TypeScript 等纯 JS 包，不需要编译工具链。
+- **要跑桌面壳（Tauri）**：需要 Rust 1.99+、Visual Studio 生成工具 2022（MSVC）和 WebView2 运行时，本机已装好。首次编译会下载 Rust 依赖，需要几分钟。
 - Windows 的 PowerShell 可能禁止 `npm.ps1`：用 `npm.cmd` 或 `cmd /c npm`，不需要改系统策略。
-- 不需要：Python、Visual Studio Build Tools、Rust、Docker、Unity、pnpm、OCR/TTS 服务。
+- 浏览器版不需要：Python、Visual Studio Build Tools、Rust、Docker、Unity、pnpm、OCR/TTS 服务。
 - 可选：VS Code（看/改代码）。
 - DeepSeek API Key 不是下载，去平台创建；没有也能演示模式。
 
@@ -73,6 +74,7 @@ config/
 
 - `config/` 不进 Git；备份直接复制它即可。`persona.md` 只读，不会被改。
 - 请在项目根目录启动服务，否则会在别处生成 `config/`。
+- 桌面壳额外在系统里写：`%LOCALAPPDATA%\com.personahub.app.dev\`（WebView2 缓存，不含聊天/Key）和 `%LOCALAPPDATA%\PersonaHub\build\`（Rust 构建产物）；都不在仓库里。
 - 完整 app（P1+）计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`，同样不进 Git。
 
 ## 6.1 称呼与调试模式
@@ -147,6 +149,23 @@ Windows PowerShell 里把 `npm` 换成 `npm.cmd`。
 - P0.5 没有记忆/日程/专注；完整 app 见 P1。
 - **不要把 Key 发到聊天/截图/Git**。
 
+### 8.4 启动桌面壳（Windows，开发中）
+
+桌面壳目前只负责开窗并加载同一套界面，不会替代 Node 服务。
+
+1. 先确认本地服务在跑：`npm start`（终端 1；已有服务可跳过）。
+2. 双击根目录的 [`start-persona-hub-app.cmd`](../start-persona-hub-app.cmd)（会自动复用/启动 4173 服务，并打开 Tauri 窗口）。
+3. 或手动：`npm run tauri dev`（首次编译较慢）。
+
+本机注意：这个工作区被 Windows 沙箱标成了**低完整性**，直接在目录内构建会让 exe 继承低完整性，WebView2 无法写数据目录，报 `Failed to setup app: 拒绝访问 (os error 5)`。启动脚本会把构建输出放到 `%LOCALAPPDATA%\PersonaHub\build`，绕开这个问题。手动跑 `npm run tauri dev` 时，先设置：
+
+```powershell
+$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\PersonaHub\build"
+npm run tauri dev
+```
+
+Linux 的桌面壳尚未验证；浏览器版仍然可用。
+
 ## 9. 常见问题
 
 **Q：需要显卡吗？**
@@ -182,6 +201,8 @@ A：设计上不允许。所有行动必须来自行动账本；没有记录就�
 | 余额不足 | 没充值/用超 | 去平台充值；看成本面板 |
 | 网络失败 | 代理/DNS/防火墙 | 检查系统代理；换网络 |
 | 页面显示“还没有构建前端” | 没执行 `npm run build` | 先构建再启动 |
+| 桌面壳报 `Failed to setup app: 拒绝访问 (os error 5)` | 工作区被标为低完整性，exe 继承低完整性，写不了 WebView2 数据目录 | 用 `start-persona-hub-app.cmd`，或先把 `CARGO_TARGET_DIR` 设到工作区外（见 8.4） |
+| 桌面壳窗口空白 / 加载失败 | 4173 服务没启动 | 先 `npm start`，再重开窗口 |
 | 端口被占用 | 4173 已有进程 | 换端口：`PORT=5000 npm start` |
 | 浏览器没自动打开 | 无图形界面 / 缺 `xdg-open` | 手动访问 `http://127.0.0.1:4173` |
 | 安装依赖失败 | 网络 / Node 版本过低 | 检查网络和代理；确认 Node ≥ 22 |
