@@ -45,7 +45,18 @@ Windows PowerShell 里把 `npm` 换成 `npm.cmd`。可用环境变量 `PORT`（�
 
 需要 Rust 1.99+、Visual Studio 生成工具 2022（MSVC）和 WebView2 运行时；本项目不要求 Docker。
 
-**开发版**（复用浏览器版服务）：
+**安装成普通 app（日常用这个）**：
+
+```powershell
+npm run tauri build -- --no-bundle
+powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1 -Launch
+```
+
+- 安装到 `%LOCALAPPDATA%\PersonaHub\app`，创建**桌面快捷方式**和**开始菜单快捷方式**；以后双击快捷方式即可，不需要终端。
+- 关闭主窗口 = 隐藏到托盘；托盘菜单“退出”才真正结束；开机自启指向安装后的 exe。
+- 更新：重新构建后重跑 `scripts/install-windows.ps1`。
+
+**开发版**（只给开发用；关终端会结束）：
 
 1. 先启动本地服务：`npm start`（或让下面的脚本自动启动）。
 2. 双击 [`start-persona-hub-app.cmd`](start-persona-hub-app.cmd)，或手动 `npm run tauri dev`。
@@ -69,7 +80,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 
 - 服务只监听 `127.0.0.1`，没有鉴权，不要暴露到局域网 / 公网。
 - 浏览器版 API Key 优先从根目录 `.env` 实时读取；发布版从 `data\.env` 读取。设置页临时填的只保存在 Node 进程内存，**不落盘**。
-- 关闭命令行窗口（或 `Ctrl+C`）= 关闭服务。
+- 关闭浏览器版/开发版的命令行窗口（或 `Ctrl+C`）= 关闭服务；安装版从快捷方式启动，不受终端影响。
 - 其他脚本：`npm run typecheck` 做类型检查，`npm run build:app` 只做打包资源复制。
 
 ### 首次设置

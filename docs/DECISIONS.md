@@ -437,3 +437,11 @@
 - 理由：用户希望登录后伙伴就在；不用改安装器，也不用管理员权限（HKCU Run）。
 - 替代：安装器写 Run 键（安装包未做）；任务计划（复杂、权限高）；每次启动都弹主窗口（打扰）。
 - 后果：Run 键指向当前 exe；portable 首次运行会更新到 portable 路径。不想要就在托盘取消。开发版默认关闭，避免注册 debug exe。
+
+## D055 安装到 LocalAppData + 桌面/开始菜单快捷方式，不再依赖终端
+
+- 状态：accepted（Windows 已验证）
+- 决定：`scripts/install-windows.ps1` 把 release exe 和 `app/` 资源复制到 `%LOCALAPPDATA%\PersonaHub\app`，生成 `pet.ico`，创建桌面和开始菜单 `Persona Hub` 快捷方式；开机自启指向安装后的 exe。日常从快捷方式启动，`start-persona-hub-app.cmd` 只留给开发。
+- 理由：开发启动器在终端里跑，关终端就退出；用户要的是普通 app 的启动方式，且不想每次找路径。
+- 替代：NSIS 安装包（首次下载被网络卡住）；便携 zip（解压后没有快捷方式）；注册表手工建快捷方式（不必要）。
+- 后果：安装目录约 100MB（含 Node）；更新要重跑安装脚本；没有卸载器，删目录和快捷方式即可；快捷方式目标指向安装目录，删了会失效。

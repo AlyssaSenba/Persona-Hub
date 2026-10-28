@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-28（最新：桌宠 + 托盘 + 开机自启已落地，时间上下文已注入；天气/网络/主动消息下一步）
+> 更新时间：2026-10-28（最新：安装版 + 桌面/开始菜单快捷方式已落地；桌宠/托盘/自启/时间上下文可用）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）
 
@@ -21,6 +21,7 @@
 - 输入框：发送后保持焦点（微信/QQ 式），流式回复期间不再禁用输入框，可以先打字；Enter 发送、Shift+Enter 换行；点“发送/停止”后焦点也回到输入框。
 - 桌宠：透明置顶小窗（200×200，初版图标），点击打开/聚焦主窗口，拖动换位置；关闭主窗口只隐藏到托盘，托盘菜单可“显示对话/退出”。
 - 开机自启：发布版首次运行默认开启；托盘菜单“开机自启动”勾选/取消；登录启动带 `--autostart`，主窗口隐藏，只显示桌宠和托盘。
+- 安装版：`scripts/install-windows.ps1` 安装到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面和开始菜单快捷方式；`start-persona-hub-app.cmd` 只是开发启动器，关终端会结束。
 - 时间上下文：每轮系统提示词注入本机日期、星期、时:分、时区、时段；只作背景，不主动报时，不拿时间推断用户行为。
 - 人设调试：自然语言指令 → patch 提案 → 预览 → 应用 / 停用 / 重新启用。
 - Electron 已移除：不再有 Electron 运行时、主进程/preload、`electron-vite` 配置和依赖。
@@ -77,6 +78,7 @@
 - 桌宠/托盘（开发版 + 发布版）：主窗口 1114×798 + 桌宠 200×200（默认 1296,500，避开右下角通知）；关闭主窗口后进程仍在、主窗口隐藏；点击桌宠恢复主窗口；拖动后移到 1356,535。桌宠是本地 `pet.html`，不依赖 sidecar；点击走本地 Tauri 命令 `show_main`。
 - 时间提示词：临时脚本调用 `buildSystemPrompt`，输出“2026年10月28日星期三 23:08（Asia/Shanghai），深夜”，且带“不主动报时/不推断用户行为”规则。
 - 开机自启（release 验证）：首次运行写 `data/config/autostart=1`，并注册 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Persona Hub` = `...\persona-hub.exe --autostart`；带 `--autostart` 启动时主窗口 `Visible=false`、桌宠 `Visible=true`。
+- 安装版：`scripts/install-windows.ps1` 复制到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面/开始菜单快捷方式；从桌面快捷方式启动路径为 `...\PersonaHub\app\persona-hub.exe`，主窗口+桌宠可见、无终端；Run 键已更新为安装路径。
 - 输入框焦点回归（无头 Edge + 4199 演示实例）：Enter 发送后 `activeElement=TEXTAREA`、消息 2 条；点“发送”后同样回到 `TEXTAREA`；流式期间 `streaming=true` 时输入框仍可聚焦/输入。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
 - `git status`：提交后干净；历史上唯一的未跟踪文件 `关于用户.txt` 已作为需求来源提交。
@@ -126,7 +128,7 @@
 
 - 第 1 步（已完成）：Tauri 壳开窗，WebView2 正常。
 - 第 2 步（已完成，选 Node sidecar）：发布版自带 Node 运行时 + `server/`，随机端口，数据在 `%LOCALAPPDATA%\PersonaHub\data`；源文件只在打包时复制。
-- 第 3 步：托盘、桌宠、开机自启已完成；安装包（NSIS 下载待网络恢复；已有便携包）、系统通知、全局快捷键待做。
+- 第 3 步：托盘、桌宠、开机自启、手动安装版（快捷方式）已完成；NSIS 安装包（下载待网络恢复）、系统通知、全局快捷键待做。
 - 浏览器版保留为 dev/preview；app 版和浏览器版共用同一套前端，不要复制两套 UI。
 - 正式分发前处理代码签名；本地未签名构建仍可能触发 SmartScreen/Defender。
 
@@ -155,7 +157,8 @@
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
 - **不要重新引入 Electron**：这台 Windows 11 26200 上本地未签名 dev Electron 连 `--version` 都返回 `STATUS_BREAKPOINT`；DSH 能跑是因为它是签名成品、自带运行时。最终桌面壳用 Tauri 或正式签名方案。
 - **Tauri 桌面壳已带 sidecar + 桌宠 + 托盘**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。系统通知、自启还没接。
-- **桌宠/托盘/开机自启**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`。点桌宠打开主窗口，拖动换位置。开机自启在托盘勾选；portable 首次运行会把注册表路径更新到当前 exe。
+- **桌宠/托盘/开机自启**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`，快捷方式图标在 `src-tauri/icons/pet.ico`。点桌宠打开主窗口，拖动换位置。开机自启在托盘勾选；portable 首次运行会把注册表路径更新到当前 exe。
+- **安装版/快捷方式**：已安装到 `%LOCALAPPDATA%\PersonaHub\app`，桌面和开始菜单有 `Persona Hub`；日常从快捷方式启动，不要用 `start-persona-hub-app.cmd`（开发用，关终端会结束）。更新后重跑 `scripts/install-windows.ps1`。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview` 和 `webview-pet`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。

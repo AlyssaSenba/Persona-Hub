@@ -152,7 +152,18 @@ Windows PowerShell 里把 `npm` 换成 `npm.cmd`。
 
 ### 8.4 桌面壳（Windows）
 
-**开发版**（复用浏览器版服务）：
+**安装成普通 app（日常用这个）**：
+
+```powershell
+npm run tauri build -- --no-bundle
+powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1 -Launch
+```
+
+- 安装到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面和开始菜单快捷方式；以后双击快捷方式，不需要终端。
+- 关闭主窗口 = 隐藏到托盘；托盘“退出”才结束；开机自启指向安装后的 exe。
+- 更新：重新构建后重跑 `scripts/install-windows.ps1`。
+
+**开发版**（只给开发用；关终端会结束）：
 
 1. 先确认本地服务在跑：`npm start`（终端 1；已有服务可跳过）。
 2. 双击根目录的 [`start-persona-hub-app.cmd`](../start-persona-hub-app.cmd)（会自动复用/启动 4173 服务，并打开 Tauri 窗口）。
@@ -165,7 +176,7 @@ npm run tauri build                 # 生成安装包
 npm run tauri build -- --no-bundle  # 只生成 exe，调试用
 ```
 
-- 生成后直接运行 `build\release\persona-hub.exe`（同目录要有 `app\` 资源）；安装包在 `build\release\bundle\`。
+- 生成后直接运行 `%LOCALAPPDATA%\PersonaHub\build\release\persona-hub.exe`（同目录要有 `app\` 资源）；安装包在 `build\release\bundle\`。
 - 安装包构建失败/不想等时：`%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（约 36MB）解压即可运行。
 - 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；改它下一轮生效。
 - 想沿用浏览器版的设置：把根目录 `config\` 和 `.env` 复制到 `%LOCALAPPDATA%\PersonaHub\data\`（发布版不会自动迁移，避免覆盖已有数据）。

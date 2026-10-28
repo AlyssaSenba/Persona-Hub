@@ -54,7 +54,8 @@
 | `npm run tauri build` | 发布版（安装包；首次需联网下载 NSIS） |
 | `start-persona-lab-web.cmd` | Windows 一键：装依赖 → 构建 → 启动 |
 | `start-persona-lab-web.sh` | Linux/macOS 一键：同上 |
-| `start-persona-hub-app.cmd` | Windows 一键：复用/启动 4173 服务 → 在工作区外构建并打开 Tauri 窗口 |
+| `start-persona-hub-app.cmd` | Windows 一键：复用/启动 4173 服务 → 在工作区外构建并打开 Tauri 窗口（开发用） |
+| `scripts/install-windows.ps1` | 安装到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面/开始菜单快捷方式 |
 
 环境变量：`PORT`（默认 `4173`）、`NO_OPEN=1`（不自动打开浏览器；自动打开在 Windows 用 `cmd /c start`、macOS 用 `open`、Linux 用 `xdg-open`，失败只打印网址）。
 
@@ -81,11 +82,13 @@ src/
 src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
   tauri.conf.json         窗口/资源打包/构建命令
   src/lib.rs              sidecar 启动、主窗口/桌宠/托盘、开机自启、数据目录
-  icons/pet.png           托盘图标
+  icons/pet.png           托盘/窗口图标
+  icons/pet.ico           快捷方式图标
   resources/app/          构建生成（git 忽略）：server、persona.md、renderer、node.exe
 scripts/
   build-app-resources.mjs 复制打包资源（源文件不动）
   copy-pet.mjs            构建时复制 pet.html/pet.webp 到 out/renderer
+  install-windows.ps1     安装到 LocalAppData + 桌面/开始菜单快捷方式
 vite.config.mts           前端构建
 config/                    运行时（git 忽略）：web-settings.json、persona-patches/*.json
 out/                       构建产物（git 忽略）
@@ -139,6 +142,8 @@ out/                       构建产物（git 忽略）
 桌宠/托盘：开发版和发布版都应出现 200×200 透明桌宠和托盘图标；关闭主窗口只隐藏，点桌宠恢复主窗口，拖动可换位置（均已验证）。桌宠默认放在右下角上方（1296,500），避免点击时命中 Windows 通知。时间提示词：临时脚本调用 `buildSystemPrompt`，确认含【当前时间】和真实本地时间。
 
 开机自启：设置里/托盘勾选后写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Persona Hub` 值（带 `--autostart`）；登录启动时主窗口隐藏、只显示桌宠。已用 release 验证注册值和 `--autostart` 隐藏主窗口。
+
+安装版：运行 `scripts/install-windows.ps1` 后，桌面/开始菜单快捷方式目标应为 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；从快捷方式启动不出现终端，关闭主窗口仍在托盘。
 
 ---
 
@@ -576,6 +581,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 ## 16. 打包与分发（进行中）
 
 - 当前运行方式：浏览器版 + Tauri 2 发布版；发布版内置 Node sidecar（`resources/app`），数据在 `%LOCALAPPDATA%\PersonaHub\data`。
+- 安装版：`scripts/install-windows.ps1` 把 exe + `app/` 复制到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面/开始菜单快捷方式；快捷方式直接启动 exe，不依赖终端。
 - 打包规则：`npm run build:app` 把 `persona.md`、`server/`、`src/shared/`、`out/renderer`、Node 运行时**复制**到 `src-tauri/resources/app`（git 忽略），不改仓库源文件；`persona.md` 首次运行再复制到 data 供直接编辑。
 - 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压可运行）；`--no-bundle` 的 exe + `app/` 资源已验证。
 - 桌宠：Tauri 透明置顶窗口（初版图标），点它打开主窗口，拖动换位置；关闭主窗口隐藏到托盘，托盘菜单显示/退出。
