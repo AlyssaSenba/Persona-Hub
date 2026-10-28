@@ -5,6 +5,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 struct Sidecar(Mutex<Option<Child>>);
@@ -68,15 +71,66 @@ fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn st
     Ok(format!("http://127.0.0.1:{port}"))
 }
 
+#[tauri::command]
+fn show_main(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "显示对话", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let icon = Image::from_bytes(include_bytes!("../icons/pet.png"))?;
+
+    TrayIconBuilder::new()
+        .icon(icon)
+        .tooltip("Persona Hub")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => show_main(app.clone()),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle().clone());
+            }
+        })
+        .build(app)?;
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![show_main])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             let root = app.path().local_data_dir()?.join("PersonaHub");
             let data_dir = root.join("data");
             let webview_dir = root.join("webview");
+            let pet_webview_dir = root.join("webview-pet");
             std::fs::create_dir_all(&data_dir)?;
             std::fs::create_dir_all(&webview_dir)?;
+            std::fs::create_dir_all(&pet_webview_dir)?;
 
             let url = if cfg!(debug_assertions) {
                 "http://127.0.0.1:4173".to_string()
@@ -85,7 +139,7 @@ pub fn run() {
             };
             let url: tauri::Url = url.parse()?;
 
-            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
                 .title("Persona Hub")
                 .inner_size(1100.0, 760.0)
                 .min_inner_size(860.0, 600.0)
@@ -107,6 +161,39 @@ pub fn run() {
                 let _ = restore.set_focus();
             });
             let _ = window.show();
+
+            let separator = if url.as_str().contains('?') { '&' } else { '?' };
+            let pet_url: tauri::Url = format!("{url}{separator}pet=1").parse()?;
+            let mut pet_builder = WebviewWindowBuilder::new(app, "pet", WebviewUrl::External(pet_url))
+                .title("Persona Hub Pet")
+                .inner_size(200.0, 200.0)
+                .resizable(false)
+                .decorations(false)
+                .transparent(true)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .shadow(false)
+                .focused(false);
+
+            if let Ok(Some(monitor)) = app.primary_monitor() {
+                let scale = monitor.scale_factor();
+                let width = monitor.size().width as f64 / scale;
+                let height = monitor.size().height as f64 / scale;
+                pet_builder = pet_builder.position(width - 220.0, height - 260.0);
+            }
+
+            #[cfg(windows)]
+            {
+                pet_builder = pet_builder.data_directory(pet_webview_dir);
+            }
+
+            let pet = pet_builder.build()?;
+            let _ = pet.show();
+
+            if let Err(error) = setup_tray(app) {
+                eprintln!("tray setup failed: {error}");
+            }
+
             Ok(())
         })
         .build(tauri::generate_context!())
