@@ -555,7 +555,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'GET' && p === '/api/weather/search') {
-    const places = await searchPlaces(url.searchParams.get('q') ?? '');
+    const places = await searchPlaces(DATA_DIR, url.searchParams.get('q') ?? '');
     json(res, 200, { places });
     return;
   }

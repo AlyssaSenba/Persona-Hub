@@ -53,7 +53,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || `请求失败（HTTP ${response.status}）`);
+    let message = text;
+    try {
+      const body = JSON.parse(text) as { error?: unknown };
+      if (typeof body.error === 'string') message = body.error;
+    } catch {
+      // 不是 JSON 就用原文
+    }
+    throw new Error(message || `请求失败（HTTP ${response.status}）`);
   }
   return (await response.json()) as T;
 }
