@@ -5,6 +5,7 @@
   "description": "Persona Lab — a small local tool to tune the AI companion's persona before building the full app.",
   "scripts": {
     "build": "vite build",
+    "build:app": "node scripts/build-app-resources.mjs",
     "start": "node --experimental-strip-types --no-warnings server/index.mts",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri"
