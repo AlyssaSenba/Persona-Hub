@@ -1,5 +1,6 @@
 import type { LabSettings, PersonaPatch, PublicSettings } from '@shared/types';
 import { familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
+import { WeatherSettings } from './WeatherSettings';
 
 interface Props {
   settings: PublicSettings;
@@ -315,6 +316,8 @@ export function SettingsModal(props: Props) {
             ) : null}
           </section>
 
+          <WeatherSettings />
+
           <section className="form-section">
             <h3>文件</h3>
             <p className="path-line" title={personaPath}>
@@ -325,7 +328,7 @@ export function SettingsModal(props: Props) {
         </div>
 
         <footer className="modal-foot">
-          <span className="hint">配置保存在项目的 config/ 目录。</span>
+          <span className="hint">人设保存在 config/；天气/提醒单独保存。</span>
           <div className="modal-foot-right">
             <button type="button" className="ghost" onClick={props.onClose}>
               取消

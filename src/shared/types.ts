@@ -82,6 +82,8 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
+  /** 主动消息（天气/饭点），不是用户发的。 */
+  proactive?: boolean;
 }
 
 export interface ChatSendInput {
@@ -138,6 +140,75 @@ export interface DebugRevertInput {
   patchId: string;
 }
 
+export interface WeatherPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+  country?: string;
+  admin1?: string;
+}
+
+export interface MealReminder {
+  enabled: boolean;
+  /** HH:MM；空字符串表示不提醒。 */
+  time: string;
+}
+
+export interface AppPreferences {
+  city: WeatherPlace | null;
+  weatherEnabled: boolean;
+  weatherAnnounce: boolean;
+  meals: {
+    breakfast: MealReminder;
+    lunch: MealReminder;
+    dinner: MealReminder;
+  };
+}
+
+export interface WeatherNow {
+  temperature: number;
+  apparent: number;
+  humidity: number;
+  wind: number;
+  code: number;
+  description: string;
+  isDay: boolean;
+}
+
+export interface WeatherDay {
+  date: string;
+  min: number;
+  max: number;
+  code: number;
+  description: string;
+  precipitationProbability: number;
+  sunrise?: string;
+  sunset?: string;
+}
+
+export interface WeatherHour {
+  time: string;
+  temperature: number;
+  code: number;
+  description: string;
+  precipitationProbability: number;
+}
+
+export interface WeatherReport {
+  place: WeatherPlace;
+  fetchedAt: string;
+  current: WeatherNow;
+  today: WeatherDay;
+  hourly: WeatherHour[];
+}
+
+export interface ProactiveMessage {
+  id: string;
+  kind: 'weather' | 'meal' | 'network' | 'system';
+  text: string;
+  createdAt: string;
+}
+
 export interface LabApi {
   getSettings(): Promise<PublicSettings>;
   saveSettings(input: SettingsSaveInput): Promise<PublicSettings>;
@@ -162,4 +233,10 @@ export interface LabApi {
     patches: PersonaPatch[];
   }>;
   listPatches(): Promise<PersonaPatch[]>;
+  getPreferences(): Promise<AppPreferences>;
+  savePreferences(input: AppPreferences): Promise<AppPreferences>;
+  searchPlaces(query: string): Promise<WeatherPlace[]>;
+  getWeather(force?: boolean): Promise<WeatherReport | null>;
+  getProactive(): Promise<ProactiveMessage[]>;
+  onProactiveEvent(callback: (message: ProactiveMessage) => void): () => void;
 }

@@ -941,3 +941,72 @@ button.small {
     max-width: 88%;
   }
 }
+/* ---- weather & reminders settings ---- */
+.inline-field {
+  display: flex;
+  gap: 8px;
+}
+
+.inline-field input {
+  flex: 1;
+}
+
+.place-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.place-item {
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 232, 201, 0.14);
+  background: rgba(255, 232, 201, 0.04);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.place-item:hover {
+  background: rgba(255, 232, 201, 0.1);
+}
+
+.prefs-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 10px 0;
+}
+
+.meal-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.meal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meal-row input[type='time'] {
+  width: 110px;
+}
+
+.prefs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.proactive-tag {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  color: var(--amber);
+  background: var(--amber-soft);
+}

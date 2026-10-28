@@ -10,6 +10,7 @@ import type {
   PersonaPatch,
   PersonaPatchProposal,
   PreviewResult,
+  ProactiveMessage,
   PublicSettings,
 } from '@shared/types';
 import { SettingsModal } from './components/SettingsModal';
@@ -39,6 +40,21 @@ function uid(): string {
 
 function timeLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}
+
+function proactiveMessages(current: ChatMessage[], items: ProactiveMessage[]): ChatMessage[] {
+  if (!items.length) return current;
+  const existing = new Set(current.map((message) => message.id));
+  const additions = items
+    .map((item) => ({
+      id: `proactive-${item.id}`,
+      role: 'assistant' as const,
+      content: item.text,
+      createdAt: item.createdAt,
+      proactive: true,
+    }))
+    .filter((message) => !existing.has(message.id));
+  return additions.length ? [...current, ...additions] : current;
 }
 
 export default function App() {
@@ -141,6 +157,25 @@ export default function App() {
       }
     });
     return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    window.lab
+      .getProactive()
+      .then((items) => {
+        if (mounted) setMessages((previous) => proactiveMessages(previous, items));
+      })
+      .catch(() => {
+        // 主动消息加载失败不影响聊天。
+      });
+    const unsubscribe = window.lab.onProactiveEvent((item) => {
+      setMessages((previous) => proactiveMessages(previous, [item]));
+    });
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -483,7 +518,10 @@ export default function App() {
                 }}
               >
                 <div className="message-meta">
-                  <span>{message.role === 'user' ? '你' : settings?.aiName || '他'}</span>
+                  <span>
+                    {message.role === 'user' ? '你' : settings?.aiName || '他'}
+                    {message.proactive ? <span className="proactive-tag">主动</span> : null}
+                  </span>
                   <span>{timeLabel(message.createdAt)}</span>
                 </div>
                 <div className="message-body">
