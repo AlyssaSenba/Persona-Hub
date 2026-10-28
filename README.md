@@ -53,6 +53,7 @@ powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1 -Launch
 ```
 
 - 安装到 `%LOCALAPPDATA%\PersonaHub\app`，创建**桌面快捷方式**和**开始菜单快捷方式**；以后双击快捷方式即可，不需要终端。
+- 首次安装会把仓库里的 `.env` 和 `config/` 复制到 `%LOCALAPPDATA%\PersonaHub\data`（已有数据不覆盖）；所以 Key 在仓库 `.env` 里也能直接用。
 - 关闭主窗口 = 隐藏到托盘；托盘菜单“退出”才真正结束；开机自启指向安装后的 exe。
 - 更新：重新构建后重跑 `scripts/install-windows.ps1`。
 
