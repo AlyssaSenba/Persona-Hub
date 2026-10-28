@@ -195,8 +195,10 @@ pub fn run() {
             };
             let url: tauri::Url = url.parse()?;
 
+            let main_icon = Image::from_bytes(include_bytes!("../icons/pet.png"))?;
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
                 .title("Persona Hub")
+                .icon(main_icon)?
                 .inner_size(1100.0, 760.0)
                 .min_inner_size(860.0, 600.0)
                 .center();
