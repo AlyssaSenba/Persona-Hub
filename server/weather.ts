@@ -4,6 +4,7 @@ import type { WeatherDay, WeatherHour, WeatherNow, WeatherPlace, WeatherReport }
 
 const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const NETWORK_TIMEOUT_MS = 8000;
 
 const WEATHER_CODES: Record<number, string> = {
   0: '晴',
@@ -40,16 +41,80 @@ export function describeWeather(code: number): string {
   return WEATHER_CODES[code] ?? '未知天气';
 }
 
-export async function searchPlaces(query: string): Promise<WeatherPlace[]> {
+const REGION_PREFIXES = [
+  '内蒙古',
+  '黑龙江',
+  '北京',
+  '上海',
+  '天津',
+  '重庆',
+  '河北',
+  '山西',
+  '辽宁',
+  '吉林',
+  '江苏',
+  '浙江',
+  '安徽',
+  '福建',
+  '江西',
+  '山东',
+  '河南',
+  '湖北',
+  '湖南',
+  '广东',
+  '海南',
+  '四川',
+  '贵州',
+  '云南',
+  '陕西',
+  '甘肃',
+  '青海',
+  '广西',
+  '西藏',
+  '宁夏',
+  '新疆',
+  '香港',
+  '澳门',
+  '台湾',
+];
+
+/** Open-Meteo 对“海南陵水”这种省+市写法常返回空；退回“陵水”再搜一次。 */
+function searchCandidates(query: string): string[] {
   const name = query.trim();
   if (!name) return [];
+  const candidates: string[] = [];
+  for (const prefix of REGION_PREFIXES) {
+    if (!name.startsWith(prefix) || name.length <= prefix.length) continue;
+    const rest = name
+      .slice(prefix.length)
+      .replace(/^(省|市|自治区|壮族自治区|回族自治区|维吾尔自治区)/, '')
+      .trim();
+    if (rest && rest !== name && !candidates.includes(rest)) candidates.push(rest);
+  }
+  if (!candidates.includes(name)) candidates.push(name);
+  const withoutSuffix = name.replace(/(省|市|县|区|自治县|自治州)$/, '').trim();
+  if (withoutSuffix && withoutSuffix !== name && !candidates.includes(withoutSuffix)) {
+    candidates.push(withoutSuffix);
+  }
+  return candidates;
+}
+
+async function geocode(query: string): Promise<WeatherPlace[]> {
   const url = new URL(GEOCODE_URL);
-  url.searchParams.set('name', name);
+  url.searchParams.set('name', query);
   url.searchParams.set('count', '6');
   url.searchParams.set('language', 'zh');
   url.searchParams.set('format', 'json');
-  const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
-  if (!response.ok) throw new Error(`天气定位失败（${response.status}）`);
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS) });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new Error('搜索超时，请检查网络后重试。');
+    }
+    throw new Error('搜索失败，请检查网络后重试。');
+  }
+  if (!response.ok) throw new Error(`天气定位失败（HTTP ${response.status}）`);
   const data = (await response.json()) as {
     results?: Array<{
       name: string;
@@ -68,6 +133,83 @@ export async function searchPlaces(query: string): Promise<WeatherPlace[]> {
   }));
 }
 
+export async function searchPlaces(dataDir: string, query: string): Promise<WeatherPlace[]> {
+  const raw = query.trim();
+  if (!raw) return [];
+  const candidates = searchCandidates(raw);
+  const cache = readPlacesCache(dataDir);
+  for (const candidate of candidates) {
+    const cached = cache[candidate];
+    if (cached?.length) return cached;
+  }
+
+  const seen = new Set<string>();
+  let lastError: Error | null = null;
+  for (const candidate of candidates) {
+    let places: WeatherPlace[];
+    try {
+      places = await geocodeWithRetry(candidate);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      continue;
+    }
+    const fresh = places.filter((place) => {
+      const key = `${place.latitude},${place.longitude}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (fresh.length) {
+      cache[raw] = fresh;
+      for (const item of candidates) cache[item] = fresh;
+      writePlacesCache(dataDir, cache);
+      return fresh;
+    }
+  }
+  if (lastError) throw lastError;
+  return [];
+}
+
+async function geocodeWithRetry(query: string): Promise<WeatherPlace[]> {
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await geocode(query);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+  }
+  throw lastError ?? new Error('搜索失败，请稍后重试。');
+}
+
+export function placesCacheFile(dataDir: string): string {
+  return path.join(dataDir, 'cache', 'places.json');
+}
+
+export function readPlacesCache(dataDir: string): Record<string, WeatherPlace[]> {
+  try {
+    const file = placesCacheFile(dataDir);
+    if (!fs.existsSync(file)) return {};
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, WeatherPlace[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePlacesCache(dataDir: string, cache: Record<string, WeatherPlace[]>): void {
+  try {
+    const file = placesCacheFile(dataDir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
+  } catch {
+    // 缓存写失败不影响搜索。
+  }
+}
+
 export async function fetchWeather(place: WeatherPlace): Promise<WeatherReport> {
   const url = new URL(FORECAST_URL);
   url.searchParams.set('latitude', String(place.latitude));
@@ -84,8 +226,16 @@ export async function fetchWeather(place: WeatherPlace): Promise<WeatherReport> 
   url.searchParams.set('timezone', 'auto');
   url.searchParams.set('forecast_days', '2');
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`天气请求失败（${response.status}）`);
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS) });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new Error('天气请求超时，请稍后重试。');
+    }
+    throw new Error('天气请求失败，请检查网络后重试。');
+  }
+  if (!response.ok) throw new Error(`天气请求失败（HTTP ${response.status}）`);
   const data = (await response.json()) as {
     current: {
       time: string;
