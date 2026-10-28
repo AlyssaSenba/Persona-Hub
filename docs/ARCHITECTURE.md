@@ -28,13 +28,13 @@
    开发：项目根目录；发布：%LOCALAPPDATA%\PersonaHub\data
 ```
 
-**一句话**：窗口只做 UI；模型调用、文件读写、API Key 都在本地 Node 服务里；服务只监听回环地址。开发版由外部 `npm start` 提供 4173 服务；发布版由 Tauri 启动 `resources/app` 里的 Node sidecar（随机端口），退出时一并结束。前端只有一套：主窗口和透明桌宠窗口共用同一构建，桌宠点一下打开主窗口；关闭主窗口隐藏到托盘。
+**一句话**：窗口只做 UI；模型调用、文件读写、API Key 都在本地 Node 服务里；服务只监听回环地址。开发版由外部 `npm start` 提供 4173 服务；发布版由 Tauri 启动 `resources/app` 里的 Node sidecar（随机端口），退出时一并结束。主窗口是 React 构建；桌宠是独立静态页（Tauri 本地资源），点一下打开主窗口；关闭主窗口隐藏到托盘。
 
 ## A2. 技术栈与平台
 
 | 层 | 选型 |
 |---|---|
-| 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`） |
+| 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`）；桌宠是独立静态页 `src/pet/pet.html` |
 | 构建 | Vite 8（`vite.config.mts`，输出 `out/renderer`） |
 | 桌面壳 | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；主窗口 + 透明桌宠 + 托盘；发布版内置 Node 24 sidecar |
 | 服务 | Node ≥ 22，`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
@@ -68,14 +68,14 @@ server/
   topics.ts                “挑话题”的随机方向与触发判断（wantsTopic）
 src/
   shared/types.ts          前后端共享类型（LabApi、设置、patch、事件）
+  pet/pet.html             透明桌宠页（本地 Tauri 资源，内联脚本）
   renderer/
     index.html
     src/
       main.tsx             入口，挂载 window.lab
       webLab.ts            LabApi 的 HTTP 实现（含 SSE 解析）
       App.tsx              聊天界面、安全词/快捷键、调试入口
-      Pet.tsx              透明桌宠窗口（?pet=1）
-      assets/pet.webp      桌宠图标（初版图标缩放）
+      assets/pet.webp      桌宠图标源文件（构建时复制到 out）
       components/          SettingsModal、DebugModal
       styles.css
 src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
@@ -85,6 +85,7 @@ src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
   resources/app/          构建生成（git 忽略）：server、persona.md、renderer、node.exe
 scripts/
   build-app-resources.mjs 复制打包资源（源文件不动）
+  copy-pet.mjs            构建时复制 pet.html/pet.webp 到 out/renderer
 vite.config.mts           前端构建
 config/                    运行时（git 忽略）：web-settings.json、persona-patches/*.json
 out/                       构建产物（git 忽略）
@@ -135,7 +136,7 @@ out/                       构建产物（git 忽略）
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版 `npm run tauri build -- --no-bundle` 后运行 `build\release\persona-hub.exe`，应能自动拉起 sidecar、开窗并加载 UI。已验证两者；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
-桌宠/托盘：开发版应出现 200×200 透明桌宠和托盘图标；关闭主窗口只隐藏，点桌宠恢复主窗口，拖动可换位置（均已验证）。时间提示词：临时脚本调用 `buildSystemPrompt`，确认含【当前时间】和真实本地时间。
+桌宠/托盘：开发版和发布版都应出现 200×200 透明桌宠和托盘图标；关闭主窗口只隐藏，点桌宠恢复主窗口，拖动可换位置（均已验证）。桌宠默认放在右下角上方（1296,500），避免点击时命中 Windows 通知。时间提示词：临时脚本调用 `buildSystemPrompt`，确认含【当前时间】和真实本地时间。
 
 ---
 
