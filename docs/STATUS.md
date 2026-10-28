@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-29（最新：修复 sidecar 黑窗、安装版 Key/单实例；安装版可用）
+> 更新时间：2026-10-29（最新：天气 + 设置页（城市/饭点）已实现；网络、桌宠气泡待接）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）
 
@@ -25,6 +25,8 @@
 - 安装版数据/Key：首次安装把仓库 `.env` 和 `config/` 复制到 `%LOCALAPPDATA%\PersonaHub\data`（已有不覆盖）；Key 从 `data\.env` 实时读取。只把 Key 放仓库 `.env` 时，安装版会显示演示模式。
 - 单实例：`tauri-plugin-single-instance`，第二次启动只唤起已有主窗口，不再开第二个 sidecar/端口。
 - 无黑窗：sidecar 的 `node.exe` 用 Windows `CREATE_NO_WINDOW` 启动，不再弹控制台窗口。
+- 天气/提醒：设置页“天气与提醒”手动搜索城市（不自动定位）；Open-Meteo current/daily/hourly；07:30 早报、12:00/18:00 对比变化后播报；饭点默认 07:30/12:00/17:30，可开关/改时间。
+- 主动消息：写入 `data/proactive.json`（最近 100 条），`/api/events` SSE 推给主窗口，加载时补历史并标“主动”；桌宠气泡尚未接。
 - 时间上下文：每轮系统提示词注入本机日期、星期、时:分、时区、时段；只作背景，不主动报时，不拿时间推断用户行为。
 - 人设调试：自然语言指令 → patch 提案 → 预览 → 应用 / 停用 / 重新启用。
 - Electron 已移除：不再有 Electron 运行时、主进程/preload、`electron-vite` 配置和依赖。
@@ -85,6 +87,10 @@
 - 安装版 Key：把仓库 `.env`/`config` 复制到 data 后，`GET /api/settings` 返回 `aiName=Owl`、`demoMode=false`、`hasApiKey=true`、`keySource=env`；真实 DeepSeek 流式请求返回 chunks + done。
 - 单实例：启动第二次 `persona-hub.exe` 后进程数仍为 1，未新建 sidecar；`Failed to fetch` 的两个实例/端口错位场景不再出现。
 - 无黑窗：安装版启动后枚举可见 `ConsoleWindowClass` 为 0；sidecar `node.exe` 的 `MainWindowTitle` 为空，不再弹控制台。
+- 天气：`/api/weather/search?q=北京` 返回地点；保存后 `/api/weather?force=1` 返回北京 8℃ 晴、今天 6–17℃、降水概率 0%。
+- 天气聊天：真实模型回答“北京现在 8℃，晴，体感 6℃，湿度 77%…”，确认【当前天气】注入生效。
+- 饭点：把午饭时间设为当前分钟后，scheduler 在 20 秒内写入 proactive，`/api/proactive` 可读到“先去吃饭”。
+- 设置页（无头 Edge）：能打开“天气与提醒”，显示“未选择（不会自动定位）”，城市只来自手动搜索。
 - 输入框焦点回归（无头 Edge + 4199 演示实例）：Enter 发送后 `activeElement=TEXTAREA`、消息 2 条；点“发送”后同样回到 `TEXTAREA`；流式期间 `streaming=true` 时输入框仍可聚焦/输入。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
 - `git status`：提交后干净；历史上唯一的未跟踪文件 `关于用户.txt` 已作为需求来源提交。
@@ -138,14 +144,11 @@
 - 浏览器版保留为 dev/preview；app 版和浏览器版共用同一套前端，不要复制两套 UI。
 - 正式分发前处理代码签名；本地未签名构建仍可能触发 SmartScreen/Defender。
 
-### 2.4 天气 / 网络 / 主动消息（已定，下一步实现）
+### 2.4 天气 / 网络 / 主动消息（天气已实现，网络/桌宠气泡待接）
 
-- 范围：只读网络状态 + 天气；不做新闻、搜索、局域网设备。
-- 天气：手动选城市；Open-Meteo；07:00 / 12:00 / 18:00 各拉一次“每日 + 逐小时”，早上 07:30 播报；之后与上次快照对比，有变化才播报；用户问当前天气直接答；失败就静默，不编。
-- 网络：30 秒检测，连续 2 次失败才算断；只在“断/恢复”时播报。
-- 时间：早饭 07:30、午饭 12:00、晚饭 17:30（设置里可关、可调）；到点只说“到饭点了”，不猜吃没吃，不做久坐/手机提醒。
-- 主动消息：桌宠气泡 + 写入聊天记录；不没话找话；同一条触发每天最多一次。
-- 记忆暂不接入；快捷词“天气/开始专注/记忆”先做空壳：有天气数据就回天气，其余输出空白，不打开模块。
+- 已完成：手动选城市；Open-Meteo；07:30 早报、12:00/18:00 对比变化后播报；用户问当前天气直接答；失败静默；饭点 07:30/12:00/17:30 可开关/改时间；主动消息写入 `proactive.json` + SSE + 主窗口聊天记录。
+- 待接：网络状态（30 秒检测，连续 2 次失败才算断，只在断/恢复时播报）；桌宠气泡（现在主动消息只进主窗口记录）；快捷词“天气/开始专注/记忆”空壳。
+- 记忆暂不接入。
 
 ### 2.5 P1 完整 app
 
@@ -167,6 +170,8 @@
 - **安装版/快捷方式**：已安装到 `%LOCALAPPDATA%\PersonaHub\app`，桌面和开始菜单有 `Persona Hub`；日常从快捷方式启动，不要用 `start-persona-hub-app.cmd`（开发用，关终端会结束）。更新后重跑 `scripts/install-windows.ps1`。
 - **安装版 Key / `Failed to fetch`**：安装版只读 `data\.env`，不读仓库根 `.env`；安装脚本首次会复制，已装过的需要手动把 `.env` 复制到 `data\.env`。`Failed to fetch` 当时是两个实例/端口错位，已加单实例；如果再现，先看 `data\logs\sidecar.log` 的端口和 `netstat`。
 - **不要看到黑窗**：侧车 `node.exe` 启动时带 `CREATE_NO_WINDOW`；如果你看到控制台窗口，说明跑的是旧安装/开发版，重新安装或从桌面快捷方式启动。
+- **天气城市**：只由你在设置里手动搜索选择，不自动定位、不读 IP；未选城市时不请求天气；失败静默，不编造。
+- **主动消息**：只在 app/sidecar 运行时触发（含桌宠常驻）；托盘退出后不播报。现在写进主窗口聊天记录，桌宠气泡还没接。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview` 和 `webview-pet`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。

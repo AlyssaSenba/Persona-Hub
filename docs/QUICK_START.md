@@ -74,7 +74,7 @@ config/
 
 - `config/` 不进 Git；备份直接复制它即可。浏览器版读取仓库里的 `persona.md`，不会改它。
 - 请在项目根目录启动服务，否则会在别处生成 `config/`。
-- 桌面发布版在 **`%LOCALAPPDATA%\PersonaHub\`** 下集中放：`data\`（`persona.md`、`config\`、`.env`、`logs\`）、`build\`（构建产物）、`webview\`（WebView2 缓存）；都不在仓库里。
+- 桌面发布版在 **`%LOCALAPPDATA%\PersonaHub\`** 下集中放：`data\`（`persona.md`、`config\`、`.env`、`logs\`、`cache\`、`proactive.json`）、`build\`（构建产物）、`webview\`/`webview-pet\`（WebView2 缓存）；都不在仓库里。
 - 打包只复制、不改源文件：`persona.md`、`server/`、`src/shared/`、`out/renderer` 和 Node 运行时复制到 `src-tauri/resources/app`（已 gitignore）。改默认人设 → 改仓库 `persona.md` 再打包；改已安装的 → 直接改 `data\persona.md`，下一轮生效。
 - 完整 app（P1+）计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`，同样不进 Git。
 
@@ -162,6 +162,7 @@ powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1 -Launch
 - 安装到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面和开始菜单快捷方式；以后双击快捷方式，不需要终端。
 - 首次安装会把仓库 `.env` 和 `config/` 复制到 `%LOCALAPPDATA%\PersonaHub\data`（已有不覆盖），Key 在仓库 `.env` 里也能直接用。
 - 已经装过、但界面显示“演示模式”：把仓库 `.env` 复制到 `%LOCALAPPDATA%\PersonaHub\data\.env`，重启 app。
+- 天气与提醒：设置 → “天气与提醒”，手动搜索城市（不自动定位），保存后才会查天气；可改早饭/午饭/晚饭时间。
 - 关闭主窗口 = 隐藏到托盘；托盘“退出”才结束；开机自启指向安装后的 exe。
 - 更新：重新构建后重跑 `scripts/install-windows.ps1`。
 
@@ -235,6 +236,8 @@ A：设计上不允许。所有行动必须来自行动账本；没有记录就�
 | 桌面壳窗口空白 / 加载失败（开发版） | 4173 服务没启动 | 先 `npm start`，再重开窗口 |
 | 发布版窗口空白 / sidecar 没起来 | Node 运行时或资源缺失 | 看 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`；确认 `build\release\app\` 完整 |
 | 关闭窗口后程序还在 | 正常：主窗口隐藏到托盘，桌宠还在 | 托盘菜单“退出”才会真正结束 |
+| 天气一直没数据 | 没选城市 / 城市保存失败 / 网络不通 | 设置 → 天气与提醒，手动搜城市并保存；看 `data\cache\weather.json` |
+| 地区不是我选的 | 不会自动定位；只认设置里手动选的城市 | 在设置里重新搜索/清除城市 |
 | `tauri build` 生成安装包时卡住 | 首次要下载 NSIS，GitHub 网络不通 | 先用 `--no-bundle` 生成 exe；网络恢复后重试安装包 |
 | 端口被占用 | 4173 已有进程 | 换端口：`PORT=5000 npm start` |
 | 浏览器没自动打开 | 无图形界面 / 缺 `xdg-open` | 手动访问 `http://127.0.0.1:4173` |

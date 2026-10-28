@@ -19,8 +19,10 @@
 │  开发：外部 npm start（项目根目录）             │
 │  发布：Tauri 启动内置 sidecar（随机端口）       │
 │  /api/*  设置 · 聊天(SSE) · 调试 patch · health │
+│          preferences · weather · proactive/events │
 │  静态托管 renderer/                            │
 │  server/persona.ts  提示词组装                 │
+│  weather / scheduler / proactive  天气与提醒    │
 │  DeepSeek 调用（fetch，流式 / 非流式）          │
 └───────────────┬──────────────────────────────┘
                 │
@@ -67,6 +69,10 @@ server/
   index.mts                HTTP 服务、路由、DeepSeek 调用、patch 存取
   persona.ts               系统提示词 / patch 提案提示词 / 预览提示词
   topics.ts                “挑话题”的随机方向与触发判断（wantsTopic）
+  preferences.ts           城市/天气开关/饭点设置
+  weather.ts               Open-Meteo 地理编码、天气缓存与提示词
+  scheduler.ts             早报/天气变化/饭点定时器
+  proactive.ts             主动消息存储 + SSE 订阅
 src/
   shared/types.ts          前后端共享类型（LabApi、设置、patch、事件）
   pet/pet.html             透明桌宠页（本地 Tauri 资源，内联脚本）
@@ -104,11 +110,12 @@ out/                       构建产物（git 忽略）
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
 - 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\PersonaHub\webview`（主窗口）和 `webview-pet`（桌宠）；构建产物在工作区外的 `%LOCALAPPDATA%\PersonaHub\build`。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
+- 天气/提醒：城市和饭点存 `config/preferences.json`；天气缓存 `data/cache/weather.json`；主动消息 `data/proactive.json`（最近 100 条）；定时状态 `config/scheduler-state.json`。城市只由用户手动选择，不读 IP/系统定位。
 
 ## A5. 聊天流程
 
 1. UI 调用 `window.lab.sendChat`，`POST /api/chat`，响应为 SSE。
-2. 服务端用 `persona.md` + 设置（含用户资料）+ 已启用 patch 组装系统提示词（`buildSystemPrompt`），拼上最近 20 条历史（过滤 `[错误]` 开头的消息）。提示词含【当前时间】：本机日期、星期、时:分、时区和时段；每轮重建，但只作为背景，不主动报时、不推断用户行为。资料段只列已填项，并附“不是记忆、没填不要猜、对话中改了就以最新说法为准”的规则。
+2. 服务端用 `persona.md` + 设置（含用户资料）+ 已启用 patch 组装系统提示词（`buildSystemPrompt`），拼上最近 20 条历史（过滤 `[错误]` 开头的消息）。提示词含【当前时间】：本机日期、星期、时:分、时区和时段；每轮重建，但只作为背景，不主动报时、不推断用户行为。如果设置了城市并取到天气，还含【当前天气】（现在/今天/未来几小时）；没有数据时明确写“没有可用数据、不要编造”。资料段只列已填项，并附“不是记忆、没填不要猜、对话中改了就以最新说法为准”的规则。
 3. 演示模式或未配置 Key：本地 `demoReply` 逐字符块推送；否则 `streamDeepSeek` 转发 DeepSeek 流。
 4. 事件 `chunk` / `done` / `error` 逐条推给 UI；`POST /api/cancel` 通过 `AbortController` 中止；客户端断开也会中止。
 5. 对话中修改资料只影响本会话（提示词每轮重建）；持久化要回设置页保存——P0.5 没有工具调用，模型无法写设置。
@@ -125,7 +132,16 @@ out/                       构建产物（git 忽略）
 - 重新启用：`POST /api/debug/activate` 把 id 加回；设置页列出已停用的 patch，可一键恢复，避免“回滚即永久丢失”。
 - 提案提示词（`server/persona.ts`）要求 patch 只调语气、称呼、情绪、主动性等，不得改安全 / 内容 / 危机 / 能力边界；这是提示词层面的约束，服务端没有字段白名单校验。
 
-## A7. 安全现状
+## A7. 天气、饭点与主动消息
+
+- 城市：设置页手动搜索（Open-Meteo geocoding），存 `config/preferences.json`；不自动定位、不读 IP/系统定位。
+- 天气：Open-Meteo current/daily/hourly；缓存 `data/cache/weather.json`；每轮聊天注入【当前天气】；未设城市时提示词明确“没有数据，不要编”。
+- 播报：sidecar 内 scheduler 每 20 秒检查；07:30–10:00 早报一次；12:00/18:00 拉取并和上次快照对比，只有下雨/温度≥3℃/降水概率≥30% 变化才播报；失败静默。
+- 饭点：默认 07:30 / 12:00 / 17:30，可在设置里开关/改时间；到点只说到点，不猜吃没吃。
+- 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。桌宠气泡尚未接。
+- 触发只在 app/sidecar 运行时发生；托盘退出后不播报。
+
+## A8. 安全现状
 
 - 只监听 `127.0.0.1`；未做鉴权，**不要用反向代理 / 端口转发暴露到局域网或公网**。
 - 静态文件托管有路径穿越校验；请求体上限 5 MB。
@@ -133,7 +149,7 @@ out/                       构建产物（git 忽略）
 - 前端 CSP 在 `src/renderer/index.html`，仅允许同源和 `localhost` 连接。
 - 完整的安全设计（路径守卫、prompt injection、工具确认）属规划，见 [SECURITY](SECURITY.md)。
 
-## A8. 验证方式
+## A9. 验证方式
 
 当前没有自动化测试。改动后至少执行：`npm run typecheck`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料）和调试 patch 流程。改动服务端逻辑时，可用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start` 起第二个实例做往返验证，不要动正在用的 `config/`。
 
@@ -146,6 +162,8 @@ out/                       构建产物（git 忽略）
 安装版：运行 `scripts/install-windows.ps1` 后，桌面/开始菜单快捷方式目标应为 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；从快捷方式启动不出现终端，关闭主窗口仍在托盘。
 
 安装版数据：安装脚本首次把仓库 `.env`/`config` 复制到 `data`（已有不覆盖）；安装版只读 `data\.env`。单实例：第二次启动只唤起已有主窗口，不会起第二个 sidecar。已用 `/api/settings`（`demoMode=false`、`hasApiKey=true`）和真实 DeepSeek 流式请求验证。sidecar 的 `node.exe` 用 `CREATE_NO_WINDOW` 启动，启动时不应出现控制台窗口。
+
+天气/提醒：`/api/weather/search?q=北京` 返回地点，保存后 `/api/weather?force=1` 返回真实 current/today；聊天问“现在天气”会按注入数据回答。把午饭时间设成当前分钟后，scheduler 在 20 秒内写 `proactive`，`/api/proactive` 能读到。设置页“天气与提醒”显示“未选择（不会自动定位）”。
 
 ---
 

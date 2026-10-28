@@ -7,7 +7,8 @@
 **P0.5 人设调试器已实现；Tauri 2 桌面壳已内置 Node sidecar，可独立运行；完整 app 仍在设计阶段。**
 
 - 已实现：本地 Node 服务 + 浏览器界面的独立人设调试器（聊天、设置、安全词、patch 预览/回滚、用户资料字段），Windows / Linux 通用。
-- 已实现（Windows）：Tauri 2 桌面壳 + 内置 Node sidecar + 透明桌宠 + 托盘；发布版自包含，数据在 `%LOCALAPPDATA%\PersonaHub\data`；开发版仍复用外部 4173 服务。
+- 已实现（Windows）：Tauri 2 桌面壳 + 内置 Node sidecar + 透明桌宠 + 托盘 + 开机自启；发布版自包含，数据在 `%LOCALAPPDATA%\PersonaHub\data`；开发版仍复用外部 4173 服务。
+- 已实现：天气（手动选城市、Open-Meteo、早报/变化播报）和饭点提醒；设置页可改城市与时间。
 - 未实现：记忆、日程、专注、外语、心理、游戏等完整模块。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
 
@@ -73,6 +74,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 - 窗口加载 `http://127.0.0.1:<随机端口>`，该服务由 app 自己启动，退出时一起结束。
 - 桌宠：透明置顶小窗（初版图标），点它打开/聚焦聊天，拖动可以换位置。关闭主窗口只是**隐藏到托盘**，托盘菜单可“显示对话”或“退出”。
 - 开机自启动：发布版首次运行默认开启；托盘菜单勾选/取消；登录启动只显示桌宠和托盘，不弹主窗口。
+- 天气与提醒：设置 → “天气与提醒”里**手动搜索城市**（不自动定位）；可开关天气/播报，改早饭/午饭/晚饭时间。城市为空时不会请求天气，也不会编。
 - 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；直接改这个文件，下一轮聊天生效，不用重新打包。
 - 设置、patch 在 `data\config\`；Key 可放 `data\.env`，或在设置页临时填；日志在 `data\logs\sidecar.log`。
 - 打包时**只复制、不改源文件**：`persona.md`、`server/`、`src/shared/`、`out/renderer` 和 Node 运行时会复制到 `src-tauri/resources/app`（已 gitignore），仓库里的源文件保持可编辑。
@@ -158,7 +160,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 
 **计划（P1+，均未锁定，搭骨架前先做最小验证）**
 
-- 桌面能力：托盘、开机自启、系统通知（P1；壳已用 Tauri，能力待接）
+- 桌面能力：系统通知（P1，待接）；托盘/开机自启已接。
 - 数据：Markdown（记忆真相源）+ SQLite（结构化数据与索引，驱动待验证）
 - UI：Tailwind CSS + shadcn/ui + Motion；状态：Zustand
 - 编排：Vercel AI SDK + 自建 DeepSeek 适配层
@@ -172,7 +174,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 
 ```text
 Persona-Hub/
-  config/        运行时配置（当前：web-settings.json、persona-patches/；不含 Key）
+  config/        运行时配置（web-settings、persona-patches、preferences、autostart；不含 Key）
   .env           本地密钥（gitignored）
   .env.example   密钥模板（可提交）
   persona.md     人设（只读；应用读取它作为核心人设）
@@ -190,11 +192,12 @@ Persona-Hub/
 ```text
 PersonaHub/
   build/     Rust 构建产物（开发/打包）
-  data/      发布版运行数据：persona.md、config/、.env、logs/
-  webview/   WebView2 缓存
+  data/      发布版运行数据：persona.md、config/、.env、logs/、cache/、proactive.json
+  webview/   WebView2 缓存（主窗口）
+  webview-pet/ 桌宠 WebView2 缓存
 ```
 
-`data/persona.md` 是首次运行从包内复制出来的可编辑副本；改它下一轮生效。`data/config/` 和 `data/.env` 同理，不会回写仓库。
+`data/persona.md` 是首次运行从包内复制出来的可编辑副本；改它下一轮生效。`data/config/` 和 `data/.env` 同理，不会回写仓库。天气城市/饭点在 `data/config/preferences.json`，天气缓存 `data/cache/weather.json`，主动消息 `data/proactive.json`。
 
 P1+ 计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`。
 `config/`、`data/`、`memory/`、`backups/`、`out/`、`.env` 已在 `.gitignore` 中排除，避免隐私进入 Git。
