@@ -31,6 +31,7 @@ import { ensureWeather, searchPlaces, weatherPrompt } from './weather.ts';
 import { ProactiveStore } from './proactive.ts';
 import { startScheduler } from './scheduler.ts';
 import { startNetworkMonitor } from './network.ts';
+import { ScheduledStore, handleSchedulingMessage, startScheduledMessages } from './scheduled.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -51,6 +52,7 @@ const RENDERER_DIR = path.resolve(
 );
 const PARENT_PID = Number(process.env.PERSONA_PARENT_PID) || 0;
 const proactiveStore = new ProactiveStore(path.join(DATA_DIR, 'proactive.json'));
+const scheduledStore = new ScheduledStore(path.join(DATA_DIR, 'scheduled.json'));
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -270,6 +272,9 @@ function activatePatch(patchId: string): LabSettings {
 }
 
 function demoReply(text: string): string {
+  if (/主动.*消息|定时.*消息|能.*提醒/.test(text)) {
+    return '可以。你说“30 分钟后提醒我喝水”，我就让应用到点给你弹一条；我自己不会定时醒来。';
+  }
   if (/累|疲惫|困|加班/.test(text)) return '嗯，辛苦了。先歇着，不用急着回我。';
   if (/哄|抱|安慰/.test(text)) return '好啊。想听正经的，还是想听我瞎说？';
   if (/喜欢|爱|想你/.test(text)) return '喜欢。但我不太会用人类那套说法包装它。你在我这儿很重要，这是真的。';
@@ -433,6 +438,19 @@ function sse(res: http.ServerResponse, data: unknown): void {
   res.write(`data: ${JSON.stringify(data)}\n\n`);
 }
 
+/** 本地生成的短回复（演示模式 / 定时确认），不经过模型。 */
+async function streamLocalText(
+  res: http.ServerResponse,
+  signal: AbortSignal,
+  text: string,
+): Promise<void> {
+  for (let index = 0; index < text.length; index += 2) {
+    if (signal.aborted) break;
+    sse(res, { type: 'chunk', text: text.slice(index, index + 2) });
+    await delay(16);
+  }
+}
+
 function mimeType(file: string): string {
   const ext = path.extname(file).toLowerCase();
   return (
@@ -470,12 +488,21 @@ function serveStatic(res: http.ServerResponse, pathname: string): void {
 }
 
 async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, input: ChatSendInput): Promise<void> {
+  // 先在本地处理“30 分钟后提醒我”这类请求；成功时直接确认，不调模型，避免模型
+  // 一边说“我做不到”一边应用其实已经排好了。
+  let scheduling: { reply: string } | null = null;
+  try {
+    scheduling = handleSchedulingMessage(input.text, scheduledStore);
+  } catch {
+    scheduling = { reply: '这次没安排上，稍后再试。' };
+  }
+
   const settings = loadSettings();
   const key = resolveApiKey().key;
   const persona = getPersonaText().text;
   const preferences = loadPreferences(CONFIG_DIR);
   const weather =
-    key && !settings.demoMode && preferences.weatherEnabled && preferences.city
+    !scheduling && key && !settings.demoMode && preferences.weatherEnabled && preferences.city
       ? await ensureWeather(DATA_DIR, preferences.city)
       : null;
   const weatherLines = weather ? weatherPrompt(weather) : undefined;
@@ -491,13 +518,10 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
   });
 
   try {
-    if (!key || settings.demoMode) {
-      const reply = demoReply(input.text);
-      for (let index = 0; index < reply.length; index += 2) {
-        if (controller.signal.aborted) break;
-        sse(res, { type: 'chunk', text: reply.slice(index, index + 2) });
-        await delay(24);
-      }
+    if (scheduling) {
+      await streamLocalText(res, controller.signal, scheduling.reply);
+    } else if (!key || settings.demoMode) {
+      await streamLocalText(res, controller.signal, demoReply(input.text));
     } else {
       const topicHint = wantsTopic(input.text) ? randomTopicHint() : undefined;
       const messages = [
@@ -769,3 +793,4 @@ server.listen(PORT, '127.0.0.1', () => {
 
 startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore });
 startNetworkMonitor({ configDir: CONFIG_DIR, store: proactiveStore });
+startScheduledMessages({ store: scheduledStore, proactive: proactiveStore });
