@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-29（最新：设置左模块/右详情；主题主色现在驱动整页背景/面板/边框/文字）
+> 更新时间：2026-10-29（最新：外观主题完整落地：整页主色混色 + preferences 持久化；下一步记忆/“被看见”）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）
 
@@ -31,7 +31,7 @@
 - 网络状态：30 秒探测，连续 2 次失败才算断，只在断/恢复时播报；设置里可关。
 - 快捷词：`天气` 直接回真实天气；`开始专注`/`记忆` 只留用户消息，不回复、不打开模块。
 - 设置页：左侧 8 个模块（人设/关于你/模型/天气与提醒/外观/patch/调试/文件），右侧只显示当前详情；顶部/底部固定，不再上下长划。
-- 外观：亮/暗 + 6 个预设主色（琥珀金、雾蓝、鼠尾草、灰粉、薰衣草、珊瑚）；主色会混入背景、面板、边框、正文/标题颜色，整页氛围跟着变，不只是按钮；即时预览，localStorage 记住；桌宠气泡保持深色。
+- 外观：亮/暗 + 6 个预设主色（琥珀金、雾蓝、鼠尾草、灰粉、薰衣草、珊瑚）；主色会混入背景、面板、边框、正文/标题颜色，整页氛围跟着变，不只是按钮；即时预览；主题存 `data/config/preferences.json` 的 `theme`，localStorage/启动注入兜底；桌宠气泡保持深色。
 - 时间上下文：每轮系统提示词注入本机日期、星期、时:分、时区、时段；只作背景，不主动报时，不拿时间推断用户行为。
 - 人设调试：自然语言指令 → patch 提案 → 预览 → 应用 / 停用 / 重新启用。
 - Electron 已移除：不再有 Electron 运行时、主进程/preload、`electron-vite` 配置和依赖。
@@ -50,7 +50,7 @@
 - 家人称呼：关系为“家人”时设置页出现“他该叫你什么”子选项（妈妈/爸爸/姐姐/哥哥/妹妹/弟弟/女儿/儿子/自定义），选项按用户性别筛选，性别不填或“无性别”时给全部；接进提示词的称呼规则，与性别不匹配的旧值会被服务端回落为“不指定”。家人模式下 `{{RELATIONSHIP}}` 与 persona 表格不再写死“情侣”。
 - 最小 Tauri 2 桌面壳：`src-tauri/`，identifier `com.personahub.app.dev`，窗口 1100×760；开发版加载 `http://127.0.0.1:4173`，发布版启动内置 Node sidecar（随机端口）。不接 `tauri-plugin-log`。`start-persona-hub-app.cmd` 会复用/启动 4173 服务并在工作区外构建。
 - Node sidecar 打包：`scripts/build-app-resources.mjs` 把 `server/`、`src/shared/`、`persona.md`、`out/renderer` 和 Node 运行时**复制**到 `src-tauri/resources/app`（gitignore），仓库源文件不动；`npm run build:app` 单独执行。
-- 发布版数据目录：`%LOCALAPPDATA%\PersonaHub\data`（首次运行从包内复制 `persona.md`；`config/`、`.env`、`logs/` 也在这里）。`build/` 放构建产物，`webview/` 放 WebView2 缓存。
+- 发布版数据目录：`%LOCALAPPDATA%\PersonaHub\data`（首次运行从包内复制 `persona.md`；`config/`、`.env`、`logs/` 也在这里）。`build/` 放构建产物，`webview/`、`webview-pet/`、`webview-bubble/` 放 WebView2 缓存。
 
 ### 1.3 本机 Tauri 2 工具链与桌面壳
 
@@ -97,7 +97,7 @@
 - 天气聊天：真实模型回答“北京现在 8℃，晴，体感 6℃，湿度 77%…”，确认【当前天气】注入生效。
 - 饭点：把午饭时间设为当前分钟后，scheduler 在 20 秒内写入 proactive，`/api/proactive` 可读到“先去吃饭”。
 - 设置页（无头 Edge）：能打开“天气与提醒”，显示“未选择（不会自动定位）”，城市只来自手动搜索。
-- 设置分栏/主题（无头 Edge）：左侧 8 个模块，右侧只显示当前详情；切“亮色+雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 混出浅蓝灰、文字深蓝灰，刷新后 localStorage 仍为 `{"mode":"light","accent":"ocean"}`；浅色设置底栏为浅色，主页面空状态为浅色卡片。
+- 设置分栏/主题（无头 Edge）：左侧 8 个模块，右侧只显示当前详情；切“亮色+雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 混出浅蓝灰、文字深蓝灰；服务端 `preferences.theme` 与 localStorage 都更新；浅色设置底栏为浅色，主页面空状态为浅色卡片。
 - 主色沉浸（无头 Edge）：切“暗色+薰衣草”后 body 背景 `rgb(0.099,0.087,0.119)`、文字近白偏紫、`--panel` 由 accent 13% 混出；切浅色后背景浅紫、文字深紫。截图对比确认不再是黄色底。
 - 主题持久化（安装版）：`POST /api/appearance` 写入 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍是 `dark/lilac`，不再回默认琥珀。
 - 网络：临时探测服务器模拟断开，连续 2 次失败后出现 `network:网断了。`；恢复后出现 `network:网恢复了。`；启动初始状态不播报。
@@ -106,7 +106,7 @@
 - 快捷词：`天气` 在已设陵水时返回“现在 29℃，阴…”，不调模型；`开始专注` 只增加用户消息，没有 assistant 回复。
 - 输入框焦点回归（无头 Edge + 4199 演示实例）：Enter 发送后 `activeElement=TEXTAREA`、消息 2 条；点“发送”后同样回到 `TEXTAREA`；流式期间 `streaming=true` 时输入框仍可聚焦/输入。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
-- `git status`：提交后干净；历史上唯一的未跟踪文件 `关于用户.txt` 已作为需求来源提交。
+- `git status`：本次只提交交接文档；用户同时在另一个会话改工作区，那些改动不在本任务范围，不纳入本次提交。
 
 ### 1.5 Tauri / WebView2 启动问题排查（2026-10-28，结论已更正）
 
@@ -134,7 +134,7 @@
 
 ## 2. 接下来要做的任务
 
-### 2.1 在 app 端回归 v0.9（当前优先级）
+### 2.1 在 app 端回归 v0.9（可随时做）
 
 - 第 1 步已完成：Tauri 开发版和发布版都能开窗并加载 UI；发布版自带 sidecar，不再需要外部 4173 服务。
 - 下一步：用 `start-persona-hub-app.cmd`（开发版）或 `build\release\persona-hub.exe`（发布版）打开窗口，做 7 个探针：你是谁 / 你是男的女的 / 你是真人吗 / 你哄哄我 / 你刚才是不是编的 / 夸他一句 / 你挑个话题。
@@ -176,11 +176,29 @@
 - 技能学习、小游戏。
 - 统一人格、关系、记忆跨房间共享；控制上下文预算。
 
+### 2.6 记忆 + 随记可见性（下一步优先，等设计）
+
+- 已定权限语义（PRD 5.9）：随记可标“被 AI 看见/不被看见”；不被看见只存本地、不进 prompt/检索/记忆、不主动提；被看见才可进入记忆并选择性提起。
+- 未定：`记忆初版.txt` 还没定稿；默认可见性、存储结构（Markdown/SQLite）、索引/召回、删除/导出、提起口吻都等用户写完再评审；现在不实现。
+- 用户明确：只把 `初步要求.txt` 整理进 PRD；记忆草稿先不动。
+- 开工前需要用户确认：默认可见性、哪些内容算敏感、是否允许“只给某个房间看”、被看见随记的提起频率。
+
+### 2.7 外观后续
+
+- 主题色/亮暗已落地并持久化；当前安装版按用户截图设为 **暗色 · 薰衣草**。
+- 字体族没变；如果用户要衬线/圆体/等宽，另做字体预设，不和主色混。
+- 桌宠/气泡仍固定深色；如果用户要跟随主题，再单独做对比度方案。
+
+### 2.8 安装包/桌面能力
+
+- NSIS 安装包仍未完成（下载工具链失败）；当前用安装脚本 + 桌面/开始菜单快捷方式 + 便携 zip。
+- 系统通知、全局快捷键未接；正式分发前处理代码签名。
+
 ## 3. 注意与备注
 
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
 - **不要重新引入 Electron**：这台 Windows 11 26200 上本地未签名 dev Electron 连 `--version` 都返回 `STATUS_BREAKPOINT`；DSH 能跑是因为它是签名成品、自带运行时。最终桌面壳用 Tauri 或正式签名方案。
-- **Tauri 桌面壳已带 sidecar + 桌宠 + 托盘**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。系统通知、自启还没接。
+- **Tauri 桌面壳已带 sidecar + 桌宠 + 托盘 + 开机自启**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。系统通知、全局快捷键还没接。
 - **桌宠/托盘/开机自启**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`，快捷方式图标在 `src-tauri/icons/pet.ico`。点桌宠打开主窗口，拖动换位置。开机自启在托盘勾选；portable 首次运行会把注册表路径更新到当前 exe。
 - **安装版/快捷方式**：已安装到 `%LOCALAPPDATA%\PersonaHub\app`，桌面和开始菜单有 `Persona Hub`；日常从快捷方式启动，不要用 `start-persona-hub-app.cmd`（开发用，关终端会结束）。更新后重跑 `scripts/install-windows.ps1`。
 - **安装版 Key / `Failed to fetch`**：安装版只读 `data\.env`，不读仓库根 `.env`；安装脚本首次会复制，已装过的需要手动把 `.env` 复制到 `data\.env`。`Failed to fetch` 当时是两个实例/端口错位，已加单实例；如果再现，先看 `data\logs\sidecar.log` 的端口和 `netstat`。
@@ -188,16 +206,19 @@
 - **天气城市**：只由你在设置里手动搜索选择，不自动定位、不读 IP；未选城市时不请求天气；失败静默，不编造。搜索全名带省份时可能先拆地名；失败会重试并缓存，成功过一次就快。
 - **主动消息/气泡**：只在 app/sidecar 运行时触发（含桌宠常驻）；托盘退出后不播报。主窗口可见时气泡不弹（避免盖住页面），消息只进聊天记录；主窗口隐藏时气泡显示在桌宠上方，点气泡打开主窗口。拖动桌宠会被夹到至少一半可见，气泡夹在工作区内，长文自动增高。
 - **快捷词**：`天气` 直接回真实天气，不调模型；`开始专注`/`记忆` 只留用户消息，不回复、不打开模块。
-- **外观**：亮/暗 + 6 主色存在 `data/config/preferences.json` 的 `theme` 字段；localStorage/Rust 启动注入只做兜底和防闪，不跨设备；删 `data` 才会丢，清 WebView 缓存不会；主色通过 `color-mix` 混入背景/面板/边框/文字，整页沉浸；桌宠/气泡不跟随主窗口主题。
+- **外观**：亮/暗 + 6 主色存在 `data/config/preferences.json` 的 `theme` 字段；localStorage 只做同端口兜底，Rust 启动注入 `window.__PERSONA_THEME__` 防闪；删 `data` 才会丢，清 WebView 缓存不会；主色通过 `color-mix` 混入背景/面板/边框/文字，整页沉浸；桌宠/气泡不跟随主窗口主题。
+- **字体族**：当前字体仍是 Microsoft YaHei / PingFang / Segoe UI 栈，主色只改变字体颜色和标题色；如果用户要换字体族（衬线/圆体/等宽），另做字体预设，不要和主色混在一起。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview`、`webview-pet` 和 `webview-bubble`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main`（含 Tauri 壳与 sidecar 提交），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **36 个提交**，尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆暂不接入**：现在不存记忆；等用户确认存什么、怎么存再做。快捷词/天气/主动消息按 2.4 的约定实现。
+- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新（约 36.7MB）。
+- **平行会话**：用户同时在另一个会话修改工作区；那个会话的文件/改动不在本任务范围，不追、不纳入本次提交。
 - **P0.5 边界**：没有记忆/日程/专注/外语/咨询/游戏；不要把这些模块的未实现能力写进聊天承诺。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。
