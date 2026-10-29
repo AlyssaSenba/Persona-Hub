@@ -1,0 +1,62 @@
+# 相似工作：论文与实践方法（中英对照）
+
+> 本目录对应用户原始表格"一、业界相似的做法"里列出的六项**相似工作**，每项一份中英对照文档 + 一份 A4 打印 PDF（含原论文插图）。
+>
+> 体例与上一级 [`docs/papers/`](../README.md) 一致：**引用块 = 英文原文，紧随的段落 = 中文译文**；公式按原文编号；`▲` 标注的图片取自原文，仅作阅读辅助。
+
+## 清单
+
+| # | 方向 | 来源 | 类型 | Markdown | PDF | 页数 |
+|---|---|---|---|---|---|---|
+| 01 | 宪法式自我批评 | Anthropic, *Constitutional AI: Harmlessness from AI Feedback*, [arXiv:2212.08073](https://arxiv.org/abs/2212.08073) | 论文 | [md](01-constitutional-ai.zh-en.md) | [pdf](pdf/01-constitutional-ai.pdf) | 10 |
+| 02 | 人格一致性（角色卡） | Character Card Spec V2（[规范](https://github.com/malfoyslastname/character-card-spec-v2)）+ [字段文档](https://github.com/bradennapier/character-cards-v2) + SillyTavern / Character.AI 实践 | 规范 + 实践 | [md](02-character-cards.zh-en.md) | [pdf](pdf/02-character-cards.pdf) | 9 |
+| 03 | 人格一致性（训练侧） | Rui Xu 等, *OSPD: On-Policy Self-Distillation for Persona-Consistent Dialogue*, [arXiv:2609.34418](https://arxiv.org/abs/2609.34418) | 论文 | [md](03-ospd.zh-en.md) | [pdf](pdf/03-ospd.pdf) | 14 |
+| 04 | 角色扮演奖励建模 | Renzhi Wang 等, *R4: Nested Reasoning-Retrieval for Reward Modeling in Role-Playing Agents*, [ICLR 2026](https://proceedings.iclr.cc/paper_files/paper/2026/hash/1defce7bfd76e6562443067c060105ec-Abstract-Conference.html) | 论文（摘要原文 + 方法二次整理） | [md](04-r4.zh-en.md) | [pdf](pdf/04-r4.pdf) | 9 |
+| 05 | persona anchors | Nabh Mehta, *Cross-Model Evaluation of Symbolic Persona Anchors and Natural-Language Reminders for Long-Context Persona Preservation*, [Zenodo 20547405](https://zenodo.org/records/20547405) | 论文（预印本） | [md](05-persona-anchors.zh-en.md) | [pdf](pdf/05-persona-anchors.pdf) | 13 |
+| 06 | 谄媚是均衡 | Jason Garriotte, *Sycophancy as Nash Equilibrium*, [Zenodo 20616512](https://zenodo.org/records/20616512) | 论文（自发布预印本） | [md](06-sycophancy-nash.zh-en.md) | [pdf](pdf/06-sycophancy-nash.pdf) | 7 |
+
+## 可信度分级（重要）
+
+不同来源的证据强度差别很大，阅读时请分开对待：
+
+| 文档 | 证据强度 | 说明 |
+|---|---|---|
+| 01 CAI | **高** | Anthropic 正式论文，方法与大模型对齐实践直接相关；本目录对照了摘要、引言、方法、缩放趋势与 RLAIF 细节 |
+| 02 角色卡 | **高（作为规范）** | 这是被社区事实采纳的 JSON 契约，字段语义有明确 `MUST/SHOULD`；但"怎么写好人设"仍无实证最优解 |
+| 03 OSPD | **中高** | arXiv 预印本，有完整方法/消融/基准；但第三方复现尚未见到 |
+| 04 R4 | **中** | **全文未能公开获取**（ICLR PDF 跳转 OpenReview 需登录，403）。摘要为会议页原文；方法与数值来自公开论文笔记（二次整理），**未与原文逐字核对** |
+| 05 persona anchors | **中** | Zenodo 预印本，单一作者，10 模型 × 7 臂 × 50 轮 × 3 次；结论是"负面/条件性"的，反而更可信 |
+| 06 谄媚均衡 | **低（结论）/ 高（框架）** | 自发布预印本，实验为作者自述，部分机制（量子随机频率轮换、22 首歌作为锚）不在主流可复现范围。**"谄媚是双人均衡"这一重新表述**有诊断价值，但具体数字不宜直接引用 |
+
+## 六项之间是什么关系
+
+```text
+                 约束在哪一层？
+                        │
+   ┌────────────┬───────┴────────┬──────────────┬───────────────┐
+  提示词        训练            推理期           交互结构
+   │            │                │                │
+Constitutional  OSPD          persona anchors   谄媚=纳什均衡
+AI（原则）      （自蒸馏进参数）  （符号锚/音频锚）   （改变博弈）
+   │            │                │                │
+   └──── 角色卡（02）是这四层共同的"人格载体" ─────┘
+                        │
+                 R4（04）单独一类：先把"评估者"训练好
+```
+
+- **02 角色卡**是"人格怎么写下来"的容器；
+- **01 CAI** 是"用原则约束输出"的范式起点；
+- **03 OSPD** 是"用训练把人格烤进参数"，在 60 轮尺度上最稳；
+- **05 persona anchors** 是"推理期轻量干预"，结论是**看模型**，跨模型平均不如一句自然语言提醒；
+- **04 R4** 走另一条轴：**先把奖励模型训练成会推理、会检索的评估者**，再拿它训智能体；
+- **06 谄媚均衡**提醒：以上都只约束"智能体这一方"，而**操作者的行为**可能才是主导变量。
+
+## 与上一级目录的关系
+
+- 上一级 [`docs/papers/`](../README.md) 收录的是"**训练/记忆机制**"（TF-GRPO、PRIME、A-Mem、G-Memory、OpenRLHF）；
+- 本目录收录的是"**人格与对齐**"（宪法、角色卡、自蒸馏、奖励建模、推理期锚、谄媚博弈）。
+- 两边的交叉点：**如何低成本地让一个冻结模型保持某种行为**——TF-GRPO/PRIME 用经验库，OSPD 用自蒸馏，persona anchors 用符号锚，CAI 用原则。
+
+## 重新生成 PDF
+
+Markdown 与 PDF 由本地脚本生成（KaTeX 公式 + 原图 + 页脚页码 + PDF 书签）。改完 md 后重跑构建脚本即可；脚本与图的临时目录不随仓库提交。
