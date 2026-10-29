@@ -9,6 +9,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1b1512" />
     <title>Persona Lab</title>
+    <script>
+      try {
+        const raw = localStorage.getItem('persona-hub-theme');
+        const theme = raw ? JSON.parse(raw) : null;
+        if (theme) {
+          if (theme.mode === 'light' || theme.mode === 'dark') {
+            document.documentElement.dataset.theme = theme.mode;
+          }
+          if (typeof theme.accent === 'string') {
+            document.documentElement.dataset.accent = theme.accent;
+          }
+        }
+      } catch {
+        // 没有本地主题时用 CSS 默认值
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -16,6 +16,7 @@ import type {
 } from '@shared/types';
 import { SettingsModal } from './components/SettingsModal';
 import { DebugModal } from './components/DebugModal';
+import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
 const DEFAULT_FORM: LabSettings = {
   aiName: '伙伴',
@@ -60,6 +61,7 @@ function proactiveMessages(current: ChatMessage[], items: ProactiveMessage[]): C
 
 export default function App() {
   const [settings, setSettings] = useState<PublicSettings | null>(null);
+  const [theme, setTheme] = useState<ThemeSettings>(() => loadTheme());
   const [form, setForm] = useState<LabSettings>(DEFAULT_FORM);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [patches, setPatches] = useState<PersonaPatch[]>([]);
@@ -89,6 +91,10 @@ export default function App() {
   function focusComposer(): void {
     window.requestAnimationFrame(() => composerRef.current?.focus());
   }
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     if (ready) focusComposer();
@@ -613,6 +619,8 @@ export default function App() {
         <SettingsModal
           settings={settings}
           form={form}
+          theme={theme}
+          onThemeChange={setTheme}
           apiKeyInput={apiKeyInput}
           saving={saving}
           personaPath={personaPath}
