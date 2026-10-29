@@ -84,8 +84,9 @@ src/
       main.tsx             入口，挂载 window.lab
       webLab.ts            LabApi 的 HTTP 实现（含 SSE 解析）
       App.tsx              聊天界面、安全词/快捷键、调试入口
+      theme.ts             亮/暗 + 主题色预设（localStorage）
       assets/pet.webp      桌宠图标源文件（构建时复制到 out）
-      components/          SettingsModal、DebugModal
+      components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal
       styles.css
 src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
   tauri.conf.json         窗口/资源打包/构建命令
@@ -171,6 +172,8 @@ out/                       构建产物（git 忽略）
 天气/提醒：`/api/weather/search?q=北京` 返回地点，保存后 `/api/weather?force=1` 返回真实 current/today；聊天问“现在天气”会按注入数据回答。把午饭时间设成当前分钟后，scheduler 在 20 秒内写 `proactive`，`/api/proactive` 能读到。设置页“天气与提醒”显示“未选择（不会自动定位）”。
 
 主动消息闭环：临时探测服务器模拟断网，连续 2 次失败后出现“网断了”，恢复后出现“网恢复了”；桌宠气泡在 1280×720 下位于桌宠上方（240×86，长文增至 240×100），主窗口可见时气泡保持隐藏；点气泡能打开主窗口；把桌宠移到屏幕外，窗口被夹到至少一半可见。快捷词“天气”在已设城市时返回真实天气，“开始专注”只留下用户消息、没有 assistant 回复。
+
+设置/主题：无头 Edge 打开设置，左侧 8 个模块（人设/关于你/模型/天气与提醒/外观/patch/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景 `rgb(246,240,230)`、文字 `rgb(59,44,32)`，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；设置底栏在浅色下为 `rgba(255,250,242,0.82)`。
 
 ---
 
