@@ -10,6 +10,7 @@
 - 已实现（Windows）：Tauri 2 桌面壳 + 内置 Node sidecar + 透明桌宠 + 托盘 + 开机自启；发布版自包含，数据在 `%LOCALAPPDATA%\PersonaHub\data`；开发版仍复用外部 4173 服务。
 - 已实现：天气（手动选城市、Open-Meteo、早报/变化播报）和饭点提醒；设置页可改城市与时间。
 - 已实现：天气/饭点/网络主动消息走同一条通道；桌宠气泡（主窗口打开时不弹，避免盖住页面）；聊天里说“30 分钟后提醒我喝水”会由应用安排一条定时消息，到点冒泡/进聊天记录；`天气`、`开始专注`、`记忆` 快捷词。
+- 已实现：磨合（Phase 0）——AI 消息可点“像/一般/不像”（不像可加原因/改写）；设置 → 磨合手动“整理经验”，候选经你收下才注入；学习时刻默认 90 天清理，敏感内容不落盘。
 - 已实现：设置页左模块/右详情；亮/暗主题 + 6 个预设主色，即时预览、本地记住。
 - 未实现：记忆、日程、专注、外语、心理、游戏等完整模块。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
@@ -180,6 +181,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 ```text
 Persona-Hub/
   config/        运行时配置（web-settings、persona-patches、preferences、autostart；不含 Key）
+  learning/      磨合数据（moments.jsonl、experiences.json；gitignored）
   .env           本地密钥（gitignored）
   .env.example   密钥模板（可提交）
   persona.md     人设（只读；应用读取它作为核心人设）
@@ -197,7 +199,7 @@ Persona-Hub/
 ```text
 PersonaHub/
   build/     Rust 构建产物（开发/打包）
-  data/      发布版运行数据：persona.md、config/、.env、logs/、cache/、proactive.json、scheduled.json
+  data/      发布版运行数据：persona.md、config/、learning/、.env、logs/、cache/、proactive.json、scheduled.json
   webview/   WebView2 缓存（主窗口）
   webview-pet/ 桌宠 WebView2 缓存
 ```
@@ -205,7 +207,7 @@ PersonaHub/
 `data/persona.md` 是首次运行从包内复制出来的可编辑副本；改它下一轮生效。`data/config/` 和 `data/.env` 同理，不会回写仓库。天气城市/饭点在 `data/config/preferences.json`，天气缓存 `data/cache/weather.json`，主动消息 `data/proactive.json`，用户定时消息 `data/scheduled.json`。
 
 P1+ 计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`。
-`config/`、`data/`、`memory/`、`backups/`、`out/`、`.env` 已在 `.gitignore` 中排除，避免隐私进入 Git。
+`config/`、`data/`、`memory/`、`learning/`、`backups/`、`out/`、`.env` 已在 `.gitignore` 中排除，避免隐私进入 Git。
 
 ## 成本
 

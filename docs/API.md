@@ -24,6 +24,10 @@
 | GET | `/api/persona` | `getPersona` | — | `{ text, path }`（读取根目录 `persona.md`） |
 | POST | `/api/chat` | `sendChat` | `ChatSendInput` | SSE 流 |
 | POST | `/api/cancel` | `cancelChat` | `{ requestId }` | `{ cancelled }` |
+| POST | `/api/feedback` | `sendFeedback` | `FeedbackInput` | `FeedbackResult`（敏感内容返回 `skipped`） |
+| GET | `/api/learning` | `getLearning` | — | `LearningSnapshot` |
+| POST | `/api/learning/consolidate` | `consolidateLearning` | — | `LearningConsolidateResult` |
+| POST | `/api/learning/update` | `updateExperience` | `ExperienceUpdateInput` | `LearningSnapshot` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（最近 20 条主动消息） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -109,6 +113,52 @@ interface ProactiveMessage {
   text: string;
   createdAt: string;
 }
+
+type FeedbackSignal = 'like' | 'neutral' | 'dislike' | 'regenerate' | 'edit';
+
+interface FeedbackInput {
+  userText: string; reply: string; signal: FeedbackSignal;
+  reasonTags?: string[]; userEdit?: string;
+}
+
+interface FeedbackResult {
+  moment?: LearningMoment;
+  skipped?: boolean;            // 命中敏感内容粗筛，不落盘
+  reason?: string;              // 目前是 'sensitive'
+}
+
+interface LearningMoment {
+  id: string; createdAt: string;
+  userText: string; reply: string;
+  signal: FeedbackSignal; reasonTags: string[];
+  userEdit?: string;
+}
+
+type ExperienceZone = 'golden' | 'warning' | 'preference';
+type ExperienceStage = 'checkin' | 'comfort' | 'plan' | 'repair' | 'playful' | 'closing';
+type ExperienceStatus = 'candidate' | 'active' | 'retired';
+
+interface LearningExperience {
+  id: string; text: string;
+  zone: ExperienceZone; stage: ExperienceStage;
+  trigger: string; evidence: number; win: number; harm: number;
+  status: ExperienceStatus;
+  source: 'user' | 'judge';
+  provenance: string[];
+  createdAt: string; updatedAt: string;
+}
+
+interface LearningSnapshot {
+  experiences: LearningExperience[];
+  momentsCount: number;
+  activeCount: number;
+}
+
+interface ExperienceUpdateInput {
+  id: string;
+  action: 'activate' | 'retire' | 'delete' | 'edit';
+  text?: string;
+}
 ```
 
 其余类型（`ChatMessage`、`PreviewSample`、`PreviewResult`、`Debug*Input`）见 `src/shared/types.ts`。
@@ -130,6 +180,16 @@ interface ProactiveMessage {
 - 生效：系统提示词每轮重建，保存后下一轮聊天立即生效；对话里临时改的说法只在本轮会话内生效，**不会自动写回设置**（P0.5 没有工具调用）。
 - 兼容：旧设置文件缺少这些字段时补默认值；JSON 带 UTF-8 BOM 也能正常读取。
 - 家人称呼：`familyRole` 只在 `relationship === 'family'` 时生效。`female` 接受妈妈/姐姐/妹妹/女儿，`male` 接受爸爸/哥哥/弟弟/儿子，`none` / `unspecified` 接受全部，另有 `custom` + `familyAddress`；与性别不匹配的值在 `loadSettings` / `saveSettings` 时回落为 `unspecified`。
+
+## A7. 学习 / 磨合接口（Phase 0）
+
+- `POST /api/feedback`：写 `learning/moments.jsonl`。只接受 `userText` + `reply` + `signal`；`reasonTags` 最多 6 个，`userEdit` 可选。心理咨询/危机/性内容用关键词粗筛，命中返回 `{ skipped: true, reason: 'sensitive' }`，不落盘。第三人隐私/“不被看见”过滤尚未实现。
+- `GET /api/learning`：返回 `LearningSnapshot`（经验列表、学习时刻数、生效数）。
+- `POST /api/learning/consolidate`：需要真实 Key；至少 3 条学习时刻，且必须有对比（非全 `like`）；调用 DeepSeek JSON 模式，产 0–3 条候选经验（≤60 字、带 zone/stage/trigger/provenance），写入 `learning/experiences.json` 的 `candidate`。**不会自动生效。**
+- `POST /api/learning/update`：`activate` / `retire` / `delete` / `edit`。同时生效最多 8 条；`edit` 只改文本，不改变状态。
+- 注入：`buildSystemPrompt` 末尾追加 `【磨合经验（只在相关时用）】`，只取生效经验最近 5 条；不注入候选/停用。
+- 存储：开发版在仓库根 `learning/`；发布版在 `data/learning/`；都在 `.gitignore` 中。学习时刻默认 90 天清理（启动/每天第一次写入时 prune）。
+- 成本：一次整理约几十条时刻 + 1 次 JSON 调用；按 Flash 价约几分钱，具体以账单为准。
 
 ---
 

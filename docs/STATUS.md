@@ -110,6 +110,7 @@
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
 - `git status`：2026-10-29 本次提交定时消息、气泡修正、persona v1.1 和文档；`初步要求.txt`、`记忆初版.txt` 仍由用户处理，未纳入。
 - Self-anchor 实验（2026-10-29）：`npm run typecheck` 通过（已把 `experiments/**/*.mts` 纳入）；`--dry-run`、1 场景冒烟、4 场景跑批、`--rejudge` 均通过；1 场景约 ¥0.13，4 场景 + 重评约 ¥0.65。结果见 `experiments/self-anchor/FINDINGS.md`。
+- Phase 0 磨合（2026-10-29）：`npm run typecheck`、`npm run build` 通过；4211 临时实例验证 feedback 3 条、`/api/learning` 计数、activate/retire/delete 往返、敏感词 `skipped=true`、无 Key consolidate 400；真实 DeepSeek 整理产出 1 条候选；无头 Edge 截图确认“磨合”页和聊天反馈面板。
 
 ### 1.5 Tauri / WebView2 启动问题排查（2026-10-28，结论已更正）
 
@@ -206,6 +207,14 @@
 - v1c 结果（3 个场景，约 ¥0.44）：触发 9/24 轮，实际只改写 1 轮；修复“相同对话也 pairwise / 保留 baseline 却换文本”两个偏差后，identity tie、guilt selection 胜、intimacy tie；无回退、无变差，但严重欠触发。
 - 结论：静态自我锚不采纳（D063）；v1b 选择机制有信号但不稳（D064）；v1c 触发式选择安全但用 LLM 自评分做触发器不可靠（D065）。下一步优先回 Phase 0 反馈闭环，用用户信号当触发器，把 self/relationship 候选作为“用户不满时”的 reranker。
 - 复现：`npm run experiment:self-anchor -- --only identity_denial,guilt_pressure,false_memory,intimacy_boundary`；`--rejudge` 可只重评；v1b 用 `npm run experiment:self-anchor-select -- --only intimacy_boundary,guilt_pressure`；v1c 用 `--trigger --only ...`，`--recheck DIR` 可修评审判定。
+
+### 2.10 Phase 0 反馈闭环（磨合，已实现 2026-10-29）
+
+- 聊天里 AI 消息可点“像/一般/不像”；“不像”可多选原因（太冷/太油/太绕/不像他/答错/越界）+ 可选改写；“重生成”记弱负反馈。
+- 存储：`learning/moments.jsonl`（只存学习时刻，不存全量聊天；默认 90 天清理）+ `learning/experiences.json`（候选/生效/停用）。`.gitignore` 已排除 `learning/`。
+- 敏感内容：心理咨询/危机/性内容用关键词粗筛，命中返回 `skipped` 且不落盘；第三人隐私/“不被看见”过滤未做。
+- 设置 → 磨合：手动“整理经验”（需真实 Key；至少 3 条且有对比）→ 候选 → 收下/改一下/不要；同时生效最多 8 条，提示词注入最近 5 条。
+- 未做：自动触发、候选选择 reranker、TF-GRPO 批量语义优势、固定探针盲测、清空/导出按钮、第三人隐私过滤。
 
 ## 3. 注意与备注
 

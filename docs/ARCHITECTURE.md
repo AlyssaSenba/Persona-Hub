@@ -110,6 +110,7 @@ out/                       构建产物（git 忽略）
 - 家人称呼：只在 `relationship === 'family'` 时进提示词；选项按用户性别筛选（女/男各一组，`none` 与 `unspecified` 给全部），与性别不匹配的值回落为 `unspecified`；`familyAddress` 截断 12 字。
 - 用户资料：`userGender` 为 `unspecified | male | female | none`（`none` = 无性别），`nationality` 截断 40 字，`userNotes` 截断 500 字；旧设置文件缺字段时由 `loadSettings` 补默认值，读 JSON 时会去掉 BOM（否则整份设置会静默回落到默认值）。
 - patch：`config/persona-patches/<uuid>.json`，一个 patch 一个文件；停用 = 从 `activePatchIds` 移除，文件保留；重新启用 = 把 id 加回（`POST /api/debug/activate`）。
+- 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 已排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
@@ -126,6 +127,7 @@ out/                       构建产物（git 忽略）
 6. 只有用户把选择权交出来时（正则匹配“挑个话题”“接下来聊什么”等），才随机注入一条【本轮倾向】（想法/日常/小事/假设）；普通应答不注入，避免每轮硬开话题。预览接口从不注入，保证前后对比一致。
 7. 提示词只用 `persona.md` 的正文；`## 18. 版本` 段（变更记录）不注入，避免模型复述内部机制。
 8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用已经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
+9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
 
 ## A6. 人设调试（patch）流程
 
@@ -179,7 +181,9 @@ out/                       构建产物（git 忽略）
 
 定时消息（2026-10-29 临时 43117 实例验证）：`POST /api/chat` 发“10 秒后提醒我测试定时”，SSE 立即返回“好，10 秒后（19:56），我会让应用提醒你：测试定时…”，`data/scheduled.json` 写入一条，5 秒 tick 在到点后写入 `proactive`（`kind: reminder`、`text: 到点了，测试定时。`），随后 `scheduled.json` 清空；临时 store 验证了 8 条上限、取消、15 分钟补发窗口和过期丢弃。解析器覆盖 `30min后`、`30分钟后`、`半小时后`、`一个半小时后`、`1小时30分钟后`、`明早8点`、`今晚9点半`、`下午3点`、`8:30`、`明天晚上8点`；无“提醒/叫我/发消息”的时间句不拦截。
 
-设置/主题：无头 Edge 打开设置，左侧 8 个模块（人设/关于你/模型/天气与提醒/外观/patch/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 9% 混出浅蓝灰、文字为深蓝灰，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；主色会混入背景/面板/边框/正文，不只是按钮。安装版 `POST /api/appearance` 写 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍保持保存的主题。
+设置/主题：无头 Edge 打开设置，左侧 9 个模块（人设/关于你/模型/天气与提醒/外观/patch/磨合/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 9% 混出浅蓝灰、文字为深蓝灰，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；主色会混入背景/面板/边框/正文，不只是按钮。安装版 `POST /api/appearance` 写 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍保持保存的主题。
+
+学习/磨合（2026-10-29）：临时 4211 实例验证 `POST /api/feedback` 写入 3 条、`GET /api/learning` 返回 `momentsCount=3`；`/api/learning/update` 的 activate/retire/delete 往返通过；`consolidate` 无 Key 返回 400；敏感词“我不想活了”返回 `skipped=true` 且不落盘；`buildSystemPrompt` 末尾注入 `【磨合经验】`；无头 Edge 截图确认“磨合”页候选/生效列表和聊天消息的“像/一般/不像”面板；真实 DeepSeek 整理调用产出 1 条候选（`source: judge`，`status: candidate`），未自动生效。`learning/` 已在 `.gitignore`。
 
 ---
 

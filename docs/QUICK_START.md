@@ -70,6 +70,9 @@ API Key 是 DeepSeek 平台发给你的一个字符串（通常以 `sk-` 开头�
 config/
   web-settings.json     称呼、关系、安全词、演示模式、已启用 patch（不含 API Key）
   persona-patches/      每个人设 patch 一个 JSON 文件
+learning/
+  moments.jsonl         学习时刻（点过“像/不像/重生成/改写”的对话；默认 90 天清理）
+  experiences.json      磨合经验（候选/生效/停用；收下才注入）
 ```
 
 - `config/` 不进 Git；备份直接复制它即可。浏览器版读取仓库里的 `persona.md`，不会改它。
@@ -145,7 +148,8 @@ Windows PowerShell 里把 `npm` 换成 `npm.cmd`。
 1. 点“设置”，填 AI 名字、你的名字/称呼、关系；可顺手填“关于你”（国籍/性别/注意事项，选填）；
 2. 没有 Key 就保持“演示模式”，先看界面；
 3. 有 Key：优先写进 `.env`（`DEEPSEEK_API_KEY=...`，改完下一次请求就生效）；也可以在设置页临时填 → 取消“演示模式” → 保存；
-4. 聊天；点“调试人设”或按 `Ctrl+Shift+D` 调语气。
+4. 聊天；点“调试人设”或按 `Ctrl+Shift+D` 调语气；
+5. 磨合：在 AI 消息下点“像/一般/不像”（不像可加原因/改写）→ 设置 → 磨合 → “整理经验” → 候选“收下”后下一轮生效。敏感内容默认不学。
 
 - P0.5 没有记忆/日程/专注；完整 app 见 P1。
 - **不要把 Key 发到聊天/截图/Git**。
