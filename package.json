@@ -8,6 +8,7 @@
     "build:app": "node scripts/build-app-resources.mjs",
     "start": "node --experimental-strip-types --no-warnings server/index.mts",
     "typecheck": "tsc --noEmit",
+    "experiment:self-anchor": "node --experimental-strip-types --no-warnings experiments/self-anchor/run.mts",
     "tauri": "tauri"
   },
   "engines": {

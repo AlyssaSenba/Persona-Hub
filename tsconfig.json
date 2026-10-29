@@ -22,6 +22,7 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
-    "server/**/*.mts"
+    "server/**/*.mts",
+    "experiments/**/*.mts"
   ]
 }

@@ -39,3 +39,6 @@ desktop.ini
 # logs
 *.log
 npm-debug.log*
+
+# experiment outputs (generated transcripts/reports)
+experiments/self-anchor/out/
