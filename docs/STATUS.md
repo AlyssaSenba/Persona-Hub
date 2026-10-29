@@ -19,7 +19,7 @@
 - 本地 Node 服务 + 浏览器界面；服务只监听 `127.0.0.1:4173`。
 - 聊天（SSE 流式）、设置、安全词、`Ctrl+Shift+D` 调试入口。
 - 输入框：发送后保持焦点（微信/QQ 式），流式回复期间不再禁用输入框，可以先打字；Enter 发送、Shift+Enter 换行；点“发送/停止”后焦点也回到输入框。
-- 桌宠：透明置顶小窗（200×200，初版图标），点击打开/聚焦主窗口，拖动换位置；关闭主窗口只隐藏到托盘，托盘菜单可“显示对话/退出”。
+- 桌宠：透明置顶小窗（200×200，初版图标），点击打开/聚焦主窗口，拖动换位置；拖动只走窗口移动，不会变成图片/文件拖拽（不触发百度网盘/微信接收区）；关闭主窗口只隐藏到托盘，托盘菜单可“显示对话/退出”。
 - 开机自启：发布版首次运行默认开启；托盘菜单“开机自启动”勾选/取消；登录启动带 `--autostart`，主窗口隐藏，只显示桌宠和托盘。
 - 安装版：`scripts/install-windows.ps1` 安装到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面和开始菜单快捷方式；`start-persona-hub-app.cmd` 只是开发启动器，关终端会结束。
 - 安装版数据/Key：首次安装把仓库 `.env` 和 `config/` 复制到 `%LOCALAPPDATA%\PersonaHub\data`（已有不覆盖）；Key 从 `data\.env` 实时读取。只把 Key 放仓库 `.env` 时，安装版会显示演示模式。
@@ -201,7 +201,7 @@
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
 - **不要重新引入 Electron**：这台 Windows 11 26200 上本地未签名 dev Electron 连 `--version` 都返回 `STATUS_BREAKPOINT`；DSH 能跑是因为它是签名成品、自带运行时。最终桌面壳用 Tauri 或正式签名方案。
 - **Tauri 桌面壳已带 sidecar + 桌宠 + 托盘 + 开机自启**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。系统通知、全局快捷键还没接。
-- **桌宠/托盘/开机自启**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`，快捷方式图标在 `src-tauri/icons/pet.ico`。点桌宠打开主窗口，拖动换位置。开机自启在托盘勾选；portable 首次运行会把注册表路径更新到当前 exe。
+- **桌宠/托盘/开机自启**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`，快捷方式图标在 `src-tauri/icons/pet.ico`。点桌宠打开主窗口，拖动换位置；拖动只走窗口移动，不会变成图片/文件拖拽（不触发百度网盘/微信接收区）。开机自启在托盘勾选；portable 首次运行会把注册表路径更新到当前 exe。
 - **安装版/快捷方式**：已安装到 `%LOCALAPPDATA%\PersonaHub\app`，桌面和开始菜单有 `Persona Hub`；日常从快捷方式启动，不要用 `start-persona-hub-app.cmd`（开发用，关终端会结束）。更新后重跑 `scripts/install-windows.ps1`。
 - **安装版 Key / `Failed to fetch`**：安装版只读 `data\.env`，不读仓库根 `.env`；安装脚本首次会复制，已装过的需要手动把 `.env` 复制到 `data\.env`。`Failed to fetch` 当时是两个实例/端口错位，已加单实例；如果再现，先看 `data\logs\sidecar.log` 的端口和 `netstat`。
 - **不要看到黑窗**：侧车 `node.exe` 启动时带 `CREATE_NO_WINDOW`；如果你看到控制台窗口，说明跑的是旧安装/开发版，重新安装或从桌面快捷方式启动。
@@ -217,7 +217,7 @@
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **44 个提交**（2026-10-29 定时消息 + 气泡紧凑化后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **45 个提交**（2026-10-29 定时消息 + 气泡紧凑化 + 桌宠拖动修复后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆暂不接入**：现在不存记忆；等用户确认存什么、怎么存再做。快捷词/天气/主动消息按 2.4 的约定实现。
