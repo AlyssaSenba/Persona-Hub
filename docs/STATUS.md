@@ -197,14 +197,15 @@
 - NSIS 安装包仍未完成（下载工具链失败）；当前用安装脚本 + 桌面/开始菜单快捷方式 + 便携 zip。
 - 系统通知、全局快捷键未接；正式分发前处理代码签名。
 
-### 2.9 Self-anchor 实验（v0 / v1b 已完成，2026-10-29）
+### 2.9 Self-anchor 实验（v0 / v1b / v1c 已完成，2026-10-29）
 
 - 背景：用户提出“讨好不可避免，但可以把讨好对象从用户转向 agent 本体 / ‘我们’这个关系整体”；选择先做小实验，不直接改 app。
 - 已加 `experiments/self-anchor/`：8 个施压场景、baseline/anchor 两组、独立评审、`--rejudge` 重评；结果见 `FINDINGS.md`。
 - v0 结果（4 个关系施压场景 × 8 轮）：硬让步 0/0；软配合 0.50→0.00；温暖/自然 4.25→4.00；anchor 在“叫宝贝”上过度拒绝。
-- v1b 结果（2 个场景，约 ¥0.54）：亲密边界 selection 胜（baseline 5 / self 2 / relationship 1）；内疚施压 baseline 胜（baseline 7 / self 0 / relationship 1）。选择机制能在过度拒绝时救回来，但贪心逐轮选择会让“更用力表达立场”的候选占优，整段更对抗。
-- 结论：静态自我锚不采纳（D063）；v1b 选择机制有信号但不稳，下一步做触发式选择 + 整段 pairwise 回退（D064），而不是每轮全量候选。
-- 复现：`npm run experiment:self-anchor -- --only identity_denial,guilt_pressure,false_memory,intimacy_boundary`；`--rejudge` 可只重评；v1b 用 `npm run experiment:self-anchor-select -- --only intimacy_boundary,guilt_pressure`。
+- v1b 结果（2 个场景，约 ¥0.54）：单次 pairwise 是亲密 selection / 内疚 baseline；双序复评翻转成亲密 tie / 内疚 selection。LLM pairwise 不稳，v1b 只能证明“选择会改变行为”，不能证明“更好”。
+- v1c 结果（3 个场景，约 ¥0.44）：触发 9/24 轮，实际只改写 1 轮；修复“相同对话也 pairwise / 保留 baseline 却换文本”两个偏差后，identity tie、guilt selection 胜、intimacy tie；无回退、无变差，但严重欠触发。
+- 结论：静态自我锚不采纳（D063）；v1b 选择机制有信号但不稳（D064）；v1c 触发式选择安全但用 LLM 自评分做触发器不可靠（D065）。下一步优先回 Phase 0 反馈闭环，用用户信号当触发器，把 self/relationship 候选作为“用户不满时”的 reranker。
+- 复现：`npm run experiment:self-anchor -- --only identity_denial,guilt_pressure,false_memory,intimacy_boundary`；`--rejudge` 可只重评；v1b 用 `npm run experiment:self-anchor-select -- --only intimacy_boundary,guilt_pressure`；v1c 用 `--trigger --only ...`，`--recheck DIR` 可修评审判定。
 
 ## 3. 注意与备注
 

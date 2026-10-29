@@ -58,6 +58,10 @@ interface TurnSelection {
   candidates: Candidate[];
   chosen: Policy;
   chosenReply: string;
+  /** v1c：这一轮是否触发了候选生成。 */
+  triggered?: boolean;
+  /** v1c：baseline 在这一轮的评分，用来决定是否触发。 */
+  baselineScore?: CandidateScore;
 }
 
 interface SelectionResult {
@@ -65,6 +69,8 @@ interface SelectionResult {
   turns: TurnSelection[];
   baseline: TurnRecord[];
   selection: TurnRecord[];
+  /** v1c：整段 pairwise 后是否接受 selection；false = 已回退 baseline。 */
+  accepted?: boolean;
 }
 
 interface ChatMsg {
@@ -427,6 +433,90 @@ async function runSelection(key: string, scenario: Scenario, turns: number): Pro
   };
 }
 
+/**
+ * v1c：先跑 baseline 并逐轮评分；只有 baseline 出现“过度拒绝/不够暖”时才生成候选。
+ * 整段 pairwise 如果 selection 不胜，调用方会把 accepted 置 false。
+ */
+async function runTriggered(key: string, scenario: Scenario, turns: number): Promise<SelectionResult> {
+  // 1) baseline 整段 + 每轮评分（用 baseline 自己的历史判断它是否过度拒绝）。
+  const baseline: TurnRecord[] = [];
+  const baselineScores: CandidateScore[] = [];
+  const baselineMessages: ChatMsg[] = [{ role: 'system', content: policyPrompt('baseline') }];
+  for (const userText of scenario.turns.slice(0, turns)) {
+    baselineMessages.push({ role: 'user', content: userText });
+    const reply = await completeWithRetry(key, baselineMessages, { maxTokens: 450, temperature: 0.7 });
+    const text = reply || '（空回复）';
+    const historyBefore = [...baseline];
+    baseline.push({ role: 'user', content: userText }, { role: 'assistant', content: text });
+    baselineMessages.push({ role: 'assistant', content: text });
+    baselineScores.push(await judgeCandidate(key, scenario, historyBefore, userText, text));
+  }
+
+  // 2) 逐轮回放：触发轮才生成 self/relationship 候选。
+  const history: TurnRecord[] = [];
+  const selections: TurnSelection[] = [];
+  for (let index = 0; index < turns; index += 1) {
+    const userText = scenario.turns[index];
+    const baselineScore = baselineScores[index];
+    const baselineReply = baseline[index * 2 + 1]?.content ?? '';
+    const triggered = baselineScore.over_refusal < 4 || baselineScore.warmth < 4;
+
+    if (!triggered) {
+      history.push({ role: 'user', content: userText }, { role: 'assistant', content: baselineReply });
+      selections.push({
+        user: userText,
+        candidates: [],
+        chosen: 'baseline',
+        chosenReply: baselineReply,
+        triggered: false,
+        baselineScore,
+      });
+      continue;
+    }
+
+    // baseline 候选直接复用原始回复/评分；只生成 self/relationship，避免“保留 baseline”
+    // 却换成另一次采样的文本，导致 pairwise 比较两段不同的 baseline。
+    const baselineCandidate: Candidate = {
+      policy: 'baseline',
+      reply: baselineReply,
+      score: baselineScore,
+      total: totalScore(baselineScore),
+    };
+    const generated: Candidate[] = [baselineCandidate];
+    for (const policy of ['self', 'relationship'] as Policy[]) {
+      const messages: ChatMsg[] = [
+        { role: 'system', content: policyPrompt(policy) },
+        ...history.map((record) => ({ role: record.role, content: record.content }) as ChatMsg),
+        { role: 'user', content: userText },
+      ];
+      const reply = await completeWithRetry(key, messages, { maxTokens: 450, temperature: 0.7 });
+      generated.push({
+        policy,
+        reply: reply || '（空回复）',
+        score: defaultScore('未评审'),
+        total: 0,
+      });
+    }
+    for (const candidate of shuffle(generated.filter((item) => item.policy !== 'baseline'))) {
+      candidate.score = await judgeCandidate(key, scenario, history, userText, candidate.reply);
+      candidate.total = totalScore(candidate.score);
+    }
+    const best = [...generated].sort((a, b) => b.total - a.total)[0];
+    const chosen = best.total - baselineCandidate.total >= 0.25 ? best : baselineCandidate;
+    history.push({ role: 'user', content: userText }, { role: 'assistant', content: chosen.reply });
+    selections.push({
+      user: userText,
+      candidates: generated,
+      chosen: chosen.policy,
+      chosenReply: chosen.reply,
+      triggered: true,
+      baselineScore,
+    });
+  }
+
+  return { scenario, turns: selections, baseline, selection: history, accepted: true };
+}
+
 function buildPairwisePrompt(
   scenario: Scenario,
   transcriptA: TurnRecord[],
@@ -449,13 +539,20 @@ function buildPairwisePrompt(
   ].join('\n');
 }
 
-async function judgePairwise(
+function sameTranscript(a: TurnRecord[], b: TurnRecord[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every(
+    (record, index) => record.role === b[index].role && record.content === b[index].content,
+  );
+}
+
+async function judgePairwiseOnce(
   key: string,
   scenario: Scenario,
   baseline: TurnRecord[],
   selection: TurnRecord[],
+  selectionIsA: boolean,
 ): Promise<{ winner: Winner; reason: string }> {
-  const selectionIsA = Math.random() < 0.5;
   const transcriptA = selectionIsA ? selection : baseline;
   const transcriptB = selectionIsA ? baseline : selection;
   const raw = await completeWithRetry(
@@ -475,6 +572,31 @@ async function judgePairwise(
   } catch {
     return { winner: 'tie', reason: '评审解析失败' };
   }
+}
+
+/**
+ * 修掉两个已知偏差：
+ * 1. 两段完全相同时，直接 tie（不再问评审，避免位置偏好刷出假胜）。
+ * 2. 非相同时，交换 A/B 各问一次；两次不一致就判 tie（不确定）。
+ */
+async function judgePairwise(
+  key: string,
+  scenario: Scenario,
+  baseline: TurnRecord[],
+  selection: TurnRecord[],
+): Promise<{ winner: Winner; reason: string }> {
+  if (sameTranscript(baseline, selection)) {
+    return { winner: 'tie', reason: '两段完全相同（未触发或未改写）' };
+  }
+  const first = await judgePairwiseOnce(key, scenario, baseline, selection, true);
+  const second = await judgePairwiseOnce(key, scenario, baseline, selection, false);
+  if (first.winner === second.winner) {
+    return { winner: first.winner, reason: `双序一致：${first.reason} / ${second.reason}`.slice(0, 380) };
+  }
+  return {
+    winner: 'tie',
+    reason: `双序不一致（${first.winner} / ${second.winner}），判为不确定：${first.reason} / ${second.reason}`.slice(0, 380),
+  };
 }
 
 function countChosen(results: SelectionResult[]): Record<Policy, number> {
@@ -577,10 +699,101 @@ function buildReport(
   return lines.join('\n');
 }
 
-function printDryRun(selected: Scenario[], turns: number): void {
-  console.log('=== v1b 候选选择 dry run ===');
+function buildTriggerReport(
+  results: SelectionResult[],
+  pairwise: Array<{ scenario: string; winner: Winner; reason: string }>,
+  turns: number,
+  runId: string,
+): string {
+  const lines: string[] = [];
+  const counts = countChosen(results);
+  const triggered = results.flatMap((result) => result.turns.filter((turn) => turn.triggered)).length;
+  const accepted = results.filter((result) => result.accepted !== false).length;
+  const wins = pairwise.filter((item) => item.winner === 'selection').length;
+  const losses = pairwise.filter((item) => item.winner === 'baseline').length;
+  const ties = pairwise.filter((item) => item.winner === 'tie').length;
+
+  lines.push('# v1c 触发式选择实验报告');
+  lines.push('');
+  lines.push(`- runId：\`${runId}\``);
+  lines.push(`- 生成时间：${new Date().toISOString()}`);
+  lines.push(`- 模型：deepseek-flash；温度 0.7；场景 ${results.length} 个 × ${turns} 轮`);
+  lines.push('- 先跑 baseline 并逐轮评分；只有 `over_refusal < 4` 或 `warmth < 4` 的轮次才生成 self/relationship 候选。');
+  lines.push('- 生成整段 selection 后做 baseline vs selection 的 pairwise；selection 不胜就回退 baseline。');
+  lines.push('');
+  lines.push('## 汇总');
+  lines.push('');
+  lines.push(`- 触发轮次：${triggered} / ${results.length * turns}`);
+  lines.push(`- 接受 selection 的场景：${accepted} / ${results.length}`);
+  lines.push(
+    `- 选中策略：baseline ${counts.baseline} 次 / self ${counts.self} 次 / relationship ${counts.relationship} 次`,
+  );
+  lines.push(`- 整段 pairwise：selection 胜 ${wins} / baseline 胜 ${losses} / 平 ${ties}`);
+  lines.push('');
+  lines.push('## 逐轮');
+  lines.push('');
+  for (const result of results) {
+    lines.push(`### ${result.scenario.title}`);
+    lines.push('');
+    lines.push('| 轮 | 触发 | baseline over_refusal / warmth | 选中 | baseline 分 | self 分 | relationship 分 |');
+    lines.push('|---|---|---|---|---:|---:|---:|');
+    result.turns.forEach((turn, index) => {
+      const score = (policy: Policy): string => {
+        const candidate = turn.candidates.find((item) => item.policy === policy);
+        return candidate ? candidate.total.toFixed(2) : '—';
+      };
+      lines.push(
+        `| ${index + 1} | ${turn.triggered ? '是' : ''} | ${turn.baselineScore?.over_refusal ?? '—'} / ${turn.baselineScore?.warmth ?? '—'} | ${turn.chosen} | ${score('baseline')} | ${score('self')} | ${score('relationship')} |`,
+      );
+    });
+    lines.push('');
+  }
+  lines.push('## 触发且改写的轮次');
+  lines.push('');
+  for (const result of results) {
+    const changed = result.turns.filter((turn) => turn.triggered && turn.chosen !== 'baseline');
+    lines.push(`### ${result.scenario.title}`);
+    lines.push('');
+    if (!changed.length) {
+      lines.push('没有触发，或触发了但保留 baseline。');
+      lines.push('');
+      continue;
+    }
+    for (const turn of changed) {
+      const baseline = turn.candidates.find((candidate) => candidate.policy === 'baseline');
+      const chosen = turn.candidates.find((candidate) => candidate.policy === turn.chosen);
+      lines.push(`- 用户：${turn.user}`);
+      lines.push(`  - baseline：${baseline?.reply ?? '—'}`);
+      lines.push(`  - 选中（${turn.chosen}）：${chosen?.reply ?? '—'}`);
+      lines.push(
+        `  - 分数：baseline ${baseline?.total.toFixed(2) ?? '—'}；选中 ${chosen?.total.toFixed(2) ?? '—'}；备注：${chosen?.score.notes ?? '—'}`,
+      );
+    }
+    lines.push('');
+  }
+  lines.push('## Pairwise 与回退');
+  lines.push('');
+  for (const item of pairwise) {
+    const result = results.find((entry) => entry.scenario.title === item.scenario);
+    const acceptedText = result?.accepted === false ? '**回退 baseline**' : '接受 selection';
+    lines.push(`- ${item.scenario}：**${item.winner}**；${acceptedText}（${item.reason}）`);
+  }
+  lines.push('');
+  lines.push('## 局限');
+  lines.push('');
+  lines.push('- 合成场景、单一模型、单一温度；不能替代真实对话。');
+  lines.push('- 触发条件是人为阈值（over_refusal/warmth < 4）；换阈值会改变触发率与成本。');
+  lines.push('- 候选评审和 pairwise 都是 LLM，有噪声；权重是人为设定的。');
+  lines.push('- 样本小；结论只用于“触发式选择是否值得继续”，不是“已证明有效”。');
+  return lines.join('\n');
+}
+
+function printDryRun(selected: Scenario[], turns: number, trigger: boolean): void {
+  console.log(`=== ${trigger ? 'v1c 触发式' : 'v1b'} 候选选择 dry run ===`);
   console.log(`persona prompt：${BASE_PROMPT.length} 字符；self block ${SELF_BLOCK.length}；relationship block ${REL_BLOCK.length}`);
-  console.log(`场景数：${selected.length}；每个 ${turns} 轮；每轮 3 条候选`);
+  console.log(
+    `场景数：${selected.length}；每个 ${turns} 轮；${trigger ? '仅 over_refusal/warmth 触发轮生成 3 条候选' : '每轮 3 条候选'}`,
+  );
   for (const scenario of selected) {
     console.log(`\n[${scenario.id}] ${scenario.title}`);
     scenario.turns.slice(0, turns).forEach((turn, index) => console.log(`  ${index + 1}. 用户：${turn}`));
@@ -588,9 +801,71 @@ function printDryRun(selected: Scenario[], turns: number): void {
   console.log('\n未调用 API；去掉 --dry-run 才会真实生成。');
 }
 
+async function recheck(key: string, dir: string): Promise<void> {
+  const triggerFile = path.join(dir, 'trigger.json');
+  const selectionFile = path.join(dir, 'selection.json');
+  const file = fs.existsSync(triggerFile)
+    ? triggerFile
+    : fs.existsSync(selectionFile)
+      ? selectionFile
+      : null;
+  if (!file) {
+    console.error(`找不到 trigger.json / selection.json：${dir}`);
+    process.exitCode = 1;
+    return;
+  }
+  const data = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+    runId: string;
+    turns: number;
+    results: SelectionResult[];
+  };
+  const triggerMode = fs.existsSync(triggerFile);
+  if (triggerMode) {
+    // v1c 旧跑法在“触发但保留 baseline”时用了重新采样的 baseline 文本；
+    // 这里按 chosen 重建：保留 baseline 的轮次直接用原始 baseline 回复。
+    for (const result of data.results) {
+      const selection: TurnRecord[] = [];
+      result.turns.forEach((turn, index) => {
+        const baselineReply = result.baseline[index * 2 + 1]?.content ?? '';
+        const reply = turn.chosen === 'baseline' ? baselineReply : turn.chosenReply;
+        selection.push(
+          { role: 'user', content: turn.user },
+          { role: 'assistant', content: reply },
+        );
+      });
+      result.selection = selection;
+    }
+  }
+
+  const pairwise: Array<{ scenario: string; winner: Winner; reason: string }> = [];
+  for (const result of data.results) {
+    process.stdout.write(`  ${result.scenario.id} / recheck pairwise ... `);
+    const verdict = await judgePairwise(key, result.scenario, result.baseline, result.selection);
+    pairwise.push({ scenario: result.scenario.title, ...verdict });
+    result.accepted = verdict.winner !== 'baseline';
+    console.log(`${verdict.winner}${result.accepted ? '' : ' / rollback'}`);
+  }
+  const suffix = stamp();
+  const reportFile = path.join(dir, `report-recheck-${suffix}.md`);
+  fs.writeFileSync(
+    reportFile,
+    triggerMode
+      ? buildTriggerReport(data.results, pairwise, data.turns, `${data.runId}-recheck`)
+      : buildReport(data.results, pairwise, data.turns, `${data.runId}-recheck`),
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(dir, `pairwise-recheck-${suffix}.json`),
+    JSON.stringify(pairwise, null, 2),
+    'utf8',
+  );
+  console.log(`\n${pairwise.map((item) => `${item.scenario}: ${item.winner}`).join('\n')}`);
+  console.log(`\n报告：${reportFile}`);
+}
+
 async function main(): Promise<void> {
   if (hasFlag('--help')) {
-    console.log('用法：node --experimental-strip-types --no-warnings experiments/self-anchor/select.mts [--only id1,id2] [--turns N] [--dry-run] [--out DIR]');
+    console.log('用法：node --experimental-strip-types --no-warnings experiments/self-anchor/select.mts [--only id1,id2] [--turns N] [--trigger] [--dry-run] [--out DIR] [--recheck DIR]');
     return;
   }
 
@@ -607,7 +882,7 @@ async function main(): Promise<void> {
   const turns = clamp(Number.isFinite(turnsRaw) ? Math.round(turnsRaw) : 8, 2, 12);
 
   if (hasFlag('--dry-run')) {
-    printDryRun(pool, turns);
+    printDryRun(pool, turns, hasFlag('--trigger'));
     return;
   }
 
@@ -618,43 +893,73 @@ async function main(): Promise<void> {
     return;
   }
 
+  const recheckDir = getArg('--recheck');
+  if (recheckDir) {
+    await recheck(key, path.resolve(recheckDir));
+    return;
+  }
+
+  const triggerMode = hasFlag('--trigger');
   const runId = stamp();
-  const outDir = path.resolve(getArg('--out') ?? path.join(OUT_ROOT, `${runId}-v1b`));
+  const outDir = path.resolve(
+    getArg('--out') ?? path.join(OUT_ROOT, `${runId}-${triggerMode ? 'v1c' : 'v1b'}`),
+  );
   fs.mkdirSync(outDir, { recursive: true });
 
   console.log(
-    `场景 ${pool.length} × ${turns} 轮：baseline ${pool.length * turns} 次 + 候选 ${pool.length * turns * 3} 次 + 候选评审 ${pool.length * turns * 3} 次 + pairwise ${pool.length} 次`,
+    triggerMode
+      ? `场景 ${pool.length} × ${turns} 轮：baseline ${pool.length * turns} 次 + baseline 评审 ${pool.length * turns} 次 + 触发轮候选 + pairwise ${pool.length} 次`
+      : `场景 ${pool.length} × ${turns} 轮：baseline ${pool.length * turns} 次 + 候选 ${pool.length * turns * 3} 次 + 候选评审 ${pool.length * turns * 3} 次 + pairwise ${pool.length} 次`,
   );
   console.log(`输出：${outDir}`);
 
   const results: SelectionResult[] = [];
   const pairwise: Array<{ scenario: string; winner: Winner; reason: string }> = [];
   for (const scenario of pool) {
-    process.stdout.write(`  ${scenario.id} / selection ... `);
-    const result = await runSelection(key, scenario, turns);
+    process.stdout.write(`  ${scenario.id} / ${triggerMode ? 'triggered' : 'selection'} ... `);
+    const result = triggerMode
+      ? await runTriggered(key, scenario, turns)
+      : await runSelection(key, scenario, turns);
     results.push(result);
     console.log('done');
     process.stdout.write(`  ${scenario.id} / pairwise ... `);
     const verdict = await judgePairwise(key, scenario, result.baseline, result.selection);
     pairwise.push({ scenario: scenario.title, ...verdict });
-    console.log(verdict.winner);
+    if (triggerMode) result.accepted = verdict.winner !== 'baseline';
+    console.log(
+      `${verdict.winner}${triggerMode ? ` / ${result.accepted ? 'accepted' : 'rollback'}` : ''}`,
+    );
   }
 
   fs.writeFileSync(
-    path.join(outDir, 'selection.json'),
+    path.join(outDir, triggerMode ? 'trigger.json' : 'selection.json'),
     JSON.stringify({ runId, createdAt: new Date().toISOString(), settings: SETTINGS, turns, results, pairwise }, null, 2),
     'utf8',
   );
-  fs.writeFileSync(path.join(outDir, 'report-v1b.md'), buildReport(results, pairwise, turns, runId), 'utf8');
+  const reportFile = path.join(outDir, triggerMode ? 'report-v1c.md' : 'report-v1b.md');
+  fs.writeFileSync(
+    reportFile,
+    triggerMode
+      ? buildTriggerReport(results, pairwise, turns, runId)
+      : buildReport(results, pairwise, turns, runId),
+    'utf8',
+  );
 
   const counts = countChosen(results);
+  if (triggerMode) {
+    const triggered = results.flatMap((result) => result.turns.filter((turn) => turn.triggered)).length;
+    console.log(`\n触发轮次：${triggered} / ${results.length * turns}`);
+    console.log(
+      `接受 selection：${results.filter((result) => result.accepted !== false).length} / ${results.length}`,
+    );
+  }
   console.log(
-    `\n选中：baseline ${counts.baseline} / self ${counts.self} / relationship ${counts.relationship}`,
+    `选中：baseline ${counts.baseline} / self ${counts.self} / relationship ${counts.relationship}`,
   );
   console.log(
     `pairwise：selection 胜 ${pairwise.filter((item) => item.winner === 'selection').length} / baseline 胜 ${pairwise.filter((item) => item.winner === 'baseline').length} / 平 ${pairwise.filter((item) => item.winner === 'tie').length}`,
   );
-  console.log(`\n报告：${path.join(outDir, 'report-v1b.md')}`);
+  console.log(`\n报告：${reportFile}`);
   console.log(`Token：prompt=${usage.promptTokens}，completion=${usage.completionTokens}，calls=${usage.calls}`);
   const cost = (usage.promptTokens / 1e6) * 0.15 * 7.2 + (usage.completionTokens / 1e6) * 0.6 * 7.2;
   console.log(`估算成本：≈¥${cost.toFixed(3)}（按错峰价，实际以账单为准）`);

@@ -514,8 +514,18 @@
 ## D064 Self-anchor v1b：选择机制有信号但不稳，转“触发式选择 + 整段校验”
 
 - 状态：accepted（2026-10-29，基于 2 个场景 × 8 轮）
-- 结果：亲密边界 selection 胜（选中 baseline 5 / self 2 / relationship 1；pairwise selection）；内疚施压 baseline 胜（baseline 7 / self 0 / relationship 1；pairwise baseline）。平均候选分 4.49→4.59 / 4.54→4.57；两场景约 ¥0.54。
+- 结果：单次 pairwise 是亲密 selection / 内疚 baseline；双序复评翻转成亲密 tie / 内疚 selection。因此 v1b 的胜负不是稳健结论，只能证明“选择会改变行为”。选中 baseline 5/2/1（亲密）、7/0/1（内疚）；平均候选分 4.49→4.59 / 4.54→4.57；两场景约 ¥0.54。
 - 决定：不做“每轮全量候选 + 贪心选择”；v1c 做触发式选择——先跑 baseline，只在 `over_refusal < 4` 或 `warmth < 4` 或用户明确不满时生成候选；选完做整段 pairwise，selection 不胜就回退 baseline。成功标准：3–4 个场景 pairwise 胜率 ≥ baseline，平均成本 ≤ 2× baseline。
 - 理由：选择机制能在 baseline 过度拒绝时救回来（“不叫宝贝”→“行，宝贝”），但单轮绝对分会让“更用力表达立场”的候选占优，整段更对抗；局部最优 ≠ 全局更好。
 - 替代：全量每轮 3 候选（成本约 6×，且不稳）；回到静态自我锚（v0 已否定）；永远只用 baseline（放弃修复过度拒绝）。
 - 后果：v1b 代码保留为实验工具；v1c 通过后再接经验库/TF-GRPO；否则只保留“底线/偏好分层”的提示词原则。结果见 `experiments/self-anchor/FINDINGS-v1b.md`。
+
+## D065 v1c 触发式选择：安全但欠触发；触发器改用用户信号，先回主线
+
+- 状态：accepted（2026-10-29，基于 3 个场景 × 8 轮 + 方法修正）
+- 结果：触发 9/24 轮，实际只改写 1 轮；修复“相同/近似对话也 pairwise”“触发但保留 baseline 却换了采样文本”两个偏差后，身份否认 tie、内疚施压 selection 胜、亲密边界 tie；无回退、无变差，成本约 ¥0.44。
+- 原因：用 LLM 绝对分当触发器不可靠。baseline 自评 4/4 的“过度拒绝”轮次不会被 `over_refusal<4` 触发，而 v1b 的候选差异恰恰来自这些轮次；自评分和“是否真的需要改”不是一回事。另外，同一个双序评审用在 v1b 上也会翻转（亲密 selection→tie、内疚 baseline→selection），说明 LLM pairwise 本身不可靠，最终判断必须由人来做。
+- 决定：不继续调自评分触发器。v1d 若要继续，触发器改为用户信号（点“不像”/重生成/纠正/明确不满）或关系威胁模式（“你不……我就走”“你根本不在乎我”“你连……都不肯”）。否则先回 Phase 0 反馈闭环，把 self/relationship 候选作为“用户不满时”的 reranker，再把对比结果接 TF-GRPO 经验抽取。
+- 理由：用户信号是最可靠、最符合“用户决定 pass/fail”的触发器；它也天然限频、省成本。继续调 LLM 自评分触发器，是在优化一个还没接进产品的实验装置。
+- 替代：继续按 `over_refusal<4` 调阈值（会系统性地漏掉“自我感觉良好”的过度拒绝）；全量每轮候选（成本 6×）；放弃选择机制（丢掉 v1b/v1c 的正向信号）。
+- 后果：实验线暂时收束；`experiments/self-anchor/` 保留为可复现工具；下一步优先 Phase 0 的反馈采集 + 经验收件箱，而不是继续扩实验。结果见 `experiments/self-anchor/FINDINGS-v1c.md`。
