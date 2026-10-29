@@ -386,6 +386,9 @@ $$\mathcal{G}_{\mathsf{insight}}^{\text{next}}\leftarrow(\mathcal{I}^{\text{next
 
 ### 5.4 Framework Analysis (RQ3) / 框架分析
 
+> ［图 4］(a) 式 5 中跳数扩展（hop expansion）的敏感度分析；(b) 式 4 中被选查询数量 $k$ 的敏感度分析；(c) G-Memory 的两个变体：只提供高层洞见（式 6 的 $\mathcal{I}^{\mathcal{S}}$）或只提供细粒度交互（式 7 的核心轨迹）。本节实验均在 Qwen-2.5-14b 上完成。
+> Figure 4: (a) Sensitivity analysis of the hop expansion in Equation 5; (b) Sensitivity analysis of the number of selected queries $k$ in Equation 4; (c) We study two variants of G-Memory...
+
 > **Sensitivity Analysis.** Regarding the hop expansion, as shown in Figure 4(a), 1-hop expansion consistently yields the best or near-best performance across tasks, with peak accuracies of $85.82\%$ (ALFWorld), $55.24\%$ (PDDL) in AutoGen. In contrast, 2-hop and 3-hop settings often degrade performance, e.g., PDDL drops to $49.79\%$ (2-hop). This suggests that excessive hop expansion may introduce irrelevant insights during memory upward traversal, impairing task-specific reasoning. Similarly, Figure 4(b) shows that the optimal $k$ is among $\{1,2\}$. Larger $k$ values (e.g., $k{=}5$) can significantly degrade the system performance, e.g., $7.71\%\downarrow$ on ALFWorld+AutoGen and $2.5\%\downarrow$ on FEVER+DyLAN, indicating that retrieving more queries may introduce task-irrelevant noise. Collectively, we employ 1-hop expansion and $k\in\{1,2\}$ throughout the experiments.
 
 **敏感度分析。** 关于跳数扩展，如图 4(a)，**1 跳扩展**在各任务上一贯给出最佳或接近最佳的性能，AutoGen 下峰值准确率为 ALFWorld $85.82\%$、PDDL $55.24\%$。相反，2 跳与 3 跳设置常常降低性能，例如 PDDL 降到 $49.79\%$（2 跳）。这说明过度跳数扩展会在记忆向上遍历时引入无关洞见，损害任务特定推理。类似地，图 4(b) 显示最优 $k$ 在 $\{1,2\}$ 之间；更大的 $k$（如 $k{=}5$）会显著降低系统性能，例如 ALFWorld+AutoGen 下降 $7.71\%$、FEVER+DyLAN 下降 $2.5\%$，表明检索更多查询可能引入与任务无关的噪声。综合起来，我们在全部实验中使用 1 跳扩展与 $k\in\{1,2\}$。
@@ -395,6 +398,9 @@ $$\mathcal{G}_{\mathsf{insight}}^{\text{next}}\leftarrow(\mathcal{I}^{\text{next
 **消融研究。** 表 2 通过分别隔离高层洞见模块（式 6 的 $\mathcal{I}^{\mathcal{S}}$）与细粒度交互（式 7 的 $\{\hat{\mathcal{G}}^{Q_i}_{\mathsf{inter}}\}_{i=1}^{|M|}$）来消融 G-Memory。结果显示，移除任一部分都会导致一致的性能下降。仅启用细粒度交互时，相对完整方法，AutoGen 平均分下降 $4.47\%$、DyLAN 下降 $3.82\%$；反之，仅启用洞见时降幅较小，分别为 $3.95\%$ 与 $3.39\%$。这表明两个组件都有贡献，但交互的影响略大，可能因为其保留了更细粒度、对话级的上下文依据。
 
 ### 5.5 Case Study / 案例研究
+
+> ［图 5］G-Memory 的案例研究：在不同任务上，它给出的具体记忆提示（检索到的相似历史查询 + 关键协作轨迹片段 + 高层洞见）。
+> Figure 5: Case study of G-Memory.
 
 > Figure 5 illustrates concrete memory cues provided by G-Memory across diverse tasks. For example, in the ALFWorld+AutoGen setting, given the task query "put a clean cloth in countertop", G-Memory successfully retrieves a highly analogous historical query, "put a clean egg in microwave"—both requiring the object to be in a **clean** state. Alongside this, G-Memory surfaces a critical trajectory segment where the solver agent attempts to place the egg in the microwave before cleaning, prompting the ground agent to intervene. This collaborative trajectory offers actionable guidance for the current task.
 
@@ -423,6 +429,10 @@ G-Memory 为每个智能体提供定制化、分层的记忆提示——从抽�
 ---
 
 ## 附录要点（A / C 摘要）
+
+> ［图 7］G-Memory 的成本分析（附录补充版）：与不同记忆架构组合时的性能 vs. 系统总 token 成本。
+> Figure 7: Cost analysis of G-Memory. We showcase the performance versus the overall system token cost when combined with different memory architectures.
+
 
 > 原文附录 A 给出数据集描述（A.1）、基线设置（A.2）、MAS 设置（A.3，含 AutoGen / DyLAN / MacNet 的配置）、以及额外实验结果（B.1 中 Qwen-2.5-7b 对应表 3、Qwen-2.5-14b 对应表 4）。附录 C 给出完整提示词集合，包括：
 
