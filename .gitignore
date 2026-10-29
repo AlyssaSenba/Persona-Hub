@@ -20,6 +20,7 @@ tmp/
 # dev sidecar writes this into the repo root
 proactive.json
 scheduled.json
+chat.json
 *.sqlite
 *.sqlite3
 *.db

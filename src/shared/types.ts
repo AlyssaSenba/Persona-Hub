@@ -92,6 +92,14 @@ export interface ChatSendInput {
   history: ChatMessage[];
 }
 
+export interface ChatHistorySaveInput {
+  messages: ChatMessage[];
+}
+
+export interface ChatHistoryResponse {
+  messages: ChatMessage[];
+}
+
 export type ChatEvent =
   | { requestId: string; type: 'chunk'; text: string }
   | { requestId: string; type: 'done' }
@@ -289,6 +297,8 @@ export interface LabApi {
   clearApiKey(): Promise<PublicSettings>;
   getPersona(): Promise<{ text: string; path: string }>;
   sendChat(input: ChatSendInput): Promise<{ started: boolean }>;
+  getChatHistory(): Promise<ChatHistoryResponse>;
+  saveChatHistory(input: ChatHistorySaveInput): Promise<{ ok: boolean; count: number }>;
   cancelChat(requestId: string): Promise<{ cancelled: boolean }>;
   onChatEvent(callback: (event: ChatEvent) => void): () => void;
   proposePatch(input: DebugProposeInput): Promise<PersonaPatchProposal>;
