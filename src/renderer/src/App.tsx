@@ -88,7 +88,7 @@ export default function App() {
   const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
   const [feedbackTags, setFeedbackTags] = useState<string[]>([]);
   const [feedbackEdit, setFeedbackEdit] = useState('');
-  const [feedbackSent, setFeedbackSent] = useState<Record<string, boolean>>({});
+  const [feedbackSent, setFeedbackSent] = useState<Record<string, 'done' | 'skipped'>>({});
 
   const requestRef = useRef<string | null>(null);
   const assistantRef = useRef<string | null>(null);
@@ -339,10 +339,10 @@ export default function App() {
     return '';
   }
 
-  function markFeedback(messageId: string, value: boolean): void {
+  function markFeedback(messageId: string, state?: 'done' | 'skipped'): void {
     setFeedbackSent((previous) => {
       const next = { ...previous };
-      if (value) next[messageId] = true;
+      if (state) next[messageId] = state;
       else delete next[messageId];
       return next;
     });
@@ -355,23 +355,31 @@ export default function App() {
     reasonTags: string[] = [],
     userEdit?: string,
     silent = false,
-  ): Promise<void> {
+  ): Promise<'done' | 'skipped' | 'error'> {
     try {
       const result = await window.lab.sendFeedback({ userText, reply, signal, reasonTags, userEdit });
       if (!silent) {
         setNotice(result.skipped ? '这句不学（敏感内容）。' : '记下了。');
       }
+      return result.skipped ? 'skipped' : 'done';
     } catch (reason) {
-      if (!silent) setNotice(reason instanceof Error ? reason.message : String(reason));
+      const message = reason instanceof Error ? reason.message : String(reason);
+      if (!silent) {
+        setNotice(
+          message === 'Not found'
+            ? '磨合服务没启动或版本旧：重启 app / 重新构建后再试。'
+            : message,
+        );
+      }
+      return 'error';
     }
   }
 
   async function quickFeedback(message: ChatMessage, signal: FeedbackSignal): Promise<void> {
     const userText = previousUserText(message.id);
     if (!userText) return;
-    markFeedback(message.id, true);
-    setFeedbackFor(null);
-    await sendFeedbackFor(userText, message.content, signal);
+    const status = await sendFeedbackFor(userText, message.content, signal);
+    if (status !== 'error') markFeedback(message.id, status);
   }
 
   function openDislike(message: ChatMessage): void {
@@ -391,11 +399,18 @@ export default function App() {
     if (!userText) return;
     const tags = [...feedbackTags];
     const edit = feedbackEdit.trim();
-    markFeedback(message.id, true);
+    const status = await sendFeedbackFor(
+      userText,
+      message.content,
+      'dislike',
+      tags,
+      edit || undefined,
+    );
+    if (status === 'error') return;
+    markFeedback(message.id, status);
     setFeedbackFor(null);
     setFeedbackTags([]);
     setFeedbackEdit('');
-    await sendFeedbackFor(userText, message.content, 'dislike', tags, edit || undefined);
   }
 
   async function regenerate(): Promise<void> {
@@ -414,7 +429,7 @@ export default function App() {
           !message.content.startsWith('[错误]'),
       );
     if (lastAssistant && !feedbackSent[lastAssistant.id]) {
-      markFeedback(lastAssistant.id, true);
+      const assistantId = lastAssistant.id;
       void sendFeedbackFor(
         lastUser.content,
         lastAssistant.content,
@@ -422,7 +437,9 @@ export default function App() {
         [],
         undefined,
         true,
-      );
+      ).then((status) => {
+        if (status !== 'error') markFeedback(assistantId, status);
+      });
     }
     await startRequest(lastUser.content, messages.slice(0, index));
   }
@@ -685,7 +702,9 @@ export default function App() {
                 !message.content.startsWith('[错误]') ? (
                   <div className="feedback-row" onClick={(event) => event.stopPropagation()}>
                     {feedbackSent[message.id] ? (
-                      <span className="feedback-done">已记下</span>
+                      <span className="feedback-done">
+                        {feedbackSent[message.id] === 'skipped' ? '已跳过' : '已记下'}
+                      </span>
                     ) : (
                       <>
                         <button
