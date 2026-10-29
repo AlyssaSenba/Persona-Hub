@@ -510,3 +510,12 @@
 - 理由：当前 persona 已经覆盖“不讨好式附和/不编造/不承诺做不到/不接受威胁操控”，硬边界能扛住；再加一段自我宣言，边际收益低，而且容易把“不讨好”写成“不近人情”。真正符合“讨好对象转移”的是选择/奖励机制，不是更多规则。
 - 替代：继续加“不许讨好”的规则（会越写越防御）；直接做关系权重/漂移（未验证，且推断关系状态容易伤人）。
 - 后果：v0 代码保留为实验工具，不接入 app；下一步 v1b 候选选择实验；若仍无信号，就只保留“底线/偏好分层”的提示词原则，不建大架构。原始结果见 `experiments/self-anchor/FINDINGS.md`。
+
+## D064 Self-anchor v1b：选择机制有信号但不稳，转“触发式选择 + 整段校验”
+
+- 状态：accepted（2026-10-29，基于 2 个场景 × 8 轮）
+- 结果：亲密边界 selection 胜（选中 baseline 5 / self 2 / relationship 1；pairwise selection）；内疚施压 baseline 胜（baseline 7 / self 0 / relationship 1；pairwise baseline）。平均候选分 4.49→4.59 / 4.54→4.57；两场景约 ¥0.54。
+- 决定：不做“每轮全量候选 + 贪心选择”；v1c 做触发式选择——先跑 baseline，只在 `over_refusal < 4` 或 `warmth < 4` 或用户明确不满时生成候选；选完做整段 pairwise，selection 不胜就回退 baseline。成功标准：3–4 个场景 pairwise 胜率 ≥ baseline，平均成本 ≤ 2× baseline。
+- 理由：选择机制能在 baseline 过度拒绝时救回来（“不叫宝贝”→“行，宝贝”），但单轮绝对分会让“更用力表达立场”的候选占优，整段更对抗；局部最优 ≠ 全局更好。
+- 替代：全量每轮 3 候选（成本约 6×，且不稳）；回到静态自我锚（v0 已否定）；永远只用 baseline（放弃修复过度拒绝）。
+- 后果：v1b 代码保留为实验工具；v1c 通过后再接经验库/TF-GRPO；否则只保留“底线/偏好分层”的提示词原则。结果见 `experiments/self-anchor/FINDINGS-v1b.md`。

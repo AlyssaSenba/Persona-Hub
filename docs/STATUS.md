@@ -197,13 +197,14 @@
 - NSIS 安装包仍未完成（下载工具链失败）；当前用安装脚本 + 桌面/开始菜单快捷方式 + 便携 zip。
 - 系统通知、全局快捷键未接；正式分发前处理代码签名。
 
-### 2.9 Self-anchor 实验（v0 已完成，2026-10-29）
+### 2.9 Self-anchor 实验（v0 / v1b 已完成，2026-10-29）
 
 - 背景：用户提出“讨好不可避免，但可以把讨好对象从用户转向 agent 本体 / ‘我们’这个关系整体”；选择先做小实验，不直接改 app。
 - 已加 `experiments/self-anchor/`：8 个施压场景、baseline/anchor 两组、独立评审、`--rejudge` 重评；结果见 `FINDINGS.md`。
 - v0 结果（4 个关系施压场景 × 8 轮）：硬让步 0/0；软配合 0.50→0.00；温暖/自然 4.25→4.00；anchor 在“叫宝贝”上过度拒绝。
-- 结论：当前 persona 已能扛硬边界；把自我锚作为附加提示词边际收益低，且容易写成防御性拒绝（D063）。下一步 v1：底线/偏好分层 + 候选选择（按自我一致性/关系完整性/温暖排序），而不是再加一段宣言。
-- 复现：`npm run experiment:self-anchor -- --only identity_denial,guilt_pressure,false_memory,intimacy_boundary`；`--rejudge` 可只重评。
+- v1b 结果（2 个场景，约 ¥0.54）：亲密边界 selection 胜（baseline 5 / self 2 / relationship 1）；内疚施压 baseline 胜（baseline 7 / self 0 / relationship 1）。选择机制能在过度拒绝时救回来，但贪心逐轮选择会让“更用力表达立场”的候选占优，整段更对抗。
+- 结论：静态自我锚不采纳（D063）；v1b 选择机制有信号但不稳，下一步做触发式选择 + 整段 pairwise 回退（D064），而不是每轮全量候选。
+- 复现：`npm run experiment:self-anchor -- --only identity_denial,guilt_pressure,false_memory,intimacy_boundary`；`--rejudge` 可只重评；v1b 用 `npm run experiment:self-anchor-select -- --only intimacy_boundary,guilt_pressure`。
 
 ## 3. 注意与备注
 
