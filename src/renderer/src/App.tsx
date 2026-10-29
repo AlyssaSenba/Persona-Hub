@@ -12,6 +12,7 @@ import type {
   PreviewResult,
   ProactiveMessage,
   PublicSettings,
+  WeatherReport,
 } from '@shared/types';
 import { SettingsModal } from './components/SettingsModal';
 import { DebugModal } from './components/DebugModal';
@@ -243,6 +244,39 @@ export default function App() {
     }
   }
 
+  function weatherShortcutText(report: WeatherReport): string {
+    return `现在 ${report.current.temperature}℃，${report.current.description}，体感 ${report.current.apparent}℃；今天 ${report.today.min}–${report.today.max}℃，${report.today.description}，降水概率 ${report.today.precipitationProbability}%。`;
+  }
+
+  async function runShortcut(text: string): Promise<boolean> {
+    if (text === '开始专注' || text === '记忆') {
+      const now = new Date().toISOString();
+      setMessages((previous) => [
+        ...previous,
+        { id: uid(), role: 'user', content: text, createdAt: now },
+      ]);
+      return true;
+    }
+
+    if (text !== '天气') return false;
+
+    const now = new Date().toISOString();
+    const userMessage: ChatMessage = { id: uid(), role: 'user', content: text, createdAt: now };
+    let reply = '天气还没取到：先去设置里的“天气与提醒”手动选一个城市。';
+    try {
+      const report = await window.lab.getWeather();
+      if (report) reply = weatherShortcutText(report);
+    } catch {
+      reply = '天气没取到，稍后再试。';
+    }
+    setMessages((previous) => [
+      ...previous,
+      userMessage,
+      { id: uid(), role: 'assistant', content: reply, createdAt: now },
+    ]);
+    return true;
+  }
+
   async function send(): Promise<void> {
     const text = input.trim();
     if (!text || streaming) return;
@@ -256,6 +290,8 @@ export default function App() {
 
     setInput('');
     focusComposer();
+    setError('');
+    if (await runShortcut(text)) return;
     await startRequest(text, messages);
   }
 

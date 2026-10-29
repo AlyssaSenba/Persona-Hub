@@ -12,6 +12,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   city: null,
   weatherEnabled: true,
   weatherAnnounce: true,
+  networkNotify: true,
   meals: DEFAULT_MEALS,
 };
 
@@ -51,6 +52,7 @@ export function normalizePreferences(value: unknown): AppPreferences {
     city: normalizePlace(input.city),
     weatherEnabled: typeof input.weatherEnabled === 'boolean' ? input.weatherEnabled : true,
     weatherAnnounce: typeof input.weatherAnnounce === 'boolean' ? input.weatherAnnounce : true,
+    networkNotify: typeof input.networkNotify === 'boolean' ? input.networkNotify : true,
     meals: {
       breakfast: normalizeMeal(meals.breakfast, DEFAULT_MEALS.breakfast),
       lunch: normalizeMeal(meals.lunch, DEFAULT_MEALS.lunch),

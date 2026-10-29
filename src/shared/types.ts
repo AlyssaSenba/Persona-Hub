@@ -158,6 +158,7 @@ export interface AppPreferences {
   city: WeatherPlace | null;
   weatherEnabled: boolean;
   weatherAnnounce: boolean;
+  networkNotify: boolean;
   meals: {
     breakfast: MealReminder;
     lunch: MealReminder;

@@ -29,6 +29,7 @@ import { loadPreferences, savePreferences } from './preferences.ts';
 import { ensureWeather, searchPlaces, weatherPrompt } from './weather.ts';
 import { ProactiveStore } from './proactive.ts';
 import { startScheduler } from './scheduler.ts';
+import { startNetworkMonitor } from './network.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -759,3 +760,4 @@ server.listen(PORT, '127.0.0.1', () => {
 });
 
 startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore });
+startNetworkMonitor({ configDir: CONFIG_DIR, store: proactiveStore });

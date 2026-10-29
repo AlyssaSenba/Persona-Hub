@@ -2,17 +2,169 @@ use std::io::Write;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, PhysicalPosition, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt;
 
 struct Sidecar(Mutex<Option<Child>>);
 struct AutostartItem(CheckMenuItem<tauri::Wry>);
+struct ApiBase(String);
+
+struct BubbleData {
+    text: String,
+    nonce: u64,
+    visible: bool,
+}
+
+struct BubbleState(Mutex<BubbleData>);
+
+#[derive(Clone, serde::Serialize)]
+struct BubbleSnapshot {
+    text: String,
+    nonce: u64,
+    visible: bool,
+}
+
+static CLAMPING_PET: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn api_base(state: tauri::State<'_, ApiBase>) -> String {
+    state.0.clone()
+}
+
+#[tauri::command]
+fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text: String) {
+    let main_visible = app
+        .get_webview_window("main")
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false);
+    if main_visible {
+        return;
+    }
+    let text: String = text.trim().chars().take(120).collect();
+    if text.is_empty() {
+        return;
+    }
+    if let Ok(mut data) = state.0.lock() {
+        data.text = text;
+        data.nonce = data.nonce.wrapping_add(1);
+        data.visible = true;
+    }
+    let _ = place_bubble(&app);
+    if let Some(window) = app.get_webview_window("bubble") {
+        let _ = window.show();
+    }
+}
+
+#[tauri::command]
+fn resize_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, height: f64) {
+    let height = height.clamp(70.0, 220.0);
+    if let Some(window) = app.get_webview_window("bubble") {
+        let _ = window.set_size(tauri::LogicalSize::new(240.0, height));
+        if let Ok(data) = state.0.lock() {
+            if data.visible {
+                drop(data);
+                let _ = place_bubble(&app);
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn hide_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>) {
+    if let Ok(mut data) = state.0.lock() {
+        data.visible = false;
+    }
+    if let Some(window) = app.get_webview_window("bubble") {
+        let _ = window.hide();
+    }
+}
+
+#[tauri::command]
+fn bubble_state(state: tauri::State<'_, BubbleState>) -> BubbleSnapshot {
+    if let Ok(data) = state.0.lock() {
+        return BubbleSnapshot {
+            text: data.text.clone(),
+            nonce: data.nonce,
+            visible: data.visible,
+        };
+    }
+    BubbleSnapshot {
+        text: String::new(),
+        nonce: 0,
+        visible: false,
+    }
+}
+
+fn place_bubble(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let Some(pet) = app.get_webview_window("pet") else {
+        return Ok(());
+    };
+    let Some(bubble) = app.get_webview_window("bubble") else {
+        return Ok(());
+    };
+    let pet_position = pet.outer_position()?;
+    let pet_size = pet.outer_size()?;
+    let bubble_size = bubble.outer_size()?;
+    let Some(monitor) = pet.current_monitor()? else {
+        return Ok(());
+    };
+    let work = monitor.work_area();
+    let work_left = work.position.x;
+    let work_top = work.position.y;
+    let work_right = work_left + work.size.width as i32;
+    let work_bottom = work_top + work.size.height as i32;
+    let bubble_width = bubble_size.width as i32;
+    let bubble_height = bubble_size.height as i32;
+
+    let mut x = pet_position.x + (pet_size.width as i32 - bubble_width) / 2;
+    let mut y = pet_position.y - bubble_height - 6;
+    if y < work_top {
+        let below = pet_position.y + pet_size.height as i32 + 6;
+        y = if below + bubble_height <= work_bottom {
+            below
+        } else {
+            work_top
+        };
+    }
+    x = x.clamp(work_left, (work_right - bubble_width).max(work_left));
+    y = y.clamp(work_top, (work_bottom - bubble_height).max(work_top));
+    bubble.set_position(PhysicalPosition::new(x, y))?;
+    Ok(())
+}
+
+fn clamp_pet(window: &tauri::Window, position: PhysicalPosition<i32>) {
+    if CLAMPING_PET.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let result: tauri::Result<()> = (|| {
+        let Some(monitor) = window.current_monitor()? else {
+            return Ok(());
+        };
+        let work = monitor.work_area();
+        let size = window.outer_size()?;
+        let half_width = (size.width as i32 / 2).max(1);
+        let half_height = (size.height as i32 / 2).max(1);
+        let work_left = work.position.x;
+        let work_top = work.position.y;
+        let work_right = work_left + work.size.width as i32;
+        let work_bottom = work_top + work.size.height as i32;
+        let x = position.x.clamp(work_left - half_width, work_right - half_width);
+        let y = position.y.clamp(work_top - half_height, work_bottom - half_height);
+        if x != position.x || y != position.y {
+            window.set_position(PhysicalPosition::new(x, y))?;
+        }
+        Ok(())
+    })();
+    let _ = result;
+    CLAMPING_PET.store(false, Ordering::SeqCst);
+}
 
 fn free_port() -> std::io::Result<u16> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
@@ -83,6 +235,14 @@ fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn st
 
 #[tauri::command]
 fn show_main(app: tauri::AppHandle) {
+    if let Some(state) = app.try_state::<BubbleState>() {
+        if let Ok(mut data) = state.0.lock() {
+            data.visible = false;
+        }
+    }
+    if let Some(bubble) = app.get_webview_window("bubble") {
+        let _ = bubble.hide();
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -158,12 +318,32 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
         ))
-        .invoke_handler(tauri::generate_handler![show_main])
+        .invoke_handler(tauri::generate_handler![
+            show_main,
+            api_base,
+            show_bubble,
+            resize_bubble,
+            hide_bubble,
+            bubble_state
+        ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();
+                }
+            }
+            if window.label() == "pet" {
+                if let tauri::WindowEvent::Moved(position) = event {
+                    clamp_pet(window, *position);
+                    let app = window.app_handle();
+                    let bubble_visible = app
+                        .try_state::<BubbleState>()
+                        .and_then(|state| state.0.lock().ok().map(|data| data.visible))
+                        .unwrap_or(false);
+                    if bubble_visible {
+                        let _ = place_bubble(app);
+                    }
                 }
             }
         })
@@ -172,9 +352,17 @@ pub fn run() {
             let data_dir = root.join("data");
             let webview_dir = root.join("webview");
             let pet_webview_dir = root.join("webview-pet");
+            let bubble_webview_dir = root.join("webview-bubble");
             std::fs::create_dir_all(&data_dir)?;
             std::fs::create_dir_all(&webview_dir)?;
             std::fs::create_dir_all(&pet_webview_dir)?;
+            std::fs::create_dir_all(&bubble_webview_dir)?;
+
+            app.manage(BubbleState(Mutex::new(BubbleData {
+                text: String::new(),
+                nonce: 0,
+                visible: false,
+            })));
 
             let config_dir = data_dir.join("config");
             std::fs::create_dir_all(&config_dir)?;
@@ -205,6 +393,7 @@ pub fn run() {
                 start_sidecar(app, &data_dir)?
             };
             let url: tauri::Url = url.parse()?;
+            app.manage(ApiBase(url.to_string().trim_end_matches('/').to_string()));
 
             let main_icon = Image::from_bytes(include_bytes!("../icons/pet.png"))?;
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
@@ -269,6 +458,30 @@ pub fn run() {
 
             let pet = pet_builder.build()?;
             let _ = pet.show();
+
+            let mut bubble_builder = WebviewWindowBuilder::new(
+                app,
+                "bubble",
+                WebviewUrl::App("bubble.html".into()),
+            )
+            .title("Persona Hub Bubble")
+            .inner_size(240.0, 86.0)
+            .resizable(false)
+            .decorations(false)
+            .transparent(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(false)
+            .focused(false)
+            .visible(false);
+
+            #[cfg(windows)]
+            {
+                bubble_builder = bubble_builder.data_directory(bubble_webview_dir);
+            }
+
+            let bubble = bubble_builder.build()?;
+            let _ = bubble.hide();
 
             if let Err(error) = setup_tray(app, autostart_enabled) {
                 eprintln!("tray setup failed: {error}");
