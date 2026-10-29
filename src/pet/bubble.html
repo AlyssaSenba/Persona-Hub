@@ -19,15 +19,15 @@
 
       body {
         display: flex;
-        align-items: stretch;
+        align-items: flex-start;
         justify-content: stretch;
       }
 
       .bubble {
         box-sizing: border-box;
         width: 100%;
-        min-height: 100%;
-        height: auto;
+        min-height: 86px;
+        max-height: 220px;
         padding: 9px 11px;
         border-radius: 14px;
         border: 1px solid rgba(255, 220, 170, 0.3);
@@ -39,6 +39,8 @@
         box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
         cursor: pointer;
         overflow: hidden;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
       }
     </style>
   </head>
@@ -64,10 +66,11 @@
             if (state.nonce === lastNonce) return;
             lastNonce = state.nonce;
             bubble.textContent = state.text;
-            window.requestAnimationFrame(() => {
-              const height = Math.max(70, Math.min(220, bubble.scrollHeight + 4));
-              invoke('resize_bubble', { height }).catch(() => undefined);
-            });
+            // 直接量气泡自身的高度：CSS 里 min-height 固定 86、最大 220。
+            // 不能用 scrollHeight + 4：窗口高度会反过来把元素撑高，每条消息再 +2px，
+            // 最后气泡一直长到 220，顶部越移越高。
+            const height = Math.max(86, Math.min(220, Math.ceil(bubble.getBoundingClientRect().height)));
+            invoke('resize_bubble', { height }).catch(() => undefined);
             window.clearTimeout(hideTimer);
             hideTimer = window.setTimeout(() => {
               invoke('hide_bubble').catch(() => undefined);
@@ -82,7 +85,13 @@
           invoke('hide_bubble').catch(() => undefined);
         });
 
-        window.setInterval(poll, 250);
+        // 隐藏窗口里的定时器会被 Chromium 降频到 1 秒；窗口一显示就立刻取一次，
+        // 避免气泡先空着（或显示上一条）最多一秒。
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') void poll();
+        });
+
+        window.setInterval(poll, 120);
         void poll();
       })();
     </script>

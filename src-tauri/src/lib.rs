@@ -38,25 +38,52 @@ fn api_base(state: tauri::State<'_, ApiBase>) -> String {
     state.0.clone()
 }
 
+fn main_window_visible(app: &tauri::AppHandle) -> bool {
+    app.get_webview_window("main")
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false)
+}
+
+fn hide_bubble_window(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<BubbleState>() {
+        if let Ok(mut data) = state.0.lock() {
+            data.visible = false;
+        }
+    }
+    if let Some(window) = app.get_webview_window("bubble") {
+        let _ = window.hide();
+    }
+}
+
 #[tauri::command]
 fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text: String) {
-    let main_visible = app
-        .get_webview_window("main")
-        .and_then(|window| window.is_visible().ok())
-        .unwrap_or(false);
-    if main_visible {
+    // 主窗口可见时气泡不弹；如果此时还留着旧气泡，一并收掉。
+    if main_window_visible(&app) {
+        hide_bubble_window(&app);
         return;
     }
     let text: String = text.trim().chars().take(120).collect();
     if text.is_empty() {
         return;
     }
+    let mut was_visible = false;
     if let Ok(mut data) = state.0.lock() {
+        was_visible = data.visible;
         data.text = text;
         data.nonce = data.nonce.wrapping_add(1);
         data.visible = true;
     }
-    let _ = place_bubble(&app);
+    // 新气泡回到默认高度 86：不沿用上一条长文的高度，否则窗口越冒越高、顶部越来越靠上。
+    if !was_visible {
+        if let Some(window) = app.get_webview_window("bubble") {
+            let _ = window.set_size(tauri::LogicalSize::new(240.0, 86.0));
+        }
+        let _ = place_bubble(&app, Some(86.0));
+    }
+    if main_window_visible(&app) {
+        hide_bubble_window(&app);
+        return;
+    }
     if let Some(window) = app.get_webview_window("bubble") {
         let _ = window.show();
     }
@@ -64,26 +91,27 @@ fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text
 
 #[tauri::command]
 fn resize_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, height: f64) {
-    let height = height.clamp(70.0, 220.0);
-    if let Some(window) = app.get_webview_window("bubble") {
-        let _ = window.set_size(tauri::LogicalSize::new(240.0, height));
-        if let Ok(data) = state.0.lock() {
-            if data.visible {
-                drop(data);
-                let _ = place_bubble(&app);
-            }
-        }
+    let height = height.clamp(86.0, 220.0);
+    let Some(window) = app.get_webview_window("bubble") else {
+        return;
+    };
+    let _ = window.set_size(tauri::LogicalSize::new(240.0, height));
+    let visible = state.0.lock().map(|data| data.visible).unwrap_or(false);
+    if !visible {
+        return;
     }
+    if main_window_visible(&app) {
+        hide_bubble_window(&app);
+        return;
+    }
+    // 用“新高度”算位置，而不是等 set_size 生效后读 outer_size（异步，可能还是旧值，
+    // 会把气泡往下压到桌宠上，底边框被桌宠盖掉）。
+    let _ = place_bubble(&app, Some(height));
 }
 
 #[tauri::command]
-fn hide_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>) {
-    if let Ok(mut data) = state.0.lock() {
-        data.visible = false;
-    }
-    if let Some(window) = app.get_webview_window("bubble") {
-        let _ = window.hide();
-    }
+fn hide_bubble(app: tauri::AppHandle) {
+    hide_bubble_window(&app);
 }
 
 #[tauri::command]
@@ -102,7 +130,7 @@ fn bubble_state(state: tauri::State<'_, BubbleState>) -> BubbleSnapshot {
     }
 }
 
-fn place_bubble(app: &tauri::AppHandle) -> tauri::Result<()> {
+fn place_bubble(app: &tauri::AppHandle, logical_height: Option<f64>) -> tauri::Result<()> {
     let Some(pet) = app.get_webview_window("pet") else {
         return Ok(());
     };
@@ -111,7 +139,19 @@ fn place_bubble(app: &tauri::AppHandle) -> tauri::Result<()> {
     };
     let pet_position = pet.outer_position()?;
     let pet_size = pet.outer_size()?;
-    let bubble_size = bubble.outer_size()?;
+    let (bubble_width, bubble_height) = match logical_height {
+        Some(height) => {
+            let scale = bubble.scale_factor()?;
+            (
+                (240.0 * scale).round() as i32,
+                (height * scale).round() as i32,
+            )
+        }
+        None => {
+            let size = bubble.outer_size()?;
+            (size.width as i32, size.height as i32)
+        }
+    };
     let Some(monitor) = pet.current_monitor()? else {
         return Ok(());
     };
@@ -120,8 +160,6 @@ fn place_bubble(app: &tauri::AppHandle) -> tauri::Result<()> {
     let work_top = work.position.y;
     let work_right = work_left + work.size.width as i32;
     let work_bottom = work_top + work.size.height as i32;
-    let bubble_width = bubble_size.width as i32;
-    let bubble_height = bubble_size.height as i32;
 
     let mut x = pet_position.x + (pet_size.width as i32 - bubble_width) / 2;
     let mut y = pet_position.y - bubble_height - 6;
@@ -235,14 +273,7 @@ fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn st
 
 #[tauri::command]
 fn show_main(app: tauri::AppHandle) {
-    if let Some(state) = app.try_state::<BubbleState>() {
-        if let Ok(mut data) = state.0.lock() {
-            data.visible = false;
-        }
-    }
-    if let Some(bubble) = app.get_webview_window("bubble") {
-        let _ = bubble.hide();
-    }
+    hide_bubble_window(&app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -333,6 +364,13 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
+            // 主窗口一拿到焦点就收气泡：除了 show_main，任何把主窗口带到前面的路径
+            // （单实例、托盘、任务栏）都不该让气泡压在页面上。
+            if window.label() == "main" {
+                if let tauri::WindowEvent::Focused(true) = event {
+                    hide_bubble_window(window.app_handle());
+                }
+            }
             if window.label() == "pet" {
                 if let tauri::WindowEvent::Moved(position) = event {
                     clamp_pet(window, *position);
@@ -342,7 +380,7 @@ pub fn run() {
                         .and_then(|state| state.0.lock().ok().map(|data| data.visible))
                         .unwrap_or(false);
                     if bubble_visible {
-                        let _ = place_bubble(app);
+                        let _ = place_bubble(app, None);
                     }
                 }
             }

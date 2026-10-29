@@ -87,13 +87,21 @@
         });
 
         const seen = new Set();
-        const MAX_AGE_MS = 10 * 60 * 1000;
+        const startedAt = Date.now();
+        const MAX_AGE_MS = 30 * 1000;
 
         function show(message) {
           if (!message || !message.id || !message.text || seen.has(message.id)) return;
           seen.add(message.id);
           const created = new Date(message.createdAt).getTime();
-          if (!Number.isFinite(created) || Date.now() - created > MAX_AGE_MS) return;
+          // /api/events 连接时会把最后一条消息重放一次；启动/重连时不要拿旧消息冒泡。
+          if (
+            !Number.isFinite(created) ||
+            created < startedAt - 2000 ||
+            Date.now() - created > MAX_AGE_MS
+          ) {
+            return;
+          }
           invoke('show_bubble', { text: message.text }).catch(() => undefined);
         }
 
