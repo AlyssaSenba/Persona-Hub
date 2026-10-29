@@ -9,7 +9,7 @@
 - 已实现：本地 Node 服务 + 浏览器界面的独立人设调试器（聊天、设置、安全词、patch 预览/回滚、用户资料字段），Windows / Linux 通用。
 - 已实现（Windows）：Tauri 2 桌面壳 + 内置 Node sidecar + 透明桌宠 + 托盘 + 开机自启；发布版自包含，数据在 `%LOCALAPPDATA%\PersonaHub\data`；开发版仍复用外部 4173 服务。
 - 已实现：天气（手动选城市、Open-Meteo、早报/变化播报）和饭点提醒；设置页可改城市与时间。
-- 已实现：天气/饭点/网络主动消息走同一条通道；桌宠气泡（主窗口打开时不弹，避免盖住页面）；`天气`、`开始专注`、`记忆` 快捷词。
+- 已实现：天气/饭点/网络主动消息走同一条通道；桌宠气泡（主窗口打开时不弹，避免盖住页面）；聊天里说“30 分钟后提醒我喝水”会由应用安排一条定时消息，到点冒泡/进聊天记录；`天气`、`开始专注`、`记忆` 快捷词。
 - 已实现：设置页左模块/右详情；亮/暗主题 + 6 个预设主色，即时预览、本地记住。
 - 未实现：记忆、日程、专注、外语、心理、游戏等完整模块。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
@@ -78,8 +78,9 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 - 开机自启动：发布版首次运行默认开启；托盘菜单勾选/取消；登录启动只显示桌宠和托盘，不弹主窗口。
 - 天气与提醒：设置 → “天气与提醒”里**手动搜索城市**（不自动定位）；可开关天气/播报/网络提醒，改早饭/午饭/晚饭时间。城市为空时不会请求天气，也不会编。
 - 桌宠气泡：主窗口关掉/隐藏时，天气、饭点、断网/恢复会从桌宠上方冒泡；点气泡打开主窗口。气泡默认 86 高，文字超出时才增高（最多 220）；主窗口打开/获得焦点时不弹并收起，消息只进聊天记录。
+- 定时消息：聊天里说“30 分钟后提醒我喝水”“明早 8 点叫我”这类话，应用会直接确认并排一条定时消息（10 秒–7 天，最多 8 条）；到点走主动消息通道，主窗口关着冒泡、开着进聊天记录。说“取消定时消息”可全部取消，“查看定时消息”可列出来。
 - 设置：左边选模块、右边改细节；外观可切亮/暗和 6 个主色，主色会带动整页背景/面板/边框/文字，即时生效并记住。
-- 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；直接改这个文件，下一轮聊天生效，不用重新打包。
+- 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；直接改这个文件，下一轮聊天生效，不用重新打包。更新已有安装版的人设时，把仓库 `persona.md` 手动复制到 `data\persona.md`（已有 data 不会被覆盖）。
 - 设置、patch 在 `data\config\`；Key 可放 `data\.env`，或在设置页临时填；日志在 `data\logs\sidecar.log`。
 - 打包时**只复制、不改源文件**：`persona.md`、`server/`、`src/shared/`、`out/renderer` 和 Node 运行时会复制到 `src-tauri/resources/app`（已 gitignore），仓库里的源文件保持可编辑。
 
@@ -196,12 +197,12 @@ Persona-Hub/
 ```text
 PersonaHub/
   build/     Rust 构建产物（开发/打包）
-  data/      发布版运行数据：persona.md、config/、.env、logs/、cache/、proactive.json
+  data/      发布版运行数据：persona.md、config/、.env、logs/、cache/、proactive.json、scheduled.json
   webview/   WebView2 缓存（主窗口）
   webview-pet/ 桌宠 WebView2 缓存
 ```
 
-`data/persona.md` 是首次运行从包内复制出来的可编辑副本；改它下一轮生效。`data/config/` 和 `data/.env` 同理，不会回写仓库。天气城市/饭点在 `data/config/preferences.json`，天气缓存 `data/cache/weather.json`，主动消息 `data/proactive.json`。
+`data/persona.md` 是首次运行从包内复制出来的可编辑副本；改它下一轮生效。`data/config/` 和 `data/.env` 同理，不会回写仓库。天气城市/饭点在 `data/config/preferences.json`，天气缓存 `data/cache/weather.json`，主动消息 `data/proactive.json`，用户定时消息 `data/scheduled.json`。
 
 P1+ 计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`。
 `config/`、`data/`、`memory/`、`backups/`、`out/`、`.env` 已在 `.gitignore` 中排除，避免隐私进入 Git。

@@ -74,6 +74,7 @@ server/
   scheduler.ts             早报/天气变化/饭点定时器
   network.ts               30 秒网络探测、断/恢复主动消息
   proactive.ts             主动消息存储 + SSE 订阅
+  scheduled.ts             用户请求的定时消息：时间解析、持久化、到点投递
 src/
   shared/types.ts          前后端共享类型（LabApi、设置、patch、事件）
   pet/pet.html             透明桌宠页（本地 Tauri 资源，内联脚本）
@@ -113,7 +114,7 @@ out/                       构建产物（git 忽略）
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
 - 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\PersonaHub\webview`（主窗口）、`webview-pet`（桌宠）和 `webview-bubble`（气泡）；构建产物在工作区外的 `%LOCALAPPDATA%\PersonaHub\build`。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
-- 天气/提醒：城市和饭点存 `config/preferences.json`；天气缓存 `data/cache/weather.json`；主动消息 `data/proactive.json`（最近 100 条）；定时状态 `config/scheduler-state.json`；主题也在 `preferences.theme`。城市只由用户手动选择，不读 IP/系统定位。
+- 天气/提醒：城市和饭点存 `config/preferences.json`；天气缓存 `data/cache/weather.json`；主动消息 `data/proactive.json`（最近 100 条）；用户定时消息 `data/scheduled.json`（最多 8 条，到点后删除）；定时状态 `config/scheduler-state.json`；主题也在 `preferences.theme`。城市只由用户手动选择，不读 IP/系统定位。
 
 ## A5. 聊天流程
 
@@ -124,6 +125,7 @@ out/                       构建产物（git 忽略）
 5. 对话中修改资料只影响本会话（提示词每轮重建）；持久化要回设置页保存——P0.5 没有工具调用，模型无法写设置。
 6. 只有用户把选择权交出来时（正则匹配“挑个话题”“接下来聊什么”等），才随机注入一条【本轮倾向】（想法/日常/小事/假设）；普通应答不注入，避免每轮硬开话题。预览接口从不注入，保证前后对比一致。
 7. 提示词只用 `persona.md` 的正文；`## 18. 版本` 段（变更记录）不注入，避免模型复述内部机制。
+8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用已经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
 
 ## A6. 人设调试（patch）流程
 
@@ -143,6 +145,7 @@ out/                       构建产物（git 忽略）
 - 饭点：默认 07:30 / 12:00 / 17:30，可在设置里开关/改时间；到点只说到点，不猜吃没吃。
 - 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口和桌宠；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。
 - 网络：sidecar 每 30 秒 `HEAD https://www.baidu.com/`，连续 2 次失败才算断；只在断/恢复时写 `network` 消息，启动初始状态不播报；设置里可关。
+- 定时消息：用户说“30 分钟后提醒我喝水 / 明早 8 点叫我 / 1 小时 30 分钟后提醒我开会 / 3 天后提醒我”时，服务端解析相对/绝对时间，存 `data/scheduled.json`（最多 8 条，10 秒–7 天），5 秒 tick 到点写 `reminder` 主动消息；应用重启后 15 分钟内到点的会补发（前缀“（补发）”），超过 15 分钟的丢弃。支持“取消定时消息”（全部取消）和“查看定时消息”（列前 5 条）。时间解析失败或没给时间时先问，不调模型、不空口答应。
 - 桌宠气泡：独立 `bubble` 窗口，位于桌宠上方。CSS 里气泡自身固定 `min-height: 86px / max-height: 220px`，页面用 `getBoundingClientRect()` 量自身高度后调 `resize_bubble`；每条新气泡先回到 86，不沿用上一条长文的高度。Rust 侧用**新高度**直接计算位置（不等异步 `set_size` 生效），气泡底边始终留 6px，避免窗口压在桌宠上、下边框被盖住。主窗口可见/获得焦点时 `show_bubble` 与 `resize_bubble` 都会收起气泡，避免盖住页面；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；气泡左右/上下夹在工作区内；拖动桌宠时保证至少一半窗口在屏幕内。
 - 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` / `记忆` 只显示用户消息、不回复、不打开模块。
 - 触发只在 app/sidecar 运行时发生；托盘退出后不播报。
@@ -172,6 +175,8 @@ out/                       构建产物（git 忽略）
 天气/提醒：`/api/weather/search?q=北京` 返回地点，保存后 `/api/weather?force=1` 返回真实 current/today；聊天问“现在天气”会按注入数据回答。把午饭时间设成当前分钟后，scheduler 在 20 秒内写 `proactive`，`/api/proactive` 能读到。设置页“天气与提醒”显示“未选择（不会自动定位）”。
 
 主动消息闭环：临时探测服务器模拟断网，连续 2 次失败后出现“网断了”，恢复后出现“网恢复了”；桌宠气泡在 1280×720 下位于桌宠上方（240×86，长文增至 240×100），主窗口可见时气泡保持隐藏；点气泡能打开主窗口；把桌宠移到屏幕外，窗口被夹到至少一半可见。快捷词“天气”在已设城市时返回真实天气，“开始专注”只留下用户消息、没有 assistant 回复。2026-10-29 复核修正：气泡不再用 `scrollHeight + 4`（窗口高度会反过来把元素撑高，每条消息 +2px，最后顶到 220），改为量气泡自身高度，默认 86、上限 220；`resize_bubble` 用新高度算位置，避免下边框压到桌宠后面；`show_bubble` 主窗口可见时先收气泡，主窗口 Focused 也收；启动时 `/api/events` 重放的旧消息不再冒泡。
+
+定时消息（2026-10-29 临时 43117 实例验证）：`POST /api/chat` 发“10 秒后提醒我测试定时”，SSE 立即返回“好，10 秒后（19:56），我会让应用提醒你：测试定时…”，`data/scheduled.json` 写入一条，5 秒 tick 在到点后写入 `proactive`（`kind: reminder`、`text: 到点了，测试定时。`），随后 `scheduled.json` 清空；临时 store 验证了 8 条上限、取消、15 分钟补发窗口和过期丢弃。解析器覆盖 `30min后`、`30分钟后`、`半小时后`、`一个半小时后`、`1小时30分钟后`、`明早8点`、`今晚9点半`、`下午3点`、`8:30`、`明天晚上8点`；无“提醒/叫我/发消息”的时间句不拦截。
 
 设置/主题：无头 Edge 打开设置，左侧 8 个模块（人设/关于你/模型/天气与提醒/外观/patch/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 9% 混出浅蓝灰、文字为深蓝灰，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；主色会混入背景/面板/边框/正文，不只是按钮。安装版 `POST /api/appearance` 写 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍保持保存的主题。
 
