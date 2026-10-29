@@ -36,7 +36,7 @@
 
 | 层 | 选型 |
 |---|---|
-| 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`）；桌宠是独立静态页 `src/pet/pet.html` |
+| 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`）；桌宠是独立静态页 `src/pet/pet.html`，气泡是 `src/pet/bubble.html` |
 | 构建 | Vite 8（`vite.config.mts`，输出 `out/renderer`） |
 | 桌面壳 | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；主窗口 + 透明桌宠 + 托盘 + 开机自启 + 单实例；发布版内置 Node 24 sidecar |
 | 服务 | Node ≥ 22，`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
@@ -69,13 +69,15 @@ server/
   index.mts                HTTP 服务、路由、DeepSeek 调用、patch 存取
   persona.ts               系统提示词 / patch 提案提示词 / 预览提示词
   topics.ts                “挑话题”的随机方向与触发判断（wantsTopic）
-  preferences.ts           城市/天气开关/饭点设置
+  preferences.ts           城市/天气开关/饭点/网络提醒设置
   weather.ts               Open-Meteo 地理编码、天气缓存与提示词
   scheduler.ts             早报/天气变化/饭点定时器
+  network.ts               30 秒网络探测、断/恢复主动消息
   proactive.ts             主动消息存储 + SSE 订阅
 src/
   shared/types.ts          前后端共享类型（LabApi、设置、patch、事件）
   pet/pet.html             透明桌宠页（本地 Tauri 资源，内联脚本）
+  pet/bubble.html          气泡窗口页（本地 Tauri 资源，主窗口可见时隐藏）
   renderer/
     index.html
     src/
@@ -93,7 +95,7 @@ src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
   resources/app/          构建生成（git 忽略）：server、persona.md、renderer、node.exe
 scripts/
   build-app-resources.mjs 复制打包资源（源文件不动）
-  copy-pet.mjs            构建时复制 pet.html/pet.webp 到 out/renderer
+  copy-pet.mjs            构建时复制 pet.html/bubble.html/pet.webp 到 out/renderer
   install-windows.ps1     安装到 LocalAppData + 桌面/开始菜单快捷方式
 vite.config.mts           前端构建
 config/                    运行时（git 忽略）：web-settings.json、persona-patches/*.json
@@ -109,7 +111,7 @@ out/                       构建产物（git 忽略）
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
-- 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\PersonaHub\webview`（主窗口）和 `webview-pet`（桌宠）；构建产物在工作区外的 `%LOCALAPPDATA%\PersonaHub\build`。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
+- 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\PersonaHub\webview`（主窗口）、`webview-pet`（桌宠）和 `webview-bubble`（气泡）；构建产物在工作区外的 `%LOCALAPPDATA%\PersonaHub\build`。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
 - 天气/提醒：城市和饭点存 `config/preferences.json`；天气缓存 `data/cache/weather.json`；主动消息 `data/proactive.json`（最近 100 条）；定时状态 `config/scheduler-state.json`。城市只由用户手动选择，不读 IP/系统定位。
 
 ## A5. 聊天流程
@@ -132,13 +134,16 @@ out/                       构建产物（git 忽略）
 - 重新启用：`POST /api/debug/activate` 把 id 加回；设置页列出已停用的 patch，可一键恢复，避免“回滚即永久丢失”。
 - 提案提示词（`server/persona.ts`）要求 patch 只调语气、称呼、情绪、主动性等，不得改安全 / 内容 / 危机 / 能力边界；这是提示词层面的约束，服务端没有字段白名单校验。
 
-## A7. 天气、饭点与主动消息
+## A7. 天气、饭点、网络与主动消息
 
 - 城市：设置页手动搜索（Open-Meteo geocoding），存 `config/preferences.json`；不自动定位、不读 IP/系统定位。搜索先拆省份（“海南陵水”→“陵水”），失败重试一次，成功写 `data/cache/places.json`，下次直接命中。
 - 天气：Open-Meteo current/daily/hourly；缓存 `data/cache/weather.json`；每轮聊天注入【当前天气】；未设城市时提示词明确“没有数据，不要编”。
 - 播报：sidecar 内 scheduler 每 20 秒检查；07:30–10:00 早报一次；12:00/18:00 拉取并和上次快照对比，只有下雨/温度≥3℃/降水概率≥30% 变化才播报；失败静默。
 - 饭点：默认 07:30 / 12:00 / 17:30，可在设置里开关/改时间；到点只说到点，不猜吃没吃。
-- 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。桌宠气泡尚未接。
+- 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口和桌宠；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。
+- 网络：sidecar 每 30 秒 `HEAD https://www.baidu.com/`，连续 2 次失败才算断；只在断/恢复时写 `network` 消息，启动初始状态不播报；设置里可关。
+- 桌宠气泡：独立 `bubble` 窗口，位于桌宠上方，默认高 86，文字超出时由页面测量后 `resize_bubble` 增高到最多 220；主窗口可见时 `show_bubble` 直接忽略，避免盖住页面。桌宠移动时气泡跟随；气泡左右/上下夹在工作区内；拖动桌宠时保证至少一半窗口在屏幕内。
+- 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` / `记忆` 只显示用户消息、不回复、不打开模块。
 - 触发只在 app/sidecar 运行时发生；托盘退出后不播报。
 
 ## A8. 安全现状
@@ -164,6 +169,8 @@ out/                       构建产物（git 忽略）
 安装版数据：安装脚本首次把仓库 `.env`/`config` 复制到 `data`（已有不覆盖）；安装版只读 `data\.env`。单实例：第二次启动只唤起已有主窗口，不会起第二个 sidecar。已用 `/api/settings`（`demoMode=false`、`hasApiKey=true`）和真实 DeepSeek 流式请求验证。sidecar 的 `node.exe` 用 `CREATE_NO_WINDOW` 启动，启动时不应出现控制台窗口。
 
 天气/提醒：`/api/weather/search?q=北京` 返回地点，保存后 `/api/weather?force=1` 返回真实 current/today；聊天问“现在天气”会按注入数据回答。把午饭时间设成当前分钟后，scheduler 在 20 秒内写 `proactive`，`/api/proactive` 能读到。设置页“天气与提醒”显示“未选择（不会自动定位）”。
+
+主动消息闭环：临时探测服务器模拟断网，连续 2 次失败后出现“网断了”，恢复后出现“网恢复了”；桌宠气泡在 1280×720 下位于桌宠上方（240×86，长文增至 240×100），主窗口可见时气泡保持隐藏；点气泡能打开主窗口；把桌宠移到屏幕外，窗口被夹到至少一半可见。快捷词“天气”在已设城市时返回真实天气，“开始专注”只留下用户消息、没有 assistant 回复。
 
 ---
 
