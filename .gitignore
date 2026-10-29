@@ -16,6 +16,8 @@ config/
 backups/
 logs/
 tmp/
+# dev sidecar writes this into the repo root
+proactive.json
 *.sqlite
 *.sqlite3
 *.db
