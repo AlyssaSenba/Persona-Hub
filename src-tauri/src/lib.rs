@@ -33,6 +33,17 @@ struct BubbleSnapshot {
 
 static CLAMPING_PET: AtomicBool = AtomicBool::new(false);
 
+const BUBBLE_WIDTH: f64 = 240.0;
+/// 一行文字时气泡本体高度；窗口额外留 2px 透明余量，避免裁掉 1px 下边框。
+const BUBBLE_MIN_HEIGHT: f64 = 54.0;
+const BUBBLE_BOTTOM_SLACK: f64 = 2.0;
+const BUBBLE_WINDOW_MIN: f64 = BUBBLE_MIN_HEIGHT + BUBBLE_BOTTOM_SLACK;
+const BUBBLE_WINDOW_MAX: f64 = 220.0;
+/// 窗口底边到桌宠窗口顶边的距离；减去 2px 余量后，气泡可见底边离桌宠约 6px。
+const BUBBLE_GAP: i32 = 4;
+/// 气泡与工作区边缘的最小距离，避免贴屏幕边。
+const BUBBLE_EDGE_MARGIN: i32 = 12;
+
 #[tauri::command]
 fn api_base(state: tauri::State<'_, ApiBase>) -> String {
     state.0.clone()
@@ -73,12 +84,12 @@ fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text
         data.nonce = data.nonce.wrapping_add(1);
         data.visible = true;
     }
-    // 新气泡回到默认高度 86：不沿用上一条长文的高度，否则窗口越冒越高、顶部越来越靠上。
+    // 新气泡回到默认高度 56（气泡本体 54 + 2px 余量）：不沿用上一条长文的高度。
     if !was_visible {
         if let Some(window) = app.get_webview_window("bubble") {
-            let _ = window.set_size(tauri::LogicalSize::new(240.0, 86.0));
+            let _ = window.set_size(tauri::LogicalSize::new(BUBBLE_WIDTH, BUBBLE_WINDOW_MIN));
         }
-        let _ = place_bubble(&app, Some(86.0));
+        let _ = place_bubble(&app, Some(BUBBLE_WINDOW_MIN));
     }
     if main_window_visible(&app) {
         hide_bubble_window(&app);
@@ -91,11 +102,11 @@ fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text
 
 #[tauri::command]
 fn resize_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, height: f64) {
-    let height = height.clamp(86.0, 220.0);
+    let height = height.clamp(BUBBLE_WINDOW_MIN, BUBBLE_WINDOW_MAX);
     let Some(window) = app.get_webview_window("bubble") else {
         return;
     };
-    let _ = window.set_size(tauri::LogicalSize::new(240.0, height));
+    let _ = window.set_size(tauri::LogicalSize::new(BUBBLE_WIDTH, height));
     let visible = state.0.lock().map(|data| data.visible).unwrap_or(false);
     if !visible {
         return;
@@ -143,7 +154,7 @@ fn place_bubble(app: &tauri::AppHandle, logical_height: Option<f64>) -> tauri::R
         Some(height) => {
             let scale = bubble.scale_factor()?;
             (
-                (240.0 * scale).round() as i32,
+                (BUBBLE_WIDTH * scale).round() as i32,
                 (height * scale).round() as i32,
             )
         }
@@ -161,18 +172,23 @@ fn place_bubble(app: &tauri::AppHandle, logical_height: Option<f64>) -> tauri::R
     let work_right = work_left + work.size.width as i32;
     let work_bottom = work_top + work.size.height as i32;
 
+    let min_x = work_left + BUBBLE_EDGE_MARGIN;
+    let max_x = (work_right - bubble_width - BUBBLE_EDGE_MARGIN).max(min_x);
+    let min_y = work_top + BUBBLE_EDGE_MARGIN;
+    let max_y = (work_bottom - bubble_height - BUBBLE_EDGE_MARGIN).max(min_y);
+
     let mut x = pet_position.x + (pet_size.width as i32 - bubble_width) / 2;
-    let mut y = pet_position.y - bubble_height - 6;
-    if y < work_top {
-        let below = pet_position.y + pet_size.height as i32 + 6;
-        y = if below + bubble_height <= work_bottom {
+    let mut y = pet_position.y - bubble_height - BUBBLE_GAP;
+    if y < min_y {
+        let below = pet_position.y + pet_size.height as i32 + BUBBLE_GAP;
+        y = if below + bubble_height <= work_bottom - BUBBLE_EDGE_MARGIN {
             below
         } else {
-            work_top
+            min_y
         };
     }
-    x = x.clamp(work_left, (work_right - bubble_width).max(work_left));
-    y = y.clamp(work_top, (work_bottom - bubble_height).max(work_top));
+    x = x.clamp(min_x, max_x);
+    y = y.clamp(min_y, max_y);
     bubble.set_position(PhysicalPosition::new(x, y))?;
     Ok(())
 }
@@ -515,7 +531,7 @@ pub fn run() {
                 WebviewUrl::App("bubble.html".into()),
             )
             .title("Persona Hub Bubble")
-            .inner_size(240.0, 86.0)
+            .inner_size(BUBBLE_WIDTH, BUBBLE_WINDOW_MIN)
             .resizable(false)
             .decorations(false)
             .transparent(true)

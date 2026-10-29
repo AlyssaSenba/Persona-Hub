@@ -26,17 +26,18 @@
       .bubble {
         box-sizing: border-box;
         width: 100%;
-        min-height: 86px;
-        max-height: 220px;
-        padding: 9px 11px;
+        min-height: 54px;
+        max-height: 218px;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
         border-radius: 14px;
-        border: 1px solid rgba(255, 220, 170, 0.3);
-        background: rgba(27, 22, 17, 0.96);
+        border: 1px solid rgba(255, 215, 160, 0.55);
+        background: rgba(27, 22, 17, 0.97);
         color: #f4e4cc;
         font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-        font-size: 13px;
+        font-size: 15px;
         line-height: 1.5;
-        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
         cursor: pointer;
         overflow: hidden;
         overflow-wrap: anywhere;
@@ -66,10 +67,11 @@
             if (state.nonce === lastNonce) return;
             lastNonce = state.nonce;
             bubble.textContent = state.text;
-            // 直接量气泡自身的高度：CSS 里 min-height 固定 86、最大 220。
-            // 不能用 scrollHeight + 4：窗口高度会反过来把元素撑高，每条消息再 +2px，
-            // 最后气泡一直长到 220，顶部越移越高。
-            const height = Math.max(86, Math.min(220, Math.ceil(bubble.getBoundingClientRect().height)));
+            // 直接量气泡自身的高度：CSS 里 min-height 固定 54、最大 218。
+            // 额外 +2px 透明余量，让窗口底边不裁掉气泡的 1px 下边框。
+            // 不能用 scrollHeight + 4：窗口高度会反过来把元素撑高。
+            const height =
+              Math.max(54, Math.min(218, Math.ceil(bubble.getBoundingClientRect().height))) + 2;
             invoke('resize_bubble', { height }).catch(() => undefined);
             window.clearTimeout(hideTimer);
             hideTimer = window.setTimeout(() => {
