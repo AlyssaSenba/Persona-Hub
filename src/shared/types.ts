@@ -214,7 +214,7 @@ export interface WeatherReport {
 
 export interface ProactiveMessage {
   id: string;
-  kind: 'weather' | 'meal' | 'network' | 'system';
+  kind: 'weather' | 'meal' | 'network' | 'reminder' | 'system';
   text: string;
   createdAt: string;
 }
