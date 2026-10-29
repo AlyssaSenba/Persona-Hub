@@ -84,7 +84,7 @@ src/
       main.tsx             入口，挂载 window.lab
       webLab.ts            LabApi 的 HTTP 实现（含 SSE 解析）
       App.tsx              聊天界面、安全词/快捷键、调试入口
-      theme.ts             亮/暗 + 主题色预设（localStorage）
+      theme.ts             亮/暗 + 主题色（preferences + localStorage 兜底）
       assets/pet.webp      桌宠图标源文件（构建时复制到 out）
       components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal
       styles.css
@@ -113,7 +113,7 @@ out/                       构建产物（git 忽略）
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
 - 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\PersonaHub\webview`（主窗口）、`webview-pet`（桌宠）和 `webview-bubble`（气泡）；构建产物在工作区外的 `%LOCALAPPDATA%\PersonaHub\build`。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
-- 天气/提醒：城市和饭点存 `config/preferences.json`；天气缓存 `data/cache/weather.json`；主动消息 `data/proactive.json`（最近 100 条）；定时状态 `config/scheduler-state.json`。城市只由用户手动选择，不读 IP/系统定位。
+- 天气/提醒：城市和饭点存 `config/preferences.json`；天气缓存 `data/cache/weather.json`；主动消息 `data/proactive.json`（最近 100 条）；定时状态 `config/scheduler-state.json`；主题也在 `preferences.theme`。城市只由用户手动选择，不读 IP/系统定位。
 
 ## A5. 聊天流程
 
@@ -173,7 +173,7 @@ out/                       构建产物（git 忽略）
 
 主动消息闭环：临时探测服务器模拟断网，连续 2 次失败后出现“网断了”，恢复后出现“网恢复了”；桌宠气泡在 1280×720 下位于桌宠上方（240×86，长文增至 240×100），主窗口可见时气泡保持隐藏；点气泡能打开主窗口；把桌宠移到屏幕外，窗口被夹到至少一半可见。快捷词“天气”在已设城市时返回真实天气，“开始专注”只留下用户消息、没有 assistant 回复。
 
-设置/主题：无头 Edge 打开设置，左侧 8 个模块（人设/关于你/模型/天气与提醒/外观/patch/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景 `rgb(246,240,230)`、文字 `rgb(59,44,32)`，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；设置底栏在浅色下为 `rgba(255,250,242,0.82)`。
+设置/主题：无头 Edge 打开设置，左侧 8 个模块（人设/关于你/模型/天气与提醒/外观/patch/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 9% 混出浅蓝灰、文字为深蓝灰，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；主色会混入背景/面板/边框/正文，不只是按钮。安装版 `POST /api/appearance` 写 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍保持保存的主题。
 
 ---
 

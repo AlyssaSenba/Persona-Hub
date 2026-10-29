@@ -28,6 +28,7 @@
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
 | POST | `/api/preferences` | `savePreferences` | `AppPreferences` | `AppPreferences` |
+| POST | `/api/appearance` | `saveAppearance` | `{mode, accent}` | `ThemeSettings`（写 `preferences.theme`，保留城市/饭点） |
 | GET | `/api/weather/search` | `searchPlaces` | `?q=城市` | `{ places: WeatherPlace[] }`（Open-Meteo 地理编码） |
 | GET | `/api/weather` | `getWeather` | `?force=1` 可选 | `{ report: WeatherReport \| null }`（未设城市/关闭天气时为 null） |
 | GET | `/api/debug/patches` | `listPatches` | — | `PersonaPatch[]`（新→旧） |
@@ -53,6 +54,7 @@
 - `/api/events` 是独立的主动消息 SSE：连接后先收到 `: connected`，之后每条 `data: <ProactiveMessage>`；主窗口和桌宠气泡都订阅同一条流。`kind` 当前有 `weather` / `meal` / `network`（`system` 预留）。
 - 网络状态每 30 秒探测一次，连续 2 次失败才算断；只在断/恢复时写 `network` 主动消息；`networkNotify=false` 时不写。启动时的初始状态不播报。
 - 桌宠气泡是独立的 `bubble` 窗口，不通过 HTTP 拉数据；Rust 的 `show_bubble` / `resize_bubble` / `hide_bubble` 命令由桌宠页调用。主窗口可见时 `show_bubble` 直接忽略，避免盖住页面。
+- `/api/preferences` 的 `theme` 字段保存亮/暗+主色；`POST /api/appearance` 只改主题、不重置城市/饭点。安装版 sidecar 端口每次随机，因此主题不能只靠 localStorage；启动时 Rust 会把 `theme` 注入 `window.__PERSONA_THEME__`，首屏直接用保存的主题。
 - 天气城市只由用户在设置里手动搜索选择；服务端不读 IP 或系统定位。未选城市时不请求天气。
 - `/api/weather/search` 对“海南陵水”这种省份+地名会先拆出“陵水”搜索；单次失败自动重试一次；成功结果写入 `data/cache/places.json`，同一地名下次直接命中缓存。
 - 演示模式（`demoMode` 为真或未配置 Key）由本地关键词回复，不访问网络。
