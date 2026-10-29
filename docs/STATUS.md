@@ -111,6 +111,7 @@
 - `git status`：2026-10-29 本次提交定时消息、气泡修正、persona v1.1 和文档；`初步要求.txt`、`记忆初版.txt` 仍由用户处理，未纳入。
 - Self-anchor 实验（2026-10-29）：`npm run typecheck` 通过（已把 `experiments/**/*.mts` 纳入）；`--dry-run`、1 场景冒烟、4 场景跑批、`--rejudge` 均通过；1 场景约 ¥0.13，4 场景 + 重评约 ¥0.65。结果见 `experiments/self-anchor/FINDINGS.md`。
 - Phase 0 磨合（2026-10-29）：`npm run typecheck`、`npm run build` 通过；4211 临时实例验证 feedback 3 条、`/api/learning` 计数、activate/retire/delete 往返、敏感词 `skipped=true`、无 Key consolidate 400；真实 DeepSeek 整理产出 1 条候选；无头 Edge 截图确认“磨合”页和聊天反馈面板。
+- 聊天记录（2026-10-29）：4212 临时实例 `POST /api/chat/history` 提交乱序 4 条（含 proactive/`[错误]`），`GET` 返回 2 条且按 `createdAt` 升序；无头 Edge 发“新消息”后 reload，历史仍在。
 
 ### 1.5 Tauri / WebView2 启动问题排查（2026-10-28，结论已更正）
 
@@ -215,6 +216,13 @@
 - 敏感内容：心理咨询/危机/性内容用关键词粗筛，命中返回 `skipped` 且不落盘；第三人隐私/“不被看见”过滤未做。
 - 设置 → 磨合：手动“整理经验”（需真实 Key；至少 3 条且有对比）→ 候选 → 收下/改一下/不要；同时生效最多 8 条，提示词注入最近 5 条。
 - 未做：自动触发、候选选择 reranker、TF-GRPO 批量语义优势、固定探针盲测、清空/导出按钮、第三人隐私过滤。
+
+### 2.11 聊天记录持久化 + 时间排序（已实现 2026-10-29）
+
+- 原因：刷新后普通聊天消失，只剩 `proactive.json` 里的“网断了/网恢复了”；前端把主动消息直接追加到末尾，导致 19:15 排在 18:34 前面。
+- 实现：`chat.json`（开发版仓库根，发布版 `data/chat.json`）存最近 200 条普通消息；`GET/POST /api/chat/history`；前端流式结束后 250ms 防抖保存；挂载时与 `/api/proactive` 合并，按 `createdAt` 升序排序；过滤主动消息和 `[错误]`。
+- 验证：4212 临时实例乱序 4 条 → 2 条且排序正确；无头 Edge 发“新消息”后 reload，历史仍在。
+- 未做：跨窗口同步、加密、搜索、清空按钮；上限 200 条；主动消息仍单独存 `proactive.json`。
 
 ## 3. 注意与备注
 

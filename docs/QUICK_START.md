@@ -73,6 +73,7 @@ config/
 learning/
   moments.jsonl         学习时刻（点过“像/不像/重生成/改写”的对话；默认 90 天清理）
   experiences.json      磨合经验（候选/生效/停用；收下才注入）
+chat.json               聊天记录（最多 200 条；刷新后还在，删除即清空）
 ```
 
 - `config/` 不进 Git；备份直接复制它即可。浏览器版读取仓库里的 `persona.md`，不会改它。

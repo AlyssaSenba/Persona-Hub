@@ -47,19 +47,22 @@ function timeLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
 
+function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
+  const map = new Map<string, ChatMessage>();
+  for (const message of [...current, ...incoming]) map.set(message.id, message);
+  return [...map.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
 function proactiveMessages(current: ChatMessage[], items: ProactiveMessage[]): ChatMessage[] {
   if (!items.length) return current;
-  const existing = new Set(current.map((message) => message.id));
-  const additions = items
-    .map((item) => ({
-      id: `proactive-${item.id}`,
-      role: 'assistant' as const,
-      content: item.text,
-      createdAt: item.createdAt,
-      proactive: true,
-    }))
-    .filter((message) => !existing.has(message.id));
-  return additions.length ? [...current, ...additions] : current;
+  const additions = items.map((item) => ({
+    id: `proactive-${item.id}`,
+    role: 'assistant' as const,
+    content: item.text,
+    createdAt: item.createdAt,
+    proactive: true,
+  }));
+  return mergeMessages(current, additions);
 }
 
 export default function App() {
@@ -74,6 +77,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
@@ -188,14 +192,17 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    window.lab
-      .getProactive()
-      .then((items) => {
-        if (mounted) setMessages((previous) => proactiveMessages(previous, items));
-      })
-      .catch(() => {
-        // 主动消息加载失败不影响聊天。
-      });
+    Promise.allSettled([window.lab.getChatHistory(), window.lab.getProactive()]).then(
+      ([historyResult, proactiveResult]) => {
+        if (!mounted) return;
+        const history = historyResult.status === 'fulfilled' ? historyResult.value.messages : [];
+        const proactive = proactiveResult.status === 'fulfilled' ? proactiveResult.value : [];
+        setMessages((previous) =>
+          mergeMessages(previous, [...history, ...proactiveMessages([], proactive)]),
+        );
+        setHistoryLoaded(true);
+      },
+    );
     const unsubscribe = window.lab.onProactiveEvent((item) => {
       setMessages((previous) => proactiveMessages(previous, [item]));
     });
@@ -204,6 +211,20 @@ export default function App() {
       unsubscribe();
     };
   }, []);
+
+  // 只持久化普通聊天（主动消息另有 proactive.json）；流式期间不写，结束后再存。
+  useEffect(() => {
+    if (!ready || !historyLoaded || streaming) return;
+    const history = messages.filter(
+      (message) => !message.proactive && !message.content.startsWith('[错误]'),
+    );
+    const timer = window.setTimeout(() => {
+      void window.lab.saveChatHistory({ messages: history }).catch(() => {
+        // 存历史失败不影响当前聊天。
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [messages, streaming, ready, historyLoaded]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });

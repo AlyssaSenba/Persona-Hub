@@ -24,6 +24,8 @@
 | GET | `/api/persona` | `getPersona` | — | `{ text, path }`（读取根目录 `persona.md`） |
 | POST | `/api/chat` | `sendChat` | `ChatSendInput` | SSE 流 |
 | POST | `/api/cancel` | `cancelChat` | `{ requestId }` | `{ cancelled }` |
+| GET | `/api/chat/history` | `getChatHistory` | — | `ChatHistoryResponse` |
+| POST | `/api/chat/history` | `saveChatHistory` | `ChatHistorySaveInput` | `{ ok, count }` |
 | POST | `/api/feedback` | `sendFeedback` | `FeedbackInput` | `FeedbackResult`（敏感内容返回 `skipped`） |
 | GET | `/api/learning` | `getLearning` | — | `LearningSnapshot` |
 | POST | `/api/learning/consolidate` | `consolidateLearning` | — | `LearningConsolidateResult` |
@@ -97,6 +99,8 @@ interface PublicSettings extends LabSettings { hasApiKey: boolean }
 interface SettingsSaveInput extends LabSettings { apiKey?: string }
 
 interface ChatSendInput { requestId: string; text: string; history: ChatMessage[] }
+interface ChatHistorySaveInput { messages: ChatMessage[] }
+interface ChatHistoryResponse { messages: ChatMessage[] }
 type ChatEvent =
   | { requestId: string; type: 'chunk'; text: string }
   | { requestId: string; type: 'done' }
@@ -190,6 +194,14 @@ interface ExperienceUpdateInput {
 - 注入：`buildSystemPrompt` 末尾追加 `【磨合经验（只在相关时用）】`，只取生效经验最近 5 条；不注入候选/停用。
 - 存储：开发版在仓库根 `learning/`；发布版在 `data/learning/`；都在 `.gitignore` 中。学习时刻默认 90 天清理（启动/每天第一次写入时 prune）。
 - 成本：一次整理约几十条时刻 + 1 次 JSON 调用；按 Flash 价约几分钱，具体以账单为准。
+
+## A8. 聊天记录（本地持久化）
+
+- `GET /api/chat/history` → `{ messages: ChatMessage[] }`；`POST /api/chat/history` 保存最近 200 条普通聊天。
+- 只存 `user` / `assistant`、非 `proactive`、非 `[错误]` 开头的消息；服务端按 `createdAt` 升序排序，超长内容截断 8000 字。
+- 文件：开发版仓库根 `chat.json`，发布版 `data/chat.json`，已在 `.gitignore`；不是长期记忆，只是“刷新后还在”。
+- 主动消息仍存 `proactive.json`；前端加载时把两者按 `createdAt` 合并排序，避免“网断了/网恢复了”倒序。
+- 前端在流式结束后 250ms 防抖保存；保存失败不影响当前聊天。
 
 ---
 

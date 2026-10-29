@@ -1,6 +1,8 @@
 import type {
   AppPreferences,
   ChatEvent,
+  ChatHistoryResponse,
+  ChatHistorySaveInput,
   DebugApplyInput,
   DebugPreviewInput,
   DebugProposeInput,
@@ -130,6 +132,13 @@ export function createWebLab(): LabApi {
 
       return { started: true };
     },
+
+    getChatHistory: () => request<ChatHistoryResponse>('/api/chat/history'),
+    saveChatHistory: (input: ChatHistorySaveInput) =>
+      request<{ ok: boolean; count: number }>('/api/chat/history', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
 
     cancelChat: async (requestId: string) => {
       await fetch('/api/cancel', {

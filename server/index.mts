@@ -46,6 +46,8 @@ const DATA_DIR = path.resolve(process.env.PERSONA_DATA_DIR ?? ROOT);
 const CONFIG_DIR = path.join(DATA_DIR, 'config');
 const PATCH_DIR = path.join(CONFIG_DIR, 'persona-patches');
 const LEARNING_DIR = path.join(DATA_DIR, 'learning');
+const CHAT_FILE = path.join(DATA_DIR, 'chat.json');
+const MAX_CHAT_MESSAGES = 200;
 const SETTINGS_FILE = path.join(CONFIG_DIR, 'web-settings.json');
 const ENV_FILE = path.join(DATA_DIR, '.env');
 const PERSONA_FILE = path.resolve(
@@ -152,6 +154,46 @@ function readJson<T>(file: string, fallback: T): T {
 function writeJson(file: string, value: unknown): void {
   ensureDirs();
   fs.writeFileSync(file, JSON.stringify(value, null, 2), 'utf8');
+}
+
+/** 聊天记录只做“刷新后还在”，不是长期记忆；过滤错误/主动消息，最多 200 条。 */
+function sanitizeChatMessages(input: unknown): ChatMessage[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter((item): item is ChatMessage => {
+      const message = item as Partial<ChatMessage>;
+      return Boolean(
+        message &&
+          (message.role === 'user' || message.role === 'assistant') &&
+          typeof message.content === 'string' &&
+          message.content.trim() &&
+          !message.content.startsWith('[错误]') &&
+          !message.proactive &&
+          typeof message.id === 'string' &&
+          message.id.length > 0 &&
+          typeof message.createdAt === 'string' &&
+          Number.isFinite(Date.parse(message.createdAt)),
+      );
+    })
+    .map((message) => ({
+      id: message.id,
+      role: message.role,
+      content: message.content.slice(0, 8000),
+      createdAt: message.createdAt,
+    }))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(-MAX_CHAT_MESSAGES);
+}
+
+function loadChatHistory(): ChatMessage[] {
+  const raw = readJson<{ messages?: unknown }>(CHAT_FILE, { messages: [] });
+  return sanitizeChatMessages(raw.messages);
+}
+
+function saveChatHistory(input: unknown): ChatMessage[] {
+  const messages = sanitizeChatMessages(input);
+  writeJson(CHAT_FILE, { messages });
+  return messages;
 }
 
 function loadSettings(): LabSettings {
@@ -646,6 +688,16 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const body = (await readBody(req)) as { requestId?: string };
     if (body.requestId) controllers.get(body.requestId)?.abort();
     json(res, 200, { cancelled: Boolean(body.requestId) });
+    return;
+  }
+  if (method === 'GET' && p === '/api/chat/history') {
+    json(res, 200, { messages: loadChatHistory() });
+    return;
+  }
+  if (method === 'POST' && p === '/api/chat/history') {
+    const body = (await readBody(req)) as { messages?: unknown };
+    const saved = saveChatHistory(body.messages);
+    json(res, 200, { ok: true, count: saved.length });
     return;
   }
   if (method === 'POST' && p === '/api/feedback') {
