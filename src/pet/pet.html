@@ -15,6 +15,8 @@
         height: 100%;
         overflow: hidden;
         background: transparent;
+        user-select: none;
+        -webkit-user-drag: none;
       }
 
       .pet-shell {
@@ -25,12 +27,18 @@
         justify-content: center;
         cursor: pointer;
         background: transparent;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-drag: none;
       }
 
       .pet-image {
         width: 92%;
         height: 92%;
-        object-fit: contain;
+        background-image: url("pet.webp");
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: contain;
         pointer-events: none;
         user-select: none;
         -webkit-user-drag: none;
@@ -50,8 +58,8 @@
     </style>
   </head>
   <body>
-    <div class="pet-shell" id="pet" title="点我聊天，拖动换位置">
-      <img class="pet-image" src="pet.webp" alt="" draggable="false" />
+    <div class="pet-shell" id="pet" title="点我聊天，拖动换位置" draggable="false">
+      <div class="pet-image" aria-hidden="true"></div>
     </div>
     <script>
       (() => {
@@ -61,28 +69,74 @@
         const shell = document.getElementById('pet');
         let start = null;
         let dragged = false;
+        let activePointer = null;
+
+        // 关键：别让 WebView 把拖动识别成“拖一张图片/文件”。否则鼠标会变成禁止符，
+        // 百度网盘/微信会弹出“拖拽到中转站/拖拽发送”的接收区，窗口本身反而拖不动。
+        const stopNativeDrag = (event) => {
+          event.preventDefault();
+        };
+        document.addEventListener('dragstart', stopNativeDrag, true);
+        document.addEventListener('selectstart', stopNativeDrag, true);
+        document.addEventListener('dragover', stopNativeDrag, true);
+        document.addEventListener('drop', stopNativeDrag, true);
 
         shell.addEventListener('pointerdown', (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
           start = { x: event.screenX, y: event.screenY };
           dragged = false;
+          activePointer = event.pointerId;
+          try {
+            shell.setPointerCapture(event.pointerId);
+          } catch {
+            // 指针捕获失败不影响后续点击/拖动。
+          }
         });
 
         shell.addEventListener('pointermove', (event) => {
           if (!start || dragged) return;
+          event.preventDefault();
           const dx = event.screenX - start.x;
           const dy = event.screenY - start.y;
           if (Math.hypot(dx, dy) > 6) {
             dragged = true;
+            if (activePointer !== null) {
+              try {
+                shell.releasePointerCapture(activePointer);
+              } catch {
+                // 已经失去捕获时忽略。
+              }
+              activePointer = null;
+            }
             invoke('plugin:window|start_dragging', { label: 'pet' }).catch(() => undefined);
           }
         });
 
-        shell.addEventListener('pointerup', () => {
+        function finishPointer() {
+          if (activePointer !== null) {
+            try {
+              shell.releasePointerCapture(activePointer);
+            } catch {
+              // 已经失去捕获时忽略。
+            }
+            activePointer = null;
+          }
           if (start && !dragged) invoke('show_main').catch(() => undefined);
           start = null;
-        });
+        }
+
+        shell.addEventListener('pointerup', finishPointer);
 
         shell.addEventListener('pointercancel', () => {
+          if (activePointer !== null) {
+            try {
+              shell.releasePointerCapture(activePointer);
+            } catch {
+              // 已经失去捕获时忽略。
+            }
+            activePointer = null;
+          }
           start = null;
         });
 
