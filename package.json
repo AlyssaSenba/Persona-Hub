@@ -9,6 +9,7 @@
     "start": "node --experimental-strip-types --no-warnings server/index.mts",
     "typecheck": "tsc --noEmit",
     "experiment:self-anchor": "node --experimental-strip-types --no-warnings experiments/self-anchor/run.mts",
+    "experiment:self-anchor-select": "node --experimental-strip-types --no-warnings experiments/self-anchor/select.mts",
     "tauri": "tauri"
   },
   "engines": {
