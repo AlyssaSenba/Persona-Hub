@@ -154,11 +154,20 @@ export interface MealReminder {
   time: string;
 }
 
+export type ThemeMode = 'dark' | 'light';
+export type AccentId = 'amber' | 'ocean' | 'sage' | 'rose' | 'lilac' | 'coral';
+
+export interface ThemeSettings {
+  mode: ThemeMode;
+  accent: AccentId;
+}
+
 export interface AppPreferences {
   city: WeatherPlace | null;
   weatherEnabled: boolean;
   weatherAnnounce: boolean;
   networkNotify: boolean;
+  theme: ThemeSettings;
   meals: {
     breakfast: MealReminder;
     lunch: MealReminder;
@@ -236,6 +245,7 @@ export interface LabApi {
   listPatches(): Promise<PersonaPatch[]>;
   getPreferences(): Promise<AppPreferences>;
   savePreferences(input: AppPreferences): Promise<AppPreferences>;
+  saveAppearance(theme: ThemeSettings): Promise<ThemeSettings>;
   searchPlaces(query: string): Promise<WeatherPlace[]>;
   getWeather(force?: boolean): Promise<WeatherReport | null>;
   getProactive(): Promise<ProactiveMessage[]>;

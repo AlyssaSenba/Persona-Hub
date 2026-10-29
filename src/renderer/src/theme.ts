@@ -1,10 +1,6 @@
-export type ThemeMode = 'dark' | 'light';
-export type AccentId = 'amber' | 'ocean' | 'sage' | 'rose' | 'lilac' | 'coral';
+import type { AccentId, ThemeMode, ThemeSettings } from '@shared/types';
 
-export interface ThemeSettings {
-  mode: ThemeMode;
-  accent: AccentId;
-}
+export type { AccentId, ThemeMode, ThemeSettings } from '@shared/types';
 
 export interface AccentOption {
   id: AccentId;

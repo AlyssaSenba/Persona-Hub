@@ -11,8 +11,9 @@
     <title>Persona Lab</title>
     <script>
       try {
+        const injected = window.__PERSONA_THEME__;
         const raw = localStorage.getItem('persona-hub-theme');
-        const theme = raw ? JSON.parse(raw) : null;
+        const theme = injected || (raw ? JSON.parse(raw) : null);
         if (theme) {
           if (theme.mode === 'light' || theme.mode === 'dark') {
             document.documentElement.dataset.theme = theme.mode;

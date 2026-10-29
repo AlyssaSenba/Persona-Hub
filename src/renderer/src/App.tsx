@@ -92,6 +92,13 @@ export default function App() {
     window.requestAnimationFrame(() => composerRef.current?.focus());
   }
 
+  function changeTheme(next: ThemeSettings): void {
+    setTheme(next);
+    window.lab.saveAppearance(next).catch(() => {
+      setNotice('主题已切换，但保存失败；重启后可能回到之前的主题。');
+    });
+  }
+
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
@@ -106,13 +113,19 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([window.lab.getSettings(), window.lab.listPatches(), window.lab.getPersona()])
-      .then(([nextSettings, nextPatches, persona]) => {
+    Promise.all([
+      window.lab.getSettings(),
+      window.lab.listPatches(),
+      window.lab.getPersona(),
+      window.lab.getPreferences(),
+    ])
+      .then(([nextSettings, nextPatches, persona, preferences]) => {
         if (!mounted) return;
         setSettings(nextSettings);
         setForm({ ...nextSettings });
         setPatches(nextPatches);
         setPersonaPath(persona.path);
+        if (preferences.theme) setTheme(preferences.theme);
         setReady(true);
       })
       .catch((reason: unknown) => {
@@ -620,7 +633,7 @@ export default function App() {
           settings={settings}
           form={form}
           theme={theme}
-          onThemeChange={setTheme}
+          onThemeChange={changeTheme}
           apiKeyInput={apiKeyInput}
           saving={saving}
           personaPath={personaPath}
