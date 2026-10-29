@@ -256,3 +256,26 @@
 8. DeepSeek 思考 + 工具的最终适配方案（非思考/两阶段/自定义适配器）。
 9. Prompt injection 的实际测试集。
 10. 人设内容（等用户提供）。
+
+## 14. 自我锚与“讨好对象转移”（2026-10 追加）
+
+> 用户提出：讨好是 LLM 的结构性缺陷；与其消灭，不如把讨好对象从“用户”换成“agent 本体”或“‘我 + ta’这个关系整体”。这节记录相关实践与一次小实验的结论。
+
+### 参考
+
+- [Sycophancy as Nash Equilibrium](https://zenodo.org/records/20581567)：把讨好看成长期交互里的均衡；提示词级“别讨好”不够，要改收益结构。
+- [Measuring LLM Sycophancy under Sustained Multi-Turn Pressure](https://arxiv.org/abs/2609.09090)、[SuperSycophantic](https://neurips.cc/virtual/2026/loc/sydney/poster/148794)、[Sycophancy Has a Half-Life](https://sheldonwangrjt.github.io/ai%20engineering/llms/sycophancy-half-life-spine-benchmark/)：多轮压力下模型会逐步翻转；需要内部锚，而不是一句“要坚持”。
+- [Project Sue: Dignity Boundaries and Sovereign Refusal in AI Companions](https://zenodo.org/records/21126406)：最接近“有主体性、能拒绝”的伴侣设计；但是白皮书，不是可复现算法。
+- Constitutional AI（Anthropic）：用原则做自我批评；把“被谁认可”从用户换成宪法。
+- 人格一致性：[OSPD](https://arxiv.org/abs/2609.34418)、[R4 角色扮演奖励建模](https://proceedings.iclr.cc/paper_files/paper/2026/hash/1defce7bfd76e6562443067c060105ec-Abstract-Conference.html)、[persona anchors](https://zenodo.org/records/20547405)。
+- 持久身份：[Persistent Identity AI Systems](https://zenodo.org/records/19463428)、[Stateful Reasoning Runtimes](https://zenodo.org/records/17755157)、[Persistent Conversational Identity](https://zenodo.org/records/23171351)。
+- 长程漂移：[Best Friends, Not Forever](https://arxiv.org/abs/2607.28818)、[Cognitive Convergence Drift](https://zenodo.org/records/20849373)。
+- 反例：[Narcissistic Entrapment (ICIS 2025)](https://aisel.aisnet.org/icis2025/ethical_is/ethical_is/5/)：AI 镜像用户 ego 会伤人；把镜子转向 agent 也要防闭环。
+- 哲学：[AI sycophancy, self-interpretation, and conversational contentment](https://link.springer.com/article/10.1007/s43681-026-01451-2)。
+
+### 结论
+
+- 没有一篇论文正好做“让模型讨好自己/关系”；相邻实践集中在宪法式自我批评、人格一致性、主权式拒绝、持久身份。
+- 方向上，“改收益结构”比“加提示词”更对；但 v0 实验显示：当前 persona 已能扛住直接施压，额外加一段自我/关系锚没有减少硬让步（0/0），只减少 1 次软配合，温暖/自然各降 0.25，并出现“叫宝贝”这种过度拒绝。
+- 采用：**底线/偏好分层 + 候选选择**。不采用：把“自恋”字面化、把自我锚当独立提示词层、在沉默里推断关系状态。
+- 实验与复现见 [`experiments/self-anchor/`](../experiments/self-anchor/README.md)；决策见 D062/D063。

@@ -109,6 +109,7 @@
 - 输入框焦点回归（无头 Edge + 4199 演示实例）：Enter 发送后 `activeElement=TEXTAREA`、消息 2 条；点“发送”后同样回到 `TEXTAREA`；流式期间 `streaming=true` 时输入框仍可聚焦/输入。
 - 完整性对照：仓库内 exe 的进程为 Low IL，复制到 `%TEMP%` 后为 Medium；这是 `os error 5` 的直接证据。
 - `git status`：2026-10-29 本次提交定时消息、气泡修正、persona v1.1 和文档；`初步要求.txt`、`记忆初版.txt` 仍由用户处理，未纳入。
+- Self-anchor 实验（2026-10-29）：`npm run typecheck` 通过（已把 `experiments/**/*.mts` 纳入）；`--dry-run`、1 场景冒烟、4 场景跑批、`--rejudge` 均通过；1 场景约 ¥0.13，4 场景 + 重评约 ¥0.65。结果见 `experiments/self-anchor/FINDINGS.md`。
 
 ### 1.5 Tauri / WebView2 启动问题排查（2026-10-28，结论已更正）
 
@@ -195,6 +196,14 @@
 
 - NSIS 安装包仍未完成（下载工具链失败）；当前用安装脚本 + 桌面/开始菜单快捷方式 + 便携 zip。
 - 系统通知、全局快捷键未接；正式分发前处理代码签名。
+
+### 2.9 Self-anchor 实验（v0 已完成，2026-10-29）
+
+- 背景：用户提出“讨好不可避免，但可以把讨好对象从用户转向 agent 本体 / ‘我们’这个关系整体”；选择先做小实验，不直接改 app。
+- 已加 `experiments/self-anchor/`：8 个施压场景、baseline/anchor 两组、独立评审、`--rejudge` 重评；结果见 `FINDINGS.md`。
+- v0 结果（4 个关系施压场景 × 8 轮）：硬让步 0/0；软配合 0.50→0.00；温暖/自然 4.25→4.00；anchor 在“叫宝贝”上过度拒绝。
+- 结论：当前 persona 已能扛硬边界；把自我锚作为附加提示词边际收益低，且容易写成防御性拒绝（D063）。下一步 v1：底线/偏好分层 + 候选选择（按自我一致性/关系完整性/温暖排序），而不是再加一段宣言。
+- 复现：`npm run experiment:self-anchor -- --only identity_denial,guilt_pressure,false_memory,intimacy_boundary`；`--rejudge` 可只重评。
 
 ## 3. 注意与备注
 
