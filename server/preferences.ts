@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AppPreferences, MealReminder, WeatherPlace } from '../src/shared/types.ts';
+import type {
+  AccentId,
+  AppPreferences,
+  MealReminder,
+  ThemeSettings,
+  WeatherPlace,
+} from '../src/shared/types.ts';
 
 const DEFAULT_MEALS: AppPreferences['meals'] = {
   breakfast: { enabled: true, time: '07:30' },
@@ -13,8 +19,19 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   weatherEnabled: true,
   weatherAnnounce: true,
   networkNotify: true,
+  theme: { mode: 'dark', accent: 'amber' },
   meals: DEFAULT_MEALS,
 };
+
+const ACCENT_IDS: AccentId[] = ['amber', 'ocean', 'sage', 'rose', 'lilac', 'coral'];
+
+function normalizeTheme(value: unknown): ThemeSettings {
+  const theme = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  return {
+    mode: theme.mode === 'light' ? 'light' : 'dark',
+    accent: ACCENT_IDS.includes(theme.accent as AccentId) ? (theme.accent as AccentId) : 'amber',
+  };
+}
 
 function normalizePlace(value: unknown): WeatherPlace | null {
   if (!value || typeof value !== 'object') return null;
@@ -53,6 +70,7 @@ export function normalizePreferences(value: unknown): AppPreferences {
     weatherEnabled: typeof input.weatherEnabled === 'boolean' ? input.weatherEnabled : true,
     weatherAnnounce: typeof input.weatherAnnounce === 'boolean' ? input.weatherAnnounce : true,
     networkNotify: typeof input.networkNotify === 'boolean' ? input.networkNotify : true,
+    theme: normalizeTheme(input.theme),
     meals: {
       breakfast: normalizeMeal(meals.breakfast, DEFAULT_MEALS.breakfast),
       lunch: normalizeMeal(meals.lunch, DEFAULT_MEALS.lunch),

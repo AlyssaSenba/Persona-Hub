@@ -12,6 +12,7 @@ import type {
   ProactiveMessage,
   PublicSettings,
   SettingsSaveInput,
+  ThemeSettings,
   WeatherPlace,
   WeatherReport,
 } from '@shared/types';
@@ -176,6 +177,11 @@ export function createWebLab(): LabApi {
       request<AppPreferences>('/api/preferences', {
         method: 'POST',
         body: JSON.stringify(input),
+      }),
+    saveAppearance: (theme: ThemeSettings) =>
+      request<ThemeSettings>('/api/appearance', {
+        method: 'POST',
+        body: JSON.stringify(theme),
       }),
     searchPlaces: async (query: string) => {
       const result = await request<{ places: WeatherPlace[] }>(

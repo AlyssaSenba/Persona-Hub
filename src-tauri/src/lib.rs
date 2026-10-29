@@ -395,6 +395,15 @@ pub fn run() {
             let url: tauri::Url = url.parse()?;
             app.manage(ApiBase(url.to_string().trim_end_matches('/').to_string()));
 
+            let theme_script = std::fs::read_to_string(
+                data_dir.join("config").join("preferences.json"),
+            )
+            .ok()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .and_then(|value| value.get("theme").cloned())
+            .map(|theme| format!("window.__PERSONA_THEME__ = {theme};"))
+            .unwrap_or_default();
+
             let main_icon = Image::from_bytes(include_bytes!("../icons/pet.png"))?;
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
                 .title("Persona Hub")
@@ -410,6 +419,9 @@ pub fn run() {
 
             if background {
                 builder = builder.visible(false);
+            }
+            if !theme_script.is_empty() {
+                builder = builder.initialization_script(theme_script);
             }
 
             let window = builder.build()?;

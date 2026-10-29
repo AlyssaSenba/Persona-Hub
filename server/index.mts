@@ -17,6 +17,7 @@ import {
   type PersonaPatch,
   type PersonaPatchProposal,
   type SettingsSaveInput,
+  type ThemeSettings,
   type UserGender,
 } from '../src/shared/types.ts';
 import {
@@ -553,6 +554,13 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   if (method === 'POST' && p === '/api/preferences') {
     const body = await readBody(req);
     json(res, 200, savePreferences(CONFIG_DIR, body));
+    return;
+  }
+  if (method === 'POST' && p === '/api/appearance') {
+    const body = (await readBody(req)) as Partial<ThemeSettings>;
+    const preferences = loadPreferences(CONFIG_DIR);
+    const saved = savePreferences(CONFIG_DIR, { ...preferences, theme: body });
+    json(res, 200, saved.theme);
     return;
   }
   if (method === 'GET' && p === '/api/weather/search') {
