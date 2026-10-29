@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src http://127.0.0.1:* http://localhost:*;"
     />
     <title>Persona Hub Pet</title>
     <style>
@@ -85,6 +85,35 @@
         shell.addEventListener('pointercancel', () => {
           start = null;
         });
+
+        const seen = new Set();
+        const MAX_AGE_MS = 10 * 60 * 1000;
+
+        function show(message) {
+          if (!message || !message.id || !message.text || seen.has(message.id)) return;
+          seen.add(message.id);
+          const created = new Date(message.createdAt).getTime();
+          if (!Number.isFinite(created) || Date.now() - created > MAX_AGE_MS) return;
+          invoke('show_bubble', { text: message.text }).catch(() => undefined);
+        }
+
+        async function connect() {
+          try {
+            const base = await invoke('api_base');
+            const source = new EventSource(`${base}/api/events`);
+            source.onmessage = (event) => {
+              try {
+                show(JSON.parse(event.data));
+              } catch {
+                // 忽略格式不对的事件
+              }
+            };
+          } catch {
+            // 后端还没起来时静默；EventSource 会自己重连。
+          }
+        }
+
+        void connect();
       })();
     </script>
   </body>

@@ -185,6 +185,16 @@ export function WeatherSettings() {
           />
           <span>早上/变化时主动播报</span>
         </label>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={preferences.networkNotify}
+            onChange={(event) =>
+              setPreferences({ ...preferences, networkNotify: event.target.checked })
+            }
+          />
+          <span>网络断/恢复时播报</span>
+        </label>
       </div>
 
       <div className="meal-grid">
