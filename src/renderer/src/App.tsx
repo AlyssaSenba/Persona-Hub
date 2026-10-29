@@ -6,6 +6,7 @@ import {
 } from 'react';
 import type {
   ChatMessage,
+  FeedbackSignal,
   LabSettings,
   PersonaPatch,
   PersonaPatchProposal,
@@ -17,6 +18,8 @@ import type {
 import { SettingsModal } from './components/SettingsModal';
 import { DebugModal } from './components/DebugModal';
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
+
+const FEEDBACK_TAGS = ['太冷', '太油', '太绕', '不像他', '答错', '越界'];
 
 const DEFAULT_FORM: LabSettings = {
   aiName: '伙伴',
@@ -82,6 +85,10 @@ export default function App() {
   const [busy, setBusy] = useState<'propose' | 'preview' | ''>('');
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
+  const [feedbackTags, setFeedbackTags] = useState<string[]>([]);
+  const [feedbackEdit, setFeedbackEdit] = useState('');
+  const [feedbackSent, setFeedbackSent] = useState<Record<string, boolean>>({});
 
   const requestRef = useRef<string | null>(null);
   const assistantRef = useRef<string | null>(null);
@@ -323,11 +330,100 @@ export default function App() {
     focusComposer();
   }
 
+  function previousUserText(messageId: string): string {
+    const index = messages.findIndex((message) => message.id === messageId);
+    if (index < 0) return '';
+    for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+      if (messages[cursor].role === 'user') return messages[cursor].content;
+    }
+    return '';
+  }
+
+  function markFeedback(messageId: string, value: boolean): void {
+    setFeedbackSent((previous) => {
+      const next = { ...previous };
+      if (value) next[messageId] = true;
+      else delete next[messageId];
+      return next;
+    });
+  }
+
+  async function sendFeedbackFor(
+    userText: string,
+    reply: string,
+    signal: FeedbackSignal,
+    reasonTags: string[] = [],
+    userEdit?: string,
+    silent = false,
+  ): Promise<void> {
+    try {
+      const result = await window.lab.sendFeedback({ userText, reply, signal, reasonTags, userEdit });
+      if (!silent) {
+        setNotice(result.skipped ? '这句不学（敏感内容）。' : '记下了。');
+      }
+    } catch (reason) {
+      if (!silent) setNotice(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+
+  async function quickFeedback(message: ChatMessage, signal: FeedbackSignal): Promise<void> {
+    const userText = previousUserText(message.id);
+    if (!userText) return;
+    markFeedback(message.id, true);
+    setFeedbackFor(null);
+    await sendFeedbackFor(userText, message.content, signal);
+  }
+
+  function openDislike(message: ChatMessage): void {
+    setFeedbackFor(message.id);
+    setFeedbackTags([]);
+    setFeedbackEdit('');
+  }
+
+  function toggleFeedbackTag(tag: string): void {
+    setFeedbackTags((previous) =>
+      previous.includes(tag) ? previous.filter((item) => item !== tag) : [...previous, tag],
+    );
+  }
+
+  async function submitDislike(message: ChatMessage): Promise<void> {
+    const userText = previousUserText(message.id);
+    if (!userText) return;
+    const tags = [...feedbackTags];
+    const edit = feedbackEdit.trim();
+    markFeedback(message.id, true);
+    setFeedbackFor(null);
+    setFeedbackTags([]);
+    setFeedbackEdit('');
+    await sendFeedbackFor(userText, message.content, 'dislike', tags, edit || undefined);
+  }
+
   async function regenerate(): Promise<void> {
     if (streaming) return;
     const index = [...messages].map((message) => message.role).lastIndexOf('user');
     if (index < 0) return;
     const lastUser = messages[index];
+    const lastAssistant = messages
+      .slice(index + 1)
+      .reverse()
+      .find(
+        (message) =>
+          message.role === 'assistant' &&
+          Boolean(message.content) &&
+          !message.proactive &&
+          !message.content.startsWith('[错误]'),
+      );
+    if (lastAssistant && !feedbackSent[lastAssistant.id]) {
+      markFeedback(lastAssistant.id, true);
+      void sendFeedbackFor(
+        lastUser.content,
+        lastAssistant.content,
+        'regenerate',
+        [],
+        undefined,
+        true,
+      );
+    }
     await startRequest(lastUser.content, messages.slice(0, index));
   }
 
@@ -582,6 +678,78 @@ export default function App() {
                 <div className="message-body">
                   {message.content || (message.role === 'assistant' ? '…' : '')}
                 </div>
+                {message.role === 'assistant' &&
+                !message.proactive &&
+                !streaming &&
+                message.content &&
+                !message.content.startsWith('[错误]') ? (
+                  <div className="feedback-row" onClick={(event) => event.stopPropagation()}>
+                    {feedbackSent[message.id] ? (
+                      <span className="feedback-done">已记下</span>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => void quickFeedback(message, 'like')}
+                        >
+                          像
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => void quickFeedback(message, 'neutral')}
+                        >
+                          一般
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => openDislike(message)}
+                        >
+                          不像
+                        </button>
+                      </>
+                    )}
+                    {feedbackFor === message.id ? (
+                      <div className="feedback-panel">
+                        {FEEDBACK_TAGS.map((tag) => (
+                          <button
+                            key={tag}
+                            type="button"
+                            className={`feedback-chip ${
+                              feedbackTags.includes(tag) ? 'on' : ''
+                            }`}
+                            onClick={() => toggleFeedbackTag(tag)}
+                          >
+                            {tag}
+                          </button>
+                        ))}
+                        <div className="feedback-edit">
+                          <input
+                            value={feedbackEdit}
+                            onChange={(event) => setFeedbackEdit(event.target.value)}
+                            placeholder="应该怎么说？（可选，一句话）"
+                            maxLength={500}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault();
+                                void submitDislike(message);
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="primary small"
+                            onClick={() => void submitDislike(message)}
+                          >
+                            提交
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             ))
           )}

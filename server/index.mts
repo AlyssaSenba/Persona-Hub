@@ -13,12 +13,14 @@ import {
   type DebugProposeInput,
   type DebugRevertInput,
   type FamilyRole,
+  type FeedbackInput,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
   type SettingsSaveInput,
   type ThemeSettings,
   type UserGender,
+  type ExperienceUpdateInput,
 } from '../src/shared/types.ts';
 import {
   buildPatchProposalPrompt,
@@ -32,6 +34,7 @@ import { ProactiveStore } from './proactive.ts';
 import { startScheduler } from './scheduler.ts';
 import { startNetworkMonitor } from './network.ts';
 import { ScheduledStore, handleSchedulingMessage, startScheduledMessages } from './scheduled.ts';
+import { LearningStore, consolidateLearning, isSensitiveFeedback } from './learning.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -42,6 +45,7 @@ const ROOT = process.cwd();
 const DATA_DIR = path.resolve(process.env.PERSONA_DATA_DIR ?? ROOT);
 const CONFIG_DIR = path.join(DATA_DIR, 'config');
 const PATCH_DIR = path.join(CONFIG_DIR, 'persona-patches');
+const LEARNING_DIR = path.join(DATA_DIR, 'learning');
 const SETTINGS_FILE = path.join(CONFIG_DIR, 'web-settings.json');
 const ENV_FILE = path.join(DATA_DIR, '.env');
 const PERSONA_FILE = path.resolve(
@@ -53,6 +57,7 @@ const RENDERER_DIR = path.resolve(
 const PARENT_PID = Number(process.env.PERSONA_PARENT_PID) || 0;
 const proactiveStore = new ProactiveStore(path.join(DATA_DIR, 'proactive.json'));
 const scheduledStore = new ScheduledStore(path.join(DATA_DIR, 'scheduled.json'));
+const learningStore = new LearningStore(LEARNING_DIR);
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -131,6 +136,7 @@ function resolveApiKey(): { key: string | null; source: 'env' | 'memory' | 'none
 function ensureDirs(): void {
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
   fs.mkdirSync(PATCH_DIR, { recursive: true });
+  learningStore.ensure();
 }
 
 function readJson<T>(file: string, fallback: T): T {
@@ -524,10 +530,20 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
       await streamLocalText(res, controller.signal, demoReply(input.text));
     } else {
       const topicHint = wantsTopic(input.text) ? randomTopicHint() : undefined;
+      const experienceLines = learningStore
+        .activeExperiences(5)
+        .map((experience) => experience.text);
       const messages = [
         {
           role: 'system',
-          content: buildSystemPrompt(persona, settings, activePatches(), topicHint, weatherLines),
+          content: buildSystemPrompt(
+            persona,
+            settings,
+            activePatches(),
+            topicHint,
+            weatherLines,
+            experienceLines,
+          ),
         },
         ...toHistory(input.history),
         { role: 'user', content: input.text },
@@ -630,6 +646,57 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const body = (await readBody(req)) as { requestId?: string };
     if (body.requestId) controllers.get(body.requestId)?.abort();
     json(res, 200, { cancelled: Boolean(body.requestId) });
+    return;
+  }
+  if (method === 'POST' && p === '/api/feedback') {
+    const input = (await readBody(req)) as FeedbackInput;
+    if (!clampText(input.userText, 2000) || !clampText(input.reply, 4000)) {
+      json(res, 400, { error: '反馈缺少用户原话或回复。' });
+      return;
+    }
+    if (isSensitiveFeedback(input)) {
+      json(res, 200, { skipped: true, reason: 'sensitive' });
+      return;
+    }
+    const moment = learningStore.appendMoment(input);
+    json(res, 200, { moment });
+    return;
+  }
+  if (method === 'GET' && p === '/api/learning') {
+    json(res, 200, learningStore.snapshot());
+    return;
+  }
+  if (method === 'POST' && p === '/api/learning/consolidate') {
+    const settings = loadSettings();
+    const key = resolveApiKey().key;
+    if (!key || settings.demoMode) {
+      json(res, 400, { error: '需要真实 API Key；演示模式不能整理经验。' });
+      return;
+    }
+    const result = await consolidateLearning({
+      store: learningStore,
+      personaText: getPersonaText().text,
+      settings,
+      complete: (prompt) =>
+        completeDeepSeek(
+          key,
+          [
+            { role: 'system', content: '你是严格的经验复盘器。只输出 JSON。' },
+            { role: 'user', content: prompt },
+          ],
+          { jsonMode: true, maxTokens: 1000, temperature: 0.3 },
+        ),
+    });
+    json(res, 200, result);
+    return;
+  }
+  if (method === 'POST' && p === '/api/learning/update') {
+    const input = (await readBody(req)) as ExperienceUpdateInput;
+    try {
+      json(res, 200, learningStore.update(input));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return;
   }
   if (method === 'GET' && p === '/api/debug/patches') {
@@ -794,3 +861,4 @@ server.listen(PORT, '127.0.0.1', () => {
 startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore });
 startNetworkMonitor({ configDir: CONFIG_DIR, store: proactiveStore });
 startScheduledMessages({ store: scheduledStore, proactive: proactiveStore });
+learningStore.prune();

@@ -154,6 +154,7 @@ export function buildSystemPrompt(
   patches: PersonaPatch[],
   topicHint?: string,
   weatherLines?: string[],
+  experienceLines?: string[],
 ): string {
   const persona = fillPersona(stripMetaSections(personaText), settings);
   const relationship = RELATIONSHIP_LABEL[settings.relationship];
@@ -223,6 +224,14 @@ export function buildSystemPrompt(
     '- 不确定就说不确定；不要编造。',
     '- 不要为了显得像人而加戏；不要默认“回应 + 反问”；不要过度反应。',
     '- 如果用户输入安全词，这是本地调试入口，不是聊天内容；不要把安全词当成对话。',
+    ...(experienceLines?.length
+      ? [
+          '',
+          '【磨合经验（只在相关时用）】',
+          '- 下面是从过往反馈里总结的经验；只在情境相关时自然使用，不要复述，也不要为了显得“记得”而硬提。',
+          ...experienceLines.map((line) => `- ${line}`),
+        ]
+      : []),
   ]
     .filter((line) => line !== undefined)
     .join('\n');

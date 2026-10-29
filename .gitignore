@@ -12,6 +12,7 @@ release/
 # runtime data (private: memory, chat, credentials, backups)
 data/
 memory/
+learning/
 config/
 backups/
 logs/

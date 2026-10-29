@@ -219,6 +219,70 @@ export interface ProactiveMessage {
   createdAt: string;
 }
 
+/** 用户对一条回复的反馈；`regenerate` 是隐式弱负反馈。 */
+export type FeedbackSignal = 'like' | 'neutral' | 'dislike' | 'regenerate' | 'edit';
+
+export interface LearningMoment {
+  id: string;
+  createdAt: string;
+  userText: string;
+  reply: string;
+  signal: FeedbackSignal;
+  reasonTags: string[];
+  userEdit?: string;
+}
+
+export type ExperienceZone = 'golden' | 'warning' | 'preference';
+export type ExperienceStage = 'checkin' | 'comfort' | 'plan' | 'repair' | 'playful' | 'closing';
+export type ExperienceStatus = 'candidate' | 'active' | 'retired';
+
+export interface LearningExperience {
+  id: string;
+  text: string;
+  zone: ExperienceZone;
+  stage: ExperienceStage;
+  trigger: string;
+  evidence: number;
+  win: number;
+  harm: number;
+  status: ExperienceStatus;
+  source: 'user' | 'judge';
+  provenance: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LearningSnapshot {
+  experiences: LearningExperience[];
+  momentsCount: number;
+  activeCount: number;
+}
+
+export interface FeedbackInput {
+  userText: string;
+  reply: string;
+  signal: FeedbackSignal;
+  reasonTags?: string[];
+  userEdit?: string;
+}
+
+export interface FeedbackResult {
+  moment?: LearningMoment;
+  skipped?: boolean;
+  reason?: string;
+}
+
+export interface LearningConsolidateResult {
+  candidates: LearningExperience[];
+  message: string;
+}
+
+export interface ExperienceUpdateInput {
+  id: string;
+  action: 'activate' | 'retire' | 'delete' | 'edit';
+  text?: string;
+}
+
 export interface LabApi {
   getSettings(): Promise<PublicSettings>;
   saveSettings(input: SettingsSaveInput): Promise<PublicSettings>;
@@ -250,4 +314,8 @@ export interface LabApi {
   getWeather(force?: boolean): Promise<WeatherReport | null>;
   getProactive(): Promise<ProactiveMessage[]>;
   onProactiveEvent(callback: (message: ProactiveMessage) => void): () => void;
+  sendFeedback(input: FeedbackInput): Promise<FeedbackResult>;
+  getLearning(): Promise<LearningSnapshot>;
+  consolidateLearning(): Promise<LearningConsolidateResult>;
+  updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;
 }

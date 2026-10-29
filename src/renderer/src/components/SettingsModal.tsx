@@ -3,6 +3,7 @@ import type { LabSettings, PersonaPatch, PublicSettings } from '@shared/types';
 import { familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
 import type { ThemeSettings } from '../theme';
 import { AppearanceSettings } from './AppearanceSettings';
+import { LearningSettings } from './LearningSettings';
 import { WeatherSettings } from './WeatherSettings';
 
 interface Props {
@@ -23,7 +24,16 @@ interface Props {
   onClose: () => void;
 }
 
-type Section = 'persona' | 'profile' | 'model' | 'weather' | 'appearance' | 'patches' | 'debug' | 'files';
+type Section =
+  | 'persona'
+  | 'profile'
+  | 'model'
+  | 'weather'
+  | 'appearance'
+  | 'patches'
+  | 'learning'
+  | 'debug'
+  | 'files';
 
 const NAV: Array<{ id: Section; label: string; hint: string }> = [
   { id: 'persona', label: '人设', hint: '名字、关系、称呼' },
@@ -32,6 +42,7 @@ const NAV: Array<{ id: Section; label: string; hint: string }> = [
   { id: 'weather', label: '天气与提醒', hint: '城市、饭点、网络' },
   { id: 'appearance', label: '外观', hint: '主题色、亮/暗' },
   { id: 'patches', label: 'persona patch', hint: '生效与停用' },
+  { id: 'learning', label: '磨合', hint: '经验收件箱' },
   { id: 'debug', label: '调试', hint: '安全词' },
   { id: 'files', label: '文件', hint: '数据路径' },
 ];
@@ -357,6 +368,8 @@ export function SettingsModal(props: Props) {
               </section>
             ) : null}
 
+            {active === 'learning' ? <LearningSettings /> : null}
+
             {active === 'debug' ? (
               <section className="form-section">
                 <h3>调试入口</h3>
@@ -387,14 +400,20 @@ export function SettingsModal(props: Props) {
         </div>
 
         <footer className="modal-foot">
-          <span className="hint">人设/模型点“保存”；天气/提醒有单独保存，外观即时生效。</span>
+          <span className="hint">
+            {active === 'learning'
+              ? '磨合里的动作即时生效，不需要保存。'
+              : '人设/模型点“保存”；天气/提醒有单独保存，外观即时生效。'}
+          </span>
           <div className="modal-foot-right">
             <button type="button" className="ghost" onClick={props.onClose}>
-              取消
+              {active === 'learning' ? '关闭' : '取消'}
             </button>
-            <button type="button" className="primary" onClick={props.onSave} disabled={saving}>
-              {saving ? '保存中…' : '保存'}
-            </button>
+            {active === 'learning' ? null : (
+              <button type="button" className="primary" onClick={props.onSave} disabled={saving}>
+                {saving ? '保存中…' : '保存'}
+              </button>
+            )}
           </div>
         </footer>
       </div>

@@ -5,7 +5,12 @@ import type {
   DebugPreviewInput,
   DebugProposeInput,
   DebugRevertInput,
+  ExperienceUpdateInput,
+  FeedbackInput,
+  FeedbackResult,
   LabApi,
+  LearningConsolidateResult,
+  LearningSnapshot,
   PersonaPatch,
   PersonaPatchProposal,
   PreviewResult,
@@ -207,5 +212,21 @@ export function createWebLab(): LabApi {
         closeProactiveSourceIfIdle();
       };
     },
+    sendFeedback: (input: FeedbackInput) =>
+      request<FeedbackResult>('/api/feedback', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getLearning: () => request<LearningSnapshot>('/api/learning'),
+    consolidateLearning: () =>
+      request<LearningConsolidateResult>('/api/learning/consolidate', {
+        method: 'POST',
+        body: '{}',
+      }),
+    updateExperience: (input: ExperienceUpdateInput) =>
+      request<LearningSnapshot>('/api/learning/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
   };
 }
