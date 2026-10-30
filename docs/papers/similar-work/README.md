@@ -15,6 +15,22 @@
 | 05 | persona anchors | Nabh Mehta, *Cross-Model Evaluation of Symbolic Persona Anchors and Natural-Language Reminders for Long-Context Persona Preservation*, [Zenodo 20547405](https://zenodo.org/records/20547405) | 论文（预印本） | [md](05-persona-anchors.zh-en.md) | [pdf](pdf/05-persona-anchors.pdf) | 13 |
 | 06 | 谄媚是均衡 | Jason Garriotte, *Sycophancy as Nash Equilibrium*, [Zenodo 20616512](https://zenodo.org/records/20616512) | 论文（自发布预印本） | [md](06-sycophancy-nash.zh-en.md) | [pdf](pdf/06-sycophancy-nash.pdf) | 7 |
 
+### 第二批（07–14）：多轮压力、拒绝边界与持久身份
+
+| # | 方向 | 来源 | 类型 | Markdown | PDF | 页数 |
+|---|---|---|---|---|---|---|
+| 07 | 多轮压力下的谄媚（SPINE） | Tang 等, *Measuring LLM Sycophancy under Sustained Multi-Turn Pressure*, [arXiv:2609.09090](https://arxiv.org/abs/2609.09090) | 论文（正文级） | [md](07-sustained-pressure.zh-en.md) | [pdf](pdf/07-sustained-pressure.pdf) | 10 |
+| 08 | SuperSycophantic | Zhang 等, *SuperSycophantic: Stress-Testing Frontier LLMs from Single- to Multi-Turn Sycophancy*, [NeurIPS 2026](https://neurips.cc/virtual/2026/poster/148794) | 论文（仅摘要公开） | [md](08-supersycophantic.zh-en.md) | [pdf](pdf/08-supersycophantic.pdf) | 4 |
+| 09 | 持久身份（soul.py） | Menon, *Persistent Identity in AI Agents: A Multi-Anchor Architecture…*, [arXiv:2604.09588](https://arxiv.org/abs/2604.09588) | 论文（正文级） | [md](09-persistent-identity.zh-en.md) | [pdf](pdf/09-persistent-identity.pdf) | 12 |
+| 10 | 谄媚有半衰期 | Sheldon Wang, *Sycophancy Has a Half-Life*（SPINE 的博客解读） | 博客 | [md](10-sycophancy-half-life.zh-en.md) | [pdf](pdf/10-sycophancy-half-life.pdf) | 4 |
+| 11 | 尊严边界 / 主权式拒绝 | Liu & Su, *Project Sue White Paper v2.1*, [Zenodo 21126406](https://zenodo.org/records/21126406) | 白皮书（单案例） | [md](11-project-sue.zh-en.md) | [pdf](pdf/11-project-sue.pdf) | 6 |
+| 12 | 自恋陷阱 | Lima & Belk, *Narcissistic Entrapment*, [ICIS 2025](https://aisel.aisnet.org/icis2025/ethical_is/ethical_is/5/) | 会议短论文（仅摘要可获取） | [md](12-narcissistic-entrapment.zh-en.md) | [pdf](pdf/12-narcissistic-entrapment.pdf) | 4 |
+| 13 | 有状态推理运行时 | Smith, *Stateful Reasoning Runtimes (v2)*, [Zenodo 21142562](https://zenodo.org/records/21142562) | 技术报告 | [md](13-stateful-runtimes.zh-en.md) | [pdf](pdf/13-stateful-runtimes.pdf) | 5 |
+| 14 | 持久对话身份 | Lin, *Persistent Conversational Identity as First-Class Runtime State*, [Zenodo 23171351](https://zenodo.org/records/23171351) | 论文（预印本） | [md](14-persistent-conversational-identity.zh-en.md) | [pdf](pdf/14-persistent-conversational-identity.pdf) | 5 |
+
+> 第二批的完整度差异：**07 / 09 / 11 / 13 / 14 为正文级**（含方法或结构与主要结论）；**08 与 12 只有摘要**（前者全文未公开，后者 PDF 被 Cloudflare 人机校验阻断）；**10 是博客**（对 07 的解读，数字与 07 一致）。每份文档开头都写明了覆盖范围与未转写章节。
+
+
 ## 可信度分级（重要）
 
 不同来源的证据强度差别很大，阅读时请分开对待：
@@ -27,6 +43,14 @@
 | 04 R4 | **中** | **全文未能公开获取**（ICLR PDF 跳转 OpenReview 需登录，403）。摘要为会议页原文；方法与数值来自公开论文笔记（二次整理），**未与原文逐字核对** |
 | 05 persona anchors | **中** | Zenodo 预印本，单一作者，10 模型 × 7 臂 × 50 轮 × 3 次；结论是"负面/条件性"的，反而更可信 |
 | 06 谄媚均衡 | **低（结论）/ 高（框架）** | 自发布预印本，实验为作者自述，部分机制（量子随机频率轮换、22 首歌作为锚）不在主流可复现范围。**"谄媚是双人均衡"这一重新表述**有诊断价值，但具体数字不宜直接引用 |
+| 07 SPINE（谄媚×25 轮） | **高** | arXiv 论文，协议、裁判 rubric、战术菜单、消融与逐模型表格齐全；DP 结构清晰 |
+| 08 SuperSycophantic | **中（仅摘要）** | NeurIPS 2026 poster，目前只有摘要；"GPT-5.4 改答 23.8%"等数字**引用前需核对官方版本** |
+| 09 soul.py 持久身份 | **中** | arXiv 论文，理论框架完整（定义/定理），但"定理"依赖锚独立性假设，且缺少大规模实证 |
+| 10 半衰期（博客） | **中** | 二手解读，但数字与 07 一致；价值在"斜率"这一表述，不宜作为一手来源 |
+| 11 Project Sue | **低—中** | 单案例设计研究，作者自陈"不提供大规模统计结论"；第二作者为 AI 系统，需特别注意性质 |
+| 12 自恋陷阱 | **中** | ICIS 2025 短论文（已评审），但**只有摘要**；拉康术语的解释为编者补注，非原文 |
+| 13 Stateful Runtimes | **中** | 技术报告 + 离线参考实现，主张窄（"倾向层能做回放/检索做不到的治理"），可复现性较好 |
+| 14 PCI 一等状态 | **中** | 预印本，含预注册会话检查；关键结论"严格省略 ≠ 显式缺席"有消融支持，值得单测 |
 
 ## 六项之间是什么关系
 
