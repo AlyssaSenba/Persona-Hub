@@ -3,6 +3,8 @@ import type {
   ChatEvent,
   ChatHistoryResponse,
   ChatHistorySaveInput,
+  CompareReplyInput,
+  CompareReplyResult,
   DebugApplyInput,
   DebugPreviewInput,
   DebugProposeInput,
@@ -223,6 +225,11 @@ export function createWebLab(): LabApi {
     },
     sendFeedback: (input: FeedbackInput) =>
       request<FeedbackResult>('/api/feedback', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    compareReply: (input: CompareReplyInput) =>
+      request<CompareReplyResult>('/api/learning/compare', {
         method: 'POST',
         body: JSON.stringify(input),
       }),

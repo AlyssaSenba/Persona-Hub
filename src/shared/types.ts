@@ -240,6 +240,9 @@ export interface LearningMoment {
   signal: FeedbackSignal;
   reasonTags: string[];
   userEdit?: string;
+  /** 二选一对比：另一版回复，以及用户选的是原版/新版/都不像。 */
+  alternativeReply?: string;
+  preference?: 'original' | 'alternative' | 'neither';
 }
 
 export type ExperienceZone = 'golden' | 'warning' | 'preference';
@@ -274,6 +277,21 @@ export interface FeedbackInput {
   signal: FeedbackSignal;
   reasonTags?: string[];
   userEdit?: string;
+  alternativeReply?: string;
+  preference?: 'original' | 'alternative' | 'neither';
+}
+
+export interface CompareReplyInput {
+  userText: string;
+  reply: string;
+  history: ChatMessage[];
+}
+
+export interface CompareReplyResult {
+  alternative?: string;
+  skipped?: boolean;
+  reason?: string;
+  demo?: boolean;
 }
 
 export interface FeedbackResult {
@@ -327,6 +345,7 @@ export interface LabApi {
   getProactive(): Promise<ProactiveMessage[]>;
   onProactiveEvent(callback: (message: ProactiveMessage) => void): () => void;
   sendFeedback(input: FeedbackInput): Promise<FeedbackResult>;
+  compareReply(input: CompareReplyInput): Promise<CompareReplyResult>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;

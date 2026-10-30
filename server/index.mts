@@ -14,6 +14,7 @@ import {
   type DebugRevertInput,
   type FamilyRole,
   type FeedbackInput,
+  type CompareReplyInput,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
@@ -743,6 +744,59 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         ),
     });
     json(res, 200, result);
+    return;
+  }
+  if (method === 'POST' && p === '/api/learning/compare') {
+    const input = (await readBody(req)) as CompareReplyInput;
+    const userText = clampText(input.userText, 2000);
+    const reply = clampText(input.reply, 4000);
+    if (!userText || !reply) {
+      json(res, 400, { error: '对比缺少用户原话或原回复。' });
+      return;
+    }
+    if (isSensitiveFeedback({ userText, reply, signal: 'dislike' })) {
+      json(res, 200, { skipped: true, reason: 'sensitive' });
+      return;
+    }
+    const settings = loadSettings();
+    const key = resolveApiKey().key;
+    if (!key || settings.demoMode) {
+      json(res, 200, { alternative: demoReply(userText), demo: true });
+      return;
+    }
+    const experienceLines = learningStore
+      .activeExperiences(5)
+      .map((experience) => experience.text);
+    const basePrompt = buildSystemPrompt(
+      getPersonaText().text,
+      settings,
+      activePatches(),
+      undefined,
+      undefined,
+      experienceLines,
+    );
+    const systemPrompt = [
+      basePrompt,
+      '',
+      '【本轮重写】',
+      `用户刚说：${userText}`,
+      `你上一版回复：${reply}`,
+      '请再写一版：保持人设、长度和信息量，不要重复上一版的开头/句式；不要解释你在重写，不要提“对比/上一版”。',
+    ].join('\n');
+    const alternative = await completeDeepSeek(
+      key,
+      [
+        { role: 'system', content: systemPrompt },
+        ...toHistory(input.history ?? []),
+        { role: 'user', content: userText },
+      ],
+      { maxTokens: 450, temperature: 0.9 },
+    );
+    if (!alternative.trim()) {
+      json(res, 502, { error: '没有生成出对比回复。' });
+      return;
+    }
+    json(res, 200, { alternative: alternative.trim() });
     return;
   }
   if (method === 'POST' && p === '/api/learning/update') {
