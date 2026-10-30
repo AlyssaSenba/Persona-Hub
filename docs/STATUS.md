@@ -163,7 +163,7 @@
 - 数据：`calendar_events` + `calendar_categories` + `calendar_reminder_log`，和 `focus_sessions`/`tasks`/`memory_events` 同在 `memory.sqlite`。事件有开始/结束、全天、分类、状态、重要、`rrule`、`recurrence_until`、提醒设置；重复在服务端用 `rrule` 展开为 occurrence（最多 500 条/次）。
 - 重复：一期支持每天/每周/每月 + 截止日期，编辑整条系列；单次例外/此后所有留二期。分类固定 5 类（个人/工作/学习/健康/纪念日），颜色可改。
 - 提醒：事件开始 + 提前 N 分钟（默认 10）；20 秒 tick 扫描未来 2 天，10 分钟补发窗口，写 `reminder` 主动消息；全天事件按当天 09:00 计算。只在应用/sidecar 运行时发生。
-- 任务：`tasks` 按 `dueAt` 投影到日历，保留右侧任务列表和任务编辑；完成/重新打开走现有 schedule API。
+- 任务：`tasks` 按 `dueAt` 投影到日历，右侧保留当天任务/编辑，顶部“任务”按钮打开完整列表（今天/本周/全部/已完成）；完成/重新打开走现有 schedule API。
 - 记忆：新增 `calendar` manifest（`rooms/calendar`），`calendar.event.completed` / `calendar.event.important` 由 worker 生成 candidate；完成/标重要/纪念日触发。聊天【今天的状态】现在先列日历、再列任务/专注。
 - 安装版：已重新 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1 -Launch`；安装版 `/api/calendar` 返回 5 类分类、0 条事件，设置/Key/记忆卡片保留；侧车打包了 `rrule`/`tslib` 到 `app/node_modules`，重复展开在安装版可用。
 - 边界：拖拽/缩放、单次重复例外、CSV 导入、系统通知、搜索、私密日历锁都还没做；`rrule` 展开上限 500 条/次。
@@ -331,7 +331,7 @@
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **83 个提交**（2026-10-30 日历 v1 提交后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **85 个提交**（2026-10-30 日历 v1 + 任务列表入口修复后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注、日程、日历三个真实模块；demo 按钮只用于验证契约。
