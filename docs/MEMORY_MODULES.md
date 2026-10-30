@@ -166,5 +166,6 @@ interface MemoryContextPack {
 - worker 现在处理 demo、focus、schedule 三类事件；真实模块的 LLM 摘要器未接，确定性摘要优先。
 - demo 事件和专注/任务完成都只生成 candidate；收下后才进 contextPack；测试完可在收件箱删掉。
 - 咨询/private、游戏 role、R18、sensitive 不进普通 contextPack；R18 露骨内容目前只在提示词层放开，没有服务端二次审核。
+- R18 关闭时，整理接口先剔除含露骨性内容的消息，`looksSexual()` 再兜底丢弃漏网性卡片；非露骨亲密用 `looksIntimate()` 标 `sensitive`，不标 R18。`sensitive/private/r18` 一律 `sharePolicy=private`。
 - `contextPack.moduleState` 通过 `MemoryStore.registerModuleState` 注入当天专注/待办摘要；这是模块状态，不是记忆卡片，不受 `memoryEnabled` 影响。
 - 不回溯旧聊天/旧模块数据；新模块从安装后的新事件开始。

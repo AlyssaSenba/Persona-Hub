@@ -383,6 +383,7 @@ interface TaskUpdateInput extends Partial<TaskCreateInput> {
 - 注入：`buildSystemPrompt` 末尾追加 `【记忆（只在相关时用）】`；core 每轮精简，其他按 FTS5 + 标签取 3–6 条；`sensitive`/`r18`/`candidate`/`archived`/`hidden` 不进普通检索。
 - 自动抽取：前端每 8 条普通消息触发一次；失败静默，不打断聊天。
 - R18：`r18Enabled` 默认 false；必须有 `r18ConfirmedAt` 才生效；关闭时不生成、不主动提、不写性记忆、不检索；性记忆 `sensitivity=sensitive` + `r18=true`，不进普通检索。
+- R18 写入过滤（2026-10-30 修）：关闭时 `/api/memory/extract` 先剔除含露骨性内容的最近消息，再交给整理模型；`parseMemoryExtraction` 用 `looksSexual()` 再兜底，避免模型把性内容标成 `r18=false` 混进来。非露骨亲密（亲吻/拥抱/腰/呼吸）用 `looksIntimate()` 强制 `sensitive`，但不标 R18。`sensitive/private/r18` 卡片一律 `sharePolicy=private`。
 - **M1 命名空间**：卡片多 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；M0 卡片迁移为 `global/core|profile|sensitive`、`module=chat`、`room=chat`、`share=global`。`contextPack` 默认只取 `global/core` + `global/profile` + 本房间，再拼 24h 的 focus/task/review 简报；咨询/private、游戏 role、sensitive/r18 不进普通上下文。
 - **M1 outbox**：模块写自己的状态 + `memory_events` 同事务；worker 每 2 秒消费，失败重试 3 次进 dead letter，事件保留 90 天。
 - **M1 契约**：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 访问记忆层，不直接写 `memory/` 或 `memory.sqlite`；manifest 定义 namespace/events/read-scope/budget/privacy/probes。当前 demo 模块 `rooms/demo`，`POST /api/memory/demo` 验证 outbox → 卡片；`POST /api/memory/context` 返回 `MemoryContextPack`。

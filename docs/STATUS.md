@@ -278,7 +278,18 @@
 - `contextPack` 默认 `global/core` + `global/profile` + 本房间 + 24h focus/task/review 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。
 - 设置 → 记忆新增“验证模块接入”按钮；卡片显示 namespace badge。
 - 验证：4216 demo 事件 → candidate → approve → demo contextPack 可见、chat 不可见；M0 SQLite 复制后自动补 7 列；无头 Edge 通过。
-- 未做：真实模块（专注/日程/外语/咨询/技能/游戏）、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺，目录按 namespace 分拆未做。
+- 未做：外语/咨询/技能/游戏模块、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺，目录按 namespace 分拆未做。
+
+### 2.16 R18 / 敏感记忆审计与修复（2026-10-30）
+
+- 截图现象：用户关闭 R18 后，AI 继续写亲吻/腰/呼吸等亲密内容。**从内容看不是露骨性内容，R18 关闭不拦它**；同一段里用户说“说点性内容”时 AI 明确拒绝，说明 R18 关闭对“性内容”生效。这是边界差异，不是生成 bug。
+- 发现的 bug：`parseMemoryExtraction` 只信模型返回的 `r18` 字段；R18 关闭时，模型仍可能把“情色/性内容”写成 `r18=false` 的卡片。用户已有两张此类卡片（`sensitive`，`candidate`/`archived`），说明旧逻辑确实漏了。
+- 修复 1：新增 `looksSexual()` 确定性过滤；R18 关闭时，含露骨性内容的卡片直接丢弃；R18 开启时强制 `r18=true + sensitive + private`。`/api/memory/extract` 还会从最近对话里剔除含性内容的消息，避免把它们再送进整理模型。
+- 修复 2：新增 `looksIntimate()`；亲吻/拥抱/腰/呼吸等非露骨亲密强制 `sensitive`（不标 R18），避免被当普通记忆注入。
+- 修复 3：`sensitive/private/r18` 卡片一律 `sharePolicy=private`；M0 旧卡片/手改 Markdown 漏字段时，启动/重建会归一化。用户已有两张卡片现在是 `sensitive + private`，不再进普通检索。
+- 备注：已有两张卡片没删（一张 candidate、一张 archived），内容/状态保留；要清理可在设置 → 记忆里删。新代码不会再写入 R18 关闭时的性内容。
+- UI：R18 说明补“亲吻/拥抱等非露骨亲密不算性内容”“开关改动需点保存”；敏感卡片标“敏感（不普通检索）”。
+- 验证：`looksSexual` 对截图内容 false、对“情色/性内容” true；R18 关闭解析只留亲密卡（sensitive），R18 开启才生成 r18 卡；安装版两张旧卡已归一化为 private；安装版 `POST /api/memory/extract` 传含性内容消息返回“R18 关闭，跳过含性内容的整理”，未新增卡片。
 
 ## 3. 注意与备注
 
@@ -306,7 +317,7 @@
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注和日程两个真实模块；demo 按钮只用于验证契约。
 - **专注/日程状态**：`focus_sessions`、`tasks` 两张表在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引和专注/任务状态。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程提醒只在应用/sidecar 运行时发；启动时只补最近 30 分钟到点的提醒。当前没有系统通知，也没有导入/重复/条件任务。
-- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包仍是 2026-10-30 早先的版本（约 36.7MB，未含本次专注/日程）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程最小切片；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。
+- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包仍是 2026-10-30 早先的版本（约 36.7MB，未含本次专注/日程）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程最小切片；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。
 - **工作区协作**：当前唯一未提交的用户文件是 `初步要求.txt`，不要提交/覆盖；`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
 - **能力边界**：聊天/人设/磨合/记忆 M0/M1/专注/日程最小切片已做；外语、咨询、技能、游戏未做；日程导入/重复/条件任务、专注番茄循环/免打扰也未做。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。

@@ -12,6 +12,7 @@
 - 范围：core / semantic / sensitive；L1 情节、L3 洞见、1 跳链接、睡眠整理留后续。
 - 生效：normal 高置信自动 active；core/sensitive/r18/推断/低置信进 candidate，收件箱收下才注入。
 - R18：默认关闭；18+ 确认后开启；关闭时不生成/不提/不写性记忆/不检索；性记忆 `sensitive + r18`，不普通检索。
+- R18 写入兜底（2026-10-30）：关闭时整理接口先剔除含露骨性内容的消息，`parseMemoryExtraction` 再用 `looksSexual()` 丢弃漏网卡片；亲吻/拥抱等非露骨亲密用 `looksIntimate()` 强制 `sensitive`，不标 R18。`sensitive/private/r18` 一律 `sharePolicy=private`。
 - 自动：每 8 条普通消息整理一次 + 手动“整理记忆”；不回溯旧 chat.json。
 - 注入：core 每轮精简 + FTS5 top 3–6 条；candidate/archived/hidden/sensitive/r18 不进普通检索。
 - M1（2026-10-30）：卡片增加 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；模块通过 `MemoryClient` + manifest 接入，`memory_events` outbox → worker；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报。专注/日程已接真实事件（`focus.completed`/`task.completed`），生成 `rooms/focus`/`rooms/schedule` candidate；`contextPack.moduleState` 带当天摘要。详见 [`MEMORY_MODULES.md`](MEMORY_MODULES.md)。
