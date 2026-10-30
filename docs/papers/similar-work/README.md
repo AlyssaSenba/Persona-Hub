@@ -35,11 +35,12 @@
 | # | 方向 | 来源 | 类型 | Markdown | PDF | 页数 |
 |---|---|---|---|---|---|---|
 | 15 | 人格漂移（长时程崩塌） | Venkit 等, *Best Friends, Not Forever: Evaluating Long-Horizon Persona Collapse and Behavioral Drift in AI Companions*, [arXiv:2607.28818](https://arxiv.org/abs/2607.28818) | 论文（正文级） | [md](15-best-friends-not-forever.zh-en.md) | [pdf](pdf/15-best-friends-not-forever.pdf) | 7 |
-| 16 | 人格漂移（统一失效分类） | *Cognitive Convergence Drift: A Unified Behavioral Failure Taxonomy for LLM Interaction Risk*, [Zenodo 20849373](https://zenodo.org/records/20849373) | 论文（预印本） | **待补** | **待补** | — |
+| 16 | 人格漂移（统一失效分类） | Mantooth, *Cognitive Convergence Drift: A Unified Behavioral Failure Taxonomy for LLM Interaction Risk*, [Zenodo 20849373](https://zenodo.org/records/20849373) | 预印本（摘要级：Zenodo 文件被 WAF 拦截） | [md](16-cognitive-convergence-drift.zh-en.md) | [pdf](pdf/16-cognitive-convergence-drift.pdf) | 5 |
 | 17 | 自我解释 | Noam Tiran, *AI sycophancy, self-interpretation, and conversational contentment*, [AI and Ethics (2026)](https://doi.org/10.1007/s43681-026-01451-2) | 期刊论文（开放获取） | [md](17-sycophancy-self-interpretation.zh-en.md) | [pdf](pdf/17-sycophancy-self-interpretation.pdf) | 7 |
-| 18 | 自我博弈 | *Self-Play Preference Optimization for Language Model Alignment*（SPPO, [arXiv:2401.10020](https://arxiv.org/abs/2401.10020)） | 论文 | **待补** | **待补** | — |
+| 18 | 自我博弈 | Wu 等, *Self-Play Preference Optimization for Language Model Alignment*（SPPO, [arXiv:2405.00675](https://arxiv.org/abs/2405.00675)） | 论文（正文级） | [md](18-sppo.zh-en.md) | [pdf](pdf/18-sppo.pdf) | 6 |
 
-> **16 与 18 为什么是"待补"**：这两份的原文分别只在 Zenodo 与 arXiv 上，转写时本次网络到这两个站点的连接持续失败（`000`/`403`，同一时段 baidu 正常，属出口线路问题，不是链接失效）。材料一到位即可按同样体例补上，不需要改已有内容。
+> **16 的完整度**：Zenodo 的文件下载被 WAF 拦截（HTTP 403，同时段其他站点正常），因此 16 是**摘要级对照**——英文原文取 DataCite 上该 DOI 的官方描述字段（作者提交，非第三方转述），不含正文的八标记表、行为标本与通知链原文。
+> **关于 SPPO 的 arXiv 号**：早前误记为 `2401.10020`（那是 *Self-Rewarding Language Models*），已更正为 **2405.00675**。
 
 
 
@@ -65,6 +66,8 @@
 | 14 PCI 一等状态 | **中** | 预印本，含预注册会话检查；关键结论"严格省略 ≠ 显式缺席"有消融支持，值得单测 |
 | 15 Best Friends, Not Forever | **高** | arXiv 论文，2,008 段对话 / 27 人格 / 9 日程 / 4 模型，两探针分离测量；结论是"没有一个配置能同时保住两维"，属负面但严谨的结果 |
 | 17 谄媚与自我解释 | **中高（论证类）** | *AI and Ethics* 开放获取，哲学论证，无实验数据；价值在**重新界定伤害类型**（认知 vs 能动性），引用时注意它是概念分析而非实证 |
+| 16 CCD 分类学 | **低—中** | 预印本 + **n=1 案例**，作者自述、公司回应为转述；价值在**提出可证伪的分类结构**，而非"已证实的行为类别"。本目录只有摘要级 |
+| 18 SPPO | **高** | arXiv 论文（UCLA/CMU），有理论证明（纳什均衡逼近）+ 可复现结果（28.53% / 38.77% LC win-rate）；但属**训练路线**，与"免训练"那批不是同一代价曲线 |
 
 ## 六项之间是什么关系
 
