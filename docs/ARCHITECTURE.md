@@ -38,7 +38,7 @@
 
 | 层 | 选型 |
 |---|---|
-| 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`）；桌宠是独立静态页 `src/pet/pet.html`，气泡是 `src/pet/bubble.html` |
+| 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`）；日历用 FullCalendar 6.1.22 + `chinese-days`；桌宠是独立静态页 `src/pet/pet.html`，气泡是 `src/pet/bubble.html` |
 | 构建 | Vite 8（`vite.config.mts`，输出 `out/renderer`） |
 | 桌面壳 | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；主窗口 + 透明桌宠 + 托盘 + 开机自启 + 单实例；发布版内置 Node 24 sidecar |
 | 服务 | Node ≥ 22，`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
@@ -79,8 +79,10 @@ server/
   scheduled.ts             用户请求的定时消息：时间解析、持久化、到点投递
   focus-store.ts           专注状态机 + focus_sessions 表 + focus 统计
   schedule-store.ts        任务/提醒 + tasks 表 + 日程摘要
+  calendar-store.ts        日历事件/分类/重复展开/提醒 + calendar_* 表
   modules/focus.ts         专注模块 manifest（rooms/focus）
   modules/schedule.ts      日程模块 manifest（rooms/schedule）
+  modules/calendar.ts      日历模块 manifest（rooms/calendar）
   modules/demo.ts          M1 demo 模块
   memory-client.ts         模块访问记忆层的唯一入口
   memory-worker.ts         outbox worker + 确定性摘要
@@ -96,7 +98,7 @@ src/
       App.tsx              聊天界面、安全词/快捷键、调试入口
       theme.ts             亮/暗 + 主题色（preferences + localStorage 兜底）
       assets/pet.webp      桌宠图标源文件（构建时复制到 out）
-      components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal、FocusRoom、ScheduleRoom
+      components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal、FocusRoom、CalendarRoom
       styles.css
 src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
   tauri.conf.json         窗口/资源打包/构建命令
@@ -122,7 +124,7 @@ out/                       构建产物（git 忽略）
 - 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；二选一时还有 `alternativeReply` + `preference`；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 已排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
 - 聊天记录：`chat.json`（普通 user/assistant 消息，最多 200 条，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。它只是“刷新后还在”，不是长期记忆。
 - 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。
-- 专注/日程状态：`memory.sqlite` 里另有 `focus_sessions` 和 `tasks` 两张表，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务状态。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
+- 专注/日程/日历状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历状态。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
@@ -142,8 +144,8 @@ out/                       构建产物（git 忽略）
 9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。反馈按钮由设置里的“调试版本”开关 `feedbackEnabled` 控制，默认关闭；关闭只隐藏入口，已生效经验仍保留。点“不像”提交后会调 `POST /api/learning/compare` 生成另一版，匿名 A/B；选完把 `alternativeReply` + `preference` 一起写入 moments。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
 10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；流式结束后 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。
 11. 记忆：每 8 条普通消息或手动“整理记忆”调用 `POST /api/memory/extract`；normal 高置信自动生效，core/sensitive/r18/推断/低置信进 `memory/cards/` 的 candidate，用户收下才注入。聊天时 `memoryStore.promptLines(input.text, settings)` 取 core + FTS5 top 3–6 条，追加到系统提示词末尾；sensitive/r18/candidate/archived/hidden 不进普通检索。R18 关闭时不生成/不提/不写/不检索。
-12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片；专注和日程已接真实 manifest/事件。
-13. 模块状态：每轮聊天把日程摘要（今天待办/逾期）和专注摘要（今日/本周/进行中）拼进系统提示词的【今天的状态（只作背景）】，明确 AI 不能替用户建任务或开始/结束计时。该状态不受 `memoryEnabled` 影响，也不写成记忆卡片。
+12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片；专注、日程、日历已接真实 manifest/事件。
+13. 模块状态：每轮聊天把日历摘要（今天日程）、日程摘要（今天待办/逾期）和专注摘要（今日/本周/进行中）拼进系统提示词的【今天的状态（只作背景）】，明确 AI 不能替用户建/改日程、任务或开始/结束计时。该状态不受 `memoryEnabled` 影响，也不写成记忆卡片。
 
 ## A6. 人设调试（patch）流程
 
@@ -211,17 +213,30 @@ out/                       构建产物（git 忽略）
 
 专注/日程（2026-10-30，临时 4217）：`/api/schedule/create` 建任务 → `/api/focus/start` 绑定 → pause/resume/finish 往返；elapsed 按绝对时间增长；强杀服务后重启，running 会话仍在且 elapsed 包含停机时间；倒计时 5 秒 tick 自动结束；<60 秒结束不写主动消息；20 分钟会话（回填 `running_since` 模拟）生成 `rooms/focus` candidate，任务完成生成 `rooms/schedule` candidate；approve 后 focus contextPack 可见、chat 不可见；到点任务写 `reminder`，改到期时间后 `reminded_at` 重置并能再次提醒；CDP 无头 Edge 确认房间栏、专注页、日程页、编辑/新建、无日期任务自动切“全部”。
 
+日历（2026-10-30，临时 4219）：创建定时/全天/每周重复事件，重复展开 7 条 → 标题更新后仍 5 条 weekly；完成/重要/纪念日生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回“今天 5 个日程…”；分类颜色往返；事件开始提醒 20 秒 tick 内写 `reminder`；CDP 无头 Edge 确认月/周/日/列表、点日期新建、事件编辑/标重要、任务投影/任务编辑、分类弹窗、深浅色；0 条 console error。
+
 ## A10. 专注与日程（最小切片）
 
 - 专注状态机：`running → paused → running → completed|abandoned`。`focus_sessions` 存 `planned_sec`、`accumulated_sec`、`running_since`、`task_id/task_title`、`interruptions`；elapsed 每次按绝对时间重算，不靠前端 `setInterval` 累加。暂停把当前运行段折进 `accumulated_sec`；结束/放弃写 `ended_at` 和状态。服务启动时不需要修复表：running 会话的 `running_since` 还在，elapsed 自动包含停机时间；倒计时由 5 秒 tick 检查到点并自动结束。
 - 日程：`tasks` 存标题、备注、`due_at`、`duration_min`、`priority`、`tags`、`status`、`remind`、`reminded_at`、`source`、`completed_at`。完成时写 `completedAt` + `task.completed` 事件；改到期时间/重新打开会重置 `reminded_at`。提醒 tick 每 15 秒取最近 30 分钟到点的 open 任务，最多 3 条写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
 - 记忆：专注完成 ≥60 秒写 `focus.completed` 事件；worker 只对 ≥10 分钟的会话生成 `rooms/focus` candidate。任务完成总是写 `rooms/schedule` candidate。事件 id 幂等：`focus.completed:<sessionId>`、`schedule.task.completed:<taskId>:<completedAt>`。
-- UI：`App` 用 `view = chat|focus|schedule` 切换房间，聊天状态保留在父组件；`FocusRoom` 每 5 秒拉一次状态并用 `serverNow` 本地走秒；`ScheduleRoom` 每 30 秒拉一次，写操作后立即用返回的 snapshot 更新。聊天提示词通过 `moduleLines` 带今日摘要，AI 只读，不写。
-- 边界：无系统通知、无导入/重复/条件任务、无自定义番茄循环/免打扰联动；任务提醒只在应用/sidecar 运行时发生。任务/专注字段在本地输入时截断、压平空白；以后做导入时必须把外部文本当不可信内容。
+- UI：`App` 用 `view = chat|focus|schedule` 切换房间，聊天状态保留在父组件；`FocusRoom` 每 5 秒拉一次状态并用 `serverNow` 本地走秒；`CalendarRoom` 负责日历/任务/提醒，写操作后立即刷新当前范围。聊天提示词通过 `moduleLines` 带今日摘要，AI 只读，不写。
+- 边界：无系统通知、无导入/条件任务、无自定义番茄循环/免打扰联动；任务提醒只在应用/sidecar 运行时发生。任务/专注字段在本地输入时截断、压平空白；以后做导入时必须把外部文本当不可信内容。
+
+## A11. 日历（v1）
+
+- 技术：FullCalendar v6.1.22 React（MIT 标准版，React 19 peer 兼容）+ `chinese-days` + `rrule`。v7 的 hashed CSS/class-name props 会迫使主题重写，不采用。
+- 视图：月/周/日/列表；月视图单月网格、周一开头；三档密度；右侧当天详情/编辑；分类固定 5 类、颜色可改。
+- 数据：`calendar_events`（start/end/all_day/category/status/important/recurrence/rrule/recurrence_until/remind_start/remind_before）、`calendar_categories`、`calendar_reminder_log`。重复由服务端 `rrule` 在查询范围内展开，最多 500 条/次；一期只支持整条系列，单次例外留二期。
+- 中国日历：前端 `dayCellContent` 用 `chinese-days` 注入农历/节气/节假日/休班/大节；过滤逐日民俗噪声。
+- 任务：`tasks` 按 `dueAt` 投影成只读日历条目，任务 CRUD 仍走 `/api/schedule/*`；右侧可编辑任务。
+- 提醒：20 秒 tick 扫描未来 2 天，开始 + 提前 N 分钟，10 分钟补发窗口，写 `reminder` 主动消息；全天按 09:00。
+- 记忆：新增 `calendar` manifest；完成/重要/纪念日写 `calendar.event.completed`/`calendar.event.important`，worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
+- 边界：拖拽/缩放、单次例外/此后所有、CSV、系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
 
 ---
 
-# 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程最小切片已实现，其余待做）
+# 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 已实现，其余待做）
 
 > 以下为完整 app 的目标设计。技术选型除 React + TypeScript、Markdown + SQLite、DeepSeek、Tauri 2 外**均未锁定**；SQLite 驱动（原生 / WASM / `node:sqlite`）、UI 库、校验库等在搭 P1 骨架时先做最小验证再定。目录与模块名只是目标结构。
 

@@ -46,6 +46,11 @@
 | POST | `/api/schedule/create` | `createTask` | `TaskCreateInput` | `ScheduleSnapshot` |
 | POST | `/api/schedule/update` | `updateTask` | `TaskUpdateInput` | `ScheduleSnapshot` |
 | POST | `/api/schedule/delete` | `deleteTask` | `{ id }` | `ScheduleSnapshot` |
+| GET | `/api/calendar?start=&end=` | `getCalendar` | ISO 时间范围 | `CalendarSnapshot` |
+| POST | `/api/calendar/create` | `createCalendarEvent` | `CalendarEventInput` | `CalendarEvent` |
+| POST | `/api/calendar/update` | `updateCalendarEvent` | `CalendarEventUpdateInput` | `CalendarEvent` |
+| POST | `/api/calendar/delete` | `deleteCalendarEvent` | `{ id }` | `{ ok: true }` |
+| POST | `/api/calendar/categories` | `saveCalendarCategories` | `{ categories }` | `CalendarCategory[]` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（最近 20 条主动消息） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -331,6 +336,44 @@ interface TaskCreateInput {
 interface TaskUpdateInput extends Partial<TaskCreateInput> {
   id: string; status?: TaskStatus;
 }
+
+type CalendarStatus = 'planned' | 'done' | 'cancelled';
+type CalendarRecurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+
+interface CalendarCategory {
+  id: string; label: string; color: string; sort: number;
+}
+
+interface CalendarEvent {
+  id: string; masterId: string;
+  title: string; notes: string;
+  startAt: string; endAt: string;         // 定时 ISO；全天 YYYY-MM-DD
+  occurrenceStart: string; occurrenceEnd: string;
+  allDay: boolean; category: string;
+  status: CalendarStatus; important: boolean;
+  recurrence: CalendarRecurrence; rrule: string | null;
+  recurrenceUntil: string | null;
+  remindStart: boolean; remindBefore: number;
+  source: 'manual' | 'task'; taskId?: string;
+  createdAt: string; updatedAt: string;
+}
+
+interface CalendarSnapshot {
+  events: CalendarEvent[]; categories: CalendarCategory[];
+  start: string; end: string; serverNow: string;
+}
+
+interface CalendarEventInput {
+  title: string; notes?: string;
+  startAt: string; endAt: string; allDay?: boolean;
+  category?: string; important?: boolean;
+  recurrence?: CalendarRecurrence; recurrenceUntil?: string | null;
+  remindStart?: boolean; remindBefore?: number;
+}
+
+interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
+  id: string; status?: CalendarStatus;
+}
 ```
 
 其余类型（`ChatMessage`、`PreviewSample`、`PreviewResult`、`Debug*Input`）见 `src/shared/types.ts`。
@@ -387,7 +430,7 @@ interface TaskUpdateInput extends Partial<TaskCreateInput> {
 - **M1 命名空间**：卡片多 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；M0 卡片迁移为 `global/core|profile|sensitive`、`module=chat`、`room=chat`、`share=global`。`contextPack` 默认只取 `global/core` + `global/profile` + 本房间，再拼 24h 的 focus/task/review 简报；咨询/private、游戏 role、sensitive/r18 不进普通上下文。
 - **M1 outbox**：模块写自己的状态 + `memory_events` 同事务；worker 每 2 秒消费，失败重试 3 次进 dead letter，事件保留 90 天。
 - **M1 契约**：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 访问记忆层，不直接写 `memory/` 或 `memory.sqlite`；manifest 定义 namespace/events/read-scope/budget/privacy/probes。当前 demo 模块 `rooms/demo`，`POST /api/memory/demo` 验证 outbox → 卡片；`POST /api/memory/context` 返回 `MemoryContextPack`。
-- 模块状态注入：每轮聊天把 `scheduleStore.summaryLines()` + `focusStore.summaryLines()` 拼进系统提示词的【今天的状态（只作背景）】；这些不是记忆卡片，不受 `memoryEnabled` 开关影响。任务标题会截断/压平空白，作为本地数据注入，不是外部网页内容。
+- 模块状态注入：每轮聊天把 `calendarStore.summaryLines()` + `scheduleStore.summaryLines()` + `focusStore.summaryLines()` 拼进系统提示词的【今天的状态（只作背景）】；这些不是记忆卡片，不受 `memoryEnabled` 开关影响。任务/日程标题会截断/压平空白，作为本地数据注入，不是外部网页内容。
 
 ## A10. 专注与日程接口
 
@@ -406,6 +449,20 @@ interface TaskUpdateInput extends Partial<TaskCreateInput> {
   - 提醒：15 秒 tick 取最近 30 分钟内到点、`remind=1`、未提醒的 open 任务，最多 3 条，写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
 - 记忆事件：`focus.completed`、`task.completed` 由 `server/memory-worker.ts` 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 的 candidate；`contextPack.moduleState` 返回当天专注/待办摘要。
 - 聊天提示词：`buildSystemPrompt` 新增【今天的状态（只作背景）】，明确 AI 不能替用户建任务、开始/结束计时，也不能说“已经帮你安排了”。
+
+## A11. 日历接口
+
+- 技术：FullCalendar v6.1.22 React（月/周/日/列表）+ `chinese-days`（农历/节气/节假日）+ `rrule`（重复展开）。v7 因 hashed CSS / render hook 改名不采用。
+- 存储：`calendar_events`、`calendar_categories`、`calendar_reminder_log` 与 `memory_events` 同在 `memory.sqlite`；事件/分类 + 事件 outbox 同事务。
+- `GET /api/calendar?start=&end=`：按范围展开重复事件，返回 `CalendarSnapshot`（events/categories/serverNow）。定时事件为 ISO，全天事件为 `YYYY-MM-DD`；`occurrenceStart/End` 是本次实例，`masterId` 指回系列。
+- `POST /api/calendar/create`：标题必填；定时事件用 ISO/本地可解析时间，全天用日期；`category` 必须是 5 类之一；`recurrence` 为 `none|daily|weekly|monthly`，`recurrenceUntil` 为结束日期；`remindStart` 默认 true，`remindBefore` 默认 10。分类为纪念日或 `important=true` 时写 `calendar.event.important`。
+- `POST /api/calendar/update`：部分更新；`status=done` 写 `calendar.event.completed`，`important` 从 false→true 写 `calendar.event.important`；改开始/重复规则会重建 RRULE，保留 `recurrenceUntil`。一期只支持整条系列，不支持单次例外。
+- `POST /api/calendar/delete`：删主事件和提醒日志；已生成记忆卡片不删。
+- `POST /api/calendar/categories`：只允许改 5 个固定分类的 label/color；颜色为 `#rrggbb`。
+- 重复展开：服务端 `rrule` 在查询范围展开，最多 500 条/次；`focus/task` 事件不受影响。
+- 提醒：20 秒 tick 扫描未来 2 天；事件开始和提前 N 分钟各一条，10 分钟补发窗口；全天事件按当天 09:00 计算；写 `reminder` 主动消息。只在应用/sidecar 运行时发生。
+- 记忆：`calendar.event.completed` / `calendar.event.important` 由 worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
+- 任务投影：前端把 `tasks` 的 `dueAt` 映射成只读日历条目，任务完成/编辑仍走 `/api/schedule/*`；后端不把任务写入 `calendar_events`。
 
 ---
 

@@ -609,3 +609,11 @@
 - 理由：用户主页面用薰衣草色，气泡仍固定棕色；气泡是独立 WebView，不共享主窗口 localStorage，必须走 Tauri 状态桥。桌面快捷方式图标消失不是图标文件缺失，而是桌面/工作区被 DSH 标成 Low，`.lnk` 继承 Low 后资源管理器图标解析失败；Medium 的临时快捷方式图标正常，验证了根因。
 - 替代：气泡直接读 `preferences.json`（WebView 文件访问/ACL 更复杂）；主窗口把 CSS 变量写进 URL query（主题变化要重载气泡）；删除桌面文件夹的 Low 标签（会破坏 DSH 沙箱约束）。
 - 后果：气泡主题在主窗口改主题后下一次轮询生效；主窗口隐藏时气泡仍用最后一次主题。`show_bubble` 对 main 开了 ACL，但目前只有诊断/未来 UI 用；桌面快捷方式图标修复依赖安装脚本的 `icacls`，手动复制/旧快捷方式仍可能显示通用图标。`pet.ico` 仍保留在安装目录，但快捷方式图标以 exe 内嵌资源为准。
+
+## D076 日历：FullCalendar v6 + chinese-days + rrule，独立 calendar 记忆模块
+
+- 状态：accepted（2026-10-30，已实现 v1）
+- 决定：日历用 FullCalendar **6.1.22** React + `chinese-days` + `rrule`；不用 FullCalendar v7。月/周/日/列表、单月网格、周一开始、三档密度、右侧当天详情；固定 5 类分类（个人/工作/学习/健康/纪念日）、颜色可改；事件 CRUD + 整条重复（每天/每周/每月 + 截止日期）；任务按 `dueAt` 投影到日历，任务 CRUD 仍走 schedule API；事件开始/提前 N 分钟提醒；新增 `calendar` manifest（`rooms/calendar`），完成/重要/纪念日生成候选。
+- 理由：v7 把 `fc-*` 类名改成 hashed CSS Modules，移除 `dayCellContent`/`eventClassNames`，主题要按 class-name props 重写；v6.1.22 已声明 React 19 peer 兼容，稳定 CSS 类名和 render hook 更适合现有暖色主题。`chinese-days` 一个 MIT/零依赖包同时给农历、节气、法定节假日/调休；`rrule` 负责服务端重复展开，不把重复逻辑散到前端。
+- 替代：v7 自建主题（成本高）；React Big Calendar（更轻但重复/时区/溢出要补）；自研月历（多日条/溢出/键盘成本高）；所有事件并进 tasks（破坏任务/事件语义）；日历事件不进记忆（用户明确要求新模块）。
+- 后果：`memory.sqlite` 增加 `calendar_events`/`calendar_categories`/`calendar_reminder_log`，删库会一起丢；重复只支持整条系列，单次例外/此后所有留二期；拖拽/缩放、CSV、系统通知、搜索、私密日历锁未做；`rrule` 每次展开上限 500；全天提醒按 09:00 计算。

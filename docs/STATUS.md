@@ -1,8 +1,8 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-30（最新：专注 + 日程最小切片；下一步补模块探针、日程导入/重复与专注番茄循环）
+> 更新时间：2026-10-30（最新：日历 v1；下一步补日历拖拽/重复例外/CSV/系统通知）
 > 分支：`main`（本次改动为本地提交，尚未 push）
-> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；记忆 M0/M1 + 专注/日程最小切片已装进安装版
+> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；记忆 M0/M1 + 专注/日程/日历已装进安装版
 
 ## 1. 已完成
 
@@ -119,6 +119,7 @@
 - 记忆 M1（2026-10-30）：4216 demo 事件 → outbox → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；contextPack 隔离测试（global core/profile、rooms/focus、private/counseling 不串房）通过；M0 SQLite 复制后自动补 7 列；安装版重装后 8 条聊天、Key、设置和已有记忆卡片保留；无头 Edge 确认“验证模块接入”按钮和 namespace badge。
 - 专注 + 日程（2026-10-30，临时 4217 实例）：建任务 → 绑定 → 倒计时 start/pause/resume/finish 往返通过；`elapsedSec` 按绝对时间增长；强杀服务后重启，运行中的正计时会话仍在、elapsed 包含停机时间；倒计时到点 5 秒 tick 自动结束并写主动消息；10 秒以内结束不写主动消息；20 分钟会话（回填 running_since 模拟）生成 `rooms/focus` 候选，任务完成生成 `rooms/schedule` 候选，事件均 `done`；approve 后 focus contextPack 可见、chat 不可见；任务到点写 `reminder`，修改到期时间后 `reminded_at` 重置并能再次提醒；无头 Edge（CDP）确认房间栏、专注计时页、日程列表/编辑/新建、无日期任务自动切到“全部”。
 - 安装版（2026-10-30）：`tauri build --no-bundle` + `install-windows.ps1 -Launch` 后 sidecar 端口 23658；`GET /api/focus` 返回空状态、`GET /api/schedule` 返回 0 条、`/api/settings` 仍为 Owl/真实 Key、`/api/memory` 保留 2 张卡片（1 张收件箱）；说明新模块表已建、旧数据未被覆盖。
+- 日历（2026-10-30，临时 4219）：`GET /api/calendar` 返回 5 类分类；创建定时/全天/每周重复事件，重复展开 7 条 → 标题更新后仍 5 条 weekly；完成/重要/纪念日生成 `rooms/calendar` 3 张 candidate；`contextPack.moduleState` 返回“今天 5 个日程…”；分类颜色往返；事件开始提醒 20 秒 tick 内写 `reminder`；无头 Edge 验证月/周/日/列表、点日期新建、事件编辑/标重要、任务投影/任务编辑、分类弹窗、深浅色；0 条 console error。
 
 ### 1.5 Tauri / WebView2 启动问题排查（2026-10-28，结论已更正）
 
@@ -150,9 +151,22 @@
 - 日程：`server/schedule-store.ts` + `tasks` 表。支持标题、备注、日期时间、预计时长、优先级、提醒开关、完成/重新打开、删除；今天/本周/全部/已完成视图；逾期标记；到点走 `proactive` 的 `reminder`；应用启动时只补最近 30 分钟到点的提醒，更早的静默标记，避免刷屏。
 - 记忆接入：`focus.completed` / `task.completed` 事件与模块状态同事务写 `memory_events`；worker 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 的候选卡片。专注不足 10 分钟只记事件、不生成卡片；任务完成会写卡片。
 - contextPack：`MemoryStore.registerModuleState` 让 `contextPack.moduleState` 返回“今天专注/待办”摘要；聊天提示词新增【今天的状态（只作背景）】，明确不能替用户建任务、开始/结束计时。
-- UI：左侧新增“对话 / 专注 / 日程”房间栏；`FocusRoom`、`ScheduleRoom` 组件；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
+- UI：左侧新增“对话 / 专注 / 日程”房间栏；`FocusRoom` + `CalendarRoom`（原 `ScheduleRoom` 已并入日历）；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
 - 安装版：已重新 `npm run tauri build -- --no-bundle` 并跑 `scripts/install-windows.ps1 -Launch`；安装版 sidecar 的 `/api/focus`、`/api/schedule` 可用，`data` 里的设置/Key/记忆卡片保留，专注/任务初始为空。
-- 边界：日程导入（图片/Excel/Word/PDF）、重复规则、条件完成、月历视图、专注自定义番茄循环、免打扰联动、系统通知都还没做；任务提醒只在应用/sidecar 运行时发生。
+- 边界：日程导入（图片/Excel/Word/PDF）、条件完成、专注自定义番茄循环、免打扰联动、系统通知都还没做；任务提醒只在应用/sidecar 运行时发生。
+
+### 1.9 日历（2026-10-30）
+
+- 技术：FullCalendar `6.1.22`（React 19 peer 兼容、MIT 标准版）+ `chinese-days 1.5.9` + `rrule 2.8.1`。v7.1.3 试过后放弃：v7 把 `fc-*` 类名改成 hashed CSS Modules，`dayCellContent`/`eventClassNames` 被移除，主题要按 class-name props 重写；v6 的稳定类名和渲染钩子更适合本项目。PoC 在 `experiments/calendar-ui/`。
+- 视图：月/周/日/列表；单月网格、周一开头；三档密度（紧凑/条状/详细）；今天/上一页/下一页；右侧当天详情。
+- 中国日历：农历日、24 节气、法定节假日/调休“休/班”、传统节日（只取春节/元宵/端午/中秋/重阳/腊八/除夕等大节，过滤“水稻生日”这类逐日民俗）。
+- 数据：`calendar_events` + `calendar_categories` + `calendar_reminder_log`，和 `focus_sessions`/`tasks`/`memory_events` 同在 `memory.sqlite`。事件有开始/结束、全天、分类、状态、重要、`rrule`、`recurrence_until`、提醒设置；重复在服务端用 `rrule` 展开为 occurrence（最多 500 条/次）。
+- 重复：一期支持每天/每周/每月 + 截止日期，编辑整条系列；单次例外/此后所有留二期。分类固定 5 类（个人/工作/学习/健康/纪念日），颜色可改。
+- 提醒：事件开始 + 提前 N 分钟（默认 10）；20 秒 tick 扫描未来 2 天，10 分钟补发窗口，写 `reminder` 主动消息；全天事件按当天 09:00 计算。只在应用/sidecar 运行时发生。
+- 任务：`tasks` 按 `dueAt` 投影到日历，保留右侧任务列表和任务编辑；完成/重新打开走现有 schedule API。
+- 记忆：新增 `calendar` manifest（`rooms/calendar`），`calendar.event.completed` / `calendar.event.important` 由 worker 生成 candidate；完成/标重要/纪念日触发。聊天【今天的状态】现在先列日历、再列任务/专注。
+- 安装版：已重新 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1 -Launch`；安装版 `/api/calendar` 返回 5 类分类、0 条事件，设置/Key/记忆卡片保留；侧车打包了 `rrule`/`tslib` 到 `app/node_modules`，重复展开在安装版可用。
+- 边界：拖拽/缩放、单次重复例外、CSV 导入、系统通知、搜索、私密日历锁都还没做；`rrule` 展开上限 500 条/次。
 
 ## 2. 接下来要做的任务
 
@@ -193,14 +207,15 @@
 - 记忆：M0/M1 已落地（Markdown 卡片 + SQLite FTS5、收件箱、namespace、outbox、MemoryClient、contextPack）；随记“被看见/不被看见”、私密房间锁、正式评测待做。
 - 专注：正计时/倒计时/暂停/继续/结束/绑定任务/统计已做；自定义番茄循环、免打扰联动、跨页面/重启恢复已验证，系统通知未接。
 - 外语：多语言、目标、词表、英语聊天（不做 AI 语音）。
-- 日程：任务增删改查、今天/本周/全部/已完成、优先级、到点提醒已做；文件导入、重复规则、条件完成、月历视图待做。
+- 日程：任务增删改查、今天/本周/全部/已完成、优先级、到点提醒已做；文件导入、条件完成待做。
+- 日历：月/周/日/列表、事件 CRUD、整条重复、农历/节气/节假日、分类色、任务投影、开始/提前提醒已做；拖拽/缩放、单次重复例外、CSV、系统通知待做。
 - 心理咨询：基于书籍、非诊断、危机分级。
 - 技能学习、小游戏。
 - 统一人格、关系、记忆跨房间共享；控制上下文预算。
 
 ### 2.6 记忆 + 随记可见性（M0/M1 已落地，随记待做）
 
-- 已完成：M0（卡片 + 收件箱 + FTS5 + R18 门控）、M1（namespace + outbox + MemoryClient + demo 模块）、专注/日程真实模块接入、M0 数据自动迁移；安装版已重装（不含本次专注/日程）。
+- 已完成：M0（卡片 + 收件箱 + FTS5 + R18 门控）、M1（namespace + outbox + MemoryClient + demo 模块）、专注/日程/日历真实模块接入、M0 数据自动迁移；安装版已重装（含专注/日程/日历 v1）。
 - 已定权限语义（PRD 5.9）：随记可标“被 AI 看见/不被看见”；不被看见只存本地、不进 prompt/检索/记忆、不主动提；被看见才可进入记忆并选择性提起。
 - 仍待做：随记入口/编辑器、默认可见性（当前普通记忆默认 visible；sensitive 自动隔离）、私密房间锁、删除/导出、提起口吻与频率、正式探针。
 - 用户明确：不回溯旧 `chat.json`；记忆草稿 `记忆初版.txt` 仍未定稿，随记细节等定稿后再评审。
@@ -208,7 +223,9 @@
 
 ### 2.15 记忆 M1 / 专注 / 日程之后的下一步（当前工作方向）
 
-1. **已接真实模块（2026-10-30）**：专注 + 日程最小状态表/UI + manifest + `MemoryClient.ingest` + `contextPack` 已完成。剩余：日程导入/重复/条件任务/月历，专注自定义番茄循环/免打扰。
+1. **已接真实模块（2026-10-30）**：专注 + 日程最小状态表/UI + manifest + `MemoryClient.ingest` + `contextPack` 已完成；日历 v1（月/周/日/列表、事件 CRUD、重复整条、农历/节假日、任务投影、提醒、`calendar` 记忆模块）也已完成。
+   - 日历二期：拖拽/缩放、单次例外/此后所有、CSV 导入、系统通知、搜索、私密日历锁。
+   - 日程剩余：图片/Excel/Word/PDF 导入、条件任务、月历视图；专注剩余：自定义番茄循环/免打扰。
 2. **补模块探针**：专注/日程各 3–5 条 + 跨房间泄露测试（咨询/private、游戏 role、R18 不串房）；先做 10–15 条，不一次上 30–50。
 3. **补隐私 UI**：咨询 `private/counseling` 锁、游戏 `rooms/game/<role>` 视图、跨房间“提案升级到 global”收件箱确认。
 4. **补写入时机**：`记住 X` 立即抽取、会话结束触发；现在仍是每 8 条自动 + 手动。
@@ -305,7 +322,7 @@
 - **天气城市**：只由你在设置里手动搜索选择，不自动定位、不读 IP；未选城市时不请求天气；失败静默，不编造。搜索全名带省份时可能先拆地名；失败会重试并缓存，成功过一次就快。
 - **主动消息/气泡**：只在 app/sidecar 运行时触发（含桌宠常驻）；托盘退出后不播报。主窗口可见/获得焦点时气泡不弹并收起（避免盖住页面），消息只进聊天记录；主窗口隐藏时气泡显示在桌宠上方，点气泡打开主窗口。一行文字气泡本体 54 高、文字居中、无外阴影；多行最多 218，窗口另留 2px 防裁下边框；离工作区边缘至少 12px。拖动桌宠会被夹到至少一半可见，气泡夹在工作区内。
 - **定时消息**：只在 `/api/chat` 里本地解析，成功/取消/查看都不调模型；存 `data/scheduled.json`；到点写 `proactive`（`kind: reminder`），走气泡/聊天记录。支持 10 秒–7 天、最多 8 条；重启后 15 分钟内到点的补发（带“（补发）”），超过 15 分钟丢弃。要取消说“取消定时消息”；要列出说“查看定时消息”。
-- **快捷词**：`天气` 直接回真实天气，不调模型；`开始专注`/`记忆` 只留用户消息，不回复、不打开模块。
+- **快捷词**：`天气` 直接回真实天气，不调模型；`开始专注` 打开专注，`记忆` 打开设置 → 记忆，都不发给模型。
 - **外观**：亮/暗 + 6 主色存在 `data/config/preferences.json` 的 `theme` 字段；localStorage 只做同端口兜底，Rust 启动注入 `window.__PERSONA_THEME__` 防闪；删 `data` 才会丢，清 WebView 缓存不会；主色通过 `color-mix` 混入背景/面板/边框/文字，整页沉浸；桌宠气泡通过 `set_bubble_theme` 跟随主窗口主题（面板/边框/文字）。
 - **字体族**：当前字体仍是 Microsoft YaHei / PingFang / Segoe UI 栈，主色只改变字体颜色和标题色；如果用户要换字体族（衬线/圆体/等宽），另做字体预设，不要和主色混在一起。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
@@ -314,12 +331,12 @@
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **79 个提交**（2026-10-30 气泡主题/快捷方式图标修复后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **83 个提交**（2026-10-30 日历 v1 提交后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
-- **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注和日程两个真实模块；demo 按钮只用于验证契约。
-- **专注/日程状态**：`focus_sessions`、`tasks` 两张表在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引和专注/任务状态。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程提醒只在应用/sidecar 运行时发；启动时只补最近 30 分钟到点的提醒。当前没有系统通知，也没有导入/重复/条件任务。
-- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包仍是 2026-10-30 早先的版本（约 36.7MB，未含本次专注/日程）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程最小切片；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。
+- **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注、日程、日历三个真实模块；demo 按钮只用于验证契约。
+- **专注/日程/日历状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历状态。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有系统通知；日历没有拖拽/单次重复例外/CSV，日程没有导入/条件任务。
+- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包仍是 2026-10-30 早先的版本（约 36.7MB，未含日历）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。
 - **工作区协作**：当前唯一未提交的用户文件是 `初步要求.txt`，不要提交/覆盖；`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
-- **能力边界**：聊天/人设/磨合/记忆 M0/M1/专注/日程最小切片已做；外语、咨询、技能、游戏未做；日程导入/重复/条件任务、专注番茄循环/免打扰也未做。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
+- **能力边界**：聊天/人设/磨合/记忆 M0/M1/专注/日程/日历 v1 已做；外语、咨询、技能、游戏未做；日历拖拽/重复单次例外/CSV/系统通知、日程导入/条件任务、专注番茄循环/免打扰也未做。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。
