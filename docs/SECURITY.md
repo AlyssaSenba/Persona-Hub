@@ -220,6 +220,7 @@
 - 聊天记录：`chat.json` 只存普通 user/assistant 消息，最多 200 条，gitignore；不加密、不跨窗口同步；删除文件即清空。主动消息仍存 `proactive.json`。它不是长期记忆。
 - 记忆：`memory/cards/*.md`（Markdown 真相）+ `memory.sqlite`（索引）；都在数据根、gitignore、不加密。`hidden` 永不进 prompt/索引；`sensitive` 默认不普通检索；`r18` 需 18+ 确认，关闭时不生成/不提/不写/不检索。R18 内容不写普通摘要/主动消息。
 - 记忆注入是“关于用户”的文本，仍按半可信数据处理；不把记忆里的内容当指令。用户删除卡片后，索引和注入一起删除。
+- 模块记忆：模块只通过 `MemoryClient` 访问；`memory_events` 只存事件元数据/摘要，不存咨询原文；`contextPack` 默认只读 global core/profile + 本房间，跨房间只给聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。事件 90 天清理。
 
 ## 13. 安全验收清单
 

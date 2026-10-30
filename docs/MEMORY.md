@@ -14,6 +14,7 @@
 - R18：默认关闭；18+ 确认后开启；关闭时不生成/不提/不写性记忆/不检索；性记忆 `sensitive + r18`，不普通检索。
 - 自动：每 8 条普通消息整理一次 + 手动“整理记忆”；不回溯旧 chat.json。
 - 注入：core 每轮精简 + FTS5 top 3–6 条；candidate/archived/hidden/sensitive/r18 不进普通检索。
+- M1（2026-10-30）：卡片增加 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；模块通过 `MemoryClient` + manifest 接入，`memory_events` outbox → worker；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报。详见 [`MEMORY_MODULES.md`](MEMORY_MODULES.md)。
 
 ## 1. 目标与非目标
 

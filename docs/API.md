@@ -35,6 +35,8 @@
 | POST | `/api/memory/extract` | `extractMemory` | `MemoryExtractInput` | `MemoryExtractResult` |
 | POST | `/api/memory/update` | `updateMemory` | `MemoryUpdateInput` | `MemorySnapshot` |
 | POST | `/api/memory/rebuild` | `rebuildMemory` | — | `MemorySnapshot` |
+| POST | `/api/memory/context` | `getMemoryContext` | `MemoryContextInput` | `MemoryContextPack` |
+| POST | `/api/memory/demo` | `demoMemoryEvent` | `{ text?: string }` | `{ eventId }` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（最近 20 条主动消息） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -192,13 +194,43 @@ type MemoryVisibility = 'visible' | 'hidden';
 type MemorySensitivity = 'normal' | 'sensitive' | 'private';
 
 interface MemoryCard {
-  id: string; layer: MemoryLayer; kind: MemoryKind; text: string;
+  id: string;
+  namespace: string;          // global/core | global/profile | rooms/focus | private/counseling
+  module: string;             // focus / language / chat ...
+  room: string;               // language:en ...
+  sharePolicy: 'global' | 'room' | 'private';
+  role?: string;              // 游戏角色
+  origin?: string;            // 模块事件/来源 id
+  schemaVersion: number;
+  layer: MemoryLayer; kind: MemoryKind; text: string;
   subject: 'user' | 'third_party' | 'shared';
   tags: string[]; context: string; confidence: number;
   sourceRefs: string[];
   visibility: MemoryVisibility; sensitivity: MemorySensitivity;
   r18: boolean; status: MemoryStatus;
   createdAt: string; updatedAt: string;
+}
+
+interface MemoryContextInput {
+  module: string;
+  query: string;
+  room?: string;
+}
+
+interface MemoryContextPack {
+  globalCore: string[];
+  globalProfile: string[];
+  roomMemory: string[];
+  crossRoomBrief: string[];
+  moduleState: string;
+  totalBudget: number;
+}
+
+interface MemoryEvent {
+  id: string; module: string; kind: string; namespace: string;
+  occurredAt: string; payload: unknown;
+  status: 'pending' | 'done' | 'failed' | 'dead';
+  attempts: number; lastError?: string; createdAt: string;
 }
 
 interface MemorySnapshot {
@@ -267,7 +299,7 @@ interface MemoryUpdateInput {
 - 主动消息仍存 `proactive.json`；前端加载时把两者按 `createdAt` 合并排序，避免“网断了/网恢复了”倒序。
 - 前端在流式结束后 250ms 防抖保存；保存失败不影响当前聊天。
 
-## A9. 记忆接口（M0）
+## A9. 记忆接口（M0 + M1 内核）
 
 - 真相源：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文）；索引：`memory.sqlite`（`node:sqlite` + FTS5）。开发版在仓库根，发布版在 `data/`；`.gitignore` 覆盖 `memory/` 和 `*.sqlite`。
 - 中文检索：应用层把中文切成“单字 + 相邻 bigram”，写入 `memory_fts.tokens`；查询用 bigram `AND` + `bm25()`。`unicode61` 直接查中文不命中，`trigram` 只支持 3 字以上，所以不要裸用。
@@ -278,6 +310,9 @@ interface MemoryUpdateInput {
 - 注入：`buildSystemPrompt` 末尾追加 `【记忆（只在相关时用）】`；core 每轮精简，其他按 FTS5 + 标签取 3–6 条；`sensitive`/`r18`/`candidate`/`archived`/`hidden` 不进普通检索。
 - 自动抽取：前端每 8 条普通消息触发一次；失败静默，不打断聊天。
 - R18：`r18Enabled` 默认 false；必须有 `r18ConfirmedAt` 才生效；关闭时不生成、不主动提、不写性记忆、不检索；性记忆 `sensitivity=sensitive` + `r18=true`，不进普通检索。
+- **M1 命名空间**：卡片多 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；M0 卡片迁移为 `global/core|profile|sensitive`、`module=chat`、`room=chat`、`share=global`。`contextPack` 默认只取 `global/core` + `global/profile` + 本房间，再拼 24h 的 focus/task/review 简报；咨询/private、游戏 role、sensitive/r18 不进普通上下文。
+- **M1 outbox**：模块写自己的状态 + `memory_events` 同事务；worker 每 2 秒消费，失败重试 3 次进 dead letter，事件保留 90 天。
+- **M1 契约**：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 访问记忆层，不直接写 `memory/` 或 `memory.sqlite`；manifest 定义 namespace/events/read-scope/budget/privacy/probes。当前 demo 模块 `rooms/demo`，`POST /api/memory/demo` 验证 outbox → 卡片；`POST /api/memory/context` 返回 `MemoryContextPack`。
 
 ---
 

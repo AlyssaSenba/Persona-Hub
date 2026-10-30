@@ -244,6 +244,16 @@
 - 未做：L1 情节、L3 洞见、1 跳链接、睡眠整理、`记住 X` 立即抽取（目前靠手动/每 8 条）、第三人/私密房间锁、导出/清空按钮、30–50 条正式评测。
 - 重要：不回溯 `chat.json`（按你的选择），M0 只从今往后的新消息整理。
 
+### 2.14 记忆 M1 内核 + demo 模块（已实现 2026-10-30）
+
+- 卡片新增 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；M0 卡片自动迁到 `global/core|profile|sensitive`、`module=chat`、`room=chat`、`share=global`。
+- 新增 `memory_events` outbox：模块状态 + 事件同事务；worker 每 2 秒消费，失败重试 3 次进 dead letter，事件保留 90 天。
+- 新增 `MemoryClient`（`ingest/remember/query/contextPack`）与 `MemoryModuleManifest`；demo 模块 `rooms/demo` 用 `demo.note` 事件验证全链路。
+- `contextPack` 默认 `global/core` + `global/profile` + 本房间 + 24h focus/task/review 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。
+- 设置 → 记忆新增“验证模块接入”按钮；卡片显示 namespace badge。
+- 验证：4216 demo 事件 → candidate → approve → demo contextPack 可见、chat 不可见；M0 SQLite 复制后自动补 7 列；无头 Edge 通过。
+- 未做：真实模块（专注/日程/外语/咨询/技能/游戏）、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺，目录按 namespace 分拆未做。
+
 ## 3. 注意与备注
 
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。

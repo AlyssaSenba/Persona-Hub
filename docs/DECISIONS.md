@@ -577,3 +577,11 @@
 - 理由：用户明确要求 R18 按钮 + 开启后放开露骨描写；同时必须把“关闭即隔离”和硬边界写死，不能靠模型自觉。
 - 替代：完全不改内容政策（R18 只做记忆开关）；只允许暗示/fade-to-black；用私密房间锁替代全局开关。
 - 后果：`CONTENT_POLICY.md` 增加 R18 例外条款；18+ 确认只做一次（用户选择，不要求二次确认）；实际聊天行为仍需在真实模型上回归；未成年人/非自愿等硬边界优先于 R18。
+
+## D072 记忆 M1：模块即客户端（namespace + manifest + outbox + contextPack）
+
+- 状态：accepted（2026-10-30，内核 + demo 已实现）
+- 决定：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写 `memory/`/`memory.sqlite`。卡片增加 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；命名空间按房间（`global/core|profile|sensitive`、`rooms/<room>`、`private/counseling`、`rooms/game/<role>`）。模块状态留在模块表，`memory_events` 与模块状态同事务；worker 2 秒轮询，失败重试 3 次进 dead letter，事件 90 天。`contextPack` 只给 global core/profile + 本房间 + 24h focus/task/review 简报；跨房间升级需收件箱确认。
+- 理由：参考 LangGraph namespaced store、AgentMemory 分层/组织隔离、G-Memory role filter、Memory Portability 的“文本优先”；避免每个模块复制一套记忆，也避免模块状态把记忆库撑爆。
+- 替代：所有模块共用一张 global 表（会串房）；模块各自写 Markdown/SQLite（隐私/迁移失控）；每模块独立记忆库（跨房间共享难）。
+- 后果：M0 卡片自动迁移；`memory/cards/` 仍平铺，目录分拆延后；真实模块、咨询锁、游戏 role UI、模块探针、卸载清理未做；demo 模块只用于验证契约。
