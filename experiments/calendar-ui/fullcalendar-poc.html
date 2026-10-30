@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FullCalendar v6 PoC · Persona Hub 日历</title>
+
+<!-- FullCalendar v6.1.22 standard bundle (MIT, React 19 peer-compatible) -->
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.22/index.global.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.22/locales/zh-cn.global.min.js"></script>
+<!-- 中国节假日/节气/农历 -->
+<script src="https://cdn.jsdelivr.net/npm/chinese-days"></script>
+
+<style>
+  :root {
+    --bg: #0e0c11;
+    --panel: #1b171f;
+    --panel-2: #211c26;
+    --line: rgba(224, 169, 109, .18);
+    --line-strong: rgba(224, 169, 109, .34);
+    --text: #f5f0f3;
+    --muted: #b9b0b6;
+    --faint: #8c858b;
+    --accent: #e0a96d;
+    --accent-2: #f2c68d;
+    --danger: #e08a7a;
+    --ok: #9ec9a8;
+    --blue: #8bb0cc;
+    --lilac: #b09ccf;
+    --rose: #d29fa3;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 15% 0%, rgba(224,169,109,.1), transparent 60%),
+      radial-gradient(800px 500px at 100% 100%, rgba(174,156,209,.08), transparent 60%),
+      var(--bg);
+    font-size: 13px;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .app { display: flex; height: 100vh; min-height: 0; }
+  .side {
+    display: flex; flex: 0 0 218px; flex-direction: column; gap: 18px;
+    padding: 22px 16px; border-right: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+  }
+  .brand { color: var(--accent-2); font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 21px; }
+  .brand-sub { margin-top: 5px; color: var(--faint); font-size: 10px; letter-spacing: .08em; }
+  .rooms { display: grid; gap: 4px; }
+  .rooms button {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border: 1px solid transparent; border-radius: 9px;
+    background: transparent; color: var(--muted); text-align: left;
+  }
+  .rooms button small { color: var(--faint); font-size: 9px; }
+  .rooms button.on { border-color: rgba(224,169,109,.3); background: rgba(224,169,109,.12); color: var(--accent-2); }
+  .persona { padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); }
+  .persona strong { display: block; font-family: "Songti SC", serif; font-size: 18px; }
+  .persona p { margin: 4px 0 0; color: var(--accent-2); font-size: 10px; }
+  .side-tools { display: grid; gap: 6px; }
+  .side-tools button { padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); text-align: left; }
+  .side-note { margin-top: auto; color: var(--faint); font-size: 9px; line-height: 1.6; }
+  .main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  .top {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    padding: 17px 20px 14px; border-bottom: 1px solid var(--line);
+  }
+  .top h1 { margin: 0; font-family: "Songti SC", serif; font-size: 22px; letter-spacing: .02em; }
+  .top p { margin: 5px 0 0; color: var(--faint); font-size: 10px; }
+  .tools { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .tool, .seg button {
+    height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px;
+    background: transparent; color: var(--muted); font-size: 11px;
+  }
+  .tool.on, .seg button.on { border-color: var(--line-strong); background: rgba(224,169,109,.13); color: var(--accent-2); }
+  .seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
+  .seg button { height: 22px; padding: 0 8px; border: 0; border-radius: 5px; }
+  .plus { border-color: transparent; background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: #21160f; font-weight: 700; }
+  .body { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 286px; gap: 14px; min-height: 0; padding: 16px 20px 18px; }
+  .cal-wrap { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 76%, transparent); }
+  .month-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 13px 15px 8px; }
+  .month-head h2 { margin: 0; font-family: "Songti SC", serif; font-size: 28px; font-weight: 500; }
+  .month-head h2 span { margin-left: 6px; color: var(--faint); font-family: inherit; font-size: 12px; }
+  .month-head small { color: var(--faint); font-size: 10px; }
+  #calendar { flex: 1; min-height: 0; }
+  .panel { display: flex; flex-direction: column; min-height: 0; padding: 15px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 82%, transparent); }
+  .panel-date { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .panel-date strong { font-family: "Songti SC", serif; font-size: 25px; font-weight: 500; }
+  .panel-date span { color: var(--faint); font-size: 10px; }
+  .panel-lunar { margin: 3px 0 13px; color: var(--accent-2); font-size: 10px; }
+  .panel h3 { margin: 14px 0 7px; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: .06em; }
+  .panel-event { display: flex; gap: 8px; padding: 8px 9px; border-left: 3px solid var(--accent); border-radius: 0 7px 7px 0; background: rgba(224,169,109,.07); }
+  .panel-event + .panel-event { margin-top: 6px; }
+  .panel-event time { flex: 0 0 38px; color: var(--accent-2); font-size: 9px; }
+  .panel-event div { min-width: 0; }
+  .panel-event strong { display: block; font-size: 11px; font-weight: 500; }
+  .panel-event small { display: block; margin-top: 2px; color: var(--faint); font-size: 9px; }
+  .panel-task { display: flex; align-items: center; gap: 7px; padding: 5px 1px; color: var(--muted); font-size: 10.5px; }
+  .panel-task i { width: 13px; height: 13px; border: 1px solid var(--line-strong); border-radius: 50%; }
+  .panel-task.done { color: var(--faint); text-decoration: line-through; }
+  .panel-task.done i { background: var(--ok); border-color: var(--ok); }
+  .wide { width: 100%; margin-top: 14px; padding: 8px; border: 0; border-radius: 8px; background: rgba(224,169,109,.13); color: var(--accent-2); }
+  .empty-day { padding: 12px 2px; color: var(--faint); font-size: 10px; }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; color: var(--faint); font-size: 9px; }
+  .legend i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; }
+  .poc-note { padding: 8px 20px 0; color: var(--faint); font-size: 9px; }
+
+  /* ---- FullCalendar skin: 把默认主题压成现有暖色 ---- */
+  .fc {
+    --fc-border-color: var(--line);
+    --fc-page-bg-color: transparent;
+    --fc-neutral-bg-color: rgba(224,169,109,.04);
+    --fc-today-bg-color: rgba(224,169,109,.07);
+    --fc-now-indicator-color: var(--accent);
+    --fc-event-bg-color: rgba(224,169,109,.15);
+    --fc-event-border-color: transparent;
+    --fc-event-text-color: var(--accent-2);
+    --fc-list-event-hover-bg-color: rgba(224,169,109,.07);
+    --fc-highlight-color: rgba(224,169,109,.12);
+    color: var(--text);
+    font-size: 11px;
+  }
+  .fc .fc-scrollgrid { border: 0; }
+  .fc-theme-standard td, .fc-theme-standard th { border-color: var(--line); }
+  .fc-theme-standard .fc-scrollgrid { border: 0; }
+  .fc .fc-col-header-cell { background: transparent; }
+  .fc .fc-col-header-cell-cushion { padding: 7px 4px; color: var(--faint); font-size: 9px; font-weight: 400; text-decoration: none; }
+  .fc .fc-col-header-cell.fc-day-sat .fc-col-header-cell-cushion,
+  .fc .fc-col-header-cell.fc-day-sun .fc-col-header-cell-cushion { color: var(--rose); }
+  .fc .fc-daygrid-day { background: transparent; }
+  .fc .fc-daygrid-day-frame { min-height: 78px; }
+  .fc .fc-daygrid-day-top { display: flex; flex-direction: row; align-items: flex-start; justify-content: flex-start; padding: 4px 5px 0; }
+  .fc .fc-daygrid-day-number { padding: 0; color: var(--text); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .fc .fc-daygrid-day.fc-day-today { background: rgba(224,169,109,.07); }
+  .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number { display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; border-radius: 50%; background: #e05252; color: white; font-weight: 700; }
+  .fc .fc-day-other .fc-daygrid-day-number { color: var(--faint); opacity: .55; }
+  .fc .fc-daygrid-day-events { margin: 1px 3px 3px; }
+  .fc .fc-daygrid-event { margin: 1px 0; border: 0; border-radius: 3px; background: rgba(224,169,109,.14) !important; color: var(--accent-2) !important; font-size: 8.5px; line-height: 14px; }
+  .fc .fc-daygrid-event .fc-event-main { padding: 1px 4px; color: inherit !important; }
+  .fc .fc-daygrid-event .fc-event-time { display: none; }
+  .fc .fc-daygrid-event.cat-work { background: rgba(139,176,204,.16) !important; color: var(--blue) !important; }
+  .fc .fc-daygrid-event.cat-health { background: rgba(158,201,168,.14) !important; color: var(--ok) !important; }
+  .fc .fc-daygrid-event.cat-game { background: rgba(224,169,109,.16) !important; color: #e8bd83 !important; }
+  .fc .fc-daygrid-event.cat-family { background: rgba(210,159,163,.15) !important; color: var(--rose) !important; }
+  .fc .fc-daygrid-event.cat-holiday { background: rgba(139,176,204,.14) !important; color: var(--blue) !important; }
+  .fc .fc-daygrid-more-link { padding: 0 3px; color: var(--faint); font-size: 8px; }
+  .fc .fc-daygrid-day-number, .fc .fc-daygrid-day-top { text-decoration: none; }
+  .fc .fc-daygrid-day-top a { text-decoration: none; }
+  .fc .fc-daygrid-day-frame:hover { background: rgba(224,169,109,.035); }
+  .fc .fc-timegrid-slot { height: 1.8em; }
+  .fc .fc-timegrid-axis-cushion, .fc .fc-timegrid-slot-label-cushion { color: var(--faint); font-size: 9px; }
+  .fc .fc-timegrid-col.fc-day-today { background: rgba(224,169,109,.05); }
+  .fc .fc-timegrid-event { border-radius: 5px; border: 0; }
+  .fc .fc-list { border: 0; }
+  .fc .fc-list-day-cushion { background: rgba(224,169,109,.06); }
+  .fc .fc-list-event:hover td { background: rgba(224,169,109,.06); }
+  .fc .fc-popover { border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); }
+  .fc .fc-popover-header { background: var(--panel-2); color: var(--muted); }
+
+  .poc-day { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+  .poc-day-num { flex: 0 0 auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .poc-day-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 8px; }
+  .poc-day-sub.holiday { color: var(--blue); }
+  .poc-day-badge { flex: 0 0 auto; padding: 0 3px; border-radius: 2px; font-size: 7px; line-height: 12px; }
+  .poc-day-badge.rest { background: rgba(139,176,204,.18); color: var(--blue); }
+  .poc-day-badge.work { background: rgba(224,138,122,.18); color: var(--danger); }
+  .poc-event { display: flex; align-items: center; gap: 3px; min-width: 0; }
+  .poc-event-dot { flex: 0 0 auto; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+  .poc-event-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .poc-event.time .poc-event-title::before { content: attr(data-time); margin-right: 3px; opacity: .8; }
+  .fc-event.cat-work { background: rgba(139,176,204,.16); color: var(--blue); }
+  .fc-event.cat-health { background: rgba(158,201,168,.14); color: var(--ok); }
+  .fc-event.cat-game { background: rgba(224,169,109,.16); color: #e8bd83; }
+  .fc-event.cat-family { background: rgba(210,159,163,.15); color: var(--rose); }
+  .fc-event.cat-holiday { background: rgba(139,176,204,.14); color: var(--blue); }
+  .density-compact .fc-daygrid-event .poc-event-title { display: none; }
+  .density-compact .fc-daygrid-event { min-height: 8px; background: transparent; }
+  .density-compact .fc-daygrid-event .poc-event-dot { width: 5px; height: 5px; }
+  .density-compact .fc-daygrid-event .fc-event-main { padding: 0; display: flex; gap: 3px; }
+  .density-compact .poc-event { gap: 2px; }
+  .density-detailed .fc-daygrid-event { font-size: 9px; }
+  .density-detailed .fc-daygrid-day-frame { min-height: 96px; }
+  .density-detailed .poc-event-title::before { content: attr(data-time); margin-right: 3px; opacity: .8; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div><div class="brand">Persona Hub</div><div class="brand-sub">聊天 · 专注 · 日程</div></div>
+    <nav class="rooms">
+      <button>对话 <small>主页面</small></button>
+      <button>专注 <small>计时</small></button>
+      <button class="on">日程 <small>日历</small></button>
+    </nav>
+    <div class="persona"><strong>伙伴</strong><p>情侣 · 真实模型</p></div>
+    <div class="side-tools"><button>设置</button><button>调试人设</button></div>
+    <div class="side-note">PoC：FullCalendar v6 + chinese-days<br />MIT 标准版 · 非最终接入</div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <div><h1>日程</h1><p>2026 年 10 月 · 周一开头 · 单月网格</p></div>
+      <div class="tools">
+        <button class="tool" id="prev">‹</button>
+        <button class="tool" id="today">今天</button>
+        <button class="tool" id="next">›</button>
+        <div class="seg" id="view-tabs">
+          <button data-view="dayGridMonth" class="on">月</button>
+          <button data-view="timeGridWeek">周</button>
+          <button data-view="timeGridDay">日</button>
+          <button data-view="listWeek">列表</button>
+        </div>
+        <div class="seg" id="density-tabs">
+          <button data-density="compact">紧凑</button>
+          <button data-density="stacked" class="on">条状</button>
+          <button data-density="detailed">详细</button>
+        </div>
+        <button class="tool" id="search">搜索</button>
+        <button class="tool plus" id="new">+ 新建</button>
+      </div>
+    </header>
+
+    <div class="body">
+      <section class="cal-wrap density-stacked" id="cal-wrap">
+        <div class="month-head"><h2 id="month-title">十月 <span>2026</span></h2><small id="month-count"></small></div>
+        <div id="calendar"></div>
+      </section>
+
+      <aside class="panel">
+        <div class="panel-date"><strong id="panel-date">10月30日</strong><span id="panel-week">周五</span></div>
+        <div class="panel-lunar" id="panel-lunar">农历 廿一 · 今天</div>
+        <div id="panel-events"></div>
+        <h3>今天的任务</h3>
+        <div id="panel-tasks"></div>
+        <h3>日历图例</h3>
+        <div class="legend">
+          <span><i style="background:#8bb0cc"></i>工作</span>
+          <span><i style="background:#9ec9a8"></i>健康</span>
+          <span><i style="background:#b09ccf"></i>个人</span>
+          <span><i style="background:#e0a96d"></i>游戏</span>
+        </div>
+        <button class="wide" id="panel-new">+ 在选中日期新建</button>
+      </aside>
+    </div>
+    <div class="poc-note">PoC 目的：验证 FullCalendar 能否压成现有暖色主题、农历/节气/休班日格、事件条密度切换、月/周/日/列表切换，以及事件点选后的右侧详情。数据为示例。</div>
+  </main>
+</div>
+
+<script>
+(function () {
+  const DAY = 86400000;
+  const TASKS = {
+    '2026-10-30': [
+      { title: '交水电费', meta: '今天 18:21 · 已逾期', late: true },
+      { title: '整理会议记录', meta: '明天 18:21 · 预计 20 分钟' },
+      { title: '买眼药', meta: '今天 · 已完成', done: true }
+    ]
+  };
+  const EVENTS = [
+    { id: 'holiday', title: '国庆假期', start: '2026-10-01', end: '2026-10-08', allDay: true, color: '#8bb0cc', extendedProps: { category: 'holiday' } },
+    { id: 'e1', title: '写周报', start: '2026-10-30T09:30:00', end: '2026-10-30T10:15:00', extendedProps: { category: 'work', note: '工作 · 45 分钟' } },
+    { id: 'e2', title: '牙医复诊', start: '2026-10-30T15:00:00', end: '2026-10-30T15:30:00', extendedProps: { category: 'health', note: '健康 · 提前 30 分钟提醒' } },
+    { id: 'e3', title: '原神 · 新版本', start: '2026-10-30T20:00:00', end: '2026-10-30T21:00:00', extendedProps: { category: 'game', note: '游戏 · 个人' } }
+  ];
+  const DAILY = {
+    '2026-10-04': [['原神', 'game']], '2026-10-05': [['买眼药', 'health'], ['原神', 'game']],
+    '2026-10-06': [['原神', 'game']], '2026-10-07': [['原神', 'game']],
+    '2026-10-08': [['原神', 'game']], '2026-10-09': [['原神', 'game']],
+    '2026-10-10': [['原神', 'game']], '2026-10-11': [['原神', 'game']],
+    '2026-10-12': [['原神', 'game']], '2026-10-13': [['原神', 'game']],
+    '2026-10-14': [['原神', 'game']], '2026-10-15': [['原神', 'game']],
+    '2026-10-16': [['原神', 'game']], '2026-10-17': [['原神', 'game']],
+    '2026-10-18': [['原神', 'game']], '2026-10-19': [['原神', 'game']],
+    '2026-10-20': [['原神', 'game']], '2026-10-21': [['原神', 'game']],
+    '2026-10-22': [['给橘子', 'family'], ['给橘子', 'family'], ['原神', 'game']],
+    '2026-10-23': [['原神', 'game']], '2026-10-24': [['原神', 'game']],
+    '2026-10-25': [['原神', 'game']], '2026-10-26': [['原神', 'game']],
+    '2026-10-27': [['原神', 'game']], '2026-10-28': [['原神', 'game']],
+    '2026-10-29': [['买卫生', 'health'], ['原神', 'game']], '2026-10-31': [['原神', 'game']]
+  };
+  Object.keys(DAILY).forEach((dateKey, index) => {
+    DAILY[dateKey].forEach(([title, category], offset) => {
+      EVENTS.push({
+        id: `d-${dateKey}-${offset}`,
+        title,
+        start: dateKey,
+        allDay: true,
+        color: '#e0a96d',
+        extendedProps: { category }
+      });
+    });
+  });
+
+  const pad = (value) => String(value).padStart(2, '0');
+  const ymd = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const cnWeek = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  let selected = '2026-10-30';
+  let calendar = null;
+
+  function lunarInfo(dateStr) {
+    try {
+      const lunar = chineseDays.getLunarDate(dateStr);
+      let sub = lunar.lunarDayCN === '初一' ? lunar.lunarMonCN : lunar.lunarDayCN;
+      let holiday = '';
+      let badge = '';
+      const detail = chineseDays.getDayDetail(dateStr);
+      const parts = String(detail.name || '').split(',').map((part) => part.trim());
+      const chinese = parts.find((part) => /[\u4e00-\u9fa5]/.test(part));
+      if (detail.work === false && chinese) { holiday = chinese; badge = '休'; }
+      else if (detail.work === true && chinese) { holiday = chinese; badge = '班'; }
+      if (!holiday) {
+        const terms = chineseDays.getSolarTerms(dateStr, dateStr);
+        if (Array.isArray(terms) && terms.length) holiday = terms[0].name;
+      }
+      if (!holiday) {
+        const major = new Set(['春节','元宵节','龙抬头','上巳','端午节','七夕','中元节','中秋节','重阳节','寒食节','腊八节','小年','除夕']);
+        const festivals = chineseDays.getLunarFestivals(dateStr, dateStr);
+        if (Array.isArray(festivals) && festivals.length) {
+          const names = festivals
+            .map((item) => (typeof item === 'string' ? item : item.name || item.title || ''))
+            .flatMap((name) => String(name).split('、'))
+            .map((name) => name.trim())
+            .filter(Boolean);
+          holiday = names.find((name) => major.has(name)) || '';
+        }
+      }
+      if (holiday) sub = holiday;
+      return { sub, badge };
+    } catch (error) {
+      return { sub: '', badge: '' };
+    }
+  }
+
+  function eventCategory(event) {
+    return (event.extendedProps && event.extendedProps.category) || 'game';
+  }
+
+  function renderDayCell(arg) {
+    const dateStr = ymd(arg.date);
+    const info = lunarInfo(dateStr);
+    const wrap = document.createElement('div');
+    wrap.className = 'poc-day';
+    const num = document.createElement('span');
+    num.className = 'poc-day-num';
+    num.textContent = arg.date.getDate();
+    const sub = document.createElement('span');
+    sub.className = 'poc-day-sub' + (info.badge ? ' holiday' : '');
+    sub.textContent = info.sub || '';
+    wrap.appendChild(num);
+    wrap.appendChild(sub);
+    if (info.badge) {
+      const badge = document.createElement('span');
+      badge.className = 'poc-day-badge ' + (info.badge === '休' ? 'rest' : 'work');
+      badge.textContent = info.badge;
+      wrap.appendChild(badge);
+    }
+    return { domNodes: [wrap] };
+  }
+
+  function renderEvent(arg) {
+    const wrap = document.createElement('div');
+    wrap.className = 'poc-event' + (arg.timeText ? ' time' : '');
+    const dot = document.createElement('span');
+    dot.className = 'poc-event-dot';
+    const title = document.createElement('span');
+    title.className = 'poc-event-title';
+    title.dataset.time = arg.timeText || '';
+    title.textContent = arg.event.title;
+    wrap.appendChild(dot);
+    wrap.appendChild(title);
+    return { domNodes: [wrap] };
+  }
+
+  function eventsForDate(dateStr) {
+    return calendar.getEvents().filter((event) => {
+      const start = ymd(event.start);
+      const end = event.end ? new Date(event.end.getTime() - 1) : event.start;
+      const endStr = ymd(end);
+      return dateStr >= start && dateStr <= endStr;
+    });
+  }
+
+  function updatePanel(dateStr) {
+    selected = dateStr;
+    const date = new Date(dateStr + 'T12:00:00');
+    const info = lunarInfo(dateStr);
+    document.getElementById('panel-date').textContent = `${date.getMonth() + 1}月${date.getDate()}日`;
+    document.getElementById('panel-week').textContent = cnWeek[date.getDay()];
+    document.getElementById('panel-lunar').textContent = `农历 ${info.sub || '—'}${dateStr === '2026-10-30' ? ' · 今天' : ''}`;
+
+    const events = eventsForDate(dateStr);
+    const box = document.getElementById('panel-events');
+    box.innerHTML = '';
+    if (!events.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-day';
+      empty.textContent = '这一天还没有日程。';
+      box.appendChild(empty);
+    } else {
+      events.slice(0, 6).forEach((event) => {
+        const row = document.createElement('div');
+        row.className = 'panel-event';
+        row.style.borderLeftColor = event.backgroundColor || 'var(--accent)';
+        const time = document.createElement('time');
+        time.textContent = event.allDay ? '全天' : (event.start ? `${pad(event.start.getHours())}:${pad(event.start.getMinutes())}` : '');
+        const content = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = event.title;
+        const note = document.createElement('small');
+        note.textContent = (event.extendedProps && event.extendedProps.note) || (event.allDay ? '全天' : '');
+        content.appendChild(title);
+        content.appendChild(note);
+        row.appendChild(time);
+        row.appendChild(content);
+        box.appendChild(row);
+      });
+    }
+
+    const tasks = TASKS[dateStr] || [];
+    const taskBox = document.getElementById('panel-tasks');
+    taskBox.innerHTML = '';
+    if (!tasks.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-day';
+      empty.textContent = '没有任务。';
+      taskBox.appendChild(empty);
+    } else {
+      tasks.forEach((task) => {
+        const row = document.createElement('div');
+        row.className = 'panel-task' + (task.done ? ' done' : '');
+        const check = document.createElement('i');
+        const text = document.createElement('span');
+        text.textContent = task.title;
+        const meta = document.createElement('small');
+        meta.style.marginLeft = 'auto';
+        meta.style.color = task.late ? 'var(--danger)' : 'var(--faint)';
+        meta.style.fontSize = '9px';
+        meta.textContent = task.late ? '逾期' : '';
+        row.appendChild(check);
+        row.appendChild(text);
+        row.appendChild(meta);
+        taskBox.appendChild(row);
+      });
+    }
+  }
+
+  function updateHeader() {
+    if (!calendar) return;
+    const date = calendar.getDate();
+    document.getElementById('month-title').innerHTML = `${['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'][date.getMonth()]} <span>${date.getFullYear()}</span>`;
+    const view = calendar.view;
+    document.getElementById('month-count').textContent = `${view.title} · 共 ${calendar.getEvents().length} 个条目`;
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const calEl = document.getElementById('calendar');
+    calendar = new FullCalendar.Calendar(calEl, {
+      initialView: 'dayGridMonth',
+      initialDate: '2026-10-30',
+      locale: 'zh-cn',
+      firstDay: 1,
+      fixedWeekCount: false,
+      showNonCurrentDates: true,
+      height: '100%',
+      headerToolbar: false,
+      dayMaxEvents: 3,
+      moreLinkClick: 'popover',
+      moreLinkContent: (arg) => `+${arg.num}`,
+      events: EVENTS,
+      dayCellContent: renderDayCell,
+      eventContent: renderEvent,
+      eventClassNames: (arg) => `cat-${eventCategory(arg.event)}`,
+      dateClick: (info) => updatePanel(info.dateStr),
+      eventClick: (info) => {
+        if (info.event.start) updatePanel(ymd(info.event.start));
+      },
+      datesSet: updateHeader
+    });
+    calendar.render();
+    updatePanel('2026-10-30');
+
+    document.getElementById('prev').addEventListener('click', () => calendar.prev());
+    document.getElementById('next').addEventListener('click', () => calendar.next());
+    document.getElementById('today').addEventListener('click', () => calendar.today());
+    document.getElementById('search').addEventListener('click', () => alert('PoC：搜索入口，正式版接事件/任务全文搜索。'));
+    document.getElementById('new').addEventListener('click', () => alert('PoC：新建入口，正式版打开事件表单。'));
+    document.getElementById('panel-new').addEventListener('click', () => alert('PoC：在 ' + selected + ' 新建事件。'));
+
+    document.querySelectorAll('#view-tabs button').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#view-tabs button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        calendar.changeView(button.dataset.view);
+      });
+    });
+
+    document.querySelectorAll('#density-tabs button').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#density-tabs button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        const wrap = document.getElementById('cal-wrap');
+        wrap.classList.remove('density-compact', 'density-stacked', 'density-detailed');
+        wrap.classList.add('density-' + button.dataset.density);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
