@@ -35,6 +35,7 @@ const DEFAULT_FORM: LabSettings = {
   familyAddress: '',
   safeWord: '',
   demoMode: true,
+  feedbackEnabled: false,
   activePatchIds: [],
 };
 
@@ -449,7 +450,7 @@ export default function App() {
           !message.proactive &&
           !message.content.startsWith('[错误]'),
       );
-    if (lastAssistant && !feedbackSent[lastAssistant.id]) {
+    if (lastAssistant && settings?.feedbackEnabled && !feedbackSent[lastAssistant.id]) {
       const assistantId = lastAssistant.id;
       void sendFeedbackFor(
         lastUser.content,
@@ -716,7 +717,8 @@ export default function App() {
                 <div className="message-body">
                   {message.content || (message.role === 'assistant' ? '…' : '')}
                 </div>
-                {message.role === 'assistant' &&
+                {settings?.feedbackEnabled &&
+                message.role === 'assistant' &&
                 !message.proactive &&
                 !streaming &&
                 message.content &&

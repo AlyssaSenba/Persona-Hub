@@ -159,6 +159,7 @@ export function LearningSettings() {
       <p className="hint">
         只记录你点过“像/不像/重生成/改写”的时刻，不存全部聊天。经验先放候选，你收下才进提示词；同时生效最多 8 条，提示词里取最近 5 条。
       </p>
+      <p className="hint">如果聊天里没有“像/不像”，去设置 → 调试 → 打开“调试版本”。</p>
       <div className="inline-row">
         <span className="muted">
           学习时刻 {snapshot?.momentsCount ?? 0} 条 · 生效 {snapshot?.activeCount ?? 0} 条

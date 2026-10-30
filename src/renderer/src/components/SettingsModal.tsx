@@ -372,6 +372,25 @@ export function SettingsModal(props: Props) {
 
             {active === 'debug' ? (
               <section className="form-section">
+                <h3>调试版本</h3>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={form.feedbackEnabled}
+                    onChange={(event) =>
+                      props.onFormChange({ feedbackEnabled: event.target.checked })
+                    }
+                  />
+                  <span>显示聊天反馈（像 / 一般 / 不像）</span>
+                </label>
+                <p className="hint">
+                  打开后，AI 消息下会出现反馈按钮；关闭后不显示，但磨合里已有的经验仍会生效。
+                </p>
+              </section>
+            ) : null}
+
+            {active === 'debug' ? (
+              <section className="form-section">
                 <h3>调试入口</h3>
                 <label className="field">
                   <span>安全词（可选）</span>

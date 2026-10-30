@@ -106,7 +106,7 @@ out/                       构建产物（git 忽略）
 
 ## A4. 运行时数据与密钥
 
-- 设置：`config/web-settings.json`（开发版）或 `%LOCALAPPDATA%\PersonaHub\data\config\web-settings.json`（发布版）（称呼、关系、安全词、演示模式、已启用 patch id、**用户资料**：`userGender` / `nationality` / `userNotes`、**家人称呼**：`familyRole` / `familyAddress`）。**不含 API Key。**
+- 设置：`config/web-settings.json`（开发版）或 `%LOCALAPPDATA%\PersonaHub\data\config\web-settings.json`（发布版）（称呼、关系、安全词、演示模式、调试版本反馈开关 `feedbackEnabled`、已启用 patch id、**用户资料**：`userGender` / `nationality` / `userNotes`、**家人称呼**：`familyRole` / `familyAddress`）。**不含 API Key。**
 - 家人称呼：只在 `relationship === 'family'` 时进提示词；选项按用户性别筛选（女/男各一组，`none` 与 `unspecified` 给全部），与性别不匹配的值回落为 `unspecified`；`familyAddress` 截断 12 字。
 - 用户资料：`userGender` 为 `unspecified | male | female | none`（`none` = 无性别），`nationality` 截断 40 字，`userNotes` 截断 500 字；旧设置文件缺字段时由 `loadSettings` 补默认值，读 JSON 时会去掉 BOM（否则整份设置会静默回落到默认值）。
 - patch：`config/persona-patches/<uuid>.json`，一个 patch 一个文件；停用 = 从 `activePatchIds` 移除，文件保留；重新启用 = 把 id 加回（`POST /api/debug/activate`）。
@@ -128,7 +128,7 @@ out/                       构建产物（git 忽略）
 6. 只有用户把选择权交出来时（正则匹配“挑个话题”“接下来聊什么”等），才随机注入一条【本轮倾向】（想法/日常/小事/假设）；普通应答不注入，避免每轮硬开话题。预览接口从不注入，保证前后对比一致。
 7. 提示词只用 `persona.md` 的正文；`## 18. 版本` 段（变更记录）不注入，避免模型复述内部机制。
 8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用已经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
-9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
+9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。反馈按钮由设置里的“调试版本”开关 `feedbackEnabled` 控制，默认关闭；关闭只隐藏入口，已生效经验仍保留。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
 10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；流式结束后 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。
 
 ## A6. 人设调试（patch）流程

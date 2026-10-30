@@ -92,6 +92,7 @@ const SETTINGS: LabSettings = {
   familyAddress: '',
   safeWord: '',
   demoMode: false,
+  feedbackEnabled: false,
   activePatchIds: [],
 };
 

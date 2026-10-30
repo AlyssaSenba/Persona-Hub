@@ -93,6 +93,7 @@ interface LabSettings {
   familyAddress: string;       // 自定义称呼，截断 12 字
   safeWord: string;
   demoMode: boolean;
+  feedbackEnabled: boolean;    // 调试版本：显示“像/一般/不像”；关闭只隐藏入口
   activePatchIds: string[];
 }
 interface PublicSettings extends LabSettings { hasApiKey: boolean }
