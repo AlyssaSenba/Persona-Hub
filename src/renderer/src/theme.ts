@@ -53,6 +53,37 @@ export function applyTheme(theme: ThemeSettings): void {
   } catch {
     // 隐私模式/存储不可用时只影响持久化。
   }
+  window.requestAnimationFrame(() => syncBubbleTheme(theme));
+}
+
+/**
+ * 把主窗口当前计算出的颜色发给 Tauri 气泡窗口；浏览器预览没有这个桥，直接跳过。
+ * 气泡自己的 WebView 不共享 localStorage，所以不能只靠 applyTheme。
+ */
+function syncBubbleTheme(theme: ThemeSettings): void {
+  const internals = (
+    window as unknown as {
+      __TAURI_INTERNALS__?: {
+        invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+      };
+    }
+  ).__TAURI_INTERNALS__;
+  if (!internals) return;
+  const style = getComputedStyle(document.documentElement);
+  const background =
+    style.getPropertyValue('--panel-2').trim() ||
+    style.getPropertyValue('--panel').trim() ||
+    (theme.mode === 'light' ? '#f3edf4' : '#211c26');
+  const border =
+    style.getPropertyValue('--line-strong').trim() ||
+    style.getPropertyValue('--accent').trim() ||
+    accentColor(theme.accent);
+  const color = style.getPropertyValue('--text').trim() || (theme.mode === 'light' ? '#2d2730' : '#f5f0f3');
+  void internals
+    .invoke('set_bubble_theme', {
+      theme: { background, border, color, accent: accentColor(theme.accent) },
+    })
+    .catch(() => undefined);
 }
 
 export function accentColor(id: AccentId): string {
