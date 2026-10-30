@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>日历布局方案 · Persona Hub</title>
+<style>
+  :root {
+    --bg: #0e0c11;
+    --panel: #1b171f;
+    --panel-2: #211c26;
+    --line: rgba(224, 169, 109, .18);
+    --line-strong: rgba(224, 169, 109, .34);
+    --text: #f5f0f3;
+    --muted: #b9b0b6;
+    --faint: #8c858b;
+    --accent: #e0a96d;
+    --accent-2: #f2c68d;
+    --danger: #e08a7a;
+    --ok: #9ec9a8;
+    --blue: #8bb0cc;
+    --lilac: #b09ccf;
+    --rose: #d29fa3;
+    --radius: 14px;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-width: 1180px;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 15% 0%, rgba(224,169,109,.1), transparent 60%),
+      radial-gradient(800px 500px at 100% 100%, rgba(174,156,209,.08), transparent 60%),
+      var(--bg);
+    font-size: 13px;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .lab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 18px 26px;
+    border-bottom: 1px solid var(--line);
+  }
+  .lab strong { font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 20px; }
+  .lab span { display: block; margin-top: 4px; color: var(--faint); font-size: 11px; }
+  .lab nav { display: flex; gap: 8px; }
+  .lab nav button {
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+  }
+  .lab nav button.on { border-color: var(--line-strong); background: rgba(224,169,109,.13); color: var(--accent-2); }
+  .stage { padding: 18px 26px 30px; }
+  .mock {
+    display: none;
+    height: 760px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--bg);
+    box-shadow: 0 24px 70px rgba(0,0,0,.34);
+  }
+  .mock.on { display: flex; }
+  .side {
+    display: flex;
+    flex: 0 0 218px;
+    flex-direction: column;
+    gap: 18px;
+    padding: 22px 16px;
+    border-right: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+  }
+  .brand { color: var(--accent-2); font-family: "Songti SC", "Noto Serif SC", Georgia, serif; font-size: 21px; }
+  .brand-sub { margin-top: 5px; color: var(--faint); font-size: 10px; letter-spacing: .08em; }
+  .rooms { display: grid; gap: 4px; }
+  .rooms button {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border: 1px solid transparent; border-radius: 9px;
+    background: transparent; color: var(--muted); text-align: left;
+  }
+  .rooms button small { color: var(--faint); font-size: 9px; }
+  .rooms button.on { border-color: rgba(224,169,109,.3); background: rgba(224,169,109,.12); color: var(--accent-2); }
+  .persona { padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); }
+  .persona strong { display: block; font-family: "Songti SC", serif; font-size: 18px; }
+  .persona p { margin: 4px 0 0; color: var(--accent-2); font-size: 10px; }
+  .side-tools { display: grid; gap: 6px; }
+  .side-tools button { padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); text-align: left; }
+  .side-note { margin-top: auto; color: var(--faint); font-size: 9px; line-height: 1.6; }
+  .main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  .top {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    padding: 17px 20px 14px; border-bottom: 1px solid var(--line);
+  }
+  .top h1 { margin: 0; font-family: "Songti SC", serif; font-size: 22px; letter-spacing: .02em; }
+  .top p { margin: 5px 0 0; color: var(--faint); font-size: 10px; }
+  .tools { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .tool, .seg button {
+    height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px;
+    background: transparent; color: var(--muted); font-size: 11px;
+  }
+  .tool.on, .seg button.on { border-color: var(--line-strong); background: rgba(224,169,109,.13); color: var(--accent-2); }
+  .seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
+  .seg button { height: 22px; padding: 0 8px; border: 0; border-radius: 5px; }
+  .plus { border-color: transparent; background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: #21160f; font-weight: 700; }
+  .body { flex: 1; min-height: 0; padding: 16px 20px 18px; }
+  .body.three { display: grid; grid-template-columns: minmax(0, 1fr) 274px; gap: 14px; }
+  .body.column { display: flex; flex-direction: column; gap: 12px; }
+  .cal { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 76%, transparent); }
+  .cal-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 13px 15px 8px; }
+  .cal-head h2 { margin: 0; font-family: "Songti SC", serif; font-size: 28px; font-weight: 500; }
+  .cal-head h2 span { margin-left: 6px; color: var(--faint); font-family: inherit; font-size: 12px; }
+  .cal-head small { color: var(--faint); font-size: 10px; }
+  .week, .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .week { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .week span { padding: 7px 8px; color: var(--faint); font-size: 9px; text-align: center; }
+  .week span:nth-child(6), .week span:nth-child(7) { color: var(--rose); }
+  .grid { flex: 1; grid-auto-rows: minmax(0, 1fr); min-height: 0; }
+  .day {
+    position: relative; min-height: 0; padding: 5px 6px 4px;
+    border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .day:nth-child(7n) { border-right: 0; }
+  .day.out { opacity: .36; }
+  .day.weekend { background: rgba(224,169,109,.025); }
+  .day.selected { background: rgba(224,169,109,.08); box-shadow: inset 0 0 0 1px rgba(224,169,109,.38); }
+  .day-top { display: flex; align-items: center; gap: 5px; min-height: 18px; }
+  .num { display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; border-radius: 50%; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .day.today .num { background: #e05252; color: white; font-weight: 700; }
+  .lunar { color: var(--faint); font-size: 8px; }
+  .badge { margin-left: auto; padding: 1px 4px; border-radius: 3px; font-size: 8px; }
+  .badge.rest { background: rgba(139,176,204,.18); color: var(--blue); }
+  .badge.work { background: rgba(224,138,122,.18); color: var(--danger); }
+  .holiday { color: var(--blue) !important; }
+  .events { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; }
+  .chip {
+    display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    height: 16px; padding: 1px 4px; border-radius: 3px;
+    background: rgba(224,169,109,.13); color: var(--accent-2); font-size: 8.5px; line-height: 14px;
+  }
+  .chip.game { background: rgba(224,169,109,.16); color: #e8bd83; }
+  .chip.health { background: rgba(158,201,168,.14); color: var(--ok); }
+  .chip.work { background: rgba(139,176,204,.15); color: var(--blue); }
+  .chip.personal { background: rgba(176,156,207,.15); color: var(--lilac); }
+  .chip.family { background: rgba(210,159,163,.15); color: var(--rose); }
+  .chip.holiday { background: rgba(139,176,204,.13); color: var(--blue); }
+  .more { color: var(--faint); font-size: 8px; padding-left: 3px; }
+  .panel { display: flex; flex-direction: column; min-height: 0; padding: 15px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 82%, transparent); }
+  .panel-date { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .panel-date strong { font-family: "Songti SC", serif; font-size: 25px; font-weight: 500; }
+  .panel-date span { color: var(--faint); font-size: 10px; }
+  .panel-lunar { margin: 3px 0 13px; color: var(--accent-2); font-size: 10px; }
+  .panel h3 { margin: 14px 0 7px; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: .06em; }
+  .panel-event { display: flex; gap: 8px; padding: 8px 9px; border-left: 3px solid var(--accent); border-radius: 0 7px 7px 0; background: rgba(224,169,109,.07); }
+  .panel-event + .panel-event { margin-top: 6px; }
+  .panel-event time { flex: 0 0 38px; color: var(--accent-2); font-size: 9px; }
+  .panel-event div { min-width: 0; }
+  .panel-event strong { display: block; font-size: 11px; font-weight: 500; }
+  .panel-event small { display: block; margin-top: 2px; color: var(--faint); font-size: 9px; }
+  .panel-task { display: flex; align-items: center; gap: 7px; padding: 5px 1px; color: var(--muted); font-size: 10.5px; }
+  .panel-task i { width: 13px; height: 13px; border: 1px solid var(--line-strong); border-radius: 50%; }
+  .panel-task.done { color: var(--faint); text-decoration: line-through; }
+  .panel-task.done i { background: var(--ok); border-color: var(--ok); }
+  .wide { width: 100%; margin-top: 14px; padding: 8px; border: 0; border-radius: 8px; background: rgba(224,169,109,.13); color: var(--accent-2); }
+  .drawer { flex: 0 0 128px; padding: 12px 15px; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 82%, transparent); overflow: hidden; }
+  .drawer-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .drawer-head strong { font-size: 12px; }
+  .drawer-head span { color: var(--faint); font-size: 9px; }
+  .drawer-list { display: flex; gap: 8px; overflow-x: auto; }
+  .drawer-card { flex: 0 0 195px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(224,169,109,.04); }
+  .drawer-card strong { display: block; font-size: 10.5px; font-weight: 500; }
+  .drawer-card small { display: block; margin-top: 3px; color: var(--faint); font-size: 9px; }
+  .tabs { display: flex; gap: 4px; width: fit-content; padding: 3px; border: 1px solid var(--line); border-radius: 8px; }
+  .tabs button { height: 24px; padding: 0 14px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 11px; }
+  .tabs button.on { background: rgba(224,169,109,.14); color: var(--accent-2); }
+  .float-card {
+    position: absolute; right: 26px; bottom: 24px; width: 258px; padding: 13px;
+    border: 1px solid var(--line-strong); border-radius: 12px; background: #211c26;
+    box-shadow: 0 16px 40px rgba(0,0,0,.35);
+  }
+  .float-card strong { font-size: 12px; }
+  .float-card p { margin: 5px 0 8px; color: var(--faint); font-size: 9.5px; line-height: 1.6; }
+  .float-card .chip { display: inline-block; height: 17px; margin: 0 3px 4px 0; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; padding: 10px 3px 0; color: var(--faint); font-size: 9px; }
+  .legend i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; }
+  .note { display: flex; gap: 10px; padding: 10px 0 0; color: var(--faint); font-size: 10px; }
+  .note b { color: var(--accent-2); font-weight: 500; }
+  @media (max-width: 1280px) {
+    .mock { height: 720px; }
+    .side { flex-basis: 192px; }
+    .body.three { grid-template-columns: minmax(0,1fr) 250px; }
+  }
+</style>
+</head>
+<body>
+<header class="lab">
+  <div>
+    <strong>日历布局方案</strong>
+    <span>桌面端 1100×760 参考稿 · 回复 A / B / C 即可 · A 为推荐</span>
+  </div>
+  <nav>
+    <button data-view="a" class="on">A · 日历 + 右栏（推荐）</button>
+    <button data-view="b">B · 全宽月历 + 底部任务</button>
+    <button data-view="c">C · 日历/任务双标签</button>
+  </nav>
+</header>
+
+<main class="stage">
+  <section class="mock on" data-layout="a">
+    <aside class="side">
+      <div><div class="brand">Persona Hub</div><div class="brand-sub">聊天 · 专注 · 日程</div></div>
+      <nav class="rooms">
+        <button>对话 <small>主页面</small></button>
+        <button>专注 <small>计时</small></button>
+        <button class="on">日程 <small>日历</small></button>
+      </nav>
+      <div class="persona"><strong>伙伴</strong><p>情侣 · 真实模型</p></div>
+      <div class="side-tools"><button>设置</button><button>调试人设</button></div>
+      <div class="side-note">Ctrl + Shift + D 打开调试<br />persona.md</div>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <div><h1>日程</h1><p>2026 年 10 月 · 周一开头</p></div>
+        <div class="tools">
+          <button class="tool">‹</button><button class="tool">今天</button><button class="tool">›</button>
+          <div class="seg"><button class="on">月</button><button>周</button><button>日</button><button>列表</button></div>
+          <div class="seg"><button>紧凑</button><button class="on">条状</button><button>详细</button></div>
+          <button class="tool">搜索</button><button class="tool plus">+ 新建</button>
+        </div>
+      </header>
+      <div class="body three">
+        <section class="cal">
+          <div class="cal-head"><h2>十月 <span>2026</span></h2><small>共 3 个日程 · 4 个任务</small></div>
+          <div class="week"><span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span></div>
+          <div class="grid" id="grid-a"></div>
+        </section>
+        <aside class="panel">
+          <div class="panel-date"><strong>10月30日</strong><span>周五</span></div>
+          <div class="panel-lunar">农历 廿一 · 今天</div>
+          <div class="panel-event"><time>09:30</time><div><strong>写周报</strong><small>工作 · 45 分钟</small></div></div>
+          <div class="panel-event"><time>15:00</time><div><strong>牙医复诊</strong><small>健康 · 提前 30 分钟提醒</small></div></div>
+          <div class="panel-event"><time>20:00</time><div><strong>原神 · 新版本</strong><small>游戏 · 个人</small></div></div>
+          <h3>今天的任务</h3>
+          <div class="panel-task"><i></i>交水电费 <span style="margin-left:auto;color:var(--danger);font-size:9px">逾期</span></div>
+          <div class="panel-task"><i></i>整理会议记录</div>
+          <div class="panel-task done"><i></i>买眼药</div>
+          <h3>日历图例</h3>
+          <div class="legend"><span><i style="background:#8bb0cc"></i>工作</span><span><i style="background:#9ec9a8"></i>健康</span><span><i style="background:#b09ccf"></i>个人</span><span><i style="background:#e0a96d"></i>游戏</span></div>
+          <button class="wide">+ 在 10月30日 新建</button>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="mock" data-layout="b">
+    <aside class="side">
+      <div><div class="brand">Persona Hub</div><div class="brand-sub">聊天 · 专注 · 日程</div></div>
+      <nav class="rooms">
+        <button>对话 <small>主页面</small></button>
+        <button>专注 <small>计时</small></button>
+        <button class="on">日程 <small>日历</small></button>
+      </nav>
+      <div class="persona"><strong>伙伴</strong><p>情侣 · 真实模型</p></div>
+      <div class="side-tools"><button>设置</button><button>调试人设</button></div>
+      <div class="side-note">Ctrl + Shift + D 打开调试<br />persona.md</div>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <div><h1>日程</h1><p>2026 年 10 月 · 全宽月历</p></div>
+        <div class="tools">
+          <button class="tool">‹</button><button class="tool">今天</button><button class="tool">›</button>
+          <div class="seg"><button class="on">月</button><button>周</button><button>日</button><button>列表</button></div>
+          <div class="seg"><button>紧凑</button><button class="on">条状</button><button>详细</button></div>
+          <button class="tool">搜索</button><button class="tool plus">+ 新建</button>
+        </div>
+      </header>
+      <div class="body column">
+        <section class="cal">
+          <div class="cal-head"><h2>十月 <span>2026</span></h2><small>点击日期快速新建 · 下方是今天的任务</small></div>
+          <div class="week"><span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span></div>
+          <div class="grid" id="grid-b"></div>
+        </section>
+        <section class="drawer">
+          <div class="drawer-head"><strong>今天的任务</strong><span>3 件 · 1 件逾期 · 点卡片看详情</span></div>
+          <div class="drawer-list">
+            <div class="drawer-card"><strong>交水电费</strong><small style="color:var(--danger)">今天 18:21 · 已逾期</small></div>
+            <div class="drawer-card"><strong>整理会议记录</strong><small>明天 18:21 · 预计 20 分钟</small></div>
+            <div class="drawer-card"><strong>写周报</strong><small>今天 09:30 · 预计 45 分钟</small></div>
+            <div class="drawer-card"><strong>买眼药</strong><small>今天 · 已完成</small></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="mock" data-layout="c">
+    <aside class="side">
+      <div><div class="brand">Persona Hub</div><div class="brand-sub">聊天 · 专注 · 日程</div></div>
+      <nav class="rooms">
+        <button>对话 <small>主页面</small></button>
+        <button>专注 <small>计时</small></button>
+        <button class="on">日程 <small>日历</small></button>
+      </nav>
+      <div class="persona"><strong>伙伴</strong><p>情侣 · 真实模型</p></div>
+      <div class="side-tools"><button>设置</button><button>调试人设</button></div>
+      <div class="side-note">Ctrl + Shift + D 打开调试<br />persona.md</div>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <div><h1>日程</h1><p>2026 年 10 月 · 日历 / 任务切换</p></div>
+        <div class="tools">
+          <button class="tool">‹</button><button class="tool">今天</button><button class="tool">›</button>
+          <div class="seg"><button class="on">月</button><button>周</button><button>日</button><button>列表</button></div>
+          <div class="seg"><button>紧凑</button><button class="on">条状</button><button>详细</button></div>
+          <button class="tool">搜索</button><button class="tool plus">+ 新建</button>
+        </div>
+      </header>
+      <div class="body column">
+        <div class="tabs"><button class="on">日历</button><button>任务列表</button></div>
+        <section class="cal" style="position:relative">
+          <div class="cal-head"><h2>十月 <span>2026</span></h2><small>点日期打开详情卡</small></div>
+          <div class="week"><span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span></div>
+          <div class="grid" id="grid-c"></div>
+          <div class="float-card">
+            <strong>10月30日 · 今天</strong>
+            <p>农历 廿一 · 3 个日程<br />09:30 写周报 · 20:00 原神</p>
+            <span class="chip work">写周报</span><span class="chip game">原神</span>
+            <p style="margin-bottom:0">任务：交水电费、整理会议记录</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const LUNAR = {
+    '2026-10-01':'廿一','2026-10-02':'廿二','2026-10-03':'廿三','2026-10-04':'廿四',
+    '2026-10-05':'廿五','2026-10-06':'廿六','2026-10-07':'廿七','2026-10-08':'廿八',
+    '2026-10-09':'廿九','2026-10-10':'九月','2026-10-11':'初二','2026-10-12':'初三',
+    '2026-10-13':'初四','2026-10-14':'初五','2026-10-15':'初六','2026-10-16':'初七',
+    '2026-10-17':'初八','2026-10-18':'初九','2026-10-19':'初十','2026-10-20':'十一',
+    '2026-10-21':'十二','2026-10-22':'十三','2026-10-23':'十四','2026-10-24':'十五',
+    '2026-10-25':'十六','2026-10-26':'十七','2026-10-27':'十八','2026-10-28':'十九',
+    '2026-10-29':'二十','2026-10-30':'廿一','2026-10-31':'廿二',
+    '2026-11-01':'廿三','2026-11-02':'廿四','2026-11-03':'廿五','2026-11-04':'廿六',
+    '2026-11-05':'廿七','2026-11-06':'廿八','2026-11-07':'廿九','2026-11-08':'三十'
+  };
+  const HOLIDAY = {
+    '2026-10-01':['国庆节','holiday'], '2026-10-08':['寒露','holiday'],
+    '2026-10-18':['重阳节','holiday'], '2026-10-23':['霜降','holiday'],
+    '2026-11-07':['立冬','holiday']
+  };
+  const REST = new Set(['2026-10-01','2026-10-02','2026-10-03','2026-10-04','2026-10-05','2026-10-06','2026-10-07']);
+  const WORK = new Set(['2026-10-10']);
+  const EVENTS = {
+    '2026-10-04':[['原神','game']], '2026-10-05':[['买眼药','health'],['原神','game']],
+    '2026-10-06':[['原神','game']], '2026-10-07':[['原神','game']],
+    '2026-10-08':[['原神','game']], '2026-10-09':[['原神','game']],
+    '2026-10-10':[['原神','game']], '2026-10-11':[['原神','game']],
+    '2026-10-12':[['原神','game']], '2026-10-13':[['原神','game']],
+    '2026-10-14':[['原神','game']], '2026-10-15':[['原神','game']],
+    '2026-10-16':[['原神','game']], '2026-10-17':[['原神','game']],
+    '2026-10-18':[['原神','game']], '2026-10-19':[['原神','game']],
+    '2026-10-20':[['原神','game']], '2026-10-21':[['原神','game']],
+    '2026-10-22':[['给橘子','family'],['给橘子','family'],['原神','game']],
+    '2026-10-23':[['原神','game']], '2026-10-24':[['原神','game']],
+    '2026-10-25':[['原神','game']], '2026-10-26':[['原神','game']],
+    '2026-10-27':[['原神','game']], '2026-10-28':[['原神','game']],
+    '2026-10-29':[['买卫生','health'],['原神','game']], '2026-10-30':[['原神','game']],
+    '2026-10-31':[['原神','game']], '2026-11-01':[['原神','game']],
+    '2026-11-02':[['原神','game']], '2026-11-03':[['原神','game']],
+    '2026-11-04':[['原神','game']], '2026-11-05':[['原神','game']],
+    '2026-11-06':[['原神','game']], '2026-11-07':[['原神','game']]
+  };
+
+  function iso(date) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}`;
+  }
+
+  function renderGrid(id, maxChips) {
+    const grid = document.getElementById(id);
+    const start = new Date(2026, 8, 28); // Monday, Sep 28
+    for (let i = 0; i < 42; i += 1) {
+      const date = new Date(start);
+      date.setDate(start.getDate() + i);
+      const key = iso(date);
+      const cell = document.createElement('div');
+      cell.className = 'day';
+      if (date.getMonth() !== 9) cell.classList.add('out');
+      if (date.getDay() === 6 || date.getDay() === 0) cell.classList.add('weekend');
+      if (key === '2026-10-30') cell.classList.add('today', 'selected');
+
+      const top = document.createElement('div');
+      top.className = 'day-top';
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = date.getDate();
+      top.appendChild(num);
+
+      const lunar = document.createElement('span');
+      lunar.className = 'lunar';
+      lunar.textContent = LUNAR[key] || '';
+      if (HOLIDAY[key]) { lunar.textContent = HOLIDAY[key][0]; lunar.classList.add('holiday'); }
+      top.appendChild(lunar);
+
+      if (REST.has(key)) { const b = document.createElement('span'); b.className = 'badge rest'; b.textContent = '休'; top.appendChild(b); }
+      if (WORK.has(key)) { const b = document.createElement('span'); b.className = 'badge work'; b.textContent = '班'; top.appendChild(b); }
+      cell.appendChild(top);
+
+      const list = document.createElement('div');
+      list.className = 'events';
+      (EVENTS[key] || []).slice(0, maxChips).forEach(([title, kind]) => {
+        const chip = document.createElement('span');
+        chip.className = `chip ${kind}`;
+        chip.textContent = title;
+        list.appendChild(chip);
+      });
+      const extra = (EVENTS[key] || []).length - maxChips;
+      if (extra > 0) { const more = document.createElement('span'); more.className = 'more'; more.textContent = `+${extra}`; list.appendChild(more); }
+      cell.appendChild(list);
+      grid.appendChild(cell);
+    }
+  }
+
+  renderGrid('grid-a', 2);
+  renderGrid('grid-b', 3);
+  renderGrid('grid-c', 2);
+
+  document.querySelectorAll('.lab nav button').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('.lab nav button').forEach((item) => item.classList.remove('on'));
+      button.classList.add('on');
+      document.querySelectorAll('.mock').forEach((mock) => mock.classList.toggle('on', mock.dataset.layout === button.dataset.view));
+    });
+  });
+</script>
+</body>
+</html>
