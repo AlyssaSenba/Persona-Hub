@@ -78,6 +78,45 @@ function defaultNamespace(layer: MemoryLayer): string {
   return 'global/profile';
 }
 
+/**
+ * 只匹配“情色/露骨性内容”，不匹配亲吻、拥抱、腰、呼吸等非露骨亲密。
+ * 用于 R18 关闭时拦“性内容”，避免把普通亲密误判成 R18。
+ */
+const SEXUAL_PATTERN =
+  /(情色|色情|性内容|性行为|性交|做爱|口交|性器|阴茎|阴道|乳房|下体|自慰|高潮|性幻想|性偏好|裸体|脱衣)/u;
+
+export function looksSexual(text: string): boolean {
+  return SEXUAL_PATTERN.test(String(text));
+}
+
+/** 非露骨亲密（亲吻/拥抱/腰/呼吸）也算 sensitive，但不标 R18。 */
+const INTIMATE_PATTERN =
+  /(亲吻|接吻|吻你|吻我|吻了|吻住|吻得|吻下|拥抱|牵手|腰|怀里|呼吸|身体接触|亲密)/u;
+
+export function looksIntimate(text: string): boolean {
+  return INTIMATE_PATTERN.test(String(text));
+}
+
+function defaultModuleFor(namespace: string): string {
+  if (namespace.startsWith('rooms/') || namespace.startsWith('private/')) {
+    return namespace.split('/')[1] || 'chat';
+  }
+  return 'chat';
+}
+
+/** sensitive/private 一律 private；private 命名空间强制 private；房间命名空间默认 room。 */
+function effectiveSharePolicy(input: {
+  namespace: string;
+  sensitivity: MemorySensitivity;
+  sharePolicy?: MemorySharePolicy;
+}): MemorySharePolicy {
+  if (input.namespace.startsWith('private/')) return 'private';
+  if (input.sensitivity === 'sensitive' || input.sensitivity === 'private') return 'private';
+  if (input.sharePolicy) return input.sharePolicy;
+  if (input.namespace.startsWith('rooms/')) return 'room';
+  return 'global';
+}
+
 function subjectOf(value: unknown): MemoryCard['subject'] {
   return value === 'third_party' || value === 'shared' ? value : 'user';
 }
@@ -171,12 +210,19 @@ function parseCardFile(file: string, text: string): MemoryCard | null {
     `m_${randomUUID()}`;
   const created = meta.get('createdAt') || new Date().toISOString();
   const layer = layerOf(meta.get('layer'));
+  const namespace = meta.get('namespace') || defaultNamespace(layer);
+  const r18 = /^(true|yes|1)$/i.test(meta.get('r18') ?? '');
+  const sensitivity = r18 ? 'sensitive' : sensitivityOf(meta.get('sensitivity'));
   return {
     id,
-    namespace: meta.get('namespace') || defaultNamespace(layer),
-    module: meta.get('module') || 'chat',
+    namespace,
+    module: meta.get('module') || defaultModuleFor(namespace),
     room: meta.get('room') || 'chat',
-    sharePolicy: sharePolicyOf(meta.get('sharePolicy')),
+    sharePolicy: effectiveSharePolicy({
+      namespace,
+      sensitivity,
+      sharePolicy: meta.has('sharePolicy') ? sharePolicyOf(meta.get('sharePolicy')) : undefined,
+    }),
     role: meta.get('role') || undefined,
     origin: meta.get('origin') || undefined,
     schemaVersion: Math.max(1, Number(meta.get('schemaVersion')) || 1),
@@ -189,8 +235,8 @@ function parseCardFile(file: string, text: string): MemoryCard | null {
     confidence: Math.min(1, Math.max(0, Number(meta.get('confidence')) || 0.6)),
     sourceRefs: splitList(meta.get('sourceRefs') ?? ''),
     visibility: visibilityOf(meta.get('visibility')),
-    sensitivity: sensitivityOf(meta.get('sensitivity')),
-    r18: /^(true|yes|1)$/i.test(meta.get('r18') ?? ''),
+    sensitivity,
+    r18,
     status: statusOf(meta.get('status')),
     createdAt: created,
     updatedAt: meta.get('updatedAt') || created,
@@ -263,6 +309,7 @@ export class MemoryStore {
     `);
     this.migrateColumns();
     this.rebuildFromFiles();
+    this.normalizeSensitiveSharePolicies();
   }
 
   private migrateColumns(): void {
@@ -313,7 +360,19 @@ export class MemoryStore {
 
   rebuild(): MemorySnapshot {
     this.rebuildFromFiles();
+    this.normalizeSensitiveSharePolicies();
     return this.snapshot();
+  }
+
+  /** 旧卡片/手改文件可能漏了 sharePolicy；sensitive/r18/private 一律 private。 */
+  private normalizeSensitiveSharePolicies(): void {
+    this.db.exec(`
+      update memories set share_policy='private'
+        where (sensitivity in ('sensitive','private') or r18=1 or namespace like 'private/%')
+          and share_policy <> 'private';
+      update memories set sensitivity='sensitive'
+        where r18=1 and sensitivity <> 'sensitive';
+    `);
   }
 
   private rebuildFromFiles(): void {
@@ -402,16 +461,26 @@ export class MemoryStore {
   addCard(input: MemoryDraft): MemoryCard {
     const now = new Date().toISOString();
     const namespace = input.namespace || defaultNamespace(input.layer);
-    const sharePolicy =
-      input.sharePolicy ??
-      (input.layer === 'sensitive' ? 'private' : namespace.startsWith('rooms/') ? 'room' : 'global');
+    const sensitivity = input.r18 ? 'sensitive' : input.sensitivity;
+    const sharePolicy = effectiveSharePolicy({
+      namespace,
+      sensitivity,
+      sharePolicy: input.sharePolicy,
+    });
+    const status =
+      input.status === 'active' &&
+      (sensitivity !== 'normal' || input.r18 || input.layer === 'core')
+        ? 'candidate'
+        : input.status;
     const card: MemoryCard = {
       ...input,
       id: `m_${randomUUID()}`,
       namespace,
-      module: input.module || (namespace.startsWith('rooms/') ? namespace.split('/')[1] : 'chat'),
+      module: input.module || defaultModuleFor(namespace),
       room: input.room || 'chat',
       sharePolicy,
+      sensitivity,
+      status,
       schemaVersion: input.schemaVersion ?? 1,
       text: clampText(input.text, MAX_TEXT),
       context: clampText(input.context, MAX_CONTEXT),
@@ -446,7 +515,10 @@ export class MemoryStore {
       if (text.length < 2) throw new Error('记忆至少要有一句完整的话。');
       card.text = text;
       if (patch.visibility) card.visibility = patch.visibility;
-      if (patch.sensitivity) card.sensitivity = patch.sensitivity;
+      if (patch.sensitivity) {
+        card.sensitivity = patch.sensitivity;
+        if (patch.sensitivity !== 'normal') card.sharePolicy = 'private';
+      }
     } else if (action === 'approve') {
       card.status = 'active';
     } else if (action === 'reject' || action === 'archive') {
@@ -491,12 +563,18 @@ export class MemoryStore {
     const namespace =
       String(row.namespace ?? '') ||
       defaultNamespace(layer);
+    const r18 = Boolean(row.r18);
+    const sensitivity = r18 ? 'sensitive' : sensitivityOf(row.sensitivity);
     return {
       id: String(row.id),
       namespace,
-      module: String(row.module ?? 'chat'),
+      module: String(row.module ?? '') || defaultModuleFor(namespace),
       room: String(row.room ?? 'chat'),
-      sharePolicy: sharePolicyOf(row.share_policy),
+      sharePolicy: effectiveSharePolicy({
+        namespace,
+        sensitivity,
+        sharePolicy: sharePolicyOf(row.share_policy),
+      }),
       role: row.role ? String(row.role) : undefined,
       origin: row.origin ? String(row.origin) : undefined,
       schemaVersion: Math.max(1, Number(row.schema_version) || 1),
@@ -509,8 +587,8 @@ export class MemoryStore {
       confidence: Number(row.confidence) || 0.6,
       sourceRefs: splitList(String(row.source_refs ?? '')),
       visibility: visibilityOf(row.visibility),
-      sensitivity: sensitivityOf(row.sensitivity),
-      r18: Boolean(row.r18),
+      sensitivity,
+      r18,
       status: statusOf(row.status),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
@@ -689,15 +767,22 @@ export function buildMemoryExtractionPrompt(input: {
   settings: LabSettings;
   instruction?: string;
 }): string {
-  const messageLines = input.messages
+  // R18 关闭时不把含性内容的聊天再送进整理调用；已有 sensitive/r18 也不进 prompt。
+  const safeMessages = input.settings.r18Enabled
+    ? input.messages
+    : input.messages.filter((message) => !looksSexual(message.content));
+  const messageLines = safeMessages
     .slice(-12)
     .map((message, index) => {
       const id = message.id || `c${index}`;
       return `[id=${id}] ${message.role === 'user' ? '用户' : 'AI'}：${message.content.slice(0, 800)}`;
     })
     .join('\n');
-  const existingLines = input.existing.length
-    ? input.existing
+  const safeExisting = input.existing.filter(
+    (card) => card.visibility === 'visible' && card.sensitivity === 'normal' && !card.r18,
+  );
+  const existingLines = safeExisting.length
+    ? safeExisting
         .slice(0, 40)
         .map((card) => `- [${card.layer}] ${card.text}`)
         .join('\n')
@@ -714,6 +799,7 @@ export function buildMemoryExtractionPrompt(input: {
     '- 不存密码、身份证、银行卡、精确住址；不存第三人具体身份/联系方式/住址。',
     '- 关系/称呼/边界变化 → layer="core", kind="relationship" 或 "boundary"。',
     '- 心理咨询/危机/亲密/性内容 → sensitivity="sensitive"；性内容还必须 r18=true，且只在 R18 开启时提取。',
+    '- 亲吻、拥抱、腰、呼吸等非露骨亲密不算性内容；R18 关闭时仍可作为 sensitive 提取，但不要写露骨细节。',
     '- 用户说“别记/不要记”时不要提取；用户标“不被看见”的内容不要提取。',
     `- 当前 R18 模式：${input.settings.r18Enabled ? '开启（性内容只标 sensitive+r18，不写具体细节）' : '关闭（完全不提取性内容）'}。`,
     '- 与已有记忆重复的不要输出；最多 5 条；没有就输出空数组。',
@@ -759,9 +845,16 @@ export function parseMemoryExtraction(
     if (text.length < 2) continue;
     const key = normalize(text);
     if (!key || seen.has(key)) continue;
-    const r18 = Boolean(record.r18);
-    if (r18 && !settings.r18Enabled) continue;
-    const sensitivity = r18 ? 'sensitive' : sensitivityOf(record.sensitivity);
+    // 不只信模型给的 r18：只要文本含露骨性内容，就按性内容处理。
+    const sexual = looksSexual(text) || Boolean(record.r18);
+    if (sexual && !settings.r18Enabled) continue;
+    const r18 = sexual;
+    const declared = sensitivityOf(record.sensitivity);
+    const sensitivity = r18
+      ? 'sensitive'
+      : looksIntimate(text) && declared === 'normal'
+        ? 'sensitive'
+        : declared;
     const sourceRefs = Array.isArray(record.sourceRefs)
       ? record.sourceRefs.map((ref) => String(ref)).filter((ref) => validIds.has(ref)).slice(0, 5)
       : [];
@@ -775,7 +868,7 @@ export function parseMemoryExtraction(
       namespace: defaultNamespace(layer),
       module: 'chat',
       room: 'chat',
-      sharePolicy: layer === 'sensitive' || r18 ? 'private' : 'global',
+      sharePolicy: sensitivity === 'normal' && !r18 ? 'global' : 'private',
       layer,
       kind: kindOf(record.kind),
       text,

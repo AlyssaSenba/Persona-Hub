@@ -43,7 +43,12 @@ import { startScheduler } from './scheduler.ts';
 import { startNetworkMonitor } from './network.ts';
 import { ScheduledStore, handleSchedulingMessage, startScheduledMessages } from './scheduled.ts';
 import { LearningStore, consolidateLearning, isSensitiveFeedback } from './learning.ts';
-import { MemoryStore, buildMemoryExtractionPrompt, parseMemoryExtraction } from './memory.ts';
+import {
+  MemoryStore,
+  buildMemoryExtractionPrompt,
+  looksSexual,
+  parseMemoryExtraction,
+} from './memory.ts';
 import { MemoryClient } from './memory-client.ts';
 import { demoModule } from './modules/demo.ts';
 import { focusModule } from './modules/focus.ts';
@@ -1001,8 +1006,26 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         !message.proactive &&
         !message.content.startsWith('[错误]'),
     );
-    if (!input.instruction && messages.length < 2) {
-      json(res, 200, { added: 0, cards: [], message: '还没有足够聊天可以整理。' });
+    const safeMessages = settings.r18Enabled
+      ? messages
+      : messages.filter((message) => !looksSexual(message.content));
+    if (!settings.r18Enabled && input.instruction && looksSexual(input.instruction)) {
+      json(res, 200, {
+        added: 0,
+        cards: [],
+        message: 'R18 关闭，跳过含性内容的整理。',
+      });
+      return;
+    }
+    if (!input.instruction && safeMessages.length < 2) {
+      json(res, 200, {
+        added: 0,
+        cards: [],
+        message:
+          !settings.r18Enabled && messages.some((message) => looksSexual(message.content))
+            ? 'R18 关闭，跳过含性内容的整理。'
+            : '还没有足够聊天可以整理。',
+      });
       return;
     }
     extractingMemory = true;
@@ -1015,7 +1038,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
           {
             role: 'user',
             content: buildMemoryExtractionPrompt({
-              messages,
+              messages: safeMessages,
               existing,
               settings,
               instruction: input.instruction,
@@ -1024,7 +1047,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         ],
         { jsonMode: true, maxTokens: 1200, temperature: 0.2 },
       );
-      const parsed = parseMemoryExtraction(raw, messages, existing, settings);
+      const parsed = parseMemoryExtraction(raw, safeMessages, existing, settings);
       const added = parsed
         .filter((card) => !memoryStore.hasDuplicate(card.text))
         .map((card) => memoryStore.addCard(card));
