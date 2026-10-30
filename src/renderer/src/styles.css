@@ -2399,6 +2399,24 @@ button.small {
   width: min(460px, calc(100vw - 36px));
 }
 
+.task-list-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, calc(100vw - 44px));
+  height: min(720px, calc(100vh - 48px));
+}
+
+.task-list-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.task-list-modal-body .room {
+  height: 100%;
+  padding: 16px 20px 20px;
+}
+
 .calendar-category-list {
   display: flex;
   flex-direction: column;
