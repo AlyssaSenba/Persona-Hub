@@ -31,6 +31,10 @@
 | POST | `/api/learning/consolidate` | `consolidateLearning` | — | `LearningConsolidateResult` |
 | POST | `/api/learning/compare` | `compareReply` | `CompareReplyInput` | `CompareReplyResult` |
 | POST | `/api/learning/update` | `updateExperience` | `ExperienceUpdateInput` | `LearningSnapshot` |
+| GET | `/api/memory` | `getMemory` | — | `MemorySnapshot` |
+| POST | `/api/memory/extract` | `extractMemory` | `MemoryExtractInput` | `MemoryExtractResult` |
+| POST | `/api/memory/update` | `updateMemory` | `MemoryUpdateInput` | `MemorySnapshot` |
+| POST | `/api/memory/rebuild` | `rebuildMemory` | — | `MemorySnapshot` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（最近 20 条主动消息） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -95,6 +99,9 @@ interface LabSettings {
   safeWord: string;
   demoMode: boolean;
   feedbackEnabled: boolean;    // 调试版本：显示“像/一般/不像”；关闭只隐藏入口
+  memoryEnabled: boolean;      // 记忆总开关；关闭后不抽取/不检索/不注入
+  r18Enabled: boolean;         // R18 模式；默认 false，必须有 r18ConfirmedAt
+  r18ConfirmedAt: string;      // 18+ 确认时间；空字符串表示未确认
   activePatchIds: string[];
 }
 interface PublicSettings extends LabSettings { hasApiKey: boolean }
@@ -177,6 +184,48 @@ interface ExperienceUpdateInput {
   action: 'activate' | 'retire' | 'delete' | 'edit';
   text?: string;
 }
+
+type MemoryLayer = 'core' | 'episodic' | 'semantic' | 'sensitive';
+type MemoryKind = 'relationship' | 'preference' | 'fact' | 'habit' | 'boundary' | 'goal';
+type MemoryStatus = 'active' | 'candidate' | 'archived';
+type MemoryVisibility = 'visible' | 'hidden';
+type MemorySensitivity = 'normal' | 'sensitive' | 'private';
+
+interface MemoryCard {
+  id: string; layer: MemoryLayer; kind: MemoryKind; text: string;
+  subject: 'user' | 'third_party' | 'shared';
+  tags: string[]; context: string; confidence: number;
+  sourceRefs: string[];
+  visibility: MemoryVisibility; sensitivity: MemorySensitivity;
+  r18: boolean; status: MemoryStatus;
+  createdAt: string; updatedAt: string;
+}
+
+interface MemorySnapshot {
+  cards: MemoryCard[];
+  inboxCount: number;
+  activeCount: number;
+  lastExtractAt?: string;
+}
+
+interface MemoryExtractInput {
+  messages?: ChatMessage[];
+  instruction?: string;
+}
+
+interface MemoryExtractResult {
+  added: number;
+  cards: MemoryCard[];
+  message: string;
+}
+
+interface MemoryUpdateInput {
+  id: string;
+  action: 'approve' | 'reject' | 'archive' | 'delete' | 'edit';
+  text?: string;
+  visibility?: MemoryVisibility;
+  sensitivity?: MemorySensitivity;
+}
 ```
 
 其余类型（`ChatMessage`、`PreviewSample`、`PreviewResult`、`Debug*Input`）见 `src/shared/types.ts`。
@@ -217,6 +266,18 @@ interface ExperienceUpdateInput {
 - 文件：开发版仓库根 `chat.json`，发布版 `data/chat.json`，已在 `.gitignore`；不是长期记忆，只是“刷新后还在”。
 - 主动消息仍存 `proactive.json`；前端加载时把两者按 `createdAt` 合并排序，避免“网断了/网恢复了”倒序。
 - 前端在流式结束后 250ms 防抖保存；保存失败不影响当前聊天。
+
+## A9. 记忆接口（M0）
+
+- 真相源：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文）；索引：`memory.sqlite`（`node:sqlite` + FTS5）。开发版在仓库根，发布版在 `data/`；`.gitignore` 覆盖 `memory/` 和 `*.sqlite`。
+- 中文检索：应用层把中文切成“单字 + 相邻 bigram”，写入 `memory_fts.tokens`；查询用 bigram `AND` + `bm25()`。`unicode61` 直接查中文不命中，`trigram` 只支持 3 字以上，所以不要裸用。
+- `GET /api/memory`：返回 `MemorySnapshot`（卡片、收件箱数、生效数、上次抽取时间）。
+- `POST /api/memory/extract`：需要真实 Key；body 可带 `messages`（默认读 `chat.json` 最近 12 条）或 `instruction`。抽取 0–5 条：normal 且高置信自动 `active`；core/sensitive/r18/推断/低置信进 `candidate`。R18 关闭时不抽取性内容。
+- `POST /api/memory/update`：`approve` / `reject` / `archive` / `delete` / `edit`；`edit` 改正文，`visibility` / `sensitivity` 可一起改。
+- `POST /api/memory/rebuild`：按 Markdown 重建 SQLite/FTS；用户手改卡片后点“重新索引”。
+- 注入：`buildSystemPrompt` 末尾追加 `【记忆（只在相关时用）】`；core 每轮精简，其他按 FTS5 + 标签取 3–6 条；`sensitive`/`r18`/`candidate`/`archived`/`hidden` 不进普通检索。
+- 自动抽取：前端每 8 条普通消息触发一次；失败静默，不打断聊天。
+- R18：`r18Enabled` 默认 false；必须有 `r18ConfirmedAt` 才生效；关闭时不生成、不主动提、不写性记忆、不检索；性记忆 `sensitivity=sensitive` + `r18=true`，不进普通检索。
 
 ---
 

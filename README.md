@@ -12,6 +12,7 @@
 - 已实现：天气/饭点/网络主动消息走同一条通道；桌宠气泡（主窗口打开时不弹，避免盖住页面）；聊天里说“30 分钟后提醒我喝水”会由应用安排一条定时消息，到点冒泡/进聊天记录；`天气`、`开始专注`、`记忆` 快捷词。
 - 已实现：磨合（Phase 0）——设置 → 调试 → 打开“调试版本”后，AI 消息可点“像/一般/不像”（不像可加原因/改写；提交后会再生成一版，匿名 A/B）；设置 → 磨合手动“整理经验”，候选经你收下才注入；学习时刻默认 90 天清理，敏感内容不落盘。
 - 已实现：聊天记录刷新后还在（本地 `chat.json`，最多 200 条；主动消息另存，按时间合并）。
+- 已实现：记忆 M0（`memory/cards/` Markdown 卡片 + `memory.sqlite` FTS5 索引；收件箱收下才注入；sensitive/R18 过滤；R18 默认关闭）。
 - 已实现：设置页左模块/右详情；亮/暗主题 + 6 个预设主色，即时预览、本地记住。
 - 未实现：记忆、日程、专注、外语、心理、游戏等完整模块。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
@@ -183,6 +184,8 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 Persona-Hub/
   config/        运行时配置（web-settings、persona-patches、preferences、autostart；不含 Key）
   learning/      磨合数据（moments.jsonl、experiences.json；gitignored）
+  memory/        记忆卡片（cards/*.md，Markdown 真相源；gitignored）
+  memory.sqlite  记忆索引（node:sqlite + FTS5；gitignored）
   chat.json      聊天记录（最多 200 条；gitignored）
   .env           本地密钥（gitignored）
   .env.example   密钥模板（可提交）
@@ -201,7 +204,7 @@ Persona-Hub/
 ```text
 PersonaHub/
   build/     Rust 构建产物（开发/打包）
-  data/      发布版运行数据：persona.md、config/、learning/、chat.json、.env、logs/、cache/、proactive.json、scheduled.json
+  data/      发布版运行数据：persona.md、config/、learning/、memory/、memory.sqlite、chat.json、.env、logs/、cache/、proactive.json、scheduled.json
   webview/   WebView2 缓存（主窗口）
   webview-pet/ 桌宠 WebView2 缓存
 ```

@@ -112,6 +112,7 @@
 - Self-anchor 实验（2026-10-29）：`npm run typecheck` 通过（已把 `experiments/**/*.mts` 纳入）；`--dry-run`、1 场景冒烟、4 场景跑批、`--rejudge` 均通过；1 场景约 ¥0.13，4 场景 + 重评约 ¥0.65。结果见 `experiments/self-anchor/FINDINGS.md`。
 - Phase 0 磨合（2026-10-29）：`npm run typecheck`、`npm run build` 通过；4211 临时实例验证 feedback 3 条、`/api/learning` 计数、activate/retire/delete 往返、敏感词 `skipped=true`、无 Key consolidate 400；真实 DeepSeek 整理产出 1 条候选；无头 Edge 截图确认“磨合”页和聊天反馈面板。
 - 聊天记录（2026-10-29）：4212 临时实例 `POST /api/chat/history` 提交乱序 4 条（含 proactive/`[错误]`），`GET` 返回 2 条且按 `createdAt` 升序；无头 Edge 发“新消息”后 reload，历史仍在。
+- 记忆 M0（2026-10-30）：`node:sqlite` 3.53.4 + FTS5 实测可用（打包 Node 24.21 同样支持）；中文 bigram 方案 1/2/3+ 字均命中，20k 插入约 386ms、100 查询约 1ms；临时 4215 真实 Key 抽取 2 条（1 条 semantic 自动生效、1 条 core 进收件箱）；`rebuild`/`approve`/`update` 往返通过；无头 Edge 确认设置 → 记忆页和 R18 复选框。
 
 ### 1.5 Tauri / WebView2 启动问题排查（2026-10-28，结论已更正）
 
@@ -231,6 +232,17 @@
 - 选完把 `alternativeReply` + `preference` 写进 `learning/moments.jsonl`；敏感内容返回 `skipped`；演示模式返回 `demoReply`。
 - 验证：4173 真实 Key 返回另一版（“累就先把手里的事放一放…”）；4214 演示模式无头 Edge 走通“不像 → 原因 → 提交 → A/B 弹窗 → 选 A”，moments 里写入 pair；consolidation prompt 含原版/新版/用户选。
 - 未做：pair 还没跑真实整理；winner/loser 还没进 `win/harm` 计数；A/B 的模型成本约每次多 1 次生成（¥0.01 量级）。
+
+### 2.13 记忆 M0（已实现 2026-10-30）
+
+- 存储：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` 3.53.4 + FTS5，可重建）。开发版仓库根，发布版 `data/`；`memory/` 和 `*.sqlite` 已 gitignore。
+- 中文检索：应用层“单字 + 相邻 bigram”写入 FTS5 `tokens`，查询用 bigram `AND` + `bm25()`。`unicode61` 直接查中文 0 命中；`trigram` 只支持 3 字以上，所以不裸用。
+- 接口：`GET /api/memory`、`POST /api/memory/extract`、`POST /api/memory/update`、`POST /api/memory/rebuild`。
+- 写入：每 8 条普通消息自动整理 + 设置 → 记忆手动“整理记忆”；normal 高置信自动 active，core/sensitive/r18/推断/低置信进 candidate。用户收下后才注入。
+- 注入：core 每轮精简 + FTS5 top 3–6 条，追加到系统提示词末尾；candidate/archived/hidden/sensitive/r18 不进普通检索。
+- R18：默认关闭；必须 18+ 确认（`r18ConfirmedAt`）才允许 `r18Enabled=true`；关闭时不生成/不提/不写性记忆/不检索；性记忆 `sensitive + r18`，不普通检索。
+- 未做：L1 情节、L3 洞见、1 跳链接、睡眠整理、`记住 X` 立即抽取（目前靠手动/每 8 条）、第三人/私密房间锁、导出/清空按钮、30–50 条正式评测。
+- 重要：不回溯 `chat.json`（按你的选择），M0 只从今往后的新消息整理。
 
 ## 3. 注意与备注
 

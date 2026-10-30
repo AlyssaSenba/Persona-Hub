@@ -37,6 +37,9 @@ const DEFAULT_FORM: LabSettings = {
   safeWord: '',
   demoMode: true,
   feedbackEnabled: false,
+  memoryEnabled: true,
+  r18Enabled: false,
+  r18ConfirmedAt: '',
   activePatchIds: [],
 };
 
@@ -108,6 +111,7 @@ export default function App() {
 
   const requestRef = useRef<string | null>(null);
   const assistantRef = useRef<string | null>(null);
+  const lastMemoryCountRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -212,6 +216,7 @@ export default function App() {
         setMessages((previous) =>
           mergeMessages(previous, [...history, ...proactiveMessages([], proactive)]),
         );
+        lastMemoryCountRef.current = history.length;
         setHistoryLoaded(true);
       },
     );
@@ -237,6 +242,27 @@ export default function App() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [messages, streaming, ready, historyLoaded]);
+
+  // 每 8 条普通消息整理一次记忆；失败静默，不打断聊天。
+  useEffect(() => {
+    if (!ready || streaming || !settings?.memoryEnabled) return;
+    const chat = messages.filter(
+      (message) => !message.proactive && !message.content.startsWith('[错误]'),
+    );
+    if (chat.length - lastMemoryCountRef.current < 8) return;
+    lastMemoryCountRef.current = chat.length;
+    const timer = window.setTimeout(() => {
+      void window.lab
+        .extractMemory({ messages: chat.slice(-12) })
+        .then((result) => {
+          if (result.added > 0) setNotice(`记忆收件箱 +${result.added}，去设置 → 记忆看看。`);
+        })
+        .catch(() => {
+          // 记忆整理失败不影响聊天；下次再试。
+        });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [messages, streaming, ready, settings?.memoryEnabled]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });

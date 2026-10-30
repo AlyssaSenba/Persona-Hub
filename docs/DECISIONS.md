@@ -561,3 +561,19 @@
 - 理由：TF-GRPO 的组内优势需要“一赢一输”；只有“不像”是单边负反馈，整理出来的经验容易泛。用户二选一是最可靠的 gold label，也正好回答“用户决定 pass/fail”。
 - 替代：只记单条像/不像（信号弱）；让模型自己判哪版更好（v1b/v1c 已证明 LLM pairwise 不稳）；直接上完整多候选 + 裁判（成本高、还没接 UI）。
 - 后果：每次“不像”多 1 次生成（¥0.01 量级）；A/B 弹窗是新的交互；pair 数据还没跑真实整理，winner/loser 也还没进 `win/harm` 计数。
+
+## D070 记忆 M0：Markdown 原子卡片 + node:sqlite FTS5 + 收件箱
+
+- 状态：accepted（2026-10-30，已实现）
+- 决定：`memory/cards/<id>.md` 一条记忆一张卡（frontmatter + 正文，Markdown 真相源）；`memory.sqlite` 用 Node 内置 `node:sqlite` + FTS5 做索引，可随时从 Markdown 重建。中文用应用层“单字 + 相邻 bigram”写入 `tokens`，查询 bigram `AND` + `bm25()`。每 8 条普通消息自动整理 + 设置手动“整理记忆”；normal 高置信自动 active，core/sensitive/r18/推断/低置信进 candidate；收下后才注入。
+- 理由：`node:sqlite` 免原生依赖、打包 Node 24 已验证；FTS5 可用，但裸 `unicode61`/`trigram` 不适合中文，bigram 方案 1/2/3+ 字均命中。原子卡片便于用户直接改 Markdown，也符合 A-Mem 的卡片思路；M0 不一次上 L1/L3/链接。
+- 替代：`better-sqlite3`（原生依赖/打包风险）；JSONL + LIKE（无排序/索引）；每轮写记忆（成本/噪声高）；一次上完整 G-Memory 三层图（过度设计）。
+- 后果：M0 只做 core/semantic/sensitive + 收件箱 + 检索注入；L1 情节、L3 洞见、1 跳链接、睡眠整理留 M1；不回溯旧 `chat.json`；`remember` 立即抽取还没做。
+
+## D071 R18 模式：显式开关 + 18+ 确认 + 硬边界
+
+- 状态：accepted（2026-10-30，已实现基础门控）
+- 决定：`LabSettings` 增加 `r18Enabled`（默认 false）和 `r18ConfirmedAt`；必须有确认时间才允许开启。关闭时：不生成、不主动提、不写性记忆、不检索；开启后允许露骨性描写，但仅限私密 1:1、成年、自愿；性记忆标 `sensitive + r18`，不普通检索。硬边界：未成年人、非自愿、亲属、真实人物、违法内容一律拒绝。
+- 理由：用户明确要求 R18 按钮 + 开启后放开露骨描写；同时必须把“关闭即隔离”和硬边界写死，不能靠模型自觉。
+- 替代：完全不改内容政策（R18 只做记忆开关）；只允许暗示/fade-to-black；用私密房间锁替代全局开关。
+- 后果：`CONTENT_POLICY.md` 增加 R18 例外条款；18+ 确认只做一次（用户选择，不要求二次确认）；实际聊天行为仍需在真实模型上回归；未成年人/非自愿等硬边界优先于 R18。

@@ -4,6 +4,7 @@ import { familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
 import type { ThemeSettings } from '../theme';
 import { AppearanceSettings } from './AppearanceSettings';
 import { LearningSettings } from './LearningSettings';
+import { MemorySettings } from './MemorySettings';
 import { WeatherSettings } from './WeatherSettings';
 
 interface Props {
@@ -32,6 +33,7 @@ type Section =
   | 'appearance'
   | 'patches'
   | 'learning'
+  | 'memory'
   | 'debug'
   | 'files';
 
@@ -43,6 +45,7 @@ const NAV: Array<{ id: Section; label: string; hint: string }> = [
   { id: 'appearance', label: '外观', hint: '主题色、亮/暗' },
   { id: 'patches', label: 'persona patch', hint: '生效与停用' },
   { id: 'learning', label: '磨合', hint: '经验收件箱' },
+  { id: 'memory', label: '记忆', hint: '收件箱/浏览' },
   { id: 'debug', label: '调试', hint: '安全词' },
   { id: 'files', label: '文件', hint: '数据路径' },
 ];
@@ -369,6 +372,10 @@ export function SettingsModal(props: Props) {
             ) : null}
 
             {active === 'learning' ? <LearningSettings /> : null}
+
+            {active === 'memory' ? (
+              <MemorySettings form={form} onFormChange={props.onFormChange} />
+            ) : null}
 
             {active === 'debug' ? (
               <section className="form-section">

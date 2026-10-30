@@ -3,6 +3,18 @@
 > 目标：让 AI 真的“记得你”，但不 creepy、不失控、不把错误记忆当成事实。
 > 原则：**Markdown 是真相源，SQLite 只是索引；用户拥有最终解释权。**
 
+## 0. M0 实现（2026-10-30）
+
+> 下文是目标设计；当前 M0 先落地了“卡片 + 收件箱 + FTS5 + core/semantic/sensitive”。
+
+- 存储：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文）+ `memory.sqlite`（`node:sqlite` + FTS5，可重建）。
+- 中文检索：应用层“单字 + 相邻 bigram”写入 `memory_fts.tokens`；查询 bigram `AND` + `bm25()`。`unicode61`/`trigram` 不裸用。
+- 范围：core / semantic / sensitive；L1 情节、L3 洞见、1 跳链接、睡眠整理留 M1。
+- 生效：normal 高置信自动 active；core/sensitive/r18/推断/低置信进 candidate，收件箱收下才注入。
+- R18：默认关闭；18+ 确认后开启；关闭时不生成/不提/不写性记忆/不检索；性记忆 `sensitive + r18`，不普通检索。
+- 自动：每 8 条普通消息整理一次 + 手动“整理记忆”；不回溯旧 chat.json。
+- 注入：core 每轮精简 + FTS5 top 3–6 条；candidate/archived/hidden/sensitive/r18 不进普通检索。
+
 ## 1. 目标与非目标
 
 ### 目标
