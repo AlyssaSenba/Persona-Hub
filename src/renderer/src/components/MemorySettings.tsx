@@ -29,7 +29,7 @@ function meta(card: MemoryCard): string {
     KIND_LABEL[card.kind],
     `置信度 ${card.confidence.toFixed(1)}`,
   ];
-  if (card.sensitivity !== 'normal') bits.push(card.sensitivity);
+  if (card.sensitivity !== 'normal') bits.push('敏感（不普通检索）');
   if (card.r18) bits.push('R18');
   if (card.visibility === 'hidden') bits.push('不被看见');
   return bits.join(' · ');
@@ -231,7 +231,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
         <span>R18 模式（性内容）</span>
       </label>
       <p className="hint">
-        关闭时：不生成、不主动提、不写性记忆、不检索。开启后性记忆只标 sensitive + R18，不进普通检索；仅限私密、成年、自愿。
+        关闭时：不生成、不主动提、不写性记忆、不检索；亲吻/拥抱等非露骨亲密不算性内容，仍可能继续。开启后性记忆只标 sensitive + R18，不进普通检索；仅限私密、成年、自愿。开关改动需点底部“保存”才生效。
       </p>
 
       <div className="inline-row">
