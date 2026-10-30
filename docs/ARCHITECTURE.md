@@ -1,6 +1,6 @@
 # ARCHITECTURE — AI伙伴
 
-> 本文分两部分：**第一部分是当前已实现的 P0.5 人设调试器（以源码为准）**；**第二部分是 P1 及以后的规划设计（尚未实现）**。桌面壳已选用 Tauri 2（见 [DECISIONS](DECISIONS.md) D051），发布版内置 Node sidecar（D052）。
+> 本文分两部分：**第一部分是当前已实现的 P0.5 人设调试器 + 记忆 M0/M1 内核（以源码为准）**；**第二部分是 P1 及以后的规划设计（记忆已部分实现，其余尚未实现）**。桌面壳已选用 Tauri 2（见 [DECISIONS](DECISIONS.md) D051），发布版内置 Node sidecar（D052）。
 
 # 第一部分：当前实现（P0.5 人设调试器）
 
@@ -200,7 +200,7 @@ out/                       构建产物（git 忽略）
 
 ---
 
-# 第二部分：规划设计（P1 及以后，尚未实现）
+# 第二部分：规划设计（P1 及以后；记忆 M0/M1 已实现，其余待做）
 
 > 以下为完整 app 的目标设计。技术选型除 React + TypeScript、Markdown + SQLite、DeepSeek、Tauri 2 外**均未锁定**；SQLite 驱动（原生 / WASM / `node:sqlite`）、UI 库、校验库等在搭 P1 骨架时先做最小验证再定。目录与模块名只是目标结构。
 

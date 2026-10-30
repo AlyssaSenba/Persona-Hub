@@ -3,9 +3,9 @@
 > 目标：让 AI 真的“记得你”，但不 creepy、不失控、不把错误记忆当成事实。
 > 原则：**Markdown 是真相源，SQLite 只是索引；用户拥有最终解释权。**
 
-## 0. M0 实现（2026-10-30）
+## 0. M0/M1 实现（2026-10-30）
 
-> 下文是目标设计；当前 M0 先落地了“卡片 + 收件箱 + FTS5 + core/semantic/sensitive”。
+> 下文是目标设计；当前 M0 落地“卡片 + 收件箱 + FTS5 + core/semantic/sensitive”，M1 落地“namespace + outbox + MemoryClient + demo 模块”。
 
 - 存储：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文）+ `memory.sqlite`（`node:sqlite` + FTS5，可重建）。
 - 中文检索：应用层“单字 + 相邻 bigram”写入 `memory_fts.tokens`；查询 bigram `AND` + `bm25()`。`unicode61`/`trigram` 不裸用。

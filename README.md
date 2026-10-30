@@ -12,9 +12,9 @@
 - 已实现：天气/饭点/网络主动消息走同一条通道；桌宠气泡（主窗口打开时不弹，避免盖住页面）；聊天里说“30 分钟后提醒我喝水”会由应用安排一条定时消息，到点冒泡/进聊天记录；`天气`、`开始专注`、`记忆` 快捷词。
 - 已实现：磨合（Phase 0）——设置 → 调试 → 打开“调试版本”后，AI 消息可点“像/一般/不像”（不像可加原因/改写；提交后会再生成一版，匿名 A/B）；设置 → 磨合手动“整理经验”，候选经你收下才注入；学习时刻默认 90 天清理，敏感内容不落盘。
 - 已实现：聊天记录刷新后还在（本地 `chat.json`，最多 200 条；主动消息另存，按时间合并）。
-- 已实现：记忆 M0（`memory/cards/` Markdown 卡片 + `memory.sqlite` FTS5 索引；收件箱收下才注入；sensitive/R18 过滤；R18 默认关闭）。
+- 已实现：记忆 M0 + M1 内核（`memory/cards/` Markdown 卡片 + `memory.sqlite` FTS5 索引；收件箱收下才注入；sensitive/R18 过滤；R18 默认关闭；namespace + `memory_events` outbox + `MemoryClient` + demo 模块）。
 - 已实现：设置页左模块/右详情；亮/暗主题 + 6 个预设主色，即时预览、本地记住。
-- 未实现：记忆、日程、专注、外语、心理、游戏等完整模块。
+- 未实现：日程、专注、外语、心理、技能、游戏等完整模块；记忆只到 M1 内核，L1 情节/L3 洞见/1 跳链接/睡眠整理还没做。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
 
 - 原始需求：见根目录 `初步要求.txt`
@@ -101,7 +101,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 - 关系选“家人”后，可以再设“他该叫你什么”（按性别给选项；性别不填或“无性别”时给全部）。它只改称呼，不改关系。
 - 接真实模型（推荐）：浏览器版把 `DEEPSEEK_API_KEY=...` 写进根目录 `.env`；桌面发布版写进 `%LOCALAPPDATA%\PersonaHub\data\.env`。服务端每次请求实时读取，改完不用重启；`.env` 已 gitignore。也可以设置页临时填 Key（仅本次 Node 内存），`.env` 优先。
 - 调人设：点“调试人设”，或按 `Ctrl+Shift+D`；也可以设置一个安全词，在聊天里输入它打开。
-- 当前范围：只调聊天语气/称呼/情绪/主动性；没有记忆、日程、专注等模块。
+- 当前范围：聊天/人设/磨合/记忆 M0 + M1 内核已做；日程、专注、外语、心理咨询、技能、游戏还没做。
 
 ## 这是什么
 
@@ -211,7 +211,7 @@ PersonaHub/
 
 `data/persona.md` 是首次运行从包内复制出来的可编辑副本；改它下一轮生效。`data/config/` 和 `data/.env` 同理，不会回写仓库。天气城市/饭点在 `data/config/preferences.json`，天气缓存 `data/cache/weather.json`，主动消息 `data/proactive.json`，用户定时消息 `data/scheduled.json`。
 
-P1+ 计划再增加 `data/`（SQLite）、`memory/`（Markdown 长期记忆）、`backups/`。
+当前已有 `memory/`（Markdown 卡片）+ `memory.sqlite`（FTS5 + outbox）；P1+ 再增加模块状态表、`backups/`、导出/清空。
 `config/`、`data/`、`memory/`、`learning/`、`chat.json`、`backups/`、`out/`、`.env` 已在 `.gitignore` 中排除，避免隐私进入 Git。
 
 ## 成本
