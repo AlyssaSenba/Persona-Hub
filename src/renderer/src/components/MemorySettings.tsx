@@ -1,0 +1,330 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import type { LabSettings, MemoryCard, MemorySnapshot } from '@shared/types';
+
+interface Props {
+  form: LabSettings;
+  onFormChange: (patch: Partial<LabSettings>) => void;
+}
+
+const LAYER_LABEL: Record<MemoryCard['layer'], string> = {
+  core: '核心',
+  episodic: '情节',
+  semantic: '事实',
+  sensitive: '敏感',
+};
+
+const KIND_LABEL: Record<MemoryCard['kind'], string> = {
+  relationship: '关系',
+  preference: '偏好',
+  fact: '事实',
+  habit: '习惯',
+  boundary: '边界',
+  goal: '目标',
+};
+
+function meta(card: MemoryCard): string {
+  const bits = [
+    LAYER_LABEL[card.layer],
+    KIND_LABEL[card.kind],
+    `置信度 ${card.confidence.toFixed(1)}`,
+  ];
+  if (card.sensitivity !== 'normal') bits.push(card.sensitivity);
+  if (card.r18) bits.push('R18');
+  if (card.visibility === 'hidden') bits.push('不被看见');
+  return bits.join(' · ');
+}
+
+export function MemorySettings({ form, onFormChange }: Props) {
+  const [snapshot, setSnapshot] = useState<MemorySnapshot | null>(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
+
+  function load(): void {
+    setBusy('load');
+    setError('');
+    window.lab
+      .getMemory()
+      .then((next) => setSnapshot(next))
+      .catch((reason: unknown) => {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      })
+      .finally(() => setBusy(''));
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function extract(): Promise<void> {
+    setBusy('extract');
+    setError('');
+    setNotice('');
+    try {
+      const result = await window.lab.extractMemory({});
+      setNotice(result.message);
+      setSnapshot(await window.lab.getMemory());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function rebuild(): Promise<void> {
+    setBusy('rebuild');
+    setError('');
+    setNotice('');
+    try {
+      setSnapshot(await window.lab.rebuildMemory());
+      setNotice('已按 Markdown 重建索引。');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function update(
+    card: MemoryCard,
+    action: 'approve' | 'reject' | 'archive' | 'delete',
+  ): Promise<void> {
+    setBusy(card.id);
+    setError('');
+    setNotice('');
+    try {
+      setSnapshot(await window.lab.updateMemory({ id: card.id, action }));
+      setNotice(
+        action === 'approve'
+          ? '已收下；下一轮会按需注入。'
+          : action === 'delete'
+            ? '已删除（Markdown 和索引一起删）。'
+            : '已归档；不再注入，文件还在。',
+      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function saveEdit(card: MemoryCard): Promise<void> {
+    const text = editText.trim();
+    if (!text) return;
+    setBusy(card.id);
+    setError('');
+    setNotice('');
+    try {
+      setSnapshot(await window.lab.updateMemory({ id: card.id, action: 'edit', text }));
+      setEditingId(null);
+      setEditText('');
+      setNotice('已修改；下一轮生效。');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function renderCard(card: MemoryCard, actions: ReactNode): ReactNode {
+    return (
+      <div className="patch-row" key={card.id}>
+        <div>
+          {editingId === card.id ? (
+            <div className="inline-row">
+              <input
+                value={editText}
+                onChange={(event) => setEditText(event.target.value)}
+                maxLength={120}
+                aria-label="修改记忆"
+              />
+              <button
+                type="button"
+                className="primary small"
+                disabled={busy === card.id}
+                onClick={() => void saveEdit(card)}
+              >
+                保存
+              </button>
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => {
+                  setEditingId(null);
+                  setEditText('');
+                }}
+              >
+                取消
+              </button>
+            </div>
+          ) : (
+            <>
+              <strong>{card.text}</strong>
+              <p>{meta(card)}</p>
+              {card.context ? <p className="hint">上下文：{card.context}</p> : null}
+            </>
+          )}
+        </div>
+        {editingId === card.id ? null : <div className="inline-row">{actions}</div>}
+      </div>
+    );
+  }
+
+  const candidates = snapshot?.cards.filter((card) => card.status === 'candidate') ?? [];
+  const active = snapshot?.cards.filter((card) => card.status === 'active') ?? [];
+
+  return (
+    <section className="form-section">
+      <h3>记忆</h3>
+      <p className="hint">
+        记忆是“关于你的事实/偏好/边界”，和聊天记录、磨合经验分开。Markdown 是真相源，SQLite 只是索引；收件箱里收下才注入。
+      </p>
+
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={form.memoryEnabled}
+          onChange={(event) => onFormChange({ memoryEnabled: event.target.checked })}
+        />
+        <span>启用记忆（5–10 轮批处理 + 明确“记住”）</span>
+      </label>
+
+      <h4>R18</h4>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={Boolean(form.r18ConfirmedAt)}
+          onChange={(event) =>
+            onFormChange({
+              r18ConfirmedAt: event.target.checked ? new Date().toISOString() : '',
+              r18Enabled: event.target.checked ? form.r18Enabled : false,
+            })
+          }
+        />
+        <span>我已满 18 岁，且只在私密、成年、自愿的前提下使用 R18</span>
+      </label>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={form.r18Enabled}
+          disabled={!form.r18ConfirmedAt}
+          onChange={(event) => onFormChange({ r18Enabled: event.target.checked })}
+        />
+        <span>R18 模式（性内容）</span>
+      </label>
+      <p className="hint">
+        关闭时：不生成、不主动提、不写性记忆、不检索。开启后性记忆只标 sensitive + R18，不进普通检索；仅限私密、成年、自愿。
+      </p>
+
+      <div className="inline-row">
+        <span className="muted">
+          收件箱 {snapshot?.inboxCount ?? 0} 条 · 已生效 {snapshot?.activeCount ?? 0} 条
+        </span>
+        <button
+          type="button"
+          className="primary small"
+          disabled={busy === 'extract' || busy === 'load' || !form.memoryEnabled}
+          onClick={() => void extract()}
+        >
+          {busy === 'extract' ? '整理中…' : '整理记忆'}
+        </button>
+        <button
+          type="button"
+          className="ghost small"
+          disabled={busy === 'rebuild'}
+          onClick={() => void rebuild()}
+        >
+          重新索引
+        </button>
+      </div>
+      {error ? <div className="inline-error">{error}</div> : null}
+      {notice ? <div className="notice-line">{notice}</div> : null}
+
+      <h4>收件箱（未生效）</h4>
+      {!form.memoryEnabled ? (
+        <p className="hint">记忆已关闭；打开后才会抽取和注入。</p>
+      ) : candidates.length ? (
+        <div className="patch-list">
+          {candidates.map((card) =>
+            renderCard(
+              card,
+              <>
+                <button
+                  type="button"
+                  className="primary small"
+                  disabled={busy === card.id}
+                  onClick={() => void update(card, 'approve')}
+                >
+                  收下
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => {
+                    setEditingId(card.id);
+                    setEditText(card.text);
+                  }}
+                >
+                  改一下
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={busy === card.id}
+                  onClick={() => void update(card, 'reject')}
+                >
+                  不要
+                </button>
+              </>,
+            ),
+          )}
+        </div>
+      ) : (
+        <p className="hint">还没有候选。聊几句，点“整理记忆”；每 8 条普通消息也会自动整理一次。</p>
+      )}
+
+      <h4>已生效</h4>
+      {active.length ? (
+        <div className="patch-list">
+          {active.map((card) =>
+            renderCard(
+              card,
+              <>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => {
+                    setEditingId(card.id);
+                    setEditText(card.text);
+                  }}
+                >
+                  改一下
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={busy === card.id}
+                  onClick={() => void update(card, 'archive')}
+                >
+                  归档
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={busy === card.id}
+                  onClick={() => void update(card, 'delete')}
+                >
+                  删除
+                </button>
+              </>,
+            ),
+          )}
+        </div>
+      ) : (
+        <p className="hint">还没有生效的记忆。</p>
+      )}
+    </section>
+  );
+}

@@ -67,6 +67,12 @@ export interface LabSettings {
   demoMode: boolean;
   /** 调试版本：显示聊天里的“像/一般/不像”反馈按钮。关闭后只隐藏入口，已生效的磨合经验仍保留。 */
   feedbackEnabled: boolean;
+  /** 记忆层总开关；关闭后不抽取、不检索、不注入。 */
+  memoryEnabled: boolean;
+  /** R18 模式；默认关闭，必须先用 r18ConfirmedAt 做 18+ 确认。 */
+  r18Enabled: boolean;
+  /** 18+ 确认时间；空字符串表示未确认。 */
+  r18ConfirmedAt: string;
   activePatchIds: string[];
 }
 
@@ -311,6 +317,62 @@ export interface ExperienceUpdateInput {
   text?: string;
 }
 
+export type MemoryLayer = 'core' | 'episodic' | 'semantic' | 'sensitive';
+export type MemoryKind =
+  | 'relationship'
+  | 'preference'
+  | 'fact'
+  | 'habit'
+  | 'boundary'
+  | 'goal';
+export type MemoryStatus = 'active' | 'candidate' | 'archived';
+export type MemoryVisibility = 'visible' | 'hidden';
+export type MemorySensitivity = 'normal' | 'sensitive' | 'private';
+
+export interface MemoryCard {
+  id: string;
+  layer: MemoryLayer;
+  kind: MemoryKind;
+  text: string;
+  subject: 'user' | 'third_party' | 'shared';
+  tags: string[];
+  context: string;
+  confidence: number;
+  sourceRefs: string[];
+  visibility: MemoryVisibility;
+  sensitivity: MemorySensitivity;
+  r18: boolean;
+  status: MemoryStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemorySnapshot {
+  cards: MemoryCard[];
+  inboxCount: number;
+  activeCount: number;
+  lastExtractAt?: string;
+}
+
+export interface MemoryExtractInput {
+  messages?: ChatMessage[];
+  instruction?: string;
+}
+
+export interface MemoryExtractResult {
+  added: number;
+  cards: MemoryCard[];
+  message: string;
+}
+
+export interface MemoryUpdateInput {
+  id: string;
+  action: 'approve' | 'reject' | 'archive' | 'delete' | 'edit';
+  text?: string;
+  visibility?: MemoryVisibility;
+  sensitivity?: MemorySensitivity;
+}
+
 export interface LabApi {
   getSettings(): Promise<PublicSettings>;
   saveSettings(input: SettingsSaveInput): Promise<PublicSettings>;
@@ -346,6 +408,10 @@ export interface LabApi {
   onProactiveEvent(callback: (message: ProactiveMessage) => void): () => void;
   sendFeedback(input: FeedbackInput): Promise<FeedbackResult>;
   compareReply(input: CompareReplyInput): Promise<CompareReplyResult>;
+  getMemory(): Promise<MemorySnapshot>;
+  extractMemory(input: MemoryExtractInput): Promise<MemoryExtractResult>;
+  updateMemory(input: MemoryUpdateInput): Promise<MemorySnapshot>;
+  rebuildMemory(): Promise<MemorySnapshot>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;

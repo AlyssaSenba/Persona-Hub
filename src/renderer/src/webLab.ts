@@ -15,6 +15,10 @@ import type {
   LabApi,
   LearningConsolidateResult,
   LearningSnapshot,
+  MemoryExtractInput,
+  MemoryExtractResult,
+  MemorySnapshot,
+  MemoryUpdateInput,
   PersonaPatch,
   PersonaPatchProposal,
   PreviewResult,
@@ -243,6 +247,22 @@ export function createWebLab(): LabApi {
       request<LearningSnapshot>('/api/learning/update', {
         method: 'POST',
         body: JSON.stringify(input),
+      }),
+    getMemory: () => request<MemorySnapshot>('/api/memory'),
+    extractMemory: (input: MemoryExtractInput) =>
+      request<MemoryExtractResult>('/api/memory/extract', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateMemory: (input: MemoryUpdateInput) =>
+      request<MemorySnapshot>('/api/memory/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    rebuildMemory: () =>
+      request<MemorySnapshot>('/api/memory/rebuild', {
+        method: 'POST',
+        body: '{}',
       }),
   };
 }

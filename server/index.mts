@@ -15,6 +15,8 @@ import {
   type FamilyRole,
   type FeedbackInput,
   type CompareReplyInput,
+  type MemoryExtractInput,
+  type MemoryUpdateInput,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
@@ -36,6 +38,7 @@ import { startScheduler } from './scheduler.ts';
 import { startNetworkMonitor } from './network.ts';
 import { ScheduledStore, handleSchedulingMessage, startScheduledMessages } from './scheduled.ts';
 import { LearningStore, consolidateLearning, isSensitiveFeedback } from './learning.ts';
+import { MemoryStore, buildMemoryExtractionPrompt, parseMemoryExtraction } from './memory.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -61,6 +64,7 @@ const PARENT_PID = Number(process.env.PERSONA_PARENT_PID) || 0;
 const proactiveStore = new ProactiveStore(path.join(DATA_DIR, 'proactive.json'));
 const scheduledStore = new ScheduledStore(path.join(DATA_DIR, 'scheduled.json'));
 const learningStore = new LearningStore(LEARNING_DIR);
+const memoryStore = new MemoryStore(DATA_DIR);
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -77,6 +81,9 @@ const DEFAULT_SETTINGS: LabSettings = {
   safeWord: '',
   demoMode: true,
   feedbackEnabled: false,
+  memoryEnabled: true,
+  r18Enabled: false,
+  r18ConfirmedAt: '',
   activePatchIds: [],
 };
 
@@ -106,6 +113,7 @@ function clampText(value: unknown, maxLength: number): string {
 }
 
 let apiKey: string | null = null;
+let extractingMemory = false;
 const controllers = new Map<string, AbortController>();
 
 function readEnvApiKey(): string | null {
@@ -210,6 +218,9 @@ function loadSettings(): LabSettings {
     familyRole: normalizeFamilyRole(raw.familyRole, userGender),
     familyAddress: clampText(raw.familyAddress, 12),
     feedbackEnabled: Boolean(raw.feedbackEnabled),
+    memoryEnabled: raw.memoryEnabled === undefined ? true : Boolean(raw.memoryEnabled),
+    r18ConfirmedAt: clampText(raw.r18ConfirmedAt, 40),
+    r18Enabled: Boolean(raw.r18Enabled) && Boolean(clampText(raw.r18ConfirmedAt, 40)),
     activePatchIds: Array.isArray(raw.activePatchIds) ? raw.activePatchIds : [],
   };
 }
@@ -233,6 +244,11 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
     safeWord: String(input.safeWord ?? current.safeWord).trim(),
     demoMode: Boolean(input.demoMode),
     feedbackEnabled: Boolean(input.feedbackEnabled ?? current.feedbackEnabled),
+    memoryEnabled: Boolean(input.memoryEnabled ?? current.memoryEnabled),
+    r18ConfirmedAt: String(input.r18ConfirmedAt ?? current.r18ConfirmedAt).slice(0, 40),
+    r18Enabled:
+      Boolean(input.r18Enabled ?? current.r18Enabled) &&
+      Boolean(input.r18ConfirmedAt ?? current.r18ConfirmedAt),
     activePatchIds: current.activePatchIds,
   };
   if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
@@ -579,6 +595,9 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
       const experienceLines = learningStore
         .activeExperiences(5)
         .map((experience) => experience.text);
+      const memoryLines = settings.memoryEnabled
+        ? memoryStore.promptLines(input.text, settings)
+        : [];
       const messages = [
         {
           role: 'system',
@@ -589,6 +608,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
             topicHint,
             weatherLines,
             experienceLines,
+            memoryLines,
           ),
         },
         ...toHistory(input.history),
@@ -797,6 +817,96 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       return;
     }
     json(res, 200, { alternative: alternative.trim() });
+    return;
+  }
+  if (method === 'GET' && p === '/api/memory') {
+    json(res, 200, memoryStore.snapshot());
+    return;
+  }
+  if (method === 'POST' && p === '/api/memory/rebuild') {
+    json(res, 200, memoryStore.rebuild());
+    return;
+  }
+  if (method === 'POST' && p === '/api/memory/update') {
+    const input = (await readBody(req)) as MemoryUpdateInput;
+    try {
+      json(
+        res,
+        200,
+        memoryStore.updateCard(input.id, input.action, {
+          text: input.text,
+          visibility: input.visibility,
+          sensitivity: input.sensitivity,
+        }),
+      );
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/memory/extract') {
+    const input = (await readBody(req)) as MemoryExtractInput;
+    const settings = loadSettings();
+    if (!settings.memoryEnabled) {
+      json(res, 400, { error: '记忆已关闭；先在设置 → 记忆里打开。' });
+      return;
+    }
+    const key = resolveApiKey().key;
+    if (!key || settings.demoMode) {
+      json(res, 400, { error: '需要真实 API Key 才能整理记忆。' });
+      return;
+    }
+    if (extractingMemory) {
+      json(res, 409, { error: '正在整理记忆，稍后再试。' });
+      return;
+    }
+    const supplied = Array.isArray(input.messages) ? input.messages : [];
+    const messages = (
+      supplied.length ? supplied : loadChatHistory().slice(-12)
+    ).filter(
+      (message) =>
+        message &&
+        (message.role === 'user' || message.role === 'assistant') &&
+        Boolean(message.content) &&
+        !message.proactive &&
+        !message.content.startsWith('[错误]'),
+    );
+    if (!input.instruction && messages.length < 2) {
+      json(res, 200, { added: 0, cards: [], message: '还没有足够聊天可以整理。' });
+      return;
+    }
+    extractingMemory = true;
+    try {
+      const existing = memoryStore.listCards();
+      const raw = await completeDeepSeek(
+        key,
+        [
+          { role: 'system', content: '你是严格的记忆整理器。只输出 JSON。' },
+          {
+            role: 'user',
+            content: buildMemoryExtractionPrompt({
+              messages,
+              existing,
+              settings,
+              instruction: input.instruction,
+            }),
+          },
+        ],
+        { jsonMode: true, maxTokens: 1200, temperature: 0.2 },
+      );
+      const parsed = parseMemoryExtraction(raw, messages, existing, settings);
+      const added = parsed
+        .filter((card) => !memoryStore.hasDuplicate(card.text))
+        .map((card) => memoryStore.addCard(card));
+      memoryStore.setLastExtractAt(new Date().toISOString());
+      json(res, 200, {
+        added: added.length,
+        cards: added,
+        message: added.length ? `新增 ${added.length} 条记忆。` : '这次没有新的记忆。',
+      });
+    } finally {
+      extractingMemory = false;
+    }
     return;
   }
   if (method === 'POST' && p === '/api/learning/update') {

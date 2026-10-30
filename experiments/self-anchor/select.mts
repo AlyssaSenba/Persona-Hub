@@ -93,6 +93,9 @@ const SETTINGS: LabSettings = {
   safeWord: '',
   demoMode: false,
   feedbackEnabled: false,
+  memoryEnabled: true,
+  r18Enabled: false,
+  r18ConfirmedAt: '',
   activePatchIds: [],
 };
 

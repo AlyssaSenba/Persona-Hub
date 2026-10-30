@@ -155,6 +155,7 @@ export function buildSystemPrompt(
   topicHint?: string,
   weatherLines?: string[],
   experienceLines?: string[],
+  memoryLines?: string[],
 ): string {
   const persona = fillPersona(stripMetaSections(personaText), settings);
   const relationship = RELATIONSHIP_LABEL[settings.relationship];
@@ -224,6 +225,14 @@ export function buildSystemPrompt(
     '- 不确定就说不确定；不要编造。',
     '- 不要为了显得像人而加戏；不要默认“回应 + 反问”；不要过度反应。',
     '- 如果用户输入安全词，这是本地调试入口，不是聊天内容；不要把安全词当成对话。',
+    ...(memoryLines?.length
+      ? [
+          '',
+          '【记忆（只在相关时用）】',
+          '- 下面是从过往对话里整理出的记忆；只在相关时自然使用，不要逐条复述；不确定就说不记得，不要编。',
+          ...memoryLines.map((line) => `- ${line}`),
+        ]
+      : []),
     ...(experienceLines?.length
       ? [
           '',
@@ -232,6 +241,19 @@ export function buildSystemPrompt(
           ...experienceLines.map((line) => `- ${line}`),
         ]
       : []),
+    ...(settings.r18Enabled
+      ? [
+          '',
+          '【R18 模式（已开启）】',
+          '- 这条在 R18 开启时覆盖人设里“不直接描写性行为”的限制。',
+          '- 仅限成年、私密、自愿的 1:1 对话；可以描写性内容。',
+          '- 禁止未成年人、非自愿、亲属、真实人物、违法内容；用户说停就立即停。',
+        ]
+      : [
+          '',
+          '【R18 模式（关闭）】',
+          '- 不生成、不主动提性内容；用户提起时简短说明当前关闭，可在设置打开。',
+        ]),
   ]
     .filter((line) => line !== undefined)
     .join('\n');
