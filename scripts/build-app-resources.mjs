@@ -16,6 +16,12 @@ copyDir(path.join('src', 'shared'), path.join('src', 'shared'));
 copyDir(path.join('out', 'renderer'), 'renderer');
 copyFileSync(persona, path.join(appDir, 'persona.md'));
 
+// server/calendar-store.ts 运行时需要 rrule（+ tslib）；sidecar 没有仓库根
+// node_modules，所以把这两个包一起放进发布资源。
+mkdirSync(path.join(appDir, 'node_modules'), { recursive: true });
+copyDir(path.join('node_modules', 'rrule'), path.join('node_modules', 'rrule'));
+copyDir(path.join('node_modules', 'tslib'), path.join('node_modules', 'tslib'));
+
 // 复制 npm 正在使用的 Node，保证 sidecar 和开发时版本一致。
 const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';
 copyFileSync(process.execPath, path.join(appDir, nodeName));

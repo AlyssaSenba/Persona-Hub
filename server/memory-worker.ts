@@ -3,6 +3,7 @@ import type { MemoryStore } from './memory.ts';
 import { demoModule } from './modules/demo.ts';
 import { focusModule } from './modules/focus.ts';
 import { scheduleModule } from './modules/schedule.ts';
+import { calendarModule } from './modules/calendar.ts';
 import { FOCUS_CARD_MIN_SEC } from './focus-store.ts';
 
 function payloadOf(event: MemoryEvent): Record<string, unknown> {
@@ -94,6 +95,59 @@ function processEvent(store: MemoryStore, event: MemoryEvent): void {
       subject: 'user',
       tags: ['task', 'schedule'],
       context: '来自日程模块的完成记录',
+      confidence: 0.9,
+      sourceRefs: [event.id],
+      visibility: 'visible',
+      sensitivity: 'normal',
+      r18: false,
+      status: 'candidate',
+    });
+    return;
+  }
+
+  if (event.module === calendarModule.id && event.kind === 'calendar.event.completed') {
+    const payload = payloadOf(event);
+    const title = String(payload.title ?? '').trim().slice(0, 120);
+    if (!title) return;
+    store.addCard({
+      namespace: calendarModule.namespace,
+      module: calendarModule.id,
+      room: calendarModule.rooms[0],
+      sharePolicy: calendarModule.defaultShare,
+      origin: event.id,
+      layer: 'episodic',
+      kind: 'fact',
+      text: `完成日程「${title}」。`,
+      subject: 'user',
+      tags: ['calendar', 'event'],
+      context: '来自日历模块的完成记录',
+      confidence: 0.9,
+      sourceRefs: [event.id],
+      visibility: 'visible',
+      sensitivity: 'normal',
+      r18: false,
+      status: 'candidate',
+    });
+    return;
+  }
+
+  if (event.module === calendarModule.id && event.kind === 'calendar.event.important') {
+    const payload = payloadOf(event);
+    const title = String(payload.title ?? '').trim().slice(0, 120);
+    if (!title) return;
+    const anniversary = payload.reason === 'anniversary';
+    store.addCard({
+      namespace: calendarModule.namespace,
+      module: calendarModule.id,
+      room: calendarModule.rooms[0],
+      sharePolicy: calendarModule.defaultShare,
+      origin: event.id,
+      layer: 'episodic',
+      kind: 'fact',
+      text: `${anniversary ? '纪念日' : '重要日程'}「${title}」。`,
+      subject: 'user',
+      tags: ['calendar', anniversary ? 'anniversary' : 'important'],
+      context: '来自日历模块的重要标记',
       confidence: 0.9,
       sourceRefs: [event.id],
       visibility: 'visible',

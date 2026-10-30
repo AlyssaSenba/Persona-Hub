@@ -1,5 +1,10 @@
 import type {
   AppPreferences,
+  CalendarCategory,
+  CalendarEvent,
+  CalendarEventInput,
+  CalendarEventUpdateInput,
+  CalendarSnapshot,
   ChatEvent,
   ChatHistoryResponse,
   ChatHistorySaveInput,
@@ -319,6 +324,30 @@ export function createWebLab(): LabApi {
       request<ScheduleSnapshot>('/api/schedule/delete', {
         method: 'POST',
         body: JSON.stringify({ id }),
+      }),
+    getCalendar: (start: string, end: string) =>
+      request<CalendarSnapshot>(
+        `/api/calendar?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
+      ),
+    createCalendarEvent: (input: CalendarEventInput) =>
+      request<CalendarEvent>('/api/calendar/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateCalendarEvent: (input: CalendarEventUpdateInput) =>
+      request<CalendarEvent>('/api/calendar/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteCalendarEvent: (id: string) =>
+      request<{ ok: boolean }>('/api/calendar/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    saveCalendarCategories: (categories: CalendarCategory[]) =>
+      request<CalendarCategory[]>('/api/calendar/categories', {
+        method: 'POST',
+        body: JSON.stringify({ categories }),
       }),
   };
 }
