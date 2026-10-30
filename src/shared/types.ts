@@ -500,6 +500,72 @@ export interface ScheduleSnapshot {
   serverNow: string;
 }
 
+export type CalendarStatus = 'planned' | 'done' | 'cancelled';
+export type CalendarRecurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+
+export interface CalendarCategory {
+  id: string;
+  label: string;
+  color: string;
+  sort: number;
+}
+
+export interface CalendarEvent {
+  id: string;
+  masterId: string;
+  title: string;
+  notes: string;
+  /** 定时事件为 ISO；全天事件为 YYYY-MM-DD。 */
+  startAt: string;
+  endAt: string;
+  /** 本次展开的实际时间（重复事件用；非重复事件与 startAt 相同）。 */
+  occurrenceStart: string;
+  occurrenceEnd: string;
+  allDay: boolean;
+  category: string;
+  status: CalendarStatus;
+  important: boolean;
+  recurrence: CalendarRecurrence;
+  rrule: string | null;
+  /** 重复结束日期；空表示一直重复。 */
+  recurrenceUntil: string | null;
+  remindStart: boolean;
+  remindBefore: number;
+  source: 'manual' | 'task';
+  taskId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CalendarSnapshot {
+  events: CalendarEvent[];
+  categories: CalendarCategory[];
+  start: string;
+  end: string;
+  serverNow: string;
+}
+
+export interface CalendarEventInput {
+  title: string;
+  notes?: string;
+  startAt: string;
+  endAt: string;
+  allDay?: boolean;
+  category?: string;
+  important?: boolean;
+  recurrence?: CalendarRecurrence;
+  /** 重复结束日期（YYYY-MM-DD，含当天）。 */
+  recurrenceUntil?: string | null;
+  remindStart?: boolean;
+  /** 提前多少分钟；0 表示不提前。 */
+  remindBefore?: number;
+}
+
+export interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
+  id: string;
+  status?: CalendarStatus;
+}
+
 export interface TaskCreateInput {
   title: string;
   notes?: string;
@@ -591,6 +657,11 @@ export interface LabApi {
   createTask(input: TaskCreateInput): Promise<ScheduleSnapshot>;
   updateTask(input: TaskUpdateInput): Promise<ScheduleSnapshot>;
   deleteTask(id: string): Promise<ScheduleSnapshot>;
+  getCalendar(start: string, end: string): Promise<CalendarSnapshot>;
+  createCalendarEvent(input: CalendarEventInput): Promise<CalendarEvent>;
+  updateCalendarEvent(input: CalendarEventUpdateInput): Promise<CalendarEvent>;
+  deleteCalendarEvent(id: string): Promise<{ ok: boolean }>;
+  saveCalendarCategories(categories: CalendarCategory[]): Promise<CalendarCategory[]>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;

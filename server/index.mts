@@ -15,6 +15,9 @@ import {
   type FamilyRole,
   type FeedbackInput,
   type CompareReplyInput,
+  type CalendarCategory,
+  type CalendarEventInput,
+  type CalendarEventUpdateInput,
   type FocusFinishInput,
   type FocusStartInput,
   type MemoryExtractInput,
@@ -53,9 +56,11 @@ import { MemoryClient } from './memory-client.ts';
 import { demoModule } from './modules/demo.ts';
 import { focusModule } from './modules/focus.ts';
 import { scheduleModule } from './modules/schedule.ts';
+import { calendarModule } from './modules/calendar.ts';
 import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore } from './focus-store.ts';
 import { ScheduleStore } from './schedule-store.ts';
+import { CalendarStore } from './calendar-store.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -85,7 +90,9 @@ const memoryStore = new MemoryStore(DATA_DIR);
 const demoMemoryClient = new MemoryClient(memoryStore, demoModule);
 const focusMemoryClient = new MemoryClient(memoryStore, focusModule);
 const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule);
+const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule);
 const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
+const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
@@ -93,8 +100,10 @@ const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
 memoryStore.registerModule(demoModule);
 memoryStore.registerModule(focusModule);
 memoryStore.registerModule(scheduleModule);
+memoryStore.registerModule(calendarModule);
 memoryStore.registerModuleState('focus', () => focusStore.contextLine());
 memoryStore.registerModuleState('schedule', () => scheduleStore.contextLine());
+memoryStore.registerModuleState('calendar', () => calendarStore.contextLine());
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -628,7 +637,11 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
       const memoryLines = settings.memoryEnabled
         ? memoryStore.promptLines(input.text, settings)
         : [];
-      const moduleLines = [...scheduleStore.summaryLines(), ...focusStore.summaryLines()];
+      const moduleLines = [
+        ...calendarStore.summaryLines(),
+        ...scheduleStore.summaryLines(),
+        ...focusStore.summaryLines(),
+      ];
       const messages = [
         {
           role: 'system',
@@ -979,6 +992,47 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, scheduleStore.snapshot());
     return;
   }
+  if (method === 'GET' && p === '/api/calendar') {
+    const now = Date.now();
+    const start = url.searchParams.get('start') ?? new Date(now - 45 * 86400000).toISOString();
+    const end = url.searchParams.get('end') ?? new Date(now + 45 * 86400000).toISOString();
+    json(res, 200, calendarStore.list(start, end));
+    return;
+  }
+  if (method === 'POST' && p === '/api/calendar/create') {
+    const input = (await readBody(req)) as CalendarEventInput;
+    try {
+      json(res, 200, calendarStore.create(input));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/calendar/update') {
+    const input = (await readBody(req)) as CalendarEventUpdateInput;
+    try {
+      json(res, 200, calendarStore.update(input));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/calendar/delete') {
+    const input = (await readBody(req)) as { id?: unknown };
+    const id = String(input.id ?? '');
+    if (!id) {
+      json(res, 400, { error: '缺少日程 id。' });
+      return;
+    }
+    calendarStore.remove(id);
+    json(res, 200, { ok: true });
+    return;
+  }
+  if (method === 'POST' && p === '/api/calendar/categories') {
+    const input = (await readBody(req)) as { categories?: CalendarCategory[] };
+    json(res, 200, calendarStore.saveCategories(Array.isArray(input.categories) ? input.categories : []));
+    return;
+  }
   if (method === 'POST' && p === '/api/memory/extract') {
     const input = (await readBody(req)) as MemoryExtractInput;
     const settings = loadSettings();
@@ -1255,3 +1309,14 @@ const taskTimer = setInterval(() => {
   }
 }, 15_000);
 taskTimer.unref();
+
+const calendarTimer = setInterval(() => {
+  try {
+    for (const item of calendarStore.takeDueReminders()) {
+      proactiveStore.append('reminder', calendarStore.reminderText(item.event, item.kind));
+    }
+  } catch {
+    // 日历提醒失败时静默，下一轮再试。
+  }
+}, 20_000);
+calendarTimer.unref();

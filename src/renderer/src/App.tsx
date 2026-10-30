@@ -19,7 +19,7 @@ import { SettingsModal, type SettingsSection } from './components/SettingsModal'
 import { DebugModal } from './components/DebugModal';
 import { CompareModal } from './components/CompareModal';
 import { FocusRoom } from './components/FocusRoom';
-import { ScheduleRoom } from './components/ScheduleRoom';
+import { CalendarRoom } from './components/CalendarRoom';
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
 type View = 'chat' | 'focus' | 'schedule';
@@ -795,7 +795,7 @@ export default function App() {
             aria-current={view === 'schedule' ? 'page' : undefined}
           >
             <span>日程</span>
-            <small>任务</small>
+            <small>日历</small>
           </button>
         </nav>
 
@@ -865,7 +865,7 @@ export default function App() {
                 ? '聊天是主页面；专注和日程是同一个他的房间。'
                 : view === 'focus'
                   ? '计时、绑定任务；结束后只提醒，不替你完成任务。'
-                  : '任务和到点提醒；聊天里不能静默建任务。'}
+                  : '日历、任务和到点提醒；聊天里不能静默建日程。'}
             </p>
           </div>
           <div className="topbar-right">
@@ -1042,7 +1042,7 @@ export default function App() {
         ) : view === 'focus' ? (
           <FocusRoom onNotice={setNotice} />
         ) : (
-          <ScheduleRoom onNotice={setNotice} />
+          <CalendarRoom onNotice={setNotice} />
         )}
       </main>
 
