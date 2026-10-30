@@ -188,7 +188,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
           checked={form.memoryEnabled}
           onChange={(event) => onFormChange({ memoryEnabled: event.target.checked })}
         />
-        <span>启用记忆（5–10 轮批处理 + 明确“记住”）</span>
+        <span>启用记忆（每 8 条普通消息自动整理）</span>
       </label>
 
       <h4>R18</h4>
