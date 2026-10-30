@@ -23,9 +23,10 @@ interface Props {
   onRevert: (patchId: string) => void;
   onActivate: (patchId: string) => void;
   onClose: () => void;
+  initialSection?: SettingsSection;
 }
 
-type Section =
+export type SettingsSection =
   | 'persona'
   | 'profile'
   | 'model'
@@ -37,7 +38,7 @@ type Section =
   | 'debug'
   | 'files';
 
-const NAV: Array<{ id: Section; label: string; hint: string }> = [
+const NAV: Array<{ id: SettingsSection; label: string; hint: string }> = [
   { id: 'persona', label: '人设', hint: '名字、关系、称呼' },
   { id: 'profile', label: '关于你', hint: '性别、所在地、注意事项' },
   { id: 'model', label: '模型', hint: 'Key、演示模式' },
@@ -52,7 +53,7 @@ const NAV: Array<{ id: Section; label: string; hint: string }> = [
 
 export function SettingsModal(props: Props) {
   const { settings, form, apiKeyInput, saving, personaPath, patches } = props;
-  const [active, setActive] = useState<Section>('persona');
+  const [active, setActive] = useState<SettingsSection>(props.initialSection ?? 'persona');
   const activePatches = patches.filter((patch) => patch.active);
   const inactivePatches = patches.filter((patch) => !patch.active);
 

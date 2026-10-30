@@ -202,6 +202,7 @@ export class MemoryStore {
   private readonly cardsDir: string;
   private readonly dbFile: string;
   private db: DatabaseSync;
+  private readonly moduleStateProviders = new Map<string, (room?: string) => string>();
 
   constructor(dataDir: string) {
     this.dir = path.join(dataDir, 'memory');
@@ -558,9 +559,40 @@ export class MemoryStore {
       globalProfile,
       roomMemory,
       crossRoomBrief: briefRows.map((row) => `${labels[row.kind] ?? row.kind} ${row.count} 次`),
-      moduleState: '',
+      moduleState: this.moduleStateProviders.get(input.module)?.(input.room) ?? '',
       totalBudget: 1200,
     };
+  }
+
+  /** 模块提供一段紧凑状态，进 contextPack 的 moduleState；不经过卡片。 */
+  registerModuleState(module: string, provider: (room?: string) => string): void {
+    this.moduleStateProviders.set(module, provider);
+  }
+
+  /** 模块状态表与 memory_events 共用连接，才能把“状态 + 事件”放进同一事务。 */
+  get connection(): DatabaseSync {
+    return this.db;
+  }
+
+  transaction<T>(run: () => T): T {
+    this.db.exec('begin immediate');
+    try {
+      const result = run();
+      this.db.exec('commit');
+      return result;
+    } catch (error) {
+      this.db.exec('rollback');
+      throw error;
+    }
+  }
+
+  registerModule(manifest: MemoryModuleManifest): void {
+    this.db
+      .prepare(
+        `insert into memory_modules(id, manifest_json, updated_at) values (?, ?, ?)
+         on conflict(id) do update set manifest_json=excluded.manifest_json, updated_at=excluded.updated_at`,
+      )
+      .run(manifest.id, JSON.stringify(manifest), new Date().toISOString());
   }
 
   promptLines(query: string, settings: LabSettings): string[] {

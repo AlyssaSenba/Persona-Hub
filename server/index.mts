@@ -15,9 +15,13 @@ import {
   type FamilyRole,
   type FeedbackInput,
   type CompareReplyInput,
+  type FocusFinishInput,
+  type FocusStartInput,
   type MemoryExtractInput,
   type MemoryUpdateInput,
   type MemoryContextInput,
+  type TaskCreateInput,
+  type TaskUpdateInput,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
@@ -42,7 +46,11 @@ import { LearningStore, consolidateLearning, isSensitiveFeedback } from './learn
 import { MemoryStore, buildMemoryExtractionPrompt, parseMemoryExtraction } from './memory.ts';
 import { MemoryClient } from './memory-client.ts';
 import { demoModule } from './modules/demo.ts';
+import { focusModule } from './modules/focus.ts';
+import { scheduleModule } from './modules/schedule.ts';
 import { startMemoryWorker } from './memory-worker.ts';
+import { FocusStore } from './focus-store.ts';
+import { ScheduleStore } from './schedule-store.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -70,6 +78,18 @@ const scheduledStore = new ScheduledStore(path.join(DATA_DIR, 'scheduled.json'))
 const learningStore = new LearningStore(LEARNING_DIR);
 const memoryStore = new MemoryStore(DATA_DIR);
 const demoMemoryClient = new MemoryClient(memoryStore, demoModule);
+const focusMemoryClient = new MemoryClient(memoryStore, focusModule);
+const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule);
+const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
+const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
+  const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
+  proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
+});
+memoryStore.registerModule(demoModule);
+memoryStore.registerModule(focusModule);
+memoryStore.registerModule(scheduleModule);
+memoryStore.registerModuleState('focus', () => focusStore.contextLine());
+memoryStore.registerModuleState('schedule', () => scheduleStore.contextLine());
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -603,6 +623,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
       const memoryLines = settings.memoryEnabled
         ? memoryStore.promptLines(input.text, settings)
         : [];
+      const moduleLines = [...scheduleStore.summaryLines(), ...focusStore.summaryLines()];
       const messages = [
         {
           role: 'system',
@@ -614,6 +635,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
             weatherLines,
             experienceLines,
             memoryLines,
+            moduleLines,
           ),
         },
         ...toHistory(input.history),
@@ -874,6 +896,84 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     }
     return;
   }
+  if (method === 'GET' && p === '/api/focus') {
+    json(res, 200, focusStore.state());
+    return;
+  }
+  if (method === 'POST' && p === '/api/focus/start') {
+    const input = (await readBody(req)) as FocusStartInput;
+    try {
+      const task = input.taskId ? scheduleStore.get(String(input.taskId)) : null;
+      if (input.taskId && (!task || task.status !== 'open')) {
+        json(res, 400, { error: '绑定的任务不存在或已经完成。' });
+        return;
+      }
+      json(res, 200, focusStore.start(input, task?.title));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/focus/pause') {
+    try {
+      json(res, 200, focusStore.pause());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/focus/resume') {
+    try {
+      json(res, 200, focusStore.resume());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/focus/finish') {
+    const input = (await readBody(req)) as FocusFinishInput;
+    try {
+      json(res, 200, focusStore.finish(input));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/schedule') {
+    json(res, 200, scheduleStore.snapshot());
+    return;
+  }
+  if (method === 'POST' && p === '/api/schedule/create') {
+    const input = (await readBody(req)) as TaskCreateInput;
+    try {
+      scheduleStore.create(input);
+      json(res, 200, scheduleStore.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/schedule/update') {
+    const input = (await readBody(req)) as TaskUpdateInput;
+    try {
+      scheduleStore.update(input);
+      json(res, 200, scheduleStore.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/schedule/delete') {
+    const input = (await readBody(req)) as { id?: unknown };
+    const id = String(input.id ?? '');
+    if (!id) {
+      json(res, 400, { error: '缺少任务 id。' });
+      return;
+    }
+    scheduleStore.remove(id);
+    json(res, 200, scheduleStore.snapshot());
+    return;
+  }
   if (method === 'POST' && p === '/api/memory/extract') {
     const input = (await readBody(req)) as MemoryExtractInput;
     const settings = loadSettings();
@@ -1112,3 +1212,23 @@ startNetworkMonitor({ configDir: CONFIG_DIR, store: proactiveStore });
 startScheduledMessages({ store: scheduledStore, proactive: proactiveStore });
 learningStore.prune();
 startMemoryWorker(memoryStore);
+
+const focusTimer = setInterval(() => {
+  try {
+    focusStore.tick();
+  } catch {
+    // 倒计时自动结束失败时保留会话，下一次 tick 再试。
+  }
+}, 5000);
+focusTimer.unref();
+
+const taskTimer = setInterval(() => {
+  try {
+    for (const task of scheduleStore.takeDueReminders()) {
+      proactiveStore.append('reminder', scheduleStore.reminderText(task));
+    }
+  } catch {
+    // 任务提醒失败时静默，下一轮再试。
+  }
+}, 15_000);
+taskTimer.unref();
