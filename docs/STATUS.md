@@ -2,7 +2,7 @@
 
 > 更新时间：2026-10-30（最新：专注 + 日程最小切片；下一步补模块探针、日程导入/重复与专注番茄循环）
 > 分支：`main`（本次改动为本地提交，尚未 push）
-> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；记忆 M0/M1 + 专注/日程最小切片已装进服务端
+> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；记忆 M0/M1 + 专注/日程最小切片已装进安装版
 
 ## 1. 已完成
 
@@ -116,6 +116,7 @@
 - 记忆 M0（2026-10-30）：`node:sqlite` 3.53.4 + FTS5 实测可用（打包 Node 24.21 同样支持）；中文 bigram 方案 1/2/3+ 字均命中，20k 插入约 386ms、100 查询约 1ms；临时 4215 真实 Key 抽取 2 条（1 条 semantic 自动生效、1 条 core 进收件箱）；`rebuild`/`approve`/`update` 往返通过；无头 Edge 确认设置 → 记忆页和 R18 复选框。
 - 记忆 M1（2026-10-30）：4216 demo 事件 → outbox → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；contextPack 隔离测试（global core/profile、rooms/focus、private/counseling 不串房）通过；M0 SQLite 复制后自动补 7 列；安装版重装后 8 条聊天、Key、设置和已有记忆卡片保留；无头 Edge 确认“验证模块接入”按钮和 namespace badge。
 - 专注 + 日程（2026-10-30，临时 4217 实例）：建任务 → 绑定 → 倒计时 start/pause/resume/finish 往返通过；`elapsedSec` 按绝对时间增长；强杀服务后重启，运行中的正计时会话仍在、elapsed 包含停机时间；倒计时到点 5 秒 tick 自动结束并写主动消息；10 秒以内结束不写主动消息；20 分钟会话（回填 running_since 模拟）生成 `rooms/focus` 候选，任务完成生成 `rooms/schedule` 候选，事件均 `done`；approve 后 focus contextPack 可见、chat 不可见；任务到点写 `reminder`，修改到期时间后 `reminded_at` 重置并能再次提醒；无头 Edge（CDP）确认房间栏、专注计时页、日程列表/编辑/新建、无日期任务自动切到“全部”。
+- 安装版（2026-10-30）：`tauri build --no-bundle` + `install-windows.ps1 -Launch` 后 sidecar 端口 23658；`GET /api/focus` 返回空状态、`GET /api/schedule` 返回 0 条、`/api/settings` 仍为 Owl/真实 Key、`/api/memory` 保留 2 张卡片（1 张收件箱）；说明新模块表已建、旧数据未被覆盖。
 
 ### 1.5 Tauri / WebView2 启动问题排查（2026-10-28，结论已更正）
 
@@ -148,6 +149,7 @@
 - 记忆接入：`focus.completed` / `task.completed` 事件与模块状态同事务写 `memory_events`；worker 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 的候选卡片。专注不足 10 分钟只记事件、不生成卡片；任务完成会写卡片。
 - contextPack：`MemoryStore.registerModuleState` 让 `contextPack.moduleState` 返回“今天专注/待办”摘要；聊天提示词新增【今天的状态（只作背景）】，明确不能替用户建任务、开始/结束计时。
 - UI：左侧新增“对话 / 专注 / 日程”房间栏；`FocusRoom`、`ScheduleRoom` 组件；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
+- 安装版：已重新 `npm run tauri build -- --no-bundle` 并跑 `scripts/install-windows.ps1 -Launch`；安装版 sidecar 的 `/api/focus`、`/api/schedule` 可用，`data` 里的设置/Key/记忆卡片保留，专注/任务初始为空。
 - 边界：日程导入（图片/Excel/Word/PDF）、重复规则、条件完成、月历视图、专注自定义番茄循环、免打扰联动、系统通知都还没做；任务提醒只在应用/sidecar 运行时发生。
 
 ## 2. 接下来要做的任务
@@ -299,12 +301,12 @@
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **70 个提交**（2026-10-30 专注/日程提交后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **71 个提交**（2026-10-30 安装版同步后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注和日程两个真实模块；demo 按钮只用于验证契约。
 - **专注/日程状态**：`focus_sessions`、`tasks` 两张表在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引和专注/任务状态。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程提醒只在应用/sidecar 运行时发；启动时只补最近 30 分钟到点的提醒。当前没有系统通知，也没有导入/重复/条件任务。
-- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新（约 36.7MB）。2026-10-30 已重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1 内核；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列。**本次专注/日程只改了仓库源码和 Web 构建，安装版尚未重新打包/重装**；需要时重跑 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`。**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。
+- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包仍是 2026-10-30 早先的版本（约 36.7MB，未含本次专注/日程）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程最小切片；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。
 - **工作区协作**：当前唯一未提交的用户文件是 `初步要求.txt`，不要提交/覆盖；`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
 - **能力边界**：聊天/人设/磨合/记忆 M0/M1/专注/日程最小切片已做；外语、咨询、技能、游戏未做；日程导入/重复/条件任务、专注番茄循环/免打扰也未做。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。
