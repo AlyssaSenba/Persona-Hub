@@ -20,9 +20,11 @@
 │  发布：Tauri 启动内置 sidecar（随机端口）       │
 │  /api/*  设置 · 聊天(SSE) · 调试 patch · health │
 │          preferences · weather · proactive/events │
+│          memory · focus · schedule              │
 │  静态托管 renderer/                            │
 │  server/persona.ts  提示词组装                 │
 │  weather / scheduler / proactive  天气与提醒    │
+│  focus-store / schedule-store  专注与日程状态   │
 │  DeepSeek 调用（fetch，流式 / 非流式）          │
 └───────────────┬──────────────────────────────┘
                 │
@@ -75,6 +77,13 @@ server/
   network.ts               30 秒网络探测、断/恢复主动消息
   proactive.ts             主动消息存储 + SSE 订阅
   scheduled.ts             用户请求的定时消息：时间解析、持久化、到点投递
+  focus-store.ts           专注状态机 + focus_sessions 表 + focus 统计
+  schedule-store.ts        任务/提醒 + tasks 表 + 日程摘要
+  modules/focus.ts         专注模块 manifest（rooms/focus）
+  modules/schedule.ts      日程模块 manifest（rooms/schedule）
+  modules/demo.ts          M1 demo 模块
+  memory-client.ts         模块访问记忆层的唯一入口
+  memory-worker.ts         outbox worker + 确定性摘要
 src/
   shared/types.ts          前后端共享类型（LabApi、设置、patch、事件）
   pet/pet.html             透明桌宠页（本地 Tauri 资源，内联脚本）
@@ -87,7 +96,7 @@ src/
       App.tsx              聊天界面、安全词/快捷键、调试入口
       theme.ts             亮/暗 + 主题色（preferences + localStorage 兜底）
       assets/pet.webp      桌宠图标源文件（构建时复制到 out）
-      components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal
+      components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal、FocusRoom、ScheduleRoom
       styles.css
 src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
   tauri.conf.json         窗口/资源打包/构建命令
@@ -113,6 +122,7 @@ out/                       构建产物（git 忽略）
 - 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；二选一时还有 `alternativeReply` + `preference`；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 已排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
 - 聊天记录：`chat.json`（普通 user/assistant 消息，最多 200 条，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。它只是“刷新后还在”，不是长期记忆。
 - 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。
+- 专注/日程状态：`memory.sqlite` 里另有 `focus_sessions` 和 `tasks` 两张表，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务状态。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
@@ -132,7 +142,8 @@ out/                       构建产物（git 忽略）
 9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。反馈按钮由设置里的“调试版本”开关 `feedbackEnabled` 控制，默认关闭；关闭只隐藏入口，已生效经验仍保留。点“不像”提交后会调 `POST /api/learning/compare` 生成另一版，匿名 A/B；选完把 `alternativeReply` + `preference` 一起写入 moments。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
 10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；流式结束后 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。
 11. 记忆：每 8 条普通消息或手动“整理记忆”调用 `POST /api/memory/extract`；normal 高置信自动生效，core/sensitive/r18/推断/低置信进 `memory/cards/` 的 candidate，用户收下才注入。聊天时 `memoryStore.promptLines(input.text, settings)` 取 core + FTS5 top 3–6 条，追加到系统提示词末尾；sensitive/r18/candidate/archived/hidden 不进普通检索。R18 关闭时不生成/不提/不写/不检索。
-12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片。
+12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片；专注和日程已接真实 manifest/事件。
+13. 模块状态：每轮聊天把日程摘要（今天待办/逾期）和专注摘要（今日/本周/进行中）拼进系统提示词的【今天的状态（只作背景）】，明确 AI 不能替用户建任务或开始/结束计时。该状态不受 `memoryEnabled` 影响，也不写成记忆卡片。
 
 ## A6. 人设调试（patch）流程
 
@@ -155,7 +166,7 @@ out/                       构建产物（git 忽略）
 - 定时消息：用户说“30 分钟后提醒我喝水 / 明早 8 点叫我 / 1 小时 30 分钟后提醒我开会 / 3 天后提醒我”时，服务端解析相对/绝对时间，存 `data/scheduled.json`（最多 8 条，10 秒–7 天），5 秒 tick 到点写 `reminder` 主动消息；应用重启后 15 分钟内到点的会补发（前缀“（补发）”），超过 15 分钟的丢弃。支持“取消定时消息”（全部取消）和“查看定时消息”（列前 5 条）。时间解析失败或没给时间时先问，不调模型、不空口答应。
 - 桌宠气泡：独立 `bubble` 窗口，位于桌宠上方。CSS 里气泡自身 `min-height: 54px / max-height: 218px`，文字垂直居中、无外阴影；页面用 `getBoundingClientRect()` 量自身高度后加 2px 透明余量再调 `resize_bubble`，保证 1px 下边框不被窗口裁掉。每条新气泡先回到窗口最小高度 56（气泡 54），不沿用上一条长文的高度。Rust 侧用**新高度**直接计算位置（不等异步 `set_size` 生效），可见底边离桌宠约 6px；气泡左右/上下与工作区边缘至少留 12px，避免贴屏幕边。主窗口可见/获得焦点时 `show_bubble` 与 `resize_bubble` 都会收起气泡，避免盖住页面；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。
 - 桌宠拖动：宠物图用 CSS `background-image` 而不是 `<img>`；`dragstart` / `selectstart` / `dragover` / `drop` 全部 preventDefault；`pointerdown` 捕获指针，移动超过 6px 才调 `start_dragging`。这样 WebView2 不会把宠物当成图片/文件拖给百度网盘/微信，也不会出现禁止符或拖不动。
-- 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` / `记忆` 只显示用户消息、不回复、不打开模块。
+- 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` 打开专注房间，`记忆` 打开设置 → 记忆，都不发模型。
 - 触发只在 app/sidecar 运行时发生；托盘退出后不播报。
 
 ## A8. 安全现状
@@ -182,11 +193,11 @@ out/                       构建产物（git 忽略）
 
 天气/提醒：`/api/weather/search?q=北京` 返回地点，保存后 `/api/weather?force=1` 返回真实 current/today；聊天问“现在天气”会按注入数据回答。把午饭时间设成当前分钟后，scheduler 在 20 秒内写 `proactive`，`/api/proactive` 能读到。设置页“天气与提醒”显示“未选择（不会自动定位）”。
 
-主动消息闭环：临时探测服务器模拟断网，连续 2 次失败后出现“网断了”，恢复后出现“网恢复了”；桌宠气泡在 1280×720 下位于桌宠上方，主窗口可见时气泡保持隐藏；点气泡能打开主窗口；把桌宠移到屏幕外，窗口被夹到至少一半可见。快捷词“天气”在已设城市时返回真实天气，“开始专注”只留下用户消息、没有 assistant 回复。2026-10-29 复核修正：气泡不再用 `scrollHeight + 4`（窗口高度会反过来把元素撑高，每条消息 +2px，最后顶到 220），改为量气泡自身高度；一行文字固定 54、无外阴影、窗口额外 2px 防裁下边框；`resize_bubble` 用新高度算位置，避免下边框压到桌宠后面；`show_bubble` 主窗口可见时先收气泡，主窗口 Focused 也收；启动时 `/api/events` 重放的旧消息不再冒泡。
+主动消息闭环：临时探测服务器模拟断网，连续 2 次失败后出现“网断了”，恢复后出现“网恢复了”；桌宠气泡在 1280×720 下位于桌宠上方，主窗口可见时气泡保持隐藏；点气泡能打开主窗口；把桌宠移到屏幕外，窗口被夹到至少一半可见。快捷词“天气”在已设城市时返回真实天气；2026-10-30 起“开始专注”打开专注房间、“记忆”打开设置 → 记忆，不再只留一条用户消息。2026-10-29 复核修正：气泡不再用 `scrollHeight + 4`（窗口高度会反过来把元素撑高，每条消息 +2px，最后顶到 220），改为量气泡自身高度；一行文字固定 54、无外阴影、窗口额外 2px 防裁下边框；`resize_bubble` 用新高度算位置，避免下边框压到桌宠后面；`show_bubble` 主窗口可见时先收气泡，主窗口 Focused 也收；启动时 `/api/events` 重放的旧消息不再冒泡。
 
 定时消息（2026-10-29 临时 43117 实例验证）：`POST /api/chat` 发“10 秒后提醒我测试定时”，SSE 立即返回“好，10 秒后（19:56），我会让应用提醒你：测试定时…”，`data/scheduled.json` 写入一条，5 秒 tick 在到点后写入 `proactive`（`kind: reminder`、`text: 到点了，测试定时。`），随后 `scheduled.json` 清空；临时 store 验证了 8 条上限、取消、15 分钟补发窗口和过期丢弃。解析器覆盖 `30min后`、`30分钟后`、`半小时后`、`一个半小时后`、`1小时30分钟后`、`明早8点`、`今晚9点半`、`下午3点`、`8:30`、`明天晚上8点`；无“提醒/叫我/发消息”的时间句不拦截。
 
-设置/主题：无头 Edge 打开设置，左侧 9 个模块（人设/关于你/模型/天气与提醒/外观/patch/磨合/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 9% 混出浅蓝灰、文字为深蓝灰，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；主色会混入背景/面板/边框/正文，不只是按钮。安装版 `POST /api/appearance` 写 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍保持保存的主题。
+设置/主题：无头 Edge 打开设置，左侧 10 个模块（人设/关于你/模型/天气与提醒/外观/patch/磨合/记忆/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 9% 混出浅蓝灰、文字为深蓝灰，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；主色会混入背景/面板/边框/正文，不只是按钮。安装版 `POST /api/appearance` 写 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍保持保存的主题。
 
 学习/磨合（2026-10-29）：临时 4211 实例验证 `POST /api/feedback` 写入 3 条、`GET /api/learning` 返回 `momentsCount=3`；`/api/learning/update` 的 activate/retire/delete 往返通过；`consolidate` 无 Key 返回 400；敏感词“我不想活了”返回 `skipped=true` 且不落盘；`buildSystemPrompt` 末尾注入 `【磨合经验】`；无头 Edge 截图确认“磨合”页候选/生效列表和聊天消息的“像/一般/不像”面板；真实 DeepSeek 整理调用产出 1 条候选（`source: judge`，`status: candidate`），未自动生效。`learning/` 已在 `.gitignore`。
 
@@ -198,9 +209,19 @@ out/                       构建产物（git 忽略）
 
 记忆 M1（2026-10-30）：临时 4216 验证 `POST /api/memory/demo` 写入 outbox，worker 2 秒内生成 `rooms/demo` candidate；`approve` 后 `contextPack({module:'demo',room:'demo'})` 返回该卡片，`chat` 房间不返回；`contextPack` 隔离测试显示 global core/profile、rooms/focus、private/counseling 不串房；M0 SQLite 复制后启动自动补 `namespace/module/room/share_policy/role/origin/schema_version` 七列；无头 Edge 确认“验证模块接入”按钮和分房间 badge。
 
+专注/日程（2026-10-30，临时 4217）：`/api/schedule/create` 建任务 → `/api/focus/start` 绑定 → pause/resume/finish 往返；elapsed 按绝对时间增长；强杀服务后重启，running 会话仍在且 elapsed 包含停机时间；倒计时 5 秒 tick 自动结束；<60 秒结束不写主动消息；20 分钟会话（回填 `running_since` 模拟）生成 `rooms/focus` candidate，任务完成生成 `rooms/schedule` candidate；approve 后 focus contextPack 可见、chat 不可见；到点任务写 `reminder`，改到期时间后 `reminded_at` 重置并能再次提醒；CDP 无头 Edge 确认房间栏、专注页、日程页、编辑/新建、无日期任务自动切“全部”。
+
+## A10. 专注与日程（最小切片）
+
+- 专注状态机：`running → paused → running → completed|abandoned`。`focus_sessions` 存 `planned_sec`、`accumulated_sec`、`running_since`、`task_id/task_title`、`interruptions`；elapsed 每次按绝对时间重算，不靠前端 `setInterval` 累加。暂停把当前运行段折进 `accumulated_sec`；结束/放弃写 `ended_at` 和状态。服务启动时不需要修复表：running 会话的 `running_since` 还在，elapsed 自动包含停机时间；倒计时由 5 秒 tick 检查到点并自动结束。
+- 日程：`tasks` 存标题、备注、`due_at`、`duration_min`、`priority`、`tags`、`status`、`remind`、`reminded_at`、`source`、`completed_at`。完成时写 `completedAt` + `task.completed` 事件；改到期时间/重新打开会重置 `reminded_at`。提醒 tick 每 15 秒取最近 30 分钟到点的 open 任务，最多 3 条写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
+- 记忆：专注完成 ≥60 秒写 `focus.completed` 事件；worker 只对 ≥10 分钟的会话生成 `rooms/focus` candidate。任务完成总是写 `rooms/schedule` candidate。事件 id 幂等：`focus.completed:<sessionId>`、`schedule.task.completed:<taskId>:<completedAt>`。
+- UI：`App` 用 `view = chat|focus|schedule` 切换房间，聊天状态保留在父组件；`FocusRoom` 每 5 秒拉一次状态并用 `serverNow` 本地走秒；`ScheduleRoom` 每 30 秒拉一次，写操作后立即用返回的 snapshot 更新。聊天提示词通过 `moduleLines` 带今日摘要，AI 只读，不写。
+- 边界：无系统通知、无导入/重复/条件任务、无自定义番茄循环/免打扰联动；任务提醒只在应用/sidecar 运行时发生。任务/专注字段在本地输入时截断、压平空白；以后做导入时必须把外部文本当不可信内容。
+
 ---
 
-# 第二部分：规划设计（P1 及以后；记忆 M0/M1 已实现，其余待做）
+# 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程最小切片已实现，其余待做）
 
 > 以下为完整 app 的目标设计。技术选型除 React + TypeScript、Markdown + SQLite、DeepSeek、Tauri 2 外**均未锁定**；SQLite 驱动（原生 / WASM / `node:sqlite`）、UI 库、校验库等在搭 P1 骨架时先做最小验证再定。目录与模块名只是目标结构。
 

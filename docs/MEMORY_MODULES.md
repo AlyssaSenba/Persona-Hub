@@ -146,13 +146,13 @@ interface MemoryContextPack {
 
 ## 11. 当前 M1 范围
 
-- 已做：namespace 字段、M0 迁移、`memory_events` outbox、worker、manifest、`MemoryClient`、demo 模块、`contextPack`、设置页“验证模块接入”。
-- 已验证：demo 事件 → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；global/core、global/profile、rooms/focus、private/counseling 不串房；M0 SQLite 自动补 7 列；安装版已重装且已有卡片保留。
-- 未做：真实模块（focus/schedule/language/...）、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺。
+- 已做：namespace 字段、M0 迁移、`memory_events` outbox、worker、manifest、`MemoryClient`、demo 模块、`contextPack`、设置页“验证模块接入”；专注和日程两个真实模块（`focus.completed`/`task.completed` + `contextPack.moduleState`）。
+- 已验证：demo 事件 → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；global/core、global/profile、rooms/focus、private/counseling 不串房；M0 SQLite 自动补 7 列；安装版已重装且已有卡片保留；专注/任务完成 → candidate；focus contextPack 可见、chat 不可见。
+- 未做：外语/咨询/技能/游戏模块、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺；日程导入/重复/条件任务、专注番茄循环仍待做。
 
 ## 12. 接下来（按优先级）
 
-1. **接专注 + 日程**：这两个模块本身还没做；先做最小状态表/UI，再写 manifest + `focus.completed`/`task.completed` 事件 + 确定性摘要；用 `contextPack` 验证“global core + 本房间 + 24h 简报”。
+1. **已接专注 + 日程（2026-10-30）**：`focus_sessions`/`tasks` 状态表、专注/日程 UI、manifest、`focus.completed`/`task.completed` 事件、确定性摘要、`contextPack.moduleState` 已完成；下一步补模块探针和跨房间泄露测试。
 2. **模块探针**：每模块 3–5 条 + 跨房间泄露（咨询/private、游戏 role、R18）。
 3. **隐私 UI**：咨询锁、游戏 role 视图、跨房间“提案升级到 global”收件箱。
 4. **写入时机**：`记住 X` 立即抽取、会话结束触发；现在每 8 条自动 + 手动。
@@ -163,7 +163,8 @@ interface MemoryContextPack {
 ## 13. 备注
 
 - M1 的 `memory_events` 与卡片索引都在 `memory.sqlite`；Markdown 仍是卡片真相源。
-- worker 目前只处理 demo 事件；真实模块的 LLM 摘要器未接，确定性摘要优先。
-- demo 事件只生成 candidate；收下后才进 contextPack；测试完可在收件箱删掉。
+- worker 现在处理 demo、focus、schedule 三类事件；真实模块的 LLM 摘要器未接，确定性摘要优先。
+- demo 事件和专注/任务完成都只生成 candidate；收下后才进 contextPack；测试完可在收件箱删掉。
 - 咨询/private、游戏 role、R18、sensitive 不进普通 contextPack；R18 露骨内容目前只在提示词层放开，没有服务端二次审核。
+- `contextPack.moduleState` 通过 `MemoryStore.registerModuleState` 注入当天专注/待办摘要；这是模块状态，不是记忆卡片，不受 `memoryEnabled` 影响。
 - 不回溯旧聊天/旧模块数据；新模块从安装后的新事件开始。

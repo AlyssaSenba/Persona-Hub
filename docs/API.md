@@ -37,6 +37,15 @@
 | POST | `/api/memory/rebuild` | `rebuildMemory` | — | `MemorySnapshot` |
 | POST | `/api/memory/context` | `getMemoryContext` | `MemoryContextInput` | `MemoryContextPack` |
 | POST | `/api/memory/demo` | `demoMemoryEvent` | `{ text?: string }` | `{ eventId }` |
+| GET | `/api/focus` | `getFocus` | — | `FocusSnapshot` |
+| POST | `/api/focus/start` | `startFocus` | `FocusStartInput` | `FocusSnapshot` |
+| POST | `/api/focus/pause` | `pauseFocus` | — | `FocusSnapshot` |
+| POST | `/api/focus/resume` | `resumeFocus` | — | `FocusSnapshot` |
+| POST | `/api/focus/finish` | `finishFocus` | `FocusFinishInput` | `FocusFinishResult` |
+| GET | `/api/schedule` | `getSchedule` | — | `ScheduleSnapshot` |
+| POST | `/api/schedule/create` | `createTask` | `TaskCreateInput` | `ScheduleSnapshot` |
+| POST | `/api/schedule/update` | `updateTask` | `TaskUpdateInput` | `ScheduleSnapshot` |
+| POST | `/api/schedule/delete` | `deleteTask` | `{ id }` | `ScheduleSnapshot` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（最近 20 条主动消息） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -258,6 +267,70 @@ interface MemoryUpdateInput {
   visibility?: MemoryVisibility;
   sensitivity?: MemorySensitivity;
 }
+
+type FocusKind = 'countup' | 'countdown';
+type FocusSessionStatus = 'running' | 'paused' | 'completed' | 'abandoned';
+
+interface FocusSession {
+  id: string;
+  kind: FocusKind;
+  plannedSec: number;          // 倒计时目标；正计时为 0
+  accumulatedSec: number;      // 不含当前运行段
+  runningSince: string | null;
+  elapsedSec: number;          // 服务端算好的总秒数
+  startedAt: string;
+  endedAt: string | null;
+  status: FocusSessionStatus;
+  taskId?: string;
+  taskTitle?: string;
+  interruptions: number;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface FocusStats {
+  todaySec: number; weekSec: number;
+  todaySessions: number; weekSessions: number;
+  streakDays: number; totalSessions: number;
+}
+
+interface FocusSnapshot {
+  active: FocusSession | null;
+  recent: FocusSession[];
+  stats: FocusStats;
+  serverNow: string;           // 前端用它计算运行中的 elapsed
+}
+
+interface FocusStartInput {
+  kind: FocusKind;
+  plannedSec?: number;         // 倒计时 10 秒–4 小时
+  taskId?: string;             // 必须是 open 任务
+}
+interface FocusFinishInput { abandon?: boolean; note?: string }
+interface FocusFinishResult { state: FocusSnapshot; finished: FocusSession | null }
+
+type TaskStatus = 'open' | 'done' | 'cancelled';
+type TaskPriority = 0 | 1 | 2 | 3;
+
+interface ScheduleTask {
+  id: string; title: string; notes: string;
+  dueAt: string | null; durationMin: number;
+  priority: TaskPriority; tags: string[];
+  status: TaskStatus;
+  remind: boolean; remindedAt: string | null;
+  source: 'manual' | 'import' | 'chat';
+  createdAt: string; updatedAt: string; completedAt: string | null;
+}
+interface ScheduleSnapshot { tasks: ScheduleTask[]; serverNow: string }
+interface TaskCreateInput {
+  title: string; notes?: string; dueAt?: string | null;
+  durationMin?: number; priority?: TaskPriority;
+  tags?: string[]; remind?: boolean;
+}
+interface TaskUpdateInput extends Partial<TaskCreateInput> {
+  id: string; status?: TaskStatus;
+}
 ```
 
 其余类型（`ChatMessage`、`PreviewSample`、`PreviewResult`、`Debug*Input`）见 `src/shared/types.ts`。
@@ -313,6 +386,25 @@ interface MemoryUpdateInput {
 - **M1 命名空间**：卡片多 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；M0 卡片迁移为 `global/core|profile|sensitive`、`module=chat`、`room=chat`、`share=global`。`contextPack` 默认只取 `global/core` + `global/profile` + 本房间，再拼 24h 的 focus/task/review 简报；咨询/private、游戏 role、sensitive/r18 不进普通上下文。
 - **M1 outbox**：模块写自己的状态 + `memory_events` 同事务；worker 每 2 秒消费，失败重试 3 次进 dead letter，事件保留 90 天。
 - **M1 契约**：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 访问记忆层，不直接写 `memory/` 或 `memory.sqlite`；manifest 定义 namespace/events/read-scope/budget/privacy/probes。当前 demo 模块 `rooms/demo`，`POST /api/memory/demo` 验证 outbox → 卡片；`POST /api/memory/context` 返回 `MemoryContextPack`。
+- 模块状态注入：每轮聊天把 `scheduleStore.summaryLines()` + `focusStore.summaryLines()` 拼进系统提示词的【今天的状态（只作背景）】；这些不是记忆卡片，不受 `memoryEnabled` 开关影响。任务标题会截断/压平空白，作为本地数据注入，不是外部网页内容。
+
+## A10. 专注与日程接口
+
+- 存储：`focus_sessions`、`tasks` 和 `memory_events` 都在 `memory.sqlite`；模块状态 + 事件用同一连接、同一事务写，模块不直接写 `memory/cards/`。
+- 专注：
+  - `POST /api/focus/start`：`kind=countdown` 时 `plannedSec` 夹到 10 秒–4 小时，`countup` 时忽略；已有 running/paused 会话返回 400；`taskId` 必须指向 open 任务，服务端会把任务标题快照进会话。
+  - `POST /api/focus/pause`：把当前运行段折进 `accumulatedSec`，`interruptions+1`，状态变 `paused`。
+  - `POST /api/focus/resume`：重新写 `runningSince`；elapsed 仍按绝对时间算。
+  - `POST /api/focus/finish`：`abandon=true` 记 `abandoned`，否则 `completed`；elapsed ≥ 60 秒会写 `focus.completed` 事件（不足 10 分钟只记事件，不生成卡片）。倒计时到点由服务端 5 秒 tick 自动调用同一逻辑，并写一条 `system` 主动消息。
+  - `GET /api/focus`：返回 active、最近 8 条、今日/本周统计、连续天数、累计段数；`elapsedSec` 已含当前运行段。
+- 日程：
+  - `POST /api/schedule/create`：标题必填，截断 120 字；`dueAt` 接受 ISO/可解析时间，空值表示没定时间；`durationMin` 0–1440；`priority` 0–3；`remind` 默认开。
+  - `POST /api/schedule/update`：部分字段更新；`status` 变 `done` 时写 `completedAt` 和 `task.completed` 事件，重复完成不重复写；到期时间/提醒开关变化会重置 `remindedAt`，重新打开任务也会重置。
+  - `POST /api/schedule/delete`：直接删任务，不删已经生成的记忆卡片。
+  - `GET /api/schedule`：返回最多 500 条，open 在前、按到期时间升序；`serverNow` 供前端计算逾期。
+  - 提醒：15 秒 tick 取最近 30 分钟内到点、`remind=1`、未提醒的 open 任务，最多 3 条，写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
+- 记忆事件：`focus.completed`、`task.completed` 由 `server/memory-worker.ts` 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 的 candidate；`contextPack.moduleState` 返回当天专注/待办摘要。
+- 聊天提示词：`buildSystemPrompt` 新增【今天的状态（只作背景）】，明确 AI 不能替用户建任务、开始/结束计时，也不能说“已经帮你安排了”。
 
 ---
 

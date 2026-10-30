@@ -5,16 +5,16 @@
 
 ## 0. M0/M1 实现（2026-10-30）
 
-> 下文是目标设计；当前 M0 落地“卡片 + 收件箱 + FTS5 + core/semantic/sensitive”，M1 落地“namespace + outbox + MemoryClient + demo 模块”。
+> 下文是目标设计；当前 M0 落地“卡片 + 收件箱 + FTS5 + core/semantic/sensitive”，M1 落地“namespace + outbox + MemoryClient + demo 模块 + 专注/日程两个真实模块”。
 
 - 存储：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文）+ `memory.sqlite`（`node:sqlite` + FTS5，可重建）。
 - 中文检索：应用层“单字 + 相邻 bigram”写入 `memory_fts.tokens`；查询 bigram `AND` + `bm25()`。`unicode61`/`trigram` 不裸用。
-- 范围：core / semantic / sensitive；L1 情节、L3 洞见、1 跳链接、睡眠整理留 M1。
+- 范围：core / semantic / sensitive；L1 情节、L3 洞见、1 跳链接、睡眠整理留后续。
 - 生效：normal 高置信自动 active；core/sensitive/r18/推断/低置信进 candidate，收件箱收下才注入。
 - R18：默认关闭；18+ 确认后开启；关闭时不生成/不提/不写性记忆/不检索；性记忆 `sensitive + r18`，不普通检索。
 - 自动：每 8 条普通消息整理一次 + 手动“整理记忆”；不回溯旧 chat.json。
 - 注入：core 每轮精简 + FTS5 top 3–6 条；candidate/archived/hidden/sensitive/r18 不进普通检索。
-- M1（2026-10-30）：卡片增加 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；模块通过 `MemoryClient` + manifest 接入，`memory_events` outbox → worker；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报。详见 [`MEMORY_MODULES.md`](MEMORY_MODULES.md)。
+- M1（2026-10-30）：卡片增加 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；模块通过 `MemoryClient` + manifest 接入，`memory_events` outbox → worker；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报。专注/日程已接真实事件（`focus.completed`/`task.completed`），生成 `rooms/focus`/`rooms/schedule` candidate；`contextPack.moduleState` 带当天摘要。详见 [`MEMORY_MODULES.md`](MEMORY_MODULES.md)。
 
 ## 1. 目标与非目标
 
