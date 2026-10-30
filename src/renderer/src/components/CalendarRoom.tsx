@@ -14,6 +14,7 @@ import type {
   CalendarSnapshot,
   ScheduleTask,
 } from '@shared/types';
+import { ScheduleRoom } from './ScheduleRoom';
 
 interface Props {
   onNotice: (text: string) => void;
@@ -256,6 +257,7 @@ export function CalendarRoom({ onNotice }: Props) {
   const [busy, setBusy] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [categoryDraft, setCategoryDraft] = useState<CalendarCategory[]>([]);
+  const [taskListOpen, setTaskListOpen] = useState(false);
   const calendarRef = useRef<FullCalendar | null>(null);
   const rangeRef = useRef(monthRange());
 
@@ -674,6 +676,9 @@ export function CalendarRoom({ onNotice }: Props) {
           </div>
           <button type="button" className="cal-tool" onClick={resetCatDraft}>
             分类
+          </button>
+          <button type="button" className="cal-tool" onClick={() => setTaskListOpen(true)}>
+            任务
           </button>
           <button
             type="button"
@@ -1179,6 +1184,33 @@ export function CalendarRoom({ onNotice }: Props) {
           )}
         </aside>
       </div>
+
+      {taskListOpen ? (
+        <div className="modal-backdrop">
+          <div className="modal task-list-modal" role="dialog" aria-modal="true">
+            <header className="modal-head">
+              <div>
+                <h2>任务</h2>
+                <p>今天/本周/全部/已完成；点任务可编辑，勾选即完成。</p>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => {
+                  setTaskListOpen(false);
+                  void afterMutation();
+                }}
+                aria-label="关闭"
+              >
+                ×
+              </button>
+            </header>
+            <div className="task-list-modal-body">
+              <ScheduleRoom onNotice={onNotice} />
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {categoryOpen ? (
         <div className="modal-backdrop">
