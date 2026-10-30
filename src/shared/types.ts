@@ -65,6 +65,8 @@ export interface LabSettings {
   familyAddress: string;
   safeWord: string;
   demoMode: boolean;
+  /** 调试版本：显示聊天里的“像/一般/不像”反馈按钮。关闭后只隐藏入口，已生效的磨合经验仍保留。 */
+  feedbackEnabled: boolean;
   activePatchIds: string[];
 }
 

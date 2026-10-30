@@ -75,6 +75,7 @@ const DEFAULT_SETTINGS: LabSettings = {
   familyAddress: '',
   safeWord: '',
   demoMode: true,
+  feedbackEnabled: false,
   activePatchIds: [],
 };
 
@@ -207,6 +208,7 @@ function loadSettings(): LabSettings {
     userNotes: clampText(raw.userNotes, 500),
     familyRole: normalizeFamilyRole(raw.familyRole, userGender),
     familyAddress: clampText(raw.familyAddress, 12),
+    feedbackEnabled: Boolean(raw.feedbackEnabled),
     activePatchIds: Array.isArray(raw.activePatchIds) ? raw.activePatchIds : [],
   };
 }
@@ -229,6 +231,7 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
     relationship,
     safeWord: String(input.safeWord ?? current.safeWord).trim(),
     demoMode: Boolean(input.demoMode),
+    feedbackEnabled: Boolean(input.feedbackEnabled ?? current.feedbackEnabled),
     activePatchIds: current.activePatchIds,
   };
   if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
