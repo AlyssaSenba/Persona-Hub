@@ -2576,8 +2576,18 @@ button.small {
 
 .calendar-pane .cal-day-head {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+}
+
+.calendar-pane .cal-day-topline {
+  display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 3px;
   width: 100%;
   min-width: 0;
 }
@@ -2601,11 +2611,13 @@ button.small {
 }
 
 .calendar-pane .cal-day-sub {
-  flex: 1;
+  display: block;
+  width: 100%;
   min-width: 0;
   overflow: hidden;
   color: var(--faint);
   font-size: 9px;
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

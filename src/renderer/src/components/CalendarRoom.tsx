@@ -745,13 +745,20 @@ export function CalendarRoom({ onNotice }: Props) {
               const info = lunarInfo(ymd(arg.date));
               return (
                 <div className="cal-day-head">
-                  <span className="cal-day-number">{arg.date.getDate()}</span>
-                  <span className={`cal-day-sub ${info.holiday ? 'holiday' : ''}`}>
-                    {info.sub}
-                  </span>
-                  {info.badge ? (
-                    <span className={`cal-day-badge ${info.badge === '休' ? 'rest' : 'work'}`}>
-                      {info.badge}
+                  <div className="cal-day-topline">
+                    <span className="cal-day-number">{arg.date.getDate()}</span>
+                    {info.badge ? (
+                      <span className={`cal-day-badge ${info.badge === '休' ? 'rest' : 'work'}`}>
+                        {info.badge}
+                      </span>
+                    ) : null}
+                  </div>
+                  {info.sub ? (
+                    <span
+                      className={`cal-day-sub ${info.holiday ? 'holiday' : ''}`}
+                      title={info.sub}
+                    >
+                      {info.sub}
                     </span>
                   ) : null}
                 </div>
