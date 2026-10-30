@@ -63,10 +63,20 @@ foreach ($link in $links) {
     $shortcut = $shell.CreateShortcut($link)
     $shortcut.TargetPath = (Join-Path $install 'persona-hub.exe')
     $shortcut.WorkingDirectory = $install
-    $shortcut.IconLocation = (Join-Path $install 'pet.ico')
+    # 用 exe 内嵌图标，避免 pet.ico 被资源管理器图标缓存当成未知文件。
+    $shortcut.IconLocation = "$(Join-Path $install 'persona-hub.exe'),0"
     $shortcut.Description = 'Persona Hub - 本地 AI 伙伴'
     $shortcut.Save()
+    # DSH 工作区/桌面的 Low 完整性会让资源管理器读不到快捷方式图标；显式设为 Medium。
+    & icacls $link /setintegritylevel Medium | Out-Null
     Write-Host "Shortcut: $link"
+}
+
+# 重建快捷方式后刷新一次资源管理器图标缓存；失败不影响安装。
+$windowsDir = if ($env:WINDIR) { $env:WINDIR } else { [Environment]::GetFolderPath('Windows') }
+$ie4uinit = if ($windowsDir) { Join-Path $windowsDir 'System32\ie4uinit.exe' } else { $null }
+if ($ie4uinit -and (Test-Path $ie4uinit)) {
+    Start-Process $ie4uinit -ArgumentList '-show' -NoNewWindow -Wait
 }
 
 Write-Host "Installed to: $install"

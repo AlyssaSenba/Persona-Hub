@@ -54,7 +54,19 @@
         const invoke = internals.invoke.bind(internals);
         const bubble = document.getElementById('bubble');
         let lastNonce = -1;
+        let lastTheme = '';
         let hideTimer = null;
+
+        function applyTheme(theme) {
+          if (!theme) return;
+          const key = JSON.stringify(theme);
+          if (key === lastTheme) return;
+          lastTheme = key;
+          if (theme.background) bubble.style.background = theme.background;
+          if (theme.border) bubble.style.borderColor = theme.border;
+          if (theme.color) bubble.style.color = theme.color;
+          if (theme.accent) bubble.style.setProperty('--bubble-accent', theme.accent);
+        }
 
         async function poll() {
           try {
@@ -64,6 +76,7 @@
               window.clearTimeout(hideTimer);
               return;
             }
+            applyTheme(state.theme);
             if (state.nonce === lastNonce) return;
             lastNonce = state.nonce;
             bubble.textContent = state.text;

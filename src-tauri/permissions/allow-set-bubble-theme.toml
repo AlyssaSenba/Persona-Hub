@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-set-bubble-theme"
+description = "Allow the main window to send the current theme colors to the bubble window."
+commands.allow = ["set_bubble_theme"]

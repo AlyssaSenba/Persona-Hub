@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-show-bubble"
+description = "Allow the local app window to show a bubble (used by diagnostics and future UI)."
+commands.allow = ["show_bubble"]

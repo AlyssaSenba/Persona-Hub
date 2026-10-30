@@ -24,11 +24,33 @@ struct BubbleData {
 
 struct BubbleState(Mutex<BubbleData>);
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct BubbleTheme {
+    background: String,
+    border: String,
+    color: String,
+    accent: String,
+}
+
+impl Default for BubbleTheme {
+    fn default() -> Self {
+        Self {
+            background: "rgba(27, 22, 17, 0.97)".into(),
+            border: "rgba(255, 215, 160, 0.55)".into(),
+            color: "#f4e4cc".into(),
+            accent: "#e0a96d".into(),
+        }
+    }
+}
+
+struct BubbleThemeState(Mutex<BubbleTheme>);
+
 #[derive(Clone, serde::Serialize)]
 struct BubbleSnapshot {
     text: String,
     nonce: u64,
     visible: bool,
+    theme: BubbleTheme,
 }
 
 static CLAMPING_PET: AtomicBool = AtomicBool::new(false);
@@ -126,18 +148,35 @@ fn hide_bubble(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn bubble_state(state: tauri::State<'_, BubbleState>) -> BubbleSnapshot {
+fn set_bubble_theme(state: tauri::State<'_, BubbleThemeState>, theme: BubbleTheme) {
+    if let Ok(mut current) = state.0.lock() {
+        *current = theme;
+    }
+}
+
+#[tauri::command]
+fn bubble_state(
+    state: tauri::State<'_, BubbleState>,
+    theme_state: tauri::State<'_, BubbleThemeState>,
+) -> BubbleSnapshot {
+    let theme = theme_state
+        .0
+        .lock()
+        .map(|theme| theme.clone())
+        .unwrap_or_default();
     if let Ok(data) = state.0.lock() {
         return BubbleSnapshot {
             text: data.text.clone(),
             nonce: data.nonce,
             visible: data.visible,
+            theme,
         };
     }
     BubbleSnapshot {
         text: String::new(),
         nonce: 0,
         visible: false,
+        theme,
     }
 }
 
@@ -371,7 +410,8 @@ pub fn run() {
             show_bubble,
             resize_bubble,
             hide_bubble,
-            bubble_state
+            bubble_state,
+            set_bubble_theme
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -417,6 +457,7 @@ pub fn run() {
                 nonce: 0,
                 visible: false,
             })));
+            app.manage(BubbleThemeState(Mutex::new(BubbleTheme::default())));
 
             let config_dir = data_dir.join("config");
             std::fs::create_dir_all(&config_dir)?;
