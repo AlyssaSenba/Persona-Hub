@@ -6,12 +6,17 @@ import type {
   ChatMessage,
   LabSettings,
   MemoryCard,
+  MemoryContextPack,
+  MemoryDraft,
+  MemoryEvent,
   MemoryKind,
   MemoryLayer,
   MemorySensitivity,
+  MemorySharePolicy,
   MemorySnapshot,
   MemoryStatus,
   MemoryVisibility,
+  MemoryModuleManifest,
 } from '../src/shared/types.ts';
 
 const MAX_CARDS = 5000;
@@ -63,6 +68,16 @@ function visibilityOf(value: unknown): MemoryVisibility {
   return value === 'hidden' ? 'hidden' : 'visible';
 }
 
+function sharePolicyOf(value: unknown): MemorySharePolicy {
+  return value === 'room' || value === 'private' ? value : 'global';
+}
+
+function defaultNamespace(layer: MemoryLayer): string {
+  if (layer === 'core') return 'global/core';
+  if (layer === 'sensitive') return 'global/sensitive';
+  return 'global/profile';
+}
+
 function subjectOf(value: unknown): MemoryCard['subject'] {
   return value === 'third_party' || value === 'shared' ? value : 'user';
 }
@@ -112,6 +127,13 @@ function cardToFrontmatter(card: MemoryCard): string {
   return [
     '---',
     `id: ${card.id}`,
+    `namespace: ${card.namespace}`,
+    `module: ${card.module}`,
+    `room: ${card.room}`,
+    `sharePolicy: ${card.sharePolicy}`,
+    `role: ${card.role ?? ''}`,
+    `origin: ${card.origin ?? ''}`,
+    `schemaVersion: ${card.schemaVersion}`,
     `layer: ${card.layer}`,
     `kind: ${card.kind}`,
     `subject: ${card.subject}`,
@@ -148,9 +170,17 @@ function parseCardFile(file: string, text: string): MemoryCard | null {
     path.basename(file, path.extname(file)).replace(/[^a-zA-Z0-9_-]/g, '') ||
     `m_${randomUUID()}`;
   const created = meta.get('createdAt') || new Date().toISOString();
+  const layer = layerOf(meta.get('layer'));
   return {
     id,
-    layer: layerOf(meta.get('layer')),
+    namespace: meta.get('namespace') || defaultNamespace(layer),
+    module: meta.get('module') || 'chat',
+    room: meta.get('room') || 'chat',
+    sharePolicy: sharePolicyOf(meta.get('sharePolicy')),
+    role: meta.get('role') || undefined,
+    origin: meta.get('origin') || undefined,
+    schemaVersion: Math.max(1, Number(meta.get('schemaVersion')) || 1),
+    layer,
     kind: kindOf(meta.get('kind')),
     text: body.slice(0, MAX_TEXT),
     subject: subjectOf(meta.get('subject')),
@@ -183,6 +213,13 @@ export class MemoryStore {
     this.db.exec(`
       create table if not exists memories(
         id text primary key,
+        namespace text not null default 'global/profile',
+        module text not null default 'chat',
+        room text not null default 'chat',
+        share_policy text not null default 'global',
+        role text,
+        origin text,
+        schema_version integer not null default 1,
         layer text not null,
         kind text not null,
         text text not null,
@@ -206,8 +243,56 @@ export class MemoryStore {
         primary key(from_id, to_id, kind)
       );
       create table if not exists memory_meta(key text primary key, value text not null);
+      create table if not exists memory_events(
+        id text primary key,
+        module text not null,
+        kind text not null,
+        namespace text not null,
+        occurred_at text not null,
+        payload_json text not null,
+        status text not null default 'pending',
+        attempts integer not null default 0,
+        last_error text,
+        created_at text not null
+      );
+      create index if not exists memory_events_status on memory_events(status, created_at);
+      create table if not exists memory_modules(
+        id text primary key, manifest_json text not null, updated_at text not null
+      );
     `);
+    this.migrateColumns();
     this.rebuildFromFiles();
+  }
+
+  private migrateColumns(): void {
+    const columns = new Set(
+      (this.db.prepare('pragma table_info(memories)').all() as Array<{ name: string }>).map(
+        (column) => column.name,
+      ),
+    );
+    const additions: Array<[string, string]> = [
+      ['namespace', "text not null default 'global/profile'"],
+      ['module', "text not null default 'chat'"],
+      ['room', "text not null default 'chat'"],
+      ['share_policy', "text not null default 'global'"],
+      ['role', 'text'],
+      ['origin', 'text'],
+      ['schema_version', 'integer not null default 1'],
+    ];
+    for (const [name, definition] of additions) {
+      if (!columns.has(name)) {
+        this.db.exec(`alter table memories add column ${name} ${definition}`);
+      }
+    }
+    // M0 的卡片没有 namespace：按 layer 补到 global 层，sensitive 默认 private。
+    this.db.exec(`
+      update memories set namespace='global/core'
+        where layer='core' and namespace='global/profile';
+      update memories set namespace='global/sensitive'
+        where layer='sensitive' and namespace='global/profile';
+      update memories set share_policy='private'
+        where sensitivity='sensitive' and share_policy='global';
+    `);
   }
 
   private cardFiles(): string[] {
@@ -252,18 +337,29 @@ export class MemoryStore {
     this.db
       .prepare(
         `insert into memories(
-          id, layer, kind, text, subject, tags, context, confidence, source_refs,
+          id, namespace, module, room, share_policy, role, origin, schema_version,
+          layer, kind, text, subject, tags, context, confidence, source_refs,
           visibility, sensitivity, r18, status, created_at, updated_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         on conflict(id) do update set
-          layer=excluded.layer, kind=excluded.kind, text=excluded.text,
-          subject=excluded.subject, tags=excluded.tags, context=excluded.context,
-          confidence=excluded.confidence, source_refs=excluded.source_refs,
-          visibility=excluded.visibility, sensitivity=excluded.sensitivity,
-          r18=excluded.r18, status=excluded.status, updated_at=excluded.updated_at`,
+          namespace=excluded.namespace, module=excluded.module, room=excluded.room,
+          share_policy=excluded.share_policy, role=excluded.role, origin=excluded.origin,
+          schema_version=excluded.schema_version, layer=excluded.layer, kind=excluded.kind,
+          text=excluded.text, subject=excluded.subject, tags=excluded.tags,
+          context=excluded.context, confidence=excluded.confidence,
+          source_refs=excluded.source_refs, visibility=excluded.visibility,
+          sensitivity=excluded.sensitivity, r18=excluded.r18, status=excluded.status,
+          updated_at=excluded.updated_at`,
       )
       .run(
         card.id,
+        card.namespace,
+        card.module,
+        card.room,
+        card.sharePolicy,
+        card.role ?? null,
+        card.origin ?? null,
+        card.schemaVersion,
         card.layer,
         card.kind,
         card.text,
@@ -302,11 +398,20 @@ export class MemoryStore {
     };
   }
 
-  addCard(input: Omit<MemoryCard, 'id' | 'createdAt' | 'updatedAt'>): MemoryCard {
+  addCard(input: MemoryDraft): MemoryCard {
     const now = new Date().toISOString();
+    const namespace = input.namespace || defaultNamespace(input.layer);
+    const sharePolicy =
+      input.sharePolicy ??
+      (input.layer === 'sensitive' ? 'private' : namespace.startsWith('rooms/') ? 'room' : 'global');
     const card: MemoryCard = {
       ...input,
       id: `m_${randomUUID()}`,
+      namespace,
+      module: input.module || (namespace.startsWith('rooms/') ? namespace.split('/')[1] : 'chat'),
+      room: input.room || 'chat',
+      sharePolicy,
+      schemaVersion: input.schemaVersion ?? 1,
       text: clampText(input.text, MAX_TEXT),
       context: clampText(input.context, MAX_CONTEXT),
       tags: input.tags.map((tag) => clampText(tag, 20)).filter(Boolean).slice(0, 8),
@@ -351,16 +456,18 @@ export class MemoryStore {
     return this.snapshot();
   }
 
-  search(query: string, limit = 6): MemoryCard[] {
+  search(query: string, limit = 6, namespacePrefix?: string): MemoryCard[] {
     const fts = memoryFtsQuery(query);
+    const prefix = namespacePrefix ? `${namespacePrefix.replace(/%$/, '')}%` : null;
     if (!fts) {
       const rows = this.db
         .prepare(
           `select * from memories
            where status='active' and visibility='visible' and sensitivity='normal' and r18=0
+             ${prefix ? 'and namespace like ?' : ''}
            order by created_at desc limit ?`,
         )
-        .all(limit) as Array<Record<string, unknown>>;
+        .all(...(prefix ? [prefix, limit] : [limit])) as Array<Record<string, unknown>>;
       return rows.map((row) => this.rowToCard(row));
     }
     const rows = this.db
@@ -371,16 +478,28 @@ export class MemoryStore {
          where memory_fts match ?
            and m.status='active' and m.visibility='visible'
            and m.sensitivity='normal' and m.r18=0
+           ${prefix ? 'and m.namespace like ?' : ''}
          order by score limit ?`,
       )
-      .all(fts, limit) as Array<Record<string, unknown>>;
+      .all(...(prefix ? [fts, prefix, limit] : [fts, limit])) as Array<Record<string, unknown>>;
     return rows.map((row) => this.rowToCard(row));
   }
 
   private rowToCard(row: Record<string, unknown>): MemoryCard {
+    const layer = layerOf(row.layer);
+    const namespace =
+      String(row.namespace ?? '') ||
+      defaultNamespace(layer);
     return {
       id: String(row.id),
-      layer: layerOf(row.layer),
+      namespace,
+      module: String(row.module ?? 'chat'),
+      room: String(row.room ?? 'chat'),
+      sharePolicy: sharePolicyOf(row.share_policy),
+      role: row.role ? String(row.role) : undefined,
+      origin: row.origin ? String(row.origin) : undefined,
+      schemaVersion: Math.max(1, Number(row.schema_version) || 1),
+      layer,
       kind: kindOf(row.kind),
       text: String(row.text),
       subject: subjectOf(row.subject),
@@ -403,23 +522,114 @@ export class MemoryStore {
         `select * from memories
          where layer='core' and status='active' and visibility='visible'
            and sensitivity='normal' and r18=0
+           and namespace = 'global/core'
          order by created_at asc limit 12`,
       )
       .all() as Array<Record<string, unknown>>;
     return rows.map((row) => this.rowToCard(row));
   }
 
+  private formatCard(card: MemoryCard): string {
+    return `- [${card.createdAt.slice(0, 10)}] [${card.layer}] ${card.text}`;
+  }
+
+  contextPack(input: { module: string; query: string; room?: string }): MemoryContextPack {
+    const roomPrefix = `rooms/${input.room ?? input.module}`;
+    const globalProfile = this.search(input.query, 3, 'global/profile').map((card) =>
+      this.formatCard(card),
+    );
+    const roomMemory = this.search(input.query, 4, roomPrefix).map((card) => this.formatCard(card));
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const briefRows = this.db
+      .prepare(
+        `select kind, count(*) as count from memory_events
+         where status='done' and occurred_at >= ?
+           and kind in ('focus.completed','task.completed','review.completed')
+         group by kind`,
+      )
+      .all(cutoff) as Array<{ kind: string; count: number }>;
+    const labels: Record<string, string> = {
+      'focus.completed': '专注',
+      'task.completed': '任务',
+      'review.completed': '复习',
+    };
+    return {
+      globalCore: this.coreCards().map((card) => this.formatCard(card)),
+      globalProfile,
+      roomMemory,
+      crossRoomBrief: briefRows.map((row) => `${labels[row.kind] ?? row.kind} ${row.count} 次`),
+      moduleState: '',
+      totalBudget: 1200,
+    };
+  }
+
   promptLines(query: string, settings: LabSettings): string[] {
     if (!settings.memoryEnabled) return [];
-    const cards = [...this.coreCards(), ...this.search(query, 6)];
-    const seen = new Set<string>();
-    const lines: string[] = [];
-    for (const card of cards) {
-      if (seen.has(card.id)) continue;
-      seen.add(card.id);
-      lines.push(`- [${card.createdAt.slice(0, 10)}] [${card.layer}] ${card.text}`);
-    }
-    return lines;
+    const pack = this.contextPack({ module: 'chat', query, room: 'chat' });
+    return [...pack.globalCore, ...pack.globalProfile, ...pack.roomMemory, ...pack.crossRoomBrief];
+  }
+
+  enqueueEvent(
+    event: Pick<MemoryEvent, 'id' | 'module' | 'kind' | 'namespace' | 'occurredAt' | 'payload'>,
+  ): void {
+    this.db
+      .prepare(
+        `insert or ignore into memory_events(
+          id, module, kind, namespace, occurred_at, payload_json, status, attempts, created_at
+        ) values (?, ?, ?, ?, ?, ?, 'pending', 0, ?)`,
+      )
+      .run(
+        event.id,
+        event.module,
+        event.kind,
+        event.namespace,
+        event.occurredAt,
+        JSON.stringify(event.payload ?? {}),
+        new Date().toISOString(),
+      );
+  }
+
+  pendingEvents(limit = 10): MemoryEvent[] {
+    const rows = this.db
+      .prepare(
+        `select * from memory_events
+         where status in ('pending','failed') and attempts < 3
+         order by created_at asc limit ?`,
+      )
+      .all(limit) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      id: String(row.id),
+      module: String(row.module),
+      kind: String(row.kind),
+      namespace: String(row.namespace),
+      occurredAt: String(row.occurred_at),
+      payload: JSON.parse(String(row.payload_json ?? '{}')) as unknown,
+      status: row.status as MemoryEvent['status'],
+      attempts: Number(row.attempts) || 0,
+      lastError: row.last_error ? String(row.last_error) : undefined,
+      createdAt: String(row.created_at),
+    }));
+  }
+
+  markEventDone(id: string): void {
+    this.db.prepare("update memory_events set status='done' where id = ?").run(id);
+  }
+
+  markEventFailed(id: string, error: string): void {
+    this.db
+      .prepare(
+        `update memory_events
+         set attempts = attempts + 1,
+             status = case when attempts + 1 >= 3 then 'dead' else 'failed' end,
+             last_error = ?
+         where id = ?`,
+      )
+      .run(error.slice(0, 300), id);
+  }
+
+  pruneEvents(maxAgeDays = 90): void {
+    const cutoff = new Date(Date.now() - maxAgeDays * 86400000).toISOString();
+    this.db.prepare('delete from memory_events where created_at < ?').run(cutoff);
   }
 
   hasDuplicate(text: string): boolean {
@@ -493,7 +703,7 @@ export function parseMemoryExtraction(
   messages: ChatMessage[],
   existing: MemoryCard[],
   settings: LabSettings,
-): Array<Omit<MemoryCard, 'id' | 'createdAt' | 'updatedAt'>> {
+): MemoryDraft[] {
   const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
   let parsed: unknown;
   try {
@@ -508,7 +718,7 @@ export function parseMemoryExtraction(
   if (!Array.isArray(items)) return [];
   const validIds = new Set(messages.map((message) => message.id));
   const seen = new Set(existing.map((card) => normalize(card.text)));
-  const cards: Array<Omit<MemoryCard, 'id' | 'createdAt' | 'updatedAt'>> = [];
+  const cards: MemoryDraft[] = [];
 
   for (const item of items) {
     if (!item || typeof item !== 'object') continue;
@@ -530,6 +740,10 @@ export function parseMemoryExtraction(
     const needsReview =
       layer === 'core' || sensitivity !== 'normal' || r18 || confidence < 0.8 || source === 'inference';
     cards.push({
+      namespace: defaultNamespace(layer),
+      module: 'chat',
+      room: 'chat',
+      sharePolicy: layer === 'sensitive' || r18 ? 'private' : 'global',
       layer,
       kind: kindOf(record.kind),
       text,

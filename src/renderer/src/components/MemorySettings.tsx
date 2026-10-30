@@ -24,6 +24,7 @@ const KIND_LABEL: Record<MemoryCard['kind'], string> = {
 
 function meta(card: MemoryCard): string {
   const bits = [
+    card.namespace,
     LAYER_LABEL[card.layer],
     KIND_LABEL[card.kind],
     `置信度 ${card.confidence.toFixed(1)}`,
@@ -66,6 +67,21 @@ export function MemorySettings({ form, onFormChange }: Props) {
       const result = await window.lab.extractMemory({});
       setNotice(result.message);
       setSnapshot(await window.lab.getMemory());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function demoEvent(): Promise<void> {
+    setBusy('demo');
+    setError('');
+    setNotice('');
+    try {
+      await window.lab.demoMemoryEvent('demo 事件：专注 25 分钟');
+      setNotice('已投递 demo 事件；outbox worker 约 2 秒后处理。');
+      window.setTimeout(() => void load(), 2200);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -237,6 +253,14 @@ export function MemorySettings({ form, onFormChange }: Props) {
           onClick={() => void rebuild()}
         >
           重新索引
+        </button>
+        <button
+          type="button"
+          className="ghost small"
+          disabled={busy === 'demo'}
+          onClick={() => void demoEvent()}
+        >
+          验证模块接入
         </button>
       </div>
       {error ? <div className="inline-error">{error}</div> : null}

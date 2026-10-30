@@ -17,6 +17,7 @@ import {
   type CompareReplyInput,
   type MemoryExtractInput,
   type MemoryUpdateInput,
+  type MemoryContextInput,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
@@ -39,6 +40,9 @@ import { startNetworkMonitor } from './network.ts';
 import { ScheduledStore, handleSchedulingMessage, startScheduledMessages } from './scheduled.ts';
 import { LearningStore, consolidateLearning, isSensitiveFeedback } from './learning.ts';
 import { MemoryStore, buildMemoryExtractionPrompt, parseMemoryExtraction } from './memory.ts';
+import { MemoryClient } from './memory-client.ts';
+import { demoModule } from './modules/demo.ts';
+import { startMemoryWorker } from './memory-worker.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -65,6 +69,7 @@ const proactiveStore = new ProactiveStore(path.join(DATA_DIR, 'proactive.json'))
 const scheduledStore = new ScheduledStore(path.join(DATA_DIR, 'scheduled.json'));
 const learningStore = new LearningStore(LEARNING_DIR);
 const memoryStore = new MemoryStore(DATA_DIR);
+const demoMemoryClient = new MemoryClient(memoryStore, demoModule);
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -827,6 +832,31 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, memoryStore.rebuild());
     return;
   }
+  if (method === 'POST' && p === '/api/memory/context') {
+    const input = (await readBody(req)) as MemoryContextInput;
+    json(
+      res,
+      200,
+      memoryStore.contextPack({
+        module: String(input.module || 'chat'),
+        query: String(input.query || ''),
+        room: input.room ? String(input.room) : undefined,
+      }),
+    );
+    return;
+  }
+  if (method === 'POST' && p === '/api/memory/demo') {
+    const input = (await readBody(req)) as { text?: unknown };
+    const eventId = `demo.note:${randomUUID()}`;
+    demoMemoryClient.ingest({
+      id: eventId,
+      kind: 'demo.note',
+      occurredAt: new Date().toISOString(),
+      payload: { text: String(input.text ?? 'demo 事件：模块接入验证') },
+    });
+    json(res, 200, { eventId });
+    return;
+  }
   if (method === 'POST' && p === '/api/memory/update') {
     const input = (await readBody(req)) as MemoryUpdateInput;
     try {
@@ -1081,3 +1111,4 @@ startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore
 startNetworkMonitor({ configDir: CONFIG_DIR, store: proactiveStore });
 startScheduledMessages({ store: scheduledStore, proactive: proactiveStore });
 learningStore.prune();
+startMemoryWorker(memoryStore);

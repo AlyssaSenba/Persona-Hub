@@ -15,6 +15,8 @@ import type {
   LabApi,
   LearningConsolidateResult,
   LearningSnapshot,
+  MemoryContextInput,
+  MemoryContextPack,
   MemoryExtractInput,
   MemoryExtractResult,
   MemorySnapshot,
@@ -263,6 +265,16 @@ export function createWebLab(): LabApi {
       request<MemorySnapshot>('/api/memory/rebuild', {
         method: 'POST',
         body: '{}',
+      }),
+    demoMemoryEvent: (text?: string) =>
+      request<{ eventId: string }>('/api/memory/demo', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      }),
+    getMemoryContext: (input: MemoryContextInput) =>
+      request<MemoryContextPack>('/api/memory/context', {
+        method: 'POST',
+        body: JSON.stringify(input),
       }),
   };
 }

@@ -317,6 +317,7 @@ export interface ExperienceUpdateInput {
   text?: string;
 }
 
+export type MemorySharePolicy = 'global' | 'room' | 'private';
 export type MemoryLayer = 'core' | 'episodic' | 'semantic' | 'sensitive';
 export type MemoryKind =
   | 'relationship'
@@ -331,6 +332,13 @@ export type MemorySensitivity = 'normal' | 'sensitive' | 'private';
 
 export interface MemoryCard {
   id: string;
+  namespace: string;
+  module: string;
+  room: string;
+  sharePolicy: MemorySharePolicy;
+  role?: string;
+  origin?: string;
+  schemaVersion: number;
   layer: MemoryLayer;
   kind: MemoryKind;
   text: string;
@@ -345,6 +353,59 @@ export interface MemoryCard {
   status: MemoryStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export type MemoryDraft = Omit<
+  MemoryCard,
+  'id' | 'createdAt' | 'updatedAt' | 'namespace' | 'module' | 'room' | 'sharePolicy' | 'schemaVersion'
+> & {
+  namespace?: string;
+  module?: string;
+  room?: string;
+  sharePolicy?: MemorySharePolicy;
+  schemaVersion?: number;
+};
+
+export interface MemoryEvent {
+  id: string;
+  module: string;
+  kind: string;
+  namespace: string;
+  occurredAt: string;
+  payload: unknown;
+  status: 'pending' | 'done' | 'failed' | 'dead';
+  attempts: number;
+  lastError?: string;
+  createdAt: string;
+}
+
+export interface MemoryContextInput {
+  module: string;
+  query: string;
+  room?: string;
+}
+
+export interface MemoryContextPack {
+  globalCore: string[];
+  globalProfile: string[];
+  roomMemory: string[];
+  crossRoomBrief: string[];
+  moduleState: string;
+  totalBudget: number;
+}
+
+export interface MemoryModuleManifest {
+  id: string;
+  rooms: string[];
+  namespace: string;
+  events: Array<{ kind: string; summarize: 'deterministic' | 'llm' | 'none' }>;
+  defaultShare: MemorySharePolicy;
+  defaultSensitivity: MemorySensitivity;
+  allowedReadScopes: string[];
+  injectionBudget: number;
+  retentionDays: number;
+  privacy?: { lock?: boolean; r18?: boolean };
+  probes: string[];
 }
 
 export interface MemorySnapshot {
@@ -412,6 +473,8 @@ export interface LabApi {
   extractMemory(input: MemoryExtractInput): Promise<MemoryExtractResult>;
   updateMemory(input: MemoryUpdateInput): Promise<MemorySnapshot>;
   rebuildMemory(): Promise<MemorySnapshot>;
+  demoMemoryEvent(text?: string): Promise<{ eventId: string }>;
+  getMemoryContext(input: MemoryContextInput): Promise<MemoryContextPack>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;
