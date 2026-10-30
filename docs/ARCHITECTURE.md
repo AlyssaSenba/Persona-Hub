@@ -164,7 +164,7 @@ out/                       构建产物（git 忽略）
 - 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口和桌宠；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。
 - 网络：sidecar 每 30 秒 `HEAD https://www.baidu.com/`，连续 2 次失败才算断；只在断/恢复时写 `network` 消息，启动初始状态不播报；设置里可关。
 - 定时消息：用户说“30 分钟后提醒我喝水 / 明早 8 点叫我 / 1 小时 30 分钟后提醒我开会 / 3 天后提醒我”时，服务端解析相对/绝对时间，存 `data/scheduled.json`（最多 8 条，10 秒–7 天），5 秒 tick 到点写 `reminder` 主动消息；应用重启后 15 分钟内到点的会补发（前缀“（补发）”），超过 15 分钟的丢弃。支持“取消定时消息”（全部取消）和“查看定时消息”（列前 5 条）。时间解析失败或没给时间时先问，不调模型、不空口答应。
-- 桌宠气泡：独立 `bubble` 窗口，位于桌宠上方。CSS 里气泡自身 `min-height: 54px / max-height: 218px`，文字垂直居中、无外阴影；页面用 `getBoundingClientRect()` 量自身高度后加 2px 透明余量再调 `resize_bubble`，保证 1px 下边框不被窗口裁掉。每条新气泡先回到窗口最小高度 56（气泡 54），不沿用上一条长文的高度。Rust 侧用**新高度**直接计算位置（不等异步 `set_size` 生效），可见底边离桌宠约 6px；气泡左右/上下与工作区边缘至少留 12px，避免贴屏幕边。主窗口可见/获得焦点时 `show_bubble` 与 `resize_bubble` 都会收起气泡，避免盖住页面；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。
+- 桌宠气泡：独立 `bubble` 窗口，位于桌宠上方。CSS 里气泡自身 `min-height: 54px / max-height: 218px`，文字垂直居中、无外阴影；页面用 `getBoundingClientRect()` 量自身高度后加 2px 透明余量再调 `resize_bubble`，保证 1px 下边框不被窗口裁掉。每条新气泡先回到窗口最小高度 56（气泡 54），不沿用上一条长文的高度。Rust 侧用**新高度**直接计算位置（不等异步 `set_size` 生效），可见底边离桌宠约 6px；气泡左右/上下与工作区边缘至少留 12px，避免贴屏幕边。主窗口可见/获得焦点时 `show_bubble` 与 `resize_bubble` 都会收起气泡，避免盖住页面；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。气泡主题：主窗口 `theme.ts` 把计算出的 `--panel-2`/`--line-strong`/`--text` 通过 Tauri `set_bubble_theme` 写进 `BubbleThemeState`；`bubble_state` 返回 `theme`，`bubble.html` 的 `applyTheme` 写背景/边框/文字。主窗口是 localhost 远程 URL，capability 需要 `remote.urls` + 自定义 `allow-set-bubble-theme` 权限，否则 IPC 会被 ACL 拒绝。
 - 桌宠拖动：宠物图用 CSS `background-image` 而不是 `<img>`；`dragstart` / `selectstart` / `dragover` / `drop` 全部 preventDefault；`pointerdown` 捕获指针，移动超过 6px 才调 `start_dragging`。这样 WebView2 不会把宠物当成图片/文件拖给百度网盘/微信，也不会出现禁止符或拖不动。
 - 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` 打开专注房间，`记忆` 打开设置 → 记忆，都不发模型。
 - 触发只在 app/sidecar 运行时发生；托盘退出后不播报。
@@ -187,7 +187,7 @@ out/                       构建产物（git 忽略）
 
 开机自启：设置里/托盘勾选后写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Persona Hub` 值（带 `--autostart`）；登录启动时主窗口隐藏、只显示桌宠。已用 release 验证注册值和 `--autostart` 隐藏主窗口。
 
-安装版：运行 `scripts/install-windows.ps1` 后，桌面/开始菜单快捷方式目标应为 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；从快捷方式启动不出现终端，关闭主窗口仍在托盘。
+安装版：运行 `scripts/install-windows.ps1` 后，桌面/开始菜单快捷方式目标应为 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；从快捷方式启动不出现终端，关闭主窗口仍在托盘。桌面在本机被 DSH 标成 Low 完整性，新建 `.lnk` 会继承 Low，资源管理器只显示通用文件图标；安装脚本对快捷方式执行 `icacls /setintegritylevel Medium`，图标改用 exe 内嵌资源，并用 `ie4uinit -show` 刷新图标缓存。
 
 安装版数据：安装脚本首次把仓库 `.env`/`config` 复制到 `data`（已有不覆盖）；安装版只读 `data\.env`。单实例：第二次启动只唤起已有主窗口，不会起第二个 sidecar。已用 `/api/settings`（`demoMode=false`、`hasApiKey=true`）和真实 DeepSeek 流式请求验证。sidecar 的 `node.exe` 用 `CREATE_NO_WINDOW` 启动，启动时不应出现控制台窗口。
 

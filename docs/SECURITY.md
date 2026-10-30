@@ -50,6 +50,7 @@
 ### 2.2 桌面壳基线（P1 选定壳之后适用）
 
 - 渲染层隔离：禁用 Node 集成，开启上下文隔离与沙箱。
+- Tauri IPC：主窗口加载 `http://127.0.0.1:<随机端口>`，capability 只对 `http://127.0.0.1:*` / `http://localhost:*` 开 `remote.urls`；气泡主题只开 `allow-set-bubble-theme`，`show_bubble` 只给本地诊断/未来 UI 用，不开文件/命令/任意 shell 权限。`set_bubble_theme` 只接收四个颜色字符串，不执行代码。
 - 拒绝外部导航；外链走系统浏览器，协议白名单。
 - CSP：只允许自身脚本；`connect-src` 仅允许自身和模型域名。
 - 单实例锁；第二实例聚焦已有窗口。

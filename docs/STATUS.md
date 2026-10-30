@@ -33,7 +33,7 @@
 - 网络状态：30 秒探测，连续 2 次失败才算断，只在断/恢复时播报；设置里可关。
 - 快捷词：`天气` 直接回真实天气；`开始专注`/`记忆` 只留用户消息，不回复、不打开模块。
 - 设置页：左侧 10 个模块（人设/关于你/模型/天气与提醒/外观/patch/磨合/记忆/调试/文件），右侧只显示当前详情；顶部/底部固定，不再上下长划。
-- 外观：亮/暗 + 6 个预设主色（琥珀金、雾蓝、鼠尾草、灰粉、薰衣草、珊瑚）；主色会混入背景、面板、边框、正文/标题颜色，整页氛围跟着变，不只是按钮；即时预览；主题存 `data/config/preferences.json` 的 `theme`，localStorage/启动注入兜底；桌宠气泡保持深色。
+- 外观：亮/暗 + 6 个预设主色（琥珀金、雾蓝、鼠尾草、灰粉、薰衣草、珊瑚）；主色会混入背景、面板、边框、正文/标题颜色，整页氛围跟着变，不只是按钮；即时预览；主题存 `data/config/preferences.json` 的 `theme`，localStorage/启动注入兜底；桌宠气泡通过 Tauri `set_bubble_theme` 跟随主窗口的亮/暗、面板、边框、文字色（不再固定深色）。
 - 时间上下文：每轮系统提示词注入本机日期、星期、时:分、时区、时段；只作背景，不主动报时，不拿时间推断用户行为。
 - 人设调试：自然语言指令 → patch 提案 → 预览 → 应用 / 停用 / 重新启用。
 - Electron 已移除：不再有 Electron 运行时、主进程/preload、`electron-vite` 配置和依赖。
@@ -102,6 +102,8 @@
 - 设置分栏/主题（无头 Edge）：左侧 10 个模块，右侧只显示当前详情；切“亮色+雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 混出浅蓝灰、文字深蓝灰；服务端 `preferences.theme` 与 localStorage 都更新；浅色设置底栏为浅色，主页面空状态为浅色卡片。
 - 主色沉浸（无头 Edge）：切“暗色+薰衣草”后 body 背景 `rgb(0.099,0.087,0.119)`、文字近白偏紫、`--panel` 由 accent 13% 混出；切浅色后背景浅紫、文字深紫。截图对比确认不再是黄色底。
 - 主题持久化（安装版）：`POST /api/appearance` 写入 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍是 `dark/lilac`，不再回默认琥珀。
+- 气泡主题（2026-10-30）：主窗口 `dark/lilac` 下 CDP 调 `set_bubble_theme` 返回 ok；`bubble` 窗口 `is_visible=true`；`bubble_state` 已带 `theme` 字段，`bubble.html` 用 `applyTheme` 写背景/边框/文字。因 DSH 全屏窗口遮挡桌面，未截到气泡外观，但命令/状态/页面代码均验证。
+- 快捷方式图标（2026-10-30）：桌面处于 DSH Low 完整性，`.lnk` 继承 Low，资源管理器只显示通用文件图标；把 `.lnk` 设为 `Medium` 后 `SHGetFileInfo` 取到应用图标（1690B）。安装脚本现在对桌面/开始菜单快捷方式执行 `icacls /setintegritylevel Medium`。
 - 网络：临时探测服务器模拟断开，连续 2 次失败后出现 `network:网断了。`；恢复后出现 `network:网恢复了。`；启动初始状态不播报。
 - 桌宠气泡：主窗口可见时 `show_bubble` 忽略，气泡保持隐藏；主窗口隐藏后气泡位于桌宠上方，一行 240×54、多行按内容增高，文字居中、无外阴影，离工作区边缘至少 12px，点气泡打开主窗口。
 - 定时消息（2026-10-29 临时 43117 实例）：`POST /api/chat` 发“10 秒后提醒我测试定时”，SSE 立即返回“好，10 秒后（19:56），我会让应用提醒你：测试定时…”，`scheduled.json` 写入一条；5 秒 tick 在到点后写 `proactive`（`kind: reminder`、`text: 到点了，测试定时。`），随后 `scheduled.json` 清空。解析器覆盖 `30min后`、`30分钟后`、`半小时后`、`一个半小时后`、`1小时30分钟后`、`明早8点`、`今晚9点半`、`下午3点`、`8:30`、`明天晚上8点`；无“提醒/叫我/发消息”的时间句不拦截。临时 store 验证 8 条上限、取消、15 分钟补发窗口、过期丢弃。
@@ -219,7 +221,7 @@
 
 - 主题色/亮暗已落地并持久化；当前安装版按用户截图设为 **暗色 · 薰衣草**。
 - 字体族没变；如果用户要衬线/圆体/等宽，另做字体预设，不和主色混。
-- 桌宠/气泡仍固定深色；如果用户要跟随主题，再单独做对比度方案。
+- 桌宠/气泡已跟随主主题（2026-10-30）；气泡用主窗口的 `--panel-2`/`--line-strong`/`--text` 计算色，不再固定深色。亮色下若对比度不够，再单独调气泡透明度/阴影。
 
 ### 2.8 安装包/桌面能力
 
@@ -296,15 +298,15 @@
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
 - **不要重新引入 Electron**：这台 Windows 11 26200 上本地未签名 dev Electron 连 `--version` 都返回 `STATUS_BREAKPOINT`；DSH 能跑是因为它是签名成品、自带运行时。最终桌面壳用 Tauri 或正式签名方案。
 - **Tauri 桌面壳已带 sidecar + 桌宠 + 托盘 + 开机自启**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。系统通知、全局快捷键还没接。
-- **桌宠/托盘/开机自启**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`，快捷方式图标在 `src-tauri/icons/pet.ico`。点桌宠打开主窗口，拖动换位置；拖动只走窗口移动，不会变成图片/文件拖拽（不触发百度网盘/微信接收区）。开机自启在托盘勾选；portable 首次运行会把注册表路径更新到当前 exe。
-- **安装版/快捷方式**：已安装到 `%LOCALAPPDATA%\PersonaHub\app`，桌面和开始菜单有 `Persona Hub`；日常从快捷方式启动，不要用 `start-persona-hub-app.cmd`（开发用，关终端会结束）。更新后重跑 `scripts/install-windows.ps1`。
+- **桌宠/托盘/开机自启**：关闭主窗口只隐藏到托盘，托盘菜单可显示/退出；桌宠图标在 `src/renderer/src/assets/pet.webp`，托盘图标在 `src-tauri/icons/pet.png`，快捷方式图标现在用 `persona-hub.exe` 内嵌图标（`pet.ico` 仍复制到安装目录）。点桌宠打开主窗口，拖动换位置；拖动只走窗口移动，不会变成图片/文件拖拽（不触发百度网盘/微信接收区）。开机自启在托盘勾选；portable 首次运行会把注册表路径更新到当前 exe。
+- **安装版/快捷方式**：已安装到 `%LOCALAPPDATA%\PersonaHub\app`，桌面和开始菜单有 `Persona Hub`；日常从快捷方式启动，不要用 `start-persona-hub-app.cmd`（开发用，关终端会结束）。更新后重跑 `scripts/install-windows.ps1`。桌面是 DSH 的 Low 完整性目录，脚本创建 `.lnk` 后会 `icacls /setintegritylevel Medium`；否则资源管理器只显示通用文件图标。
 - **安装版 Key / `Failed to fetch`**：安装版只读 `data\.env`，不读仓库根 `.env`；安装脚本首次会复制，已装过的需要手动把 `.env` 复制到 `data\.env`。`Failed to fetch` 当时是两个实例/端口错位，已加单实例；如果再现，先看 `data\logs\sidecar.log` 的端口和 `netstat`。
 - **不要看到黑窗**：侧车 `node.exe` 启动时带 `CREATE_NO_WINDOW`；如果你看到控制台窗口，说明跑的是旧安装/开发版，重新安装或从桌面快捷方式启动。
 - **天气城市**：只由你在设置里手动搜索选择，不自动定位、不读 IP；未选城市时不请求天气；失败静默，不编造。搜索全名带省份时可能先拆地名；失败会重试并缓存，成功过一次就快。
 - **主动消息/气泡**：只在 app/sidecar 运行时触发（含桌宠常驻）；托盘退出后不播报。主窗口可见/获得焦点时气泡不弹并收起（避免盖住页面），消息只进聊天记录；主窗口隐藏时气泡显示在桌宠上方，点气泡打开主窗口。一行文字气泡本体 54 高、文字居中、无外阴影；多行最多 218，窗口另留 2px 防裁下边框；离工作区边缘至少 12px。拖动桌宠会被夹到至少一半可见，气泡夹在工作区内。
 - **定时消息**：只在 `/api/chat` 里本地解析，成功/取消/查看都不调模型；存 `data/scheduled.json`；到点写 `proactive`（`kind: reminder`），走气泡/聊天记录。支持 10 秒–7 天、最多 8 条；重启后 15 分钟内到点的补发（带“（补发）”），超过 15 分钟丢弃。要取消说“取消定时消息”；要列出说“查看定时消息”。
 - **快捷词**：`天气` 直接回真实天气，不调模型；`开始专注`/`记忆` 只留用户消息，不回复、不打开模块。
-- **外观**：亮/暗 + 6 主色存在 `data/config/preferences.json` 的 `theme` 字段；localStorage 只做同端口兜底，Rust 启动注入 `window.__PERSONA_THEME__` 防闪；删 `data` 才会丢，清 WebView 缓存不会；主色通过 `color-mix` 混入背景/面板/边框/文字，整页沉浸；桌宠/气泡不跟随主窗口主题。
+- **外观**：亮/暗 + 6 主色存在 `data/config/preferences.json` 的 `theme` 字段；localStorage 只做同端口兜底，Rust 启动注入 `window.__PERSONA_THEME__` 防闪；删 `data` 才会丢，清 WebView 缓存不会；主色通过 `color-mix` 混入背景/面板/边框/文字，整页沉浸；桌宠气泡通过 `set_bubble_theme` 跟随主窗口主题（面板/边框/文字）。
 - **字体族**：当前字体仍是 Microsoft YaHei / PingFang / Segoe UI 栈，主色只改变字体颜色和标题色；如果用户要换字体族（衬线/圆体/等宽），另做字体预设，不要和主色混在一起。
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview`、`webview-pet` 和 `webview-bubble`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
@@ -317,7 +319,7 @@
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注和日程两个真实模块；demo 按钮只用于验证契约。
 - **专注/日程状态**：`focus_sessions`、`tasks` 两张表在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引和专注/任务状态。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程提醒只在应用/sidecar 运行时发；启动时只补最近 30 分钟到点的提醒。当前没有系统通知，也没有导入/重复/条件任务。
-- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包仍是 2026-10-30 早先的版本（约 36.7MB，未含本次专注/日程）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程最小切片；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。
+- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包仍是 2026-10-30 早先的版本（约 36.7MB，未含本次专注/日程）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程最小切片；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。
 - **工作区协作**：当前唯一未提交的用户文件是 `初步要求.txt`，不要提交/覆盖；`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
 - **能力边界**：聊天/人设/磨合/记忆 M0/M1/专注/日程最小切片已做；外语、咨询、技能、游戏未做；日程导入/重复/条件任务、专注番茄循环/免打扰也未做。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。

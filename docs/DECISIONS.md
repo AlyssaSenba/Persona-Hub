@@ -601,3 +601,11 @@
 - 理由：截图里 R18 关闭后 AI 继续写亲吻/腰/呼吸，这不是 bug（不是露骨性内容）；但同一段对话里“说点性内容”被拒绝，说明 R18 关闭对性内容生效。旧提取逻辑只信模型返回的 `r18` 字段，确实把“情色内容/情色描写”两张卡存进了记忆；同时 M0 卡片 `sharePolicy=global`，隐私不变式错误。必须用确定性规则兜底，不能只靠模型自评。
 - 替代：只改提示词（模型仍可能漏标）；R18 关闭时整个整理调用跳过（会丢非性事实）；删除所有旧敏感卡片（破坏用户数据）。
 - 后果：已有两张敏感卡保留（candidate/archived），现在 `sensitive + private`，不进普通检索；要清理由用户在设置 → 记忆里删。R18 生成行为仍只在提示词层，服务端没有二次内容审核；后续做真实模型边界回归。
+
+## D075 气泡跟随主主题 + 快捷方式 Low 完整性图标修复
+
+- 状态：accepted（2026-10-30，已实现并装进安装版）
+- 决定：主窗口 `theme.ts` 在 `applyTheme` 后读取 `--panel-2`/`--line-strong`/`--text`，通过 Tauri `set_bubble_theme` 写入 `BubbleThemeState`；`bubble_state` 返回 `theme`，`bubble.html` 的 `applyTheme` 写背景/边框/文字。主窗口是 localhost 远程 URL，capability 增加 `remote.urls` + `allow-set-bubble-theme` 自定义权限；`set_bubble_theme`/`show_bubble` 均通过 ACL。快捷方式改用 `persona-hub.exe,0` 内嵌图标；安装脚本对 `.lnk` 执行 `icacls /setintegritylevel Medium`，解决 DSH 桌面 Low 完整性导致资源管理器只显示通用文件图标的问题，并刷新图标缓存。
+- 理由：用户主页面用薰衣草色，气泡仍固定棕色；气泡是独立 WebView，不共享主窗口 localStorage，必须走 Tauri 状态桥。桌面快捷方式图标消失不是图标文件缺失，而是桌面/工作区被 DSH 标成 Low，`.lnk` 继承 Low 后资源管理器图标解析失败；Medium 的临时快捷方式图标正常，验证了根因。
+- 替代：气泡直接读 `preferences.json`（WebView 文件访问/ACL 更复杂）；主窗口把 CSS 变量写进 URL query（主题变化要重载气泡）；删除桌面文件夹的 Low 标签（会破坏 DSH 沙箱约束）。
+- 后果：气泡主题在主窗口改主题后下一次轮询生效；主窗口隐藏时气泡仍用最后一次主题。`show_bubble` 对 main 开了 ACL，但目前只有诊断/未来 UI 用；桌面快捷方式图标修复依赖安装脚本的 `icacls`，手动复制/旧快捷方式仍可能显示通用图标。`pet.ico` 仍保留在安装目录，但快捷方式图标以 exe 内嵌资源为准。
