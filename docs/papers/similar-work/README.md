@@ -30,6 +30,18 @@
 
 > 第二批的完整度差异：**07 / 09 / 11 / 13 / 14 为正文级**（含方法或结构与主要结论）；**08 为"摘要 + 作者幻灯片"**（论文正文未公开，但数值与消融齐全）；**12 只有摘要**（PDF 被 Cloudflare 人机校验阻断）；**10 是博客**（对 07 的解读，数字与 07 一致）。每份文档开头都写明了覆盖范围与未转写章节。
 
+### 第三批（15–18）：长时程崩塌、自我解释、自我博弈
+
+| # | 方向 | 来源 | 类型 | Markdown | PDF | 页数 |
+|---|---|---|---|---|---|---|
+| 15 | 人格漂移（长时程崩塌） | Venkit 等, *Best Friends, Not Forever: Evaluating Long-Horizon Persona Collapse and Behavioral Drift in AI Companions*, [arXiv:2607.28818](https://arxiv.org/abs/2607.28818) | 论文（正文级） | [md](15-best-friends-not-forever.zh-en.md) | [pdf](pdf/15-best-friends-not-forever.pdf) | 7 |
+| 16 | 人格漂移（统一失效分类） | *Cognitive Convergence Drift: A Unified Behavioral Failure Taxonomy for LLM Interaction Risk*, [Zenodo 20849373](https://zenodo.org/records/20849373) | 论文（预印本） | **待补** | **待补** | — |
+| 17 | 自我解释 | Noam Tiran, *AI sycophancy, self-interpretation, and conversational contentment*, [AI and Ethics (2026)](https://doi.org/10.1007/s43681-026-01451-2) | 期刊论文（开放获取） | [md](17-sycophancy-self-interpretation.zh-en.md) | [pdf](pdf/17-sycophancy-self-interpretation.pdf) | 7 |
+| 18 | 自我博弈 | *Self-Play Preference Optimization for Language Model Alignment*（SPPO, [arXiv:2401.10020](https://arxiv.org/abs/2401.10020)） | 论文 | **待补** | **待补** | — |
+
+> **16 与 18 为什么是"待补"**：这两份的原文分别只在 Zenodo 与 arXiv 上，转写时本次网络到这两个站点的连接持续失败（`000`/`403`，同一时段 baidu 正常，属出口线路问题，不是链接失效）。材料一到位即可按同样体例补上，不需要改已有内容。
+
+
 
 ## 可信度分级（重要）
 
@@ -51,6 +63,8 @@
 | 12 自恋陷阱 | **中** | ICIS 2025 短论文（已评审），但**只有摘要**；拉康术语的解释为编者补注，非原文 |
 | 13 Stateful Runtimes | **中** | 技术报告 + 离线参考实现，主张窄（"倾向层能做回放/检索做不到的治理"），可复现性较好 |
 | 14 PCI 一等状态 | **中** | 预印本，含预注册会话检查；关键结论"严格省略 ≠ 显式缺席"有消融支持，值得单测 |
+| 15 Best Friends, Not Forever | **高** | arXiv 论文，2,008 段对话 / 27 人格 / 9 日程 / 4 模型，两探针分离测量；结论是"没有一个配置能同时保住两维"，属负面但严谨的结果 |
+| 17 谄媚与自我解释 | **中高（论证类）** | *AI and Ethics* 开放获取，哲学论证，无实验数据；价值在**重新界定伤害类型**（认知 vs 能动性），引用时注意它是概念分析而非实证 |
 
 ## 六项之间是什么关系
 
