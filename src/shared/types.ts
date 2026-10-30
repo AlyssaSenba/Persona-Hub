@@ -415,6 +415,113 @@ export interface MemorySnapshot {
   lastExtractAt?: string;
 }
 
+export type FocusKind = 'countup' | 'countdown';
+export type FocusSessionStatus = 'running' | 'paused' | 'completed' | 'abandoned';
+
+export interface FocusSession {
+  id: string;
+  kind: FocusKind;
+  /** 倒计时的目标秒数；正计时为 0。 */
+  plannedSec: number;
+  /** 已累计秒数（不含当前正在跑的一段）。 */
+  accumulatedSec: number;
+  /** 当前这段开始的时间；暂停/结束时为 null。 */
+  runningSince: string | null;
+  /** 服务端算好的总秒数，前端直接显示；运行中会随时间增长。 */
+  elapsedSec: number;
+  startedAt: string;
+  endedAt: string | null;
+  status: FocusSessionStatus;
+  taskId?: string;
+  taskTitle?: string;
+  interruptions: number;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FocusStats {
+  todaySec: number;
+  weekSec: number;
+  todaySessions: number;
+  weekSessions: number;
+  streakDays: number;
+  totalSessions: number;
+}
+
+export interface FocusSnapshot {
+  active: FocusSession | null;
+  recent: FocusSession[];
+  stats: FocusStats;
+  serverNow: string;
+}
+
+export interface FocusStartInput {
+  kind: FocusKind;
+  /** 倒计时必填，10 秒–4 小时。 */
+  plannedSec?: number;
+  taskId?: string;
+}
+
+export interface FocusFinishInput {
+  abandon?: boolean;
+  note?: string;
+}
+
+export interface FocusFinishResult {
+  state: FocusSnapshot;
+  finished: FocusSession | null;
+}
+
+export type TaskStatus = 'open' | 'done' | 'cancelled';
+export type TaskPriority = 0 | 1 | 2 | 3;
+
+export interface ScheduleTask {
+  id: string;
+  title: string;
+  notes: string;
+  /** ISO 时间；null 表示没有具体时间。 */
+  dueAt: string | null;
+  durationMin: number;
+  priority: TaskPriority;
+  tags: string[];
+  status: TaskStatus;
+  /** 到点是否通过主动消息提醒。 */
+  remind: boolean;
+  remindedAt: string | null;
+  source: 'manual' | 'import' | 'chat';
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface ScheduleSnapshot {
+  tasks: ScheduleTask[];
+  serverNow: string;
+}
+
+export interface TaskCreateInput {
+  title: string;
+  notes?: string;
+  dueAt?: string | null;
+  durationMin?: number;
+  priority?: TaskPriority;
+  tags?: string[];
+  remind?: boolean;
+}
+
+export interface TaskUpdateInput {
+  id: string;
+  title?: string;
+  notes?: string;
+  dueAt?: string | null;
+  durationMin?: number;
+  priority?: TaskPriority;
+  tags?: string[];
+  remind?: boolean;
+  status?: TaskStatus;
+}
+
 export interface MemoryExtractInput {
   messages?: ChatMessage[];
   instruction?: string;
@@ -475,6 +582,15 @@ export interface LabApi {
   rebuildMemory(): Promise<MemorySnapshot>;
   demoMemoryEvent(text?: string): Promise<{ eventId: string }>;
   getMemoryContext(input: MemoryContextInput): Promise<MemoryContextPack>;
+  getFocus(): Promise<FocusSnapshot>;
+  startFocus(input: FocusStartInput): Promise<FocusSnapshot>;
+  pauseFocus(): Promise<FocusSnapshot>;
+  resumeFocus(): Promise<FocusSnapshot>;
+  finishFocus(input: FocusFinishInput): Promise<FocusFinishResult>;
+  getSchedule(): Promise<ScheduleSnapshot>;
+  createTask(input: TaskCreateInput): Promise<ScheduleSnapshot>;
+  updateTask(input: TaskUpdateInput): Promise<ScheduleSnapshot>;
+  deleteTask(id: string): Promise<ScheduleSnapshot>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;

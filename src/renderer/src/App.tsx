@@ -15,10 +15,14 @@ import type {
   PublicSettings,
   WeatherReport,
 } from '@shared/types';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { DebugModal } from './components/DebugModal';
 import { CompareModal } from './components/CompareModal';
+import { FocusRoom } from './components/FocusRoom';
+import { ScheduleRoom } from './components/ScheduleRoom';
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
+
+type View = 'chat' | 'focus' | 'schedule';
 
 const FEEDBACK_TAGS = ['太冷', '太油', '太绕', '不像他', '答错', '越界'];
 
@@ -85,6 +89,8 @@ export default function App() {
   const [historyLoaded, setHistoryLoaded] = useState(false);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('persona');
+  const [view, setView] = useState<View>('chat');
   const [debugOpen, setDebugOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [instruction, setInstruction] = useState('');
@@ -119,6 +125,11 @@ export default function App() {
     window.requestAnimationFrame(() => composerRef.current?.focus());
   }
 
+  function openSettings(section: SettingsSection = 'persona'): void {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  }
+
   function changeTheme(next: ThemeSettings): void {
     setTheme(next);
     window.lab.saveAppearance(next).catch(() => {
@@ -135,8 +146,8 @@ export default function App() {
   }, [ready]);
 
   useEffect(() => {
-    if (ready && !settingsOpen && !debugOpen) focusComposer();
-  }, [ready, settingsOpen, debugOpen]);
+    if (ready && view === 'chat' && !settingsOpen && !debugOpen) focusComposer();
+  }, [ready, view, settingsOpen, debugOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -334,12 +345,14 @@ export default function App() {
   }
 
   async function runShortcut(text: string): Promise<boolean> {
-    if (text === '开始专注' || text === '记忆') {
-      const now = new Date().toISOString();
-      setMessages((previous) => [
-        ...previous,
-        { id: uid(), role: 'user', content: text, createdAt: now },
-      ]);
+    if (text === '开始专注') {
+      setView('focus');
+      setNotice('打开专注。');
+      return true;
+    }
+
+    if (text === '记忆') {
+      openSettings('memory');
       return true;
     }
 
@@ -752,9 +765,39 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <div>
-          <div className="brand">Persona Lab</div>
-          <div className="brand-sub">只调人设，不含完整 app</div>
+          <div className="brand">Persona Hub</div>
+          <div className="brand-sub">聊天 · 专注 · 日程</div>
         </div>
+
+        <nav className="room-nav" aria-label="房间">
+          <button
+            type="button"
+            className={view === 'chat' ? 'active' : ''}
+            onClick={() => setView('chat')}
+            aria-current={view === 'chat' ? 'page' : undefined}
+          >
+            <span>对话</span>
+            <small>主页面</small>
+          </button>
+          <button
+            type="button"
+            className={view === 'focus' ? 'active' : ''}
+            onClick={() => setView('focus')}
+            aria-current={view === 'focus' ? 'page' : undefined}
+          >
+            <span>专注</span>
+            <small>计时</small>
+          </button>
+          <button
+            type="button"
+            className={view === 'schedule' ? 'active' : ''}
+            onClick={() => setView('schedule')}
+            aria-current={view === 'schedule' ? 'page' : undefined}
+          >
+            <span>日程</span>
+            <small>任务</small>
+          </button>
+        </nav>
 
         <div className="persona-card">
           <div className="persona-name">{settings?.aiName || '未命名'}</div>
@@ -777,7 +820,7 @@ export default function App() {
         </div>
 
         <nav className="side-actions">
-          <button type="button" onClick={() => setSettingsOpen(true)}>
+          <button type="button" onClick={() => openSettings()}>
             设置
           </button>
           <button type="button" onClick={openDebug}>
@@ -810,8 +853,20 @@ export default function App() {
       <main className="main">
         <header className="topbar">
           <div>
-            <h1>{settings?.aiName || '未命名'} · 对话</h1>
-            <p>这是调试版。没有记忆、日程、专注；只用来调语气和人设。</p>
+            <h1>
+              {view === 'chat'
+                ? `${settings?.aiName || '未命名'} · 对话`
+                : view === 'focus'
+                  ? '专注'
+                  : '日程'}
+            </h1>
+            <p>
+              {view === 'chat'
+                ? '聊天是主页面；专注和日程是同一个他的房间。'
+                : view === 'focus'
+                  ? '计时、绑定任务；结束后只提醒，不替你完成任务。'
+                  : '任务和到点提醒；聊天里不能静默建任务。'}
+            </p>
           </div>
           <div className="topbar-right">
             <span className={`status ${modeLabel === '演示模式' ? 'demo' : 'live'}`}>{modeLabel}</span>
@@ -821,11 +876,16 @@ export default function App() {
           </div>
         </header>
 
+        {view === 'chat' ? (
+          <>
         <section className="chat" aria-live="polite">
           {messages.length === 0 ? (
             <div className="empty">
               <div className="empty-title">先聊一句</div>
               <p>试试“今天好累”，或者“你哄哄我”。觉得哪句不对，点它，按 Ctrl+Shift+D 调。</p>
+              <p className="empty-note">
+                左边还有专注和日程：先计时，或者把今天要做的事记下来。
+              </p>
               <p className="empty-note">
                 {settings?.safeWord
                   ? `也可以输入安全词“${settings.safeWord}”打开调试。`
@@ -978,6 +1038,12 @@ export default function App() {
           </div>
           {error ? <div className="inline-error">{error}</div> : null}
         </footer>
+          </>
+        ) : view === 'focus' ? (
+          <FocusRoom onNotice={setNotice} />
+        ) : (
+          <ScheduleRoom onNotice={setNotice} />
+        )}
       </main>
 
       {settingsOpen && settings ? (
@@ -985,6 +1051,7 @@ export default function App() {
           settings={settings}
           form={form}
           theme={theme}
+          initialSection={settingsSection}
           onThemeChange={changeTheme}
           apiKeyInput={apiKeyInput}
           saving={saving}

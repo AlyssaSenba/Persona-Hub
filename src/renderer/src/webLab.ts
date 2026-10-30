@@ -12,6 +12,10 @@ import type {
   ExperienceUpdateInput,
   FeedbackInput,
   FeedbackResult,
+  FocusFinishInput,
+  FocusFinishResult,
+  FocusSnapshot,
+  FocusStartInput,
   LabApi,
   LearningConsolidateResult,
   LearningSnapshot,
@@ -26,7 +30,10 @@ import type {
   PreviewResult,
   ProactiveMessage,
   PublicSettings,
+  ScheduleSnapshot,
   SettingsSaveInput,
+  TaskCreateInput,
+  TaskUpdateInput,
   ThemeSettings,
   WeatherPlace,
   WeatherReport,
@@ -275,6 +282,43 @@ export function createWebLab(): LabApi {
       request<MemoryContextPack>('/api/memory/context', {
         method: 'POST',
         body: JSON.stringify(input),
+      }),
+    getFocus: () => request<FocusSnapshot>('/api/focus'),
+    startFocus: (input: FocusStartInput) =>
+      request<FocusSnapshot>('/api/focus/start', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    pauseFocus: () =>
+      request<FocusSnapshot>('/api/focus/pause', {
+        method: 'POST',
+        body: '{}',
+      }),
+    resumeFocus: () =>
+      request<FocusSnapshot>('/api/focus/resume', {
+        method: 'POST',
+        body: '{}',
+      }),
+    finishFocus: (input: FocusFinishInput) =>
+      request<FocusFinishResult>('/api/focus/finish', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getSchedule: () => request<ScheduleSnapshot>('/api/schedule'),
+    createTask: (input: TaskCreateInput) =>
+      request<ScheduleSnapshot>('/api/schedule/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateTask: (input: TaskUpdateInput) =>
+      request<ScheduleSnapshot>('/api/schedule/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteTask: (id: string) =>
+      request<ScheduleSnapshot>('/api/schedule/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
       }),
   };
 }
