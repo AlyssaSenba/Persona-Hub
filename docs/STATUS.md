@@ -159,7 +159,7 @@
 
 - 技术：FullCalendar `6.1.22`（React 19 peer 兼容、MIT 标准版）+ `chinese-days 1.5.9` + `rrule 2.8.1`。v7.1.3 试过后放弃：v7 把 `fc-*` 类名改成 hashed CSS Modules，`dayCellContent`/`eventClassNames` 被移除，主题要按 class-name props 重写；v6 的稳定类名和渲染钩子更适合本项目。PoC 在 `experiments/calendar-ui/`。
 - 视图：月/周/日/列表；单月网格、周一开头；三档密度（紧凑/条状/详细）；今天/上一页/下一页；右侧当天详情。
-- 中国日历：农历日、24 节气、法定节假日/调休“休/班”、传统节日（只取春节/元宵/端午/中秋/重阳/腊八/除夕等大节，过滤“水稻生日”这类逐日民俗）。
+- 中国日历：农历日、24 节气、法定节假日/调休“休/班”、传统节日（只取春节/元宵/端午/中秋/重阳/腊八/除夕等大节，过滤“水稻生日”这类逐日民俗）。日期格改成两行：第一行日号 + 休/班徽标，第二行农历/节日全宽，避免“国庆节”被压成“国…”。
 - 数据：`calendar_events` + `calendar_categories` + `calendar_reminder_log`，和 `focus_sessions`/`tasks`/`memory_events` 同在 `memory.sqlite`。事件有开始/结束、全天、分类、状态、重要、`rrule`、`recurrence_until`、提醒设置；重复在服务端用 `rrule` 展开为 occurrence（最多 500 条/次）。
 - 重复：一期支持每天/每周/每月 + 截止日期，编辑整条系列；单次例外/此后所有留二期。分类固定 5 类（个人/工作/学习/健康/纪念日），颜色可改。
 - 提醒：事件开始 + 提前 N 分钟（默认 10）；20 秒 tick 扫描未来 2 天，10 分钟补发窗口，写 `reminder` 主动消息；全天事件按当天 09:00 计算。只在应用/sidecar 运行时发生。
@@ -331,7 +331,7 @@
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **85 个提交**（2026-10-30 日历 v1 + 任务列表入口修复后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **87 个提交**（2026-10-30 日历日期格修复后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注、日程、日历三个真实模块；demo 按钮只用于验证契约。
