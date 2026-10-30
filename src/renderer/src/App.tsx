@@ -17,6 +17,7 @@ import type {
 } from '@shared/types';
 import { SettingsModal } from './components/SettingsModal';
 import { DebugModal } from './components/DebugModal';
+import { CompareModal } from './components/CompareModal';
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
 const FEEDBACK_TAGS = ['太冷', '太油', '太绕', '不像他', '答错', '越界'];
@@ -94,6 +95,16 @@ export default function App() {
   const [feedbackTags, setFeedbackTags] = useState<string[]>([]);
   const [feedbackEdit, setFeedbackEdit] = useState('');
   const [feedbackSent, setFeedbackSent] = useState<Record<string, 'done' | 'skipped'>>({});
+  const [compare, setCompare] = useState<{
+    messageId: string;
+    userText: string;
+    original: string;
+    alternative: string;
+    reasonTags: string[];
+    userEdit?: string;
+    alternativeFirst: boolean;
+  } | null>(null);
+  const [compareBusy, setCompareBusy] = useState<string | null>(null);
 
   const requestRef = useRef<string | null>(null);
   const assistantRef = useRef<string | null>(null);
@@ -361,6 +372,15 @@ export default function App() {
     return '';
   }
 
+  function historyBeforeUser(messageId: string): ChatMessage[] {
+    const index = messages.findIndex((message) => message.id === messageId);
+    if (index < 0) return [];
+    for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+      if (messages[cursor].role === 'user') return messages.slice(0, cursor);
+    }
+    return [];
+  }
+
   function markFeedback(messageId: string, state?: 'done' | 'skipped'): void {
     setFeedbackSent((previous) => {
       const next = { ...previous };
@@ -377,9 +397,19 @@ export default function App() {
     reasonTags: string[] = [],
     userEdit?: string,
     silent = false,
+    alternativeReply?: string,
+    preference?: 'original' | 'alternative' | 'neither',
   ): Promise<'done' | 'skipped' | 'error'> {
     try {
-      const result = await window.lab.sendFeedback({ userText, reply, signal, reasonTags, userEdit });
+      const result = await window.lab.sendFeedback({
+        userText,
+        reply,
+        signal,
+        reasonTags,
+        userEdit,
+        alternativeReply,
+        preference,
+      });
       if (!silent) {
         setNotice(result.skipped ? '这句不学（敏感内容）。' : '记下了。');
       }
@@ -421,18 +451,102 @@ export default function App() {
     if (!userText) return;
     const tags = [...feedbackTags];
     const edit = feedbackEdit.trim();
-    const status = await sendFeedbackFor(
-      userText,
-      message.content,
-      'dislike',
-      tags,
-      edit || undefined,
-    );
-    if (status === 'error') return;
-    markFeedback(message.id, status);
     setFeedbackFor(null);
     setFeedbackTags([]);
     setFeedbackEdit('');
+    setCompareBusy(message.id);
+    setNotice('再写一版…');
+    try {
+      const history = historyBeforeUser(message.id);
+      const result = await window.lab.compareReply({
+        userText,
+        reply: message.content,
+        history,
+      });
+      if (result.skipped) {
+        setCompareBusy(null);
+        const status = await sendFeedbackFor(
+          userText,
+          message.content,
+          'dislike',
+          tags,
+          edit || undefined,
+        );
+        if (status !== 'error') markFeedback(message.id, status);
+        return;
+      }
+      if (!result.alternative) throw new Error('没有生成出对比版本。');
+      setCompare({
+        messageId: message.id,
+        userText,
+        original: message.content,
+        alternative: result.alternative,
+        reasonTags: tags,
+        userEdit: edit || undefined,
+        alternativeFirst: Math.random() < 0.5,
+      });
+      setCompareBusy(null);
+      setNotice('');
+    } catch (reason) {
+      setCompareBusy(null);
+      const messageText = reason instanceof Error ? reason.message : String(reason);
+      setNotice(`对比没生成出来（${messageText}），先记为“不像”。`);
+      const status = await sendFeedbackFor(
+        userText,
+        message.content,
+        'dislike',
+        tags,
+        edit || undefined,
+        true,
+      );
+      if (status !== 'error') markFeedback(message.id, status);
+    }
+  }
+
+  async function chooseCompare(
+    preference: 'original' | 'alternative' | 'neither',
+  ): Promise<void> {
+    if (!compare) return;
+    const current = compare;
+    setCompareBusy(current.messageId);
+    const status = await sendFeedbackFor(
+      current.userText,
+      current.original,
+      'dislike',
+      current.reasonTags,
+      current.userEdit,
+      false,
+      current.alternative,
+      preference,
+    );
+    setCompareBusy(null);
+    if (status === 'error') return;
+    markFeedback(current.messageId, status);
+    setCompare(null);
+    setNotice(
+      preference === 'neither'
+        ? '记下了：两版都不像。'
+        : '记下了：这次对比会用来整理经验。',
+    );
+  }
+
+  async function skipCompare(): Promise<void> {
+    if (!compare) return;
+    const current = compare;
+    setCompareBusy(current.messageId);
+    const status = await sendFeedbackFor(
+      current.userText,
+      current.original,
+      'dislike',
+      current.reasonTags,
+      current.userEdit,
+      true,
+    );
+    setCompareBusy(null);
+    if (status === 'error') return;
+    markFeedback(current.messageId, status);
+    setCompare(null);
+    setNotice('先不选，只记了“不像”。');
   }
 
   async function regenerate(): Promise<void> {
@@ -724,7 +838,9 @@ export default function App() {
                 message.content &&
                 !message.content.startsWith('[错误]') ? (
                   <div className="feedback-row" onClick={(event) => event.stopPropagation()}>
-                    {feedbackSent[message.id] ? (
+                    {compareBusy === message.id ? (
+                      <span className="feedback-done">再写一版…</span>
+                    ) : feedbackSent[message.id] ? (
                       <span className="feedback-done">
                         {feedbackSent[message.id] === 'skipped' ? '已跳过' : '已记下'}
                       </span>
@@ -874,6 +990,17 @@ export default function App() {
           onApply={() => void applyPatch()}
           onRevert={(patchId) => void revertPatch(patchId)}
           onClose={() => setDebugOpen(false)}
+        />
+      ) : null}
+
+      {compare ? (
+        <CompareModal
+          original={compare.original}
+          alternative={compare.alternative}
+          alternativeFirst={compare.alternativeFirst}
+          busy={compareBusy === compare.messageId}
+          onChoose={(preference) => void chooseCompare(preference)}
+          onSkip={() => void skipCompare()}
         />
       ) : null}
 

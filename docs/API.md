@@ -29,6 +29,7 @@
 | POST | `/api/feedback` | `sendFeedback` | `FeedbackInput` | `FeedbackResult`（敏感内容返回 `skipped`） |
 | GET | `/api/learning` | `getLearning` | — | `LearningSnapshot` |
 | POST | `/api/learning/consolidate` | `consolidateLearning` | — | `LearningConsolidateResult` |
+| POST | `/api/learning/compare` | `compareReply` | `CompareReplyInput` | `CompareReplyResult` |
 | POST | `/api/learning/update` | `updateExperience` | `ExperienceUpdateInput` | `LearningSnapshot` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（最近 20 条主动消息） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
@@ -124,6 +125,8 @@ type FeedbackSignal = 'like' | 'neutral' | 'dislike' | 'regenerate' | 'edit';
 interface FeedbackInput {
   userText: string; reply: string; signal: FeedbackSignal;
   reasonTags?: string[]; userEdit?: string;
+  alternativeReply?: string;
+  preference?: 'original' | 'alternative' | 'neither';
 }
 
 interface FeedbackResult {
@@ -137,6 +140,16 @@ interface LearningMoment {
   userText: string; reply: string;
   signal: FeedbackSignal; reasonTags: string[];
   userEdit?: string;
+  alternativeReply?: string;                       // 二选一的另一版
+  preference?: 'original' | 'alternative' | 'neither';
+}
+
+interface CompareReplyInput {
+  userText: string; reply: string; history: ChatMessage[];
+}
+interface CompareReplyResult {
+  alternative?: string;
+  skipped?: boolean; reason?: string; demo?: boolean;
 }
 
 type ExperienceZone = 'golden' | 'warning' | 'preference';
@@ -188,7 +201,8 @@ interface ExperienceUpdateInput {
 
 ## A7. 学习 / 磨合接口（Phase 0）
 
-- `POST /api/feedback`：写 `learning/moments.jsonl`。只接受 `userText` + `reply` + `signal`；`reasonTags` 最多 6 个，`userEdit` 可选。心理咨询/危机/性内容用关键词粗筛，命中返回 `{ skipped: true, reason: 'sensitive' }`，不落盘。第三人隐私/“不被看见”过滤尚未实现。
+- `POST /api/feedback`：写 `learning/moments.jsonl`。只接受 `userText` + `reply` + `signal`；`reasonTags` 最多 6 个，`userEdit` 可选；二选一时带 `alternativeReply` + `preference`。心理咨询/危机/性内容用关键词粗筛，命中返回 `{ skipped: true, reason: 'sensitive' }`，不落盘。第三人隐私/“不被看见”过滤尚未实现。
+- `POST /api/learning/compare`：给“不像”生成一条候选回复。同一上下文重写（带当前生效经验，temperature 0.9），不写盘；敏感内容返回 `skipped`；演示模式返回 `demoReply` 并带 `demo: true`。
 - `GET /api/learning`：返回 `LearningSnapshot`（经验列表、学习时刻数、生效数）。
 - `POST /api/learning/consolidate`：需要真实 Key；至少 3 条学习时刻，且必须有对比（非全 `like`）；调用 DeepSeek JSON 模式，产 0–3 条候选经验（≤60 字、带 zone/stage/trigger/provenance），写入 `learning/experiences.json` 的 `candidate`。**不会自动生效。**
 - `POST /api/learning/update`：`activate` / `retire` / `delete` / `edit`。同时生效最多 8 条；`edit` 只改文本，不改变状态。

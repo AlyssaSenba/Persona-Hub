@@ -225,6 +225,13 @@
 - 验证：4212 临时实例乱序 4 条 → 2 条且排序正确；无头 Edge 发“新消息”后 reload，历史仍在。
 - 未做：跨窗口同步、加密、搜索、清空按钮；上限 200 条；主动消息仍单独存 `proactive.json`。
 
+### 2.12 “不像”升级成二选一（已实现 2026-10-30）
+
+- 点“不像”提交后，服务端 `POST /api/learning/compare` 用同一上下文再生成一版（带当前生效经验，temperature 0.9），前端匿名 A/B；用户选 A / B / 都不像 / 先不选。
+- 选完把 `alternativeReply` + `preference` 写进 `learning/moments.jsonl`；敏感内容返回 `skipped`；演示模式返回 `demoReply`。
+- 验证：4173 真实 Key 返回另一版（“累就先把手里的事放一放…”）；4214 演示模式无头 Edge 走通“不像 → 原因 → 提交 → A/B 弹窗 → 选 A”，moments 里写入 pair；consolidation prompt 含原版/新版/用户选。
+- 未做：pair 还没跑真实整理；winner/loser 还没进 `win/harm` 计数；A/B 的模型成本约每次多 1 次生成（¥0.01 量级）。
+
 ## 3. 注意与备注
 
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。

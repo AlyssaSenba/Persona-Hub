@@ -60,6 +60,16 @@ function signalLabel(signal: LearningMoment['signal']): string {
   );
 }
 
+function preferenceLabel(preference: LearningMoment['preference']): string {
+  return (
+    {
+      original: '原版',
+      alternative: '新版',
+      neither: '都不像',
+    }[preference ?? 'neither'] ?? '未选'
+  );
+}
+
 function zoneLabel(zone: ExperienceZone): string {
   return { golden: '有效', warning: '踩坑', preference: '偏好' }[zone] ?? zone;
 }
@@ -133,6 +143,13 @@ export class LearningStore {
     ).includes(input.signal)
       ? input.signal
       : 'neutral';
+    const preference =
+      input.preference === 'original' ||
+      input.preference === 'alternative' ||
+      input.preference === 'neither'
+        ? input.preference
+        : undefined;
+    const alternativeReply = clamp(input.alternativeReply, MAX_REPLY);
     const moment: LearningMoment = {
       id: randomUUID(),
       createdAt: new Date().toISOString(),
@@ -144,6 +161,8 @@ export class LearningStore {
         .filter(Boolean)
         .slice(0, 6),
       ...(clamp(input.userEdit, MAX_EDIT) ? { userEdit: clamp(input.userEdit, MAX_EDIT) } : {}),
+      ...(alternativeReply ? { alternativeReply } : {}),
+      ...(preference && alternativeReply ? { preference } : {}),
     };
     fs.appendFileSync(this.momentsFile, `${JSON.stringify(moment)}\n`, 'utf8');
     return moment;
@@ -296,14 +315,21 @@ export function buildConsolidationPrompt(input: {
 }): string {
   const momentLines = input.moments
     .map((moment, index) => {
-      const lines = [
-        `#${index + 1} id=${moment.id}`,
-        `用户：${moment.userText.slice(0, 400)}`,
-        `他：${moment.reply.slice(0, 600)}`,
+      const lines = [`#${index + 1} id=${moment.id}`, `用户：${moment.userText.slice(0, 400)}`];
+      if (moment.alternativeReply) {
+        lines.push(
+          `原版：${moment.reply.slice(0, 600)}`,
+          `新版：${moment.alternativeReply.slice(0, 600)}`,
+          `用户选：${preferenceLabel(moment.preference)}`,
+        );
+      } else {
+        lines.push(`他：${moment.reply.slice(0, 600)}`);
+      }
+      lines.push(
         `反馈：${signalLabel(moment.signal)}${
           moment.reasonTags.length ? `（${moment.reasonTags.join('、')}）` : ''
         }`,
-      ];
+      );
       if (moment.userEdit) lines.push(`用户改写：${moment.userEdit.slice(0, 300)}`);
       return lines.join('\n');
     })
@@ -326,6 +352,7 @@ export function buildConsolidationPrompt(input: {
     '- 每条经验 ≤40 字，写“怎么做”的策略，不写具体台词。',
     '- 不写用户的事实/隐私（事实进记忆，不进经验库）；不写“用户喜欢 X”这种没有证据的泛化。',
     '- 只在有对比（至少一条“不像/重生成/改写”或至少两种不同反馈）时才提炼；全是“像”就返回空数组。',
+    '- 有“原版/新版”对比时，先说明 winner 为什么更像他、loser 差在哪个决策点；只从有明确 winner 的对比提炼经验；“都不像”只作为 warning，不假设哪版更好。',
     '- 不要重复已有经验；如果只是换说法，返回空数组。',
     '- 每条经验给一个 trigger：一句话说明什么时候适用。',
     '- zone：golden=有效做法，warning=踩坑，preference=用户互动偏好。',
