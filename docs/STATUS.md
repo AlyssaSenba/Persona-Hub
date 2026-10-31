@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-10-30（最新：日历 v1；下一步补日历拖拽/重复例外/CSV/系统通知）
+> 更新时间：2026-10-31（最新：时间问答修复；下一步补日历拖拽/重复例外/CSV/系统通知）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；记忆 M0/M1 + 专注/日程/日历已装进安装版
 
@@ -34,7 +34,7 @@
 - 快捷词：`天气` 直接回真实天气；`开始专注`/`记忆` 只留用户消息，不回复、不打开模块。
 - 设置页：左侧 10 个模块（人设/关于你/模型/天气与提醒/外观/patch/磨合/记忆/调试/文件），右侧只显示当前详情；顶部/底部固定，不再上下长划。
 - 外观：亮/暗 + 6 个预设主色（琥珀金、雾蓝、鼠尾草、灰粉、薰衣草、珊瑚）；主色会混入背景、面板、边框、正文/标题颜色，整页氛围跟着变，不只是按钮；即时预览；主题存 `data/config/preferences.json` 的 `theme`，localStorage/启动注入兜底；桌宠气泡通过 Tauri `set_bubble_theme` 跟随主窗口的亮/暗、面板、边框、文字色（不再固定深色）。
-- 时间上下文：每轮系统提示词注入本机日期、星期、时:分、时区、时段；只作背景，不主动报时，不拿时间推断用户行为。
+- 时间上下文：每轮系统提示词注入本机日期、星期、时:分、时区、时段；只作背景，不主动报时，不拿时间推断用户行为。2026-10-31 修：用户问“现在几点/今天几号/星期几”时服务端本地直接答，不调模型；提示词末尾再加一段【时间校准】，明确用户说“第二天/熬夜/还没睡”不等于现在是深夜，不要附和“过了零点”。
 - 人设调试：自然语言指令 → patch 提案 → 预览 → 应用 / 停用 / 重新启用。
 - Electron 已移除：不再有 Electron 运行时、主进程/preload、`electron-vite` 配置和依赖。
 - 构建改为 Vite；启动脚本：
@@ -120,6 +120,7 @@
 - 专注 + 日程（2026-10-30，临时 4217 实例）：建任务 → 绑定 → 倒计时 start/pause/resume/finish 往返通过；`elapsedSec` 按绝对时间增长；强杀服务后重启，运行中的正计时会话仍在、elapsed 包含停机时间；倒计时到点 5 秒 tick 自动结束并写主动消息；10 秒以内结束不写主动消息；20 分钟会话（回填 running_since 模拟）生成 `rooms/focus` 候选，任务完成生成 `rooms/schedule` 候选，事件均 `done`；approve 后 focus contextPack 可见、chat 不可见；任务到点写 `reminder`，修改到期时间后 `reminded_at` 重置并能再次提醒；无头 Edge（CDP）确认房间栏、专注计时页、日程列表/编辑/新建、无日期任务自动切到“全部”。
 - 安装版（2026-10-30）：`tauri build --no-bundle` + `install-windows.ps1 -Launch` 后 sidecar 端口 23658；`GET /api/focus` 返回空状态、`GET /api/schedule` 返回 0 条、`/api/settings` 仍为 Owl/真实 Key、`/api/memory` 保留 2 张卡片（1 张收件箱）；说明新模块表已建、旧数据未被覆盖。
 - 日历（2026-10-30，临时 4219）：`GET /api/calendar` 返回 5 类分类；创建定时/全天/每周重复事件，重复展开 7 条 → 标题更新后仍 5 条 weekly；完成/重要/纪念日生成 `rooms/calendar` 3 张 candidate；`contextPack.moduleState` 返回“今天 5 个日程…”；分类颜色往返；事件开始提醒 20 秒 tick 内写 `reminder`；无头 Edge 验证月/周/日/列表、点日期新建、事件编辑/标重要、任务投影/任务编辑、分类弹窗、深浅色；0 条 console error。
+- 时间问答（2026-10-31，临时 4219 演示模式）：`现在几点？` → “现在是 12:32。”；`今天几号？` → “今天是 2026年10月31日 星期六。”，均不调模型；`buildSystemPrompt` 含【时间校准（优先于聊天内容）】与“不要附和过了零点”；截图里的 12:29 答 02:07 问题已从两层修掉。
 
 ### 1.5 Tauri / WebView2 启动问题排查（2026-10-28，结论已更正）
 
@@ -331,7 +332,7 @@
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **87 个提交**（2026-10-30 日历日期格修复后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **89 个提交**（2026-10-31 时间问答修复后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注、日程、日历三个真实模块；demo 按钮只用于验证契约。

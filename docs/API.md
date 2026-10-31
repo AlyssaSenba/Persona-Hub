@@ -80,6 +80,7 @@
 - 服务端事件不带 `requestId`，`webLab.ts` 在转成 `ChatEvent` 时补上。
 - `/api/events` 是独立的主动消息 SSE：连接后先收到 `: connected`，之后每条 `data: <ProactiveMessage>`；主窗口和桌宠气泡都订阅同一条流。`kind` 当前有 `weather` / `meal` / `network` / `reminder`（`system` 预留）。
 - 网络状态每 30 秒探测一次，连续 2 次失败才算断；只在断/恢复时写 `network` 主动消息；`networkNotify=false` 时不写。启动时的初始状态不播报。
+- 时间/日期问题（“现在几点/今天几号/星期几/什么时间”）在 `/api/chat` 内本地直接答，不调用模型；避免模型从“第二天/熬夜”之类聊天内容推断时间。系统提示词末尾另有【时间校准】，重复真实时间并禁止附和“过了零点”。
 - 定时消息也在 `/api/chat` 内处理，不是独立接口：服务端先解析用户这句话里的时间（相对/绝对，10 秒–7 天，最多 8 条待发），成功则写 `data/scheduled.json` 并直接走 SSE 确认，**不调用模型**；取消/查看也直接回复。到点由 sidecar 的 5 秒 tick 写入 `proactive`（`kind: reminder`），再走同一条 `/api/events` 气泡通道。识别不到明确时间时只问“几分钟后/几点”，不排消息。
 - 桌宠气泡是独立的 `bubble` 窗口，不通过 HTTP 拉数据；Rust 的 `show_bubble` / `resize_bubble` / `hide_bubble` 命令由桌宠页调用，气泡页用 `bubble_state` 轮询新消息。主窗口可见时 `show_bubble` 直接收起气泡，主窗口获得焦点时也会收起，避免盖住页面。一行文字时气泡本体 54 高、文字居中；页面量自身内容后 `resize_bubble` 增高到最多 218，另加 2px 窗口余量防裁下边框；Rust 按新高度定位，可见底边离桌宠约 6px，离工作区边缘至少 12px。
 - `/api/preferences` 的 `theme` 字段保存亮/暗+主色；`POST /api/appearance` 只改主题、不重置城市/饭点。安装版 sidecar 端口每次随机，因此主题不能只靠 localStorage；启动时 Rust 会把 `theme` 注入 `window.__PERSONA_THEME__`，首屏直接用保存的主题。
