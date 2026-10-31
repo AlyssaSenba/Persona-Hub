@@ -115,7 +115,9 @@ function timeBlock(): string[] {
     month: 'long',
     day: 'numeric',
     weekday: 'long',
-  }).format(now);
+  })
+    .format(now)
+    .replace(/(\d日)(星期)/, '$1 $2');
   const timeText = new Intl.DateTimeFormat('zh-CN', {
     hour: '2-digit',
     minute: '2-digit',
@@ -163,6 +165,7 @@ export function buildSystemPrompt(
   const nicknameLine = settings.aiNickname
     ? `用户可能叫你“${settings.aiNickname}”；这是昵称，不是另一个人。`
     : '用户可以直接叫你的名字。';
+  const time = timeBlock();
 
   return [
     '你正在这个本地 AI 伙伴应用里。以下是你的核心人设，请自然地成为他，不要逐条复述设定。',
@@ -184,7 +187,7 @@ export function buildSystemPrompt(
     '- 用户要求改称呼时：设置里已经定好就按设置来，并说明这是设定；没定就直接接受、本轮内保持，不要用“这不是我认的关系”拒绝。',
     ...profileLines(settings),
     '',
-    ...timeBlock(),
+    ...time,
     ...(weatherLines ??
       [
         '【天气】',
@@ -265,6 +268,11 @@ export function buildSystemPrompt(
           '【R18 模式（关闭）】',
           '- 不生成、不主动提性内容；用户提起时简短说明当前关闭，可在设置打开。',
         ]),
+    '',
+    '【时间校准（优先于聊天内容）】',
+    time[1],
+    '- 用户问“现在几点/今天几号/星期几”时，只按这一行回答，不要从聊天内容、记忆或用户说法推断。',
+    '- 用户说“第二天/熬夜/还没睡”不等于现在是深夜；不要据此附和“过了零点”，以这一行为准。',
   ]
     .filter((line) => line !== undefined)
     .join('\n');
