@@ -390,6 +390,33 @@ function demoReply(text: string): string {
   return '我在。演示模式只能让你看语气和界面；接上 API Key 后，我会真的回你。';
 }
 
+/**
+ * “现在几点/今天几号/星期几”这类问题本地直接答，避免模型从聊天内容里
+ * 推断时间（例如用户说“第二天”，模型就以为现在是凌晨）。
+ */
+function localTimeReply(text: string): string | null {
+  const query = text.trim().match(
+    /^(现在|当前|此刻)?\s*(今天)?\s*(是)?\s*(几点(几分|钟)?|几点了|什么时间|啥时间|什么日子|几号|几月几号|日期|星期几|周几|时间|时刻)[了呢啊呀]?[？?。！!~\s]*$/,
+  );
+  if (!query) return null;
+  const kind = query[4] ?? '';
+  const wantsDate = /几号|几月|日期|星期|周几|什么日子/.test(kind);
+  const wantsTime = /点|时间/.test(kind);
+  const now = new Date();
+  const dateText = new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  })
+    .format(now)
+    .replace(/(\d日)(星期)/, '$1 $2');
+  const timeText = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  if (wantsDate && wantsTime) return `现在是 ${timeText}，${dateText}。`;
+  if (wantsDate) return `今天是 ${dateText}。`;
+  return `现在是 ${timeText}。`;
+}
+
 function demoProposal(instruction: string): PersonaPatchProposal {
   return {
     title: '演示 patch',
@@ -595,13 +622,17 @@ function serveStatic(res: http.ServerResponse, pathname: string): void {
 }
 
 async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, input: ChatSendInput): Promise<void> {
+  // 时间/日期问题本地直接答，不把“现在几点”交给模型推断。
+  const timeReply = localTimeReply(input.text);
   // 先在本地处理“30 分钟后提醒我”这类请求；成功时直接确认，不调模型，避免模型
   // 一边说“我做不到”一边应用其实已经排好了。
   let scheduling: { reply: string } | null = null;
-  try {
-    scheduling = handleSchedulingMessage(input.text, scheduledStore);
-  } catch {
-    scheduling = { reply: '这次没安排上，稍后再试。' };
+  if (!timeReply) {
+    try {
+      scheduling = handleSchedulingMessage(input.text, scheduledStore);
+    } catch {
+      scheduling = { reply: '这次没安排上，稍后再试。' };
+    }
   }
 
   const settings = loadSettings();
@@ -609,7 +640,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
   const persona = getPersonaText().text;
   const preferences = loadPreferences(CONFIG_DIR);
   const weather =
-    !scheduling && key && !settings.demoMode && preferences.weatherEnabled && preferences.city
+    !timeReply && !scheduling && key && !settings.demoMode && preferences.weatherEnabled && preferences.city
       ? await ensureWeather(DATA_DIR, preferences.city)
       : null;
   const weatherLines = weather ? weatherPrompt(weather) : undefined;
@@ -625,7 +656,9 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
   });
 
   try {
-    if (scheduling) {
+    if (timeReply) {
+      await streamLocalText(res, controller.signal, timeReply);
+    } else if (scheduling) {
       await streamLocalText(res, controller.signal, scheduling.reply);
     } else if (!key || settings.demoMode) {
       await streamLocalText(res, controller.signal, demoReply(input.text));
