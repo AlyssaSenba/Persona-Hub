@@ -1145,13 +1145,6 @@ export function CalendarRoom({ onNotice }: Props) {
                     {selectedDate === todayStr() ? ' · 今天' : ''}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="calendar-wide calendar-inline"
-                  onClick={() => openCreate(selectedDate, true)}
-                >
-                  + 新建
-                </button>
               </header>
               <h4>日程</h4>
               {selectedEvents.length ? (
