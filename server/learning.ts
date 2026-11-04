@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { atomicWriteFile } from './json-file.ts';
 import type {
   ExperienceStage,
   ExperienceUpdateInput,
@@ -110,11 +111,7 @@ export class LearningStore {
         }
       });
       if (kept.length !== lines.length) {
-        fs.writeFileSync(
-          this.momentsFile,
-          kept.length ? `${kept.join('\n')}\n` : '',
-          'utf8',
-        );
+        atomicWriteFile(this.momentsFile, kept.length ? `${kept.join('\n')}\n` : '');
       }
     } catch {
       // 清理失败不阻塞反馈；下次再试。
@@ -122,7 +119,10 @@ export class LearningStore {
   }
 
   private maybePrune(): void {
-    const day = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate(),
+    ).padStart(2, '0')}`;
     if (day === this.lastPruneDay) return;
     this.lastPruneDay = day;
     this.prune();
@@ -130,9 +130,7 @@ export class LearningStore {
 
   private writeExperiences(items: LearningExperience[]): void {
     this.ensure();
-    const tmp = `${this.experiencesFile}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(items, null, 2), 'utf8');
-    fs.renameSync(tmp, this.experiencesFile);
+    atomicWriteFile(this.experiencesFile, `${JSON.stringify(items, null, 2)}\n`);
   }
 
   appendMoment(input: FeedbackInput): LearningMoment {

@@ -1,7 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ProactiveStore } from './proactive.ts';
+import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 
 const MIN_DELAY_MS = 10_000;
 const MAX_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
@@ -27,9 +26,27 @@ const DAY_WORDS = /(今天|今儿|今晚|今早|明天|明儿|明早|明晚|后�
 const REMINDER_WORDS =
   /提醒我|提醒一下|叫我|跟我说|告诉我|通知我|发(?:个|一条|条)?\s*(?:主动)?\s*消息|主动消息|冒个泡|定时|安排/;
 const QUESTION_WORDS = /[?？]|吗|么|嘛|能不能|可不可以|可以吗|行不行|好不好/;
-const CANCEL_WORDS =
-  /取消|撤销|停止|取消掉|不用(?:再|发|提醒|定时|安排|了)|不要(?:再|发|提醒|定时|安排|这个|那个|\s*\d)|别(?:再|在|到|给我|帮我|发|提醒|定时|安排|那个|刚才)/;
-const LIST_WORDS = /有哪些|还有|几个|列表|查看|列出/;
+const REPEAT_WORDS = /每天|每日|每周|每星期|每月|每个月|工作日|隔天|每隔/;
+const CANCEL_COMMAND =
+  /^(?:请|麻烦|帮我|给我|你)?\s*(?:取消|撤销|停止|不用再|不要再|别再)(?:掉|所有|全部|一切)?/;
+const CANCEL_CONTEXT = /(定时|提醒|主动消息|消息|气泡|安排|上一条|刚才)/;
+const LIST_COMMAND =
+  /^(?:请|麻烦|帮我|给我|你)?\s*(?:查看|列出|看看|有哪些|还有几条|几[个条])/;
+const LIST_CONTEXT = /(定时|待发|主动消息|提醒)/;
+const TIME_HINT =
+  /\d+\s*(?:点|分钟|小时|天|周)|[一二两三四五六七八九十]+\s*(?:点|分钟|小时|天|周)/;
+const WEEKDAY_NAMES: Record<string, number> = {
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  日: 0,
+  天: 0,
+};
+const WEEKDAY_TOKEN =
+  /(下下周|下周|下个星期|下个礼拜|这周|本周|周|星期|礼拜)\s*([一二三四五六日天])/;
 
 export interface ScheduledMessage {
   id: string;
@@ -150,6 +167,25 @@ function parseRelative(text: string, now: Date): ParsedSchedule | null {
   };
 }
 
+/** 周几：按“周一为一周开始”计算，避免“下周二”落成明天或下下周。 */
+function weekdayOffset(prefix: string, weekday: number, now: Date): number {
+  const todayIndex = (now.getDay() + 6) % 7; // 周一=0 ... 周日=6
+  const targetIndex = (weekday + 6) % 7;
+  if (prefix === '下下周') {
+    return 7 - todayIndex + targetIndex + 7;
+  }
+  if (prefix === '下周' || prefix === '下个星期' || prefix === '下个礼拜') {
+    return 7 - todayIndex + targetIndex;
+  }
+  // 周X / 这周X / 本周X：取下一次该星期几；今天已过由 finishAbsolute 处理。
+  let delta = targetIndex - todayIndex;
+  if (prefix === '这周' || prefix === '本周') {
+    return delta;
+  }
+  if (delta < 0) delta += 7;
+  return delta;
+}
+
 function parseAbsolute(text: string, now: Date): ParsedSchedule | null {
   const match =
     /(?:(今天|今儿|今晚|今早|明天|明儿|明早|明晚|后天)\s*)?(?:(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)\s*)?(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?::\s*(\d{1,2})|点\s*(?:(半|一刻|三刻)|(\d{1,2})\s*分?)?)/.exec(
@@ -157,6 +193,9 @@ function parseAbsolute(text: string, now: Date): ParsedSchedule | null {
     );
   if (!match) return null;
 
+  const weekdayToken = WEEKDAY_TOKEN.exec(text);
+  const weekdayName = weekdayToken?.[2];
+  const weekday = weekdayName ? WEEKDAY_NAMES[weekdayName] : undefined;
   const globalDay = DAY_WORDS.exec(text)?.[1];
   const dayWord = match[1] ?? globalDay;
   const period = match[2] ?? (dayWord === '今晚' || dayWord === '明晚' ? '晚上' : undefined);
@@ -173,18 +212,23 @@ function parseAbsolute(text: string, now: Date): ParsedSchedule | null {
 
   if (minute < 0 || minute > 59) return null;
 
-  const dayOffset = dayWord === '明天' || dayWord === '明儿' || dayWord === '明早' || dayWord === '明晚'
-    ? 1
-    : dayWord === '后天'
-      ? 2
-      : 0;
+  let dayOffset =
+    dayWord === '明天' || dayWord === '明儿' || dayWord === '明早' || dayWord === '明晚'
+      ? 1
+      : dayWord === '后天'
+        ? 2
+        : 0;
+  const explicitWeekday = weekday !== undefined;
+  if (weekday !== undefined) {
+    dayOffset = weekdayOffset(weekdayToken?.[1] ?? '周', weekday, now);
+  }
 
   if (period === '下午' || period === '傍晚' || period === '晚上' || period === '夜里') {
     if (hour < 12) hour += 12;
     if (hour === 12 && period !== '下午') {
       // “晚上 12 点”按午夜处理；“下午 12 点”仍是中午 12 点。
       hour = 0;
-      return finishAbsolute(match, now, dayOffset + 1, hour, minute);
+      return finishAbsolute(match, now, dayOffset + 1, hour, minute, explicitWeekday);
     }
   } else if (period === '中午') {
     if (hour < 11) hour += 12;
@@ -194,11 +238,16 @@ function parseAbsolute(text: string, now: Date): ParsedSchedule | null {
 
   if (hour === 24) {
     hour = 0;
-    return finishAbsolute(match, now, dayOffset + 1, hour, minute);
+    return finishAbsolute(match, now, dayOffset + 1, hour, minute, explicitWeekday);
   }
   if (hour > 23 || hour < 0) return null;
 
-  return finishAbsolute(match, now, dayOffset, hour, minute);
+  const result = finishAbsolute(match, now, dayOffset, hour, minute, explicitWeekday);
+  if (weekdayToken && weekdayToken.index <= match.index) {
+    // extractContent 用完整 matched 删除“周五”这类词，避免正文残留。
+    result.matched = text.slice(weekdayToken.index, match.index + match[0].length);
+  }
+  return result;
 }
 
 function finishAbsolute(
@@ -207,6 +256,7 @@ function finishAbsolute(
   dayOffset: number,
   hour: number,
   minute: number,
+  explicitWeekday = false,
 ): ParsedSchedule {
   let offset = dayOffset;
   // “3 点”在下午/晚上说，通常指第二天凌晨；有“下午/晚上”时会先加上 12。
@@ -220,12 +270,24 @@ function finishAbsolute(
     offset += 1;
   }
   let due = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour, minute, 0, 0);
-  const explicitToday = match[1] === '今天' || match[1] === '今儿' || match[1] === '今晚' || match[1] === '今早';
+  const explicitToday =
+    match[1] === '今天' || match[1] === '今儿' || match[1] === '今晚' || match[1] === '今早';
   if (due.getTime() <= now.getTime() + 1000) {
     if (explicitToday) {
       return { dueAt: due, matched: match[0], content: '', past: true };
     }
-    if (match[1] === undefined) {
+    if (explicitWeekday) {
+      // 周X 的当天时间已过：顺延到下一周同一天，而不是明天。
+      due = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + offset + 7,
+        hour,
+        minute,
+        0,
+        0,
+      );
+    } else if (match[1] === undefined) {
       due = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset + 1, hour, minute, 0, 0);
     }
   }
@@ -312,28 +374,22 @@ export class ScheduledStore {
   }
 
   private load(): void {
-    try {
-      if (!fs.existsSync(this.file)) return;
-      const parsed = JSON.parse(fs.readFileSync(this.file, 'utf8').replace(/^\uFEFF/, ''));
-      if (!Array.isArray(parsed)) return;
-      this.items = parsed
-        .filter((item): item is ScheduledMessage => {
-          return (
-            Boolean(item?.id) &&
-            Boolean(item?.dueAt) &&
-            Boolean(item?.text) &&
-            Number.isFinite(Date.parse(String(item.dueAt)))
-          );
-        })
-        .slice(-MAX_PENDING);
-    } catch {
-      this.items = [];
-    }
+    const parsed = readJsonFile<unknown>(this.file, []);
+    if (!Array.isArray(parsed)) return;
+    this.items = parsed
+      .filter((item): item is ScheduledMessage => {
+        return (
+          Boolean(item?.id) &&
+          Boolean(item?.dueAt) &&
+          Boolean(item?.text) &&
+          Number.isFinite(Date.parse(String(item.dueAt)))
+        );
+      })
+      .slice(-MAX_PENDING);
   }
 
   private persist(): void {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, `${JSON.stringify(this.items, null, 2)}\n`, 'utf8');
+    writeJsonAtomic(this.file, this.items);
   }
 
   list(): ScheduledMessage[] {
@@ -402,14 +458,19 @@ export function handleSchedulingMessage(
   const raw = text.trim();
   if (!raw) return null;
 
-  if (CANCEL_WORDS.test(raw) && /(定时|提醒|主动消息|消息|气泡|刚才|上一条|安排)/.test(raw)) {
+  // 命令要整句锚定，否则“明天9点提醒我取消订票”会被当成“取消全部”，
+  // “提醒我查看邮件”会被当成“查看列表”。
+  if (CANCEL_COMMAND.test(raw) && CANCEL_CONTEXT.test(raw)) {
+    if (TIME_HINT.test(raw)) {
+      return { reply: '现在只能全部取消；如果要取消某一条，说“取消定时消息”再重新安排。' };
+    }
     const count = store.cancelAll();
     return {
       reply: count > 0 ? `好，取消了 ${count} 条待发的定时消息。` : '现在没有待发的定时消息。',
     };
   }
 
-  if (LIST_WORDS.test(raw) && /(定时|提醒|主动消息)/.test(raw)) {
+  if (LIST_COMMAND.test(raw) && LIST_CONTEXT.test(raw)) {
     const items = store.list();
     if (items.length === 0) return { reply: '现在没有待发的定时消息。' };
     const lines = items
@@ -417,6 +478,12 @@ export function handleSchedulingMessage(
       .map((item) => `${describeDue(new Date(item.dueAt), now)}：${item.label || '主动消息'}`)
       .join('；');
     return { reply: `现在有 ${items.length} 条：${lines}${items.length > 5 ? '；还有更多' : ''}。` };
+  }
+
+  if (REPEAT_WORDS.test(raw) && REMINDER_WORDS.test(raw)) {
+    return {
+      reply: '现在只支持一次性定时；“每天/每周/每月”这种重复提醒还没做，先别按重复排，免得只响一次。',
+    };
   }
 
   const parsed = parseSchedule(raw, now);

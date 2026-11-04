@@ -162,10 +162,15 @@ function processEvent(store: MemoryStore, event: MemoryEvent): void {
 }
 
 /** 轮询 outbox；失败重试，超过 3 次进 dead letter，不阻塞模块。 */
-export function startMemoryWorker(store: MemoryStore): () => void {
+export function startMemoryWorker(
+  store: MemoryStore,
+  isEnabled: () => boolean = () => true,
+): () => void {
   let running = false;
   const tick = (): void => {
     if (running) return;
+    // 关闭记忆时保留 outbox，不消费也不生成候选；重新打开后继续处理。
+    if (!isEnabled()) return;
     running = true;
     try {
       const events = store.pendingEvents(10);
@@ -180,11 +185,19 @@ export function startMemoryWorker(store: MemoryStore): () => void {
           );
         }
       }
+    } catch (error) {
+      // SQLITE_BUSY / 磁盘满 / 路径被占用时不能把异常抛出 interval，
+      // 否则 Node 会按 uncaughtException 直接结束整个 sidecar。
+      console.error('[memory-worker] tick failed:', error);
     } finally {
       running = false;
     }
   };
-  store.pruneEvents();
+  try {
+    store.pruneEvents();
+  } catch (error) {
+    console.error('[memory-worker] prune failed:', error);
+  }
   const timer = setInterval(tick, 2000);
   tick();
   return () => clearInterval(timer);

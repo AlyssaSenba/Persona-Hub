@@ -112,12 +112,43 @@ export function createWebLab(): LabApi {
         body: JSON.stringify(input),
       });
       if (!response.ok || !response.body) {
-        throw new Error((await response.text()) || '聊天请求失败。');
+        const text = await response.text();
+        let message = text;
+        try {
+          const body = JSON.parse(text) as { error?: unknown };
+          if (typeof body.error === 'string') message = body.error;
+        } catch {
+          // 不是 JSON 就用原文。
+        }
+        throw new Error(message || `聊天请求失败（HTTP ${response.status}）。`);
       }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let sawDone = false;
+
+      const emitSafely = (event: Omit<ChatEvent, 'requestId'>): void => {
+        if (event.type === 'done') {
+          if (sawDone) return;
+          sawDone = true;
+        }
+        emit({ ...event, requestId: input.requestId } as ChatEvent);
+      };
+
+      const handleBlock = (block: string): void => {
+        const data = block
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).replace(/^ /, ''))
+          .join('\n');
+        if (!data) return;
+        try {
+          emitSafely(JSON.parse(data) as Omit<ChatEvent, 'requestId'>);
+        } catch {
+          // 忽略格式不对的事件。
+        }
+      };
 
       void (async () => {
         try {
@@ -125,22 +156,17 @@ export function createWebLab(): LabApi {
             const { value, done } = await reader.read();
             if (done) break;
             buffer += decoder.decode(value, { stream: true });
-            const parts = buffer.split(/\n\n/);
+            // 兼容服务端/代理输出 CRLF。
+            buffer = buffer.replace(/\r\n/g, '\n');
+            const parts = buffer.split('\n\n');
             buffer = parts.pop() ?? '';
-            for (const part of parts) {
-              const line = part
-                .split(/\r?\n/)
-                .find((item) => item.startsWith('data: '));
-              if (!line) continue;
-              try {
-                const event = JSON.parse(line.slice(6)) as Omit<ChatEvent, 'requestId'>;
-                emit({ ...event, requestId: input.requestId } as ChatEvent);
-              } catch {
-                // ignore malformed event
-              }
-            }
+            for (const part of parts) handleBlock(part);
           }
-          emit({ requestId: input.requestId, type: 'done' });
+          buffer += decoder.decode();
+          buffer = buffer.replace(/\r\n/g, '\n');
+          if (buffer.trim()) handleBlock(buffer);
+          // 服务端已经发过 done 就不再补；流意外断开时补一个，避免界面永远转圈。
+          emitSafely({ type: 'done' });
         } catch (error) {
           emit({
             requestId: input.requestId,

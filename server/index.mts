@@ -61,6 +61,7 @@ import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore } from './focus-store.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
+import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -87,10 +88,11 @@ const proactiveStore = new ProactiveStore(path.join(DATA_DIR, 'proactive.json'))
 const scheduledStore = new ScheduledStore(path.join(DATA_DIR, 'scheduled.json'));
 const learningStore = new LearningStore(LEARNING_DIR);
 const memoryStore = new MemoryStore(DATA_DIR);
-const demoMemoryClient = new MemoryClient(memoryStore, demoModule);
-const focusMemoryClient = new MemoryClient(memoryStore, focusModule);
-const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule);
-const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule);
+const memoryEnabled = (): boolean => loadSettings().memoryEnabled;
+const demoMemoryClient = new MemoryClient(memoryStore, demoModule, memoryEnabled);
+const focusMemoryClient = new MemoryClient(memoryStore, focusModule, memoryEnabled);
+const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule, memoryEnabled);
+const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule, memoryEnabled);
 const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
@@ -139,9 +141,29 @@ function normalizeFamilyRole(value: unknown, gender: UserGender): FamilyRole {
 }
 
 const USER_GENDERS: UserGender[] = ['unspecified', 'male', 'female', 'none'];
+const RELATIONSHIPS: LabSettings['relationship'][] = [
+  'couple',
+  'friend',
+  'family',
+  'mentor',
+  'custom',
+];
+const ADDRESS_PREFERENCES: LabSettings['addressPreference'][] = ['you', 'name', 'nickname', 'formal'];
 
 function normalizeUserGender(value: unknown): UserGender {
   return USER_GENDERS.includes(value as UserGender) ? (value as UserGender) : 'unspecified';
+}
+
+function normalizeRelationship(value: unknown): LabSettings['relationship'] {
+  return RELATIONSHIPS.includes(value as LabSettings['relationship'])
+    ? (value as LabSettings['relationship'])
+    : DEFAULT_SETTINGS.relationship;
+}
+
+function normalizeAddressPreference(value: unknown): LabSettings['addressPreference'] {
+  return ADDRESS_PREFERENCES.includes(value as LabSettings['addressPreference'])
+    ? (value as LabSettings['addressPreference'])
+    : DEFAULT_SETTINGS.addressPreference;
 }
 
 /** 用户资料是自由文本，截断以避免把提示词预算吃光。 */
@@ -191,18 +213,12 @@ function ensureDirs(): void {
 }
 
 function readJson<T>(file: string, fallback: T): T {
-  try {
-    if (!fs.existsSync(file)) return fallback;
-    const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
-    return JSON.parse(text) as T;
-  } catch {
-    return fallback;
-  }
+  return readJsonFile(file, fallback);
 }
 
 function writeJson(file: string, value: unknown): void {
   ensureDirs();
-  fs.writeFileSync(file, JSON.stringify(value, null, 2), 'utf8');
+  writeJsonAtomic(file, value);
 }
 
 /** 聊天记录只做“刷新后还在”，不是长期记忆；过滤错误/主动消息，最多 200 条。 */
@@ -256,6 +272,8 @@ function loadSettings(): LabSettings {
     userNotes: clampText(raw.userNotes, 500),
     familyRole: normalizeFamilyRole(raw.familyRole, userGender),
     familyAddress: clampText(raw.familyAddress, 12),
+    addressPreference: normalizeAddressPreference(raw.addressPreference),
+    relationship: normalizeRelationship(raw.relationship),
     feedbackEnabled: Boolean(raw.feedbackEnabled),
     memoryEnabled: raw.memoryEnabled === undefined ? true : Boolean(raw.memoryEnabled),
     r18ConfirmedAt: clampText(raw.r18ConfirmedAt, 40),
@@ -267,21 +285,23 @@ function loadSettings(): LabSettings {
 function saveSettings(input: SettingsSaveInput): LabSettings {
   const current = loadSettings();
   const userGender = normalizeUserGender(input.userGender ?? current.userGender);
-  const relationship = input.relationship ?? current.relationship;
+  const relationship = normalizeRelationship(input.relationship ?? current.relationship);
   const next: LabSettings = {
-    aiName: String(input.aiName ?? current.aiName).trim() || DEFAULT_SETTINGS.aiName,
-    aiNickname: String(input.aiNickname ?? current.aiNickname).trim(),
-    userName: String(input.userName ?? current.userName).trim(),
-    userNickname: String(input.userNickname ?? current.userNickname).trim(),
+    aiName: String(input.aiName ?? current.aiName).trim().slice(0, 40) || DEFAULT_SETTINGS.aiName,
+    aiNickname: String(input.aiNickname ?? current.aiNickname).trim().slice(0, 40),
+    userName: String(input.userName ?? current.userName).trim().slice(0, 40),
+    userNickname: String(input.userNickname ?? current.userNickname).trim().slice(0, 40),
     userGender,
     nationality: clampText(input.nationality ?? current.nationality, 40),
     userNotes: clampText(input.userNotes ?? current.userNotes, 500),
     familyRole: normalizeFamilyRole(input.familyRole ?? current.familyRole, userGender),
     familyAddress: clampText(input.familyAddress ?? current.familyAddress, 12),
-    addressPreference: input.addressPreference ?? current.addressPreference,
+    addressPreference: normalizeAddressPreference(
+      input.addressPreference ?? current.addressPreference,
+    ),
     relationship,
-    safeWord: String(input.safeWord ?? current.safeWord).trim(),
-    demoMode: Boolean(input.demoMode),
+    safeWord: String(input.safeWord ?? current.safeWord).trim().slice(0, 40),
+    demoMode: Boolean(input.demoMode ?? current.demoMode),
     feedbackEnabled: Boolean(input.feedbackEnabled ?? current.feedbackEnabled),
     memoryEnabled: Boolean(input.memoryEnabled ?? current.memoryEnabled),
     r18ConfirmedAt: String(input.r18ConfirmedAt ?? current.r18ConfirmedAt).slice(0, 40),
@@ -349,8 +369,14 @@ function savePatch(proposal: PersonaPatchProposal, instruction: string): Persona
     id: randomUUID(),
     title: proposal.title.trim() || '未命名 patch',
     summary: proposal.summary.trim(),
-    rules: proposal.rules.map((rule) => rule.trim()).filter(Boolean).slice(0, 12),
-    examples: proposal.examples.map((example) => example.trim()).filter(Boolean).slice(0, 6),
+    rules: (Array.isArray(proposal.rules) ? proposal.rules : [])
+      .map((rule) => String(rule).trim())
+      .filter(Boolean)
+      .slice(0, 12),
+    examples: (Array.isArray(proposal.examples) ? proposal.examples : [])
+      .map((example) => String(example).trim())
+      .filter(Boolean)
+      .slice(0, 6),
     instruction: instruction.trim(),
     createdAt: new Date().toISOString(),
     active: true,
@@ -456,10 +482,19 @@ function parseProposal(raw: string, instruction: string): PersonaPatchProposal {
 }
 
 function toHistory(history: ChatMessage[]): Array<{ role: 'user' | 'assistant'; content: string }> {
+  if (!Array.isArray(history)) return [];
   return history
-    .filter((message) => message.content.trim() && !message.content.startsWith('[错误]'))
+    .filter(
+      (message) =>
+        message &&
+        (message.role === 'user' || message.role === 'assistant') &&
+        typeof message.content === 'string' &&
+        message.content.trim() &&
+        !message.proactive &&
+        !message.content.startsWith('[错误]'),
+    )
     .slice(-20)
-    .map((message) => ({ role: message.role, content: message.content }));
+    .map((message) => ({ role: message.role, content: message.content.slice(0, 4000) }));
 }
 
 function delay(ms: number): Promise<void> {
@@ -542,24 +577,40 @@ async function completeDeepSeek(
   return payload.choices?.[0]?.message?.content?.trim() ?? '';
 }
 
+const MAX_BODY_BYTES = 5_000_000;
+
 function readBody(req: http.IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let settled = false;
+    const fail = (error: Error): void => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     req.on('data', (chunk: Buffer) => {
-      raw += chunk.toString('utf8');
-      if (raw.length > 5_000_000) {
-        reject(new Error('请求体太大。'));
+      if (settled) return;
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        fail(new Error('请求体太大。'));
         req.destroy();
+        return;
       }
+      chunks.push(chunk);
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const raw = Buffer.concat(chunks).toString('utf8');
       try {
         resolve(raw ? JSON.parse(raw) : {});
       } catch {
         reject(new Error('请求体不是合法 JSON。'));
       }
     });
-    req.on('error', reject);
+    req.on('error', (error) => fail(error instanceof Error ? error : new Error(String(error))));
+    req.on('aborted', () => fail(new Error('请求被中断。')));
   });
 }
 
@@ -602,8 +653,18 @@ function mimeType(file: string): string {
 
 function serveStatic(res: http.ServerResponse, pathname: string): void {
   const safePath = pathname === '/' ? '/index.html' : pathname;
-  const target = path.resolve(RENDERER_DIR, `.${decodeURIComponent(safePath)}`);
-  if (!target.startsWith(path.resolve(RENDERER_DIR))) {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(safePath);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+  const root = path.resolve(RENDERER_DIR);
+  const target = path.resolve(root, `.${decoded}`);
+  const relative = path.relative(root, target);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -639,12 +700,9 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
   const key = resolveApiKey().key;
   const persona = getPersonaText().text;
   const preferences = loadPreferences(CONFIG_DIR);
-  const weather =
-    !timeReply && !scheduling && key && !settings.demoMode && preferences.weatherEnabled && preferences.city
-      ? await ensureWeather(DATA_DIR, preferences.city)
-      : null;
-  const weatherLines = weather ? weatherPrompt(weather) : undefined;
   const controller = new AbortController();
+  // 先登记 controller 并发 SSE 头，天气请求再慢也能被“停止”取消；
+  // 否则离线时每条消息都要等满 8 秒，期间 /api/cancel 找不到 controller。
   controllers.set(input.requestId, controller);
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -656,6 +714,17 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
   });
 
   try {
+    const weather =
+      !timeReply &&
+      !scheduling &&
+      key &&
+      !settings.demoMode &&
+      preferences.weatherEnabled &&
+      preferences.city
+        ? await ensureWeather(DATA_DIR, preferences.city)
+        : null;
+    if (controller.signal.aborted) return;
+    const weatherLines = weather ? weatherPrompt(weather) : undefined;
     if (timeReply) {
       await streamLocalText(res, controller.signal, timeReply);
     } else if (scheduling) {
@@ -704,9 +773,72 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
   }
 }
 
+/**
+ * 只接受本机 Host。浏览器里的恶意网页即使通过 DNS rebinding 解析到 127.0.0.1，
+ * Host 仍是攻击者域名，不能直接操作本地服务。
+ */
+function hostAllowed(req: http.IncomingMessage): boolean {
+  const host = req.headers.host;
+  if (!host) return false;
+  try {
+    const hostname = new URL(`http://${host}`).hostname.toLowerCase();
+    return hostname === '127.0.0.1' || hostname === 'localhost';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 允许的来源：本机页面、Tauri 的本地页面（tauri://localhost 或 http(s)://tauri.localhost）。
+ * 没有 Origin 的请求（curl / 同源 GET）放行；带 Origin 的跨站请求一律拒绝。
+ */
+function originAllowed(origin: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol === 'tauri:') return true;
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const hostname = parsed.hostname.toLowerCase();
+    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === 'tauri.localhost';
+  } catch {
+    return false;
+  }
+}
+
+function applyCors(res: http.ServerResponse, origin: string | undefined): void {
+  if (origin && originAllowed(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+}
+
 async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
   const method = req.method ?? 'GET';
   const p = url.pathname;
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+
+  if (!originAllowed(origin)) {
+    json(res, 403, { error: 'Origin 不被允许。' });
+    return;
+  }
+  if (method === 'OPTIONS') {
+    applyCors(res, origin);
+    res.writeHead(204, {
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Max-Age': '600',
+    });
+    res.end();
+    return;
+  }
+  if (method === 'POST') {
+    const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+    if (!contentType.startsWith('application/json')) {
+      json(res, 415, { error: 'POST 请求必须是 application/json。' });
+      return;
+    }
+  }
+
   if (method === 'GET' && p === '/api/health') {
     json(res, 200, { ok: true, pid: process.pid });
     return;
@@ -773,12 +905,16 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'GET' && p === '/api/events') {
-    res.writeHead(200, {
+    const headers: http.OutgoingHttpHeaders = {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
-      'Access-Control-Allow-Origin': '*',
-    });
+    };
+    if (origin && originAllowed(origin)) {
+      headers['Access-Control-Allow-Origin'] = origin;
+      headers.Vary = 'Origin';
+    }
+    res.writeHead(200, headers);
     proactiveStore.subscribe(res);
     return;
   }
@@ -1197,7 +1333,14 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const key = resolveApiKey().key;
     const persona = getPersonaText().text;
     const active = activePatches();
-    const samples = input.samples.map((sample) => sample.trim()).filter(Boolean).slice(0, 4);
+    const samples = (Array.isArray(input.samples) ? input.samples : [])
+      .map((sample) => String(sample).trim())
+      .filter(Boolean)
+      .slice(0, 4);
+    if (samples.length === 0) {
+      json(res, 400, { error: '至少给一条预览样例。' });
+      return;
+    }
     if (!key || settings.demoMode) {
       json(res, 200, {
         samples: samples.map((sample) => ({
@@ -1281,6 +1424,11 @@ function openBrowser(url: string): void {
 const server = http.createServer((req, res) => {
   void (async () => {
     try {
+      if (!hostAllowed(req)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden');
+        return;
+      }
       const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
       if (url.pathname.startsWith('/api/')) {
         await handleApi(req, res, url);
@@ -1321,7 +1469,7 @@ startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore
 startNetworkMonitor({ configDir: CONFIG_DIR, store: proactiveStore });
 startScheduledMessages({ store: scheduledStore, proactive: proactiveStore });
 learningStore.prune();
-startMemoryWorker(memoryStore);
+startMemoryWorker(memoryStore, memoryEnabled);
 
 const focusTimer = setInterval(() => {
   try {

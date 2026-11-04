@@ -309,13 +309,17 @@ export class ScheduleStore {
   contextLine(): string {
     const tasks = this.snapshot().tasks;
     const open = tasks.filter((task) => task.status === 'open');
+    const todayStart = startOfToday().getTime();
     const todayEnd = endOfToday().getTime();
     const today = open.filter((task) => {
       if (!task.dueAt) return false;
       const due = Date.parse(task.dueAt);
-      return Number.isFinite(due) && due < todayEnd;
+      return Number.isFinite(due) && due >= todayStart && due < todayEnd;
     });
-    const overdue = today.filter((task) => Date.parse(task.dueAt ?? '') < Date.now());
+    const overdue = open.filter((task) => {
+      const due = Date.parse(task.dueAt ?? '');
+      return Number.isFinite(due) && due < Date.now();
+    });
     const next = today[0];
     const parts = [
       today.length ? `今天待办 ${today.length} 件` : '今天没有带时间的待办',
@@ -328,30 +332,42 @@ export class ScheduleStore {
   summaryLines(): string[] {
     const tasks = this.snapshot().tasks;
     const open = tasks.filter((task) => task.status === 'open');
+    const todayStart = startOfToday().getTime();
     const todayEnd = endOfToday().getTime();
-    const today = open
-      .filter((task) => {
-        if (!task.dueAt) return false;
-        const due = Date.parse(task.dueAt);
-        return Number.isFinite(due) && due < todayEnd;
-      })
-      .slice(0, 4);
-    const overdue = today.filter((task) => Date.parse(task.dueAt ?? '') < Date.now());
+    const todayAll = open.filter((task) => {
+      if (!task.dueAt) return false;
+      const due = Date.parse(task.dueAt);
+      return Number.isFinite(due) && due >= todayStart && due < todayEnd;
+    });
+    const today = todayAll.slice(0, 4);
+    const overdue = open.filter((task) => {
+      const due = Date.parse(task.dueAt ?? '');
+      return Number.isFinite(due) && due < Date.now();
+    });
+    const undated = open.filter((task) => !task.dueAt).length;
+    const later = open.filter((task) => {
+      const due = Date.parse(task.dueAt ?? '');
+      return Number.isFinite(due) && due >= todayEnd;
+    }).length;
+    const extras = [
+      undated ? `${undated} 件没定时间` : '',
+      later ? `${later} 件以后到期` : '',
+    ]
+      .filter(Boolean)
+      .join('、');
     const lines: string[] = [];
     if (today.length) {
       lines.push(
-        `今天还有 ${today.length} 件待办：${today
+        `今天还有 ${todayAll.length} 件待办：${today
           .map((task) => `${dueLabel(task.dueAt as string)} ${task.title}`)
-          .join('；')}${
-          open.length > today.length ? `；另有 ${open.length - today.length} 件没定时间` : ''
-        }。`,
+          .join('；')}${extras ? `；另有 ${extras}` : ''}。`,
       );
     } else if (open.length) {
-      lines.push(`今天没有带时间的待办；还有 ${open.length} 件没定时间。`);
+      lines.push(`今天没有带时间的待办${extras ? `；另有 ${extras}` : ''}。`);
     } else {
       lines.push('今天没有待办。');
     }
-    if (overdue.length) lines.push(`其中 ${overdue.length} 件已经过点了。`);
+    if (overdue.length) lines.push(`其中有 ${overdue.length} 件已经过点了。`);
     return lines;
   }
 }

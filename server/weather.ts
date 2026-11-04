@@ -284,17 +284,24 @@ export async function fetchWeather(place: WeatherPlace): Promise<WeatherReport> 
     ...(data.daily.sunset[0] ? { sunset: data.daily.sunset[0] } : {}),
   };
 
-  const now = Date.now();
+  // Open-Meteo 的 hourly.time 是“城市本地时间、无时区”；用接口返回的
+  // current.time 做字符串定位，不能拿服务器本机 Date.now() 去比较。
+  const startIndex = Math.max(
+    0,
+    data.hourly.time.findIndex((time) => time >= data.current.time),
+  );
   const hourly: WeatherHour[] = data.hourly.time
-    .map((time, index) => ({
-      time,
-      temperature: Math.round(data.hourly.temperature_2m[index] ?? 0),
-      code: data.hourly.weather_code[index] ?? 0,
-      description: describeWeather(data.hourly.weather_code[index] ?? 0),
-      precipitationProbability: Math.round(data.hourly.precipitation_probability[index] ?? 0),
-    }))
-    .filter((item) => new Date(item.time).getTime() >= now - 30 * 60 * 1000)
-    .slice(0, 8);
+    .slice(startIndex, startIndex + 8)
+    .map((time, offset) => {
+      const index = startIndex + offset;
+      return {
+        time,
+        temperature: Math.round(data.hourly.temperature_2m[index] ?? 0),
+        code: data.hourly.weather_code[index] ?? 0,
+        description: describeWeather(data.hourly.weather_code[index] ?? 0),
+        precipitationProbability: Math.round(data.hourly.precipitation_probability[index] ?? 0),
+      };
+    });
 
   return {
     place,
@@ -333,6 +340,13 @@ function samePlace(a: WeatherPlace | null, b: WeatherPlace | null): boolean {
   );
 }
 
+/** 失败后 60 秒内不再重试，避免离线时每条聊天都先等满 8 秒超时。 */
+const failedUntil = new Map<string, number>();
+
+function placeKey(place: WeatherPlace): string {
+  return `${place.latitude.toFixed(3)},${place.longitude.toFixed(3)}`;
+}
+
 export async function ensureWeather(
   dataDir: string,
   place: WeatherPlace,
@@ -340,18 +354,23 @@ export async function ensureWeather(
   force = false,
 ): Promise<WeatherReport | null> {
   const cached = readWeatherCache(dataDir);
-  const fresh =
-    cached &&
-    samePlace(cached.place, place) &&
-    Date.now() - new Date(cached.fetchedAt).getTime() < maxAgeMs;
-  if (cached && samePlace(cached.place, place) && fresh && !force) return cached;
+  const same = Boolean(cached && samePlace(cached.place, place));
+  const fresh = same && Date.now() - new Date(cached!.fetchedAt).getTime() < maxAgeMs;
+  if (cached && same && fresh && !force) return cached;
+
+  const key = placeKey(place);
+  if (!force && (failedUntil.get(key) ?? 0) > Date.now()) {
+    return same ? cached : null;
+  }
 
   try {
     const report = await fetchWeather(place);
     writeWeatherCache(dataDir, report);
+    failedUntil.delete(key);
     return report;
   } catch {
-    return cached && samePlace(cached.place, place) ? cached : null;
+    failedUntil.set(key, Date.now() + 60_000);
+    return same ? cached : null;
   }
 }
 

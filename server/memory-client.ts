@@ -11,14 +11,22 @@ import type { MemoryStore } from './memory.ts';
  */
 export class MemoryClient {
   private readonly store: MemoryStore;
+  private readonly isEnabled: () => boolean;
   readonly manifest: MemoryModuleManifest;
 
-  constructor(store: MemoryStore, manifest: MemoryModuleManifest) {
+  constructor(
+    store: MemoryStore,
+    manifest: MemoryModuleManifest,
+    isEnabled: () => boolean = () => true,
+  ) {
     this.store = store;
     this.manifest = manifest;
+    this.isEnabled = isEnabled;
   }
 
   ingest(event: { id: string; kind: string; occurredAt: string; payload: unknown }): void {
+    // 记忆总开关关闭时，模块事件不应该继续往 outbox 里堆候选卡片。
+    if (!this.isEnabled()) return;
     this.store.enqueueEvent({
       ...event,
       module: this.manifest.id,

@@ -87,6 +87,7 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyOk, setHistoryOk] = useState(false);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('persona');
@@ -120,6 +121,7 @@ export default function App() {
   const lastMemoryCountRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const historyRetryTimer = useRef<number | null>(null);
 
   function focusComposer(): void {
     window.requestAnimationFrame(() => composerRef.current?.focus());
@@ -146,7 +148,12 @@ export default function App() {
   }, [ready]);
 
   useEffect(() => {
-    if (ready && view === 'chat' && !settingsOpen && !debugOpen) focusComposer();
+    if (settingsOpen || debugOpen) {
+      // 弹窗打开时把聊天框的焦点拿走，否则继续打字 + Enter 会直接发给模型。
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
+    if (ready && view === 'chat') focusComposer();
   }, [ready, view, settingsOpen, debugOpen]);
 
   useEffect(() => {
@@ -229,6 +236,13 @@ export default function App() {
         );
         lastMemoryCountRef.current = history.length;
         setHistoryLoaded(true);
+        if (historyResult.status === 'fulfilled') {
+          setHistoryOk(true);
+        } else {
+          // 读失败时先禁止写，否则 250ms 后会把空数组覆盖到 chat.json。
+          setHistoryOk(false);
+          setNotice('聊天记录没读出来；先不覆盖本地记录，正在重试。');
+        }
       },
     );
     const unsubscribe = window.lab.onProactiveEvent((item) => {
@@ -240,9 +254,35 @@ export default function App() {
     };
   }, []);
 
+  // 历史读取成功后恢复正常保存；失败时每 3 秒重试，避免一次抖动丢掉整份记录。
+  useEffect(() => {
+    if (!historyLoaded || historyOk) return;
+    let cancelled = false;
+    const retry = async (): Promise<void> => {
+      try {
+        const result = await window.lab.getChatHistory();
+        if (cancelled) return;
+        setMessages((previous) => mergeMessages(previous, result.messages));
+        lastMemoryCountRef.current = result.messages.length;
+        setHistoryOk(true);
+      } catch {
+        if (!cancelled) {
+          historyRetryTimer.current = window.setTimeout(() => void retry(), 3000);
+        }
+      }
+    };
+    historyRetryTimer.current = window.setTimeout(() => void retry(), 1500);
+    return () => {
+      cancelled = true;
+      if (historyRetryTimer.current !== null) {
+        window.clearTimeout(historyRetryTimer.current);
+      }
+    };
+  }, [historyLoaded, historyOk]);
+
   // 只持久化普通聊天（主动消息另有 proactive.json）；流式期间不写，结束后再存。
   useEffect(() => {
-    if (!ready || !historyLoaded || streaming) return;
+    if (!ready || !historyLoaded || !historyOk || streaming) return;
     const history = messages.filter(
       (message) => !message.proactive && !message.content.startsWith('[错误]'),
     );
@@ -252,7 +292,7 @@ export default function App() {
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [messages, streaming, ready, historyLoaded]);
+  }, [messages, streaming, ready, historyLoaded, historyOk]);
 
   // 每 8 条普通消息整理一次记忆；失败静默，不打断聊天。
   useEffect(() => {
@@ -261,8 +301,10 @@ export default function App() {
       (message) => !message.proactive && !message.content.startsWith('[错误]'),
     );
     if (chat.length - lastMemoryCountRef.current < 8) return;
-    lastMemoryCountRef.current = chat.length;
     const timer = window.setTimeout(() => {
+      // 定时器真正触发后才推进游标；否则 800ms 内任何 messages 变化
+      // 都会取消定时器并让这次抽取永久跳过。
+      lastMemoryCountRef.current = chat.length;
       void window.lab
         .extractMemory({ messages: chat.slice(-12) })
         .then((result) => {
@@ -620,6 +662,9 @@ export default function App() {
   }
 
   function onComposerKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): void {
+    // 中文输入法用回车上屏时也是 Enter（isComposing=true / keyCode 229），
+    // 不能把未上屏的拼音发出去并清空输入框。
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       if (streaming) {
@@ -658,7 +703,11 @@ export default function App() {
     try {
       const saved = await window.lab.clearApiKey();
       setSettings(saved);
-      setNotice('API Key 已清除。');
+      setNotice(
+        saved.hasApiKey
+          ? '已清除本次内存里的 Key；但 data\\.env 里还有一份，删掉那一行才会真正清掉。'
+          : 'API Key 已清除。',
+      );
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -901,6 +950,7 @@ export default function App() {
                 tabIndex={0}
                 onClick={() => setSelectedId(message.id)}
                 onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
                     setSelectedId(message.id);
@@ -976,6 +1026,8 @@ export default function App() {
                             placeholder="应该怎么说？（可选，一句话）"
                             maxLength={500}
                             onKeyDown={(event) => {
+                              // 不要冒泡到消息容器的空格/回车处理，否则空格打不出来。
+                              event.stopPropagation();
                               if (event.key === 'Enter') {
                                 event.preventDefault();
                                 void submitDislike(message);

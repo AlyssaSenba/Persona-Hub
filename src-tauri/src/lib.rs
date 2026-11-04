@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -73,7 +73,12 @@ fn api_base(state: tauri::State<'_, ApiBase>) -> String {
 
 fn main_window_visible(app: &tauri::AppHandle) -> bool {
     app.get_webview_window("main")
-        .and_then(|window| window.is_visible().ok())
+        .and_then(|window| {
+            let visible = window.is_visible().unwrap_or(false);
+            // 最小化时 IsWindowVisible 仍为 TRUE；此时不应把桌宠气泡压掉。
+            let minimized = window.is_minimized().unwrap_or(false);
+            Some(visible && !minimized)
+        })
         .unwrap_or(false)
 }
 
@@ -92,6 +97,15 @@ fn hide_bubble_window(app: &tauri::AppHandle) {
 fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text: String) {
     // 主窗口可见时气泡不弹；如果此时还留着旧气泡，一并收掉。
     if main_window_visible(&app) {
+        hide_bubble_window(&app);
+        return;
+    }
+    let pet_visible = app
+        .get_webview_window("pet")
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false);
+    if !pet_visible {
+        // 用户把桌宠也收起来时，不要再凭空弹一个气泡。
         hide_bubble_window(&app);
         return;
     }
@@ -264,15 +278,30 @@ fn free_port() -> std::io::Result<u16> {
     Ok(listener.local_addr()?.port())
 }
 
-fn wait_for_port(port: u16, timeout: Duration) -> bool {
+/// 不只看端口通不通，还确认响应的是本次 sidecar 的 PID。
+/// 否则端口被别的进程抢到时，会把别人的页面当成自己的服务加载。
+fn wait_for_health(port: u16, child: &mut Child, timeout: Duration) -> bool {
     let address: SocketAddr = match format!("127.0.0.1:{port}").parse() {
         Ok(address) => address,
         Err(_) => return false,
     };
+    let expected_pid = format!("\"pid\":{}", child.id());
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_ok() {
-            return true;
+        if let Ok(Some(_)) = child.try_wait() {
+            return false;
+        }
+        if let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(300)) {
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
+            let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
+            let _ = stream.write_all(
+                b"GET /api/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+            );
+            let mut response = String::new();
+            let _ = stream.read_to_string(&mut response);
+            if response.contains("\"ok\":true") && response.contains(&expected_pid) {
+                return true;
+            }
         }
         std::thread::sleep(Duration::from_millis(150));
     }
@@ -289,7 +318,25 @@ fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn st
 
     let logs = data_dir.join("logs");
     std::fs::create_dir_all(&logs)?;
-    let mut log = std::fs::File::create(logs.join("sidecar.log"))?;
+    // 追加而不是每次截断，保留上次崩溃的现场；超过 5MB 时再重建。
+    let log_path = logs.join("sidecar.log");
+    let oversized = std::fs::metadata(&log_path)
+        .map(|meta| meta.len() > 5 * 1024 * 1024)
+        .unwrap_or(false);
+    let mut log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(!oversized)
+        .write(true)
+        .truncate(oversized)
+        .open(&log_path)?;
+    writeln!(
+        log,
+        "--- sidecar start {} ---",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_secs())
+            .unwrap_or(0)
+    )?;
     writeln!(log, "app_dir={}", app_dir.display())?;
 
     let port = free_port()?;
@@ -311,13 +358,14 @@ fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn st
         .current_dir(data_dir)
         .env("PORT", port.to_string())
         .env("NO_OPEN", "1")
+        .env("PERSONA_DATA_DIR", data_dir)
         .env("PERSONA_WEB_ROOT", app_dir.join("renderer"))
         .env("PERSONA_PARENT_PID", std::process::id().to_string())
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
         .spawn()?;
 
-    if !wait_for_port(port, Duration::from_secs(20)) {
+    if !wait_for_health(port, &mut child, Duration::from_secs(20)) {
         let _ = child.kill();
         return Err("sidecar did not start within 20s; see data/logs/sidecar.log".into());
     }
@@ -338,16 +386,17 @@ fn show_main(app: tauri::AppHandle) {
 
 fn setup_tray(app: &tauri::App, autostart_enabled: bool) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "显示对话", true, None::<&str>)?;
+    let show_pet = MenuItem::with_id(app, "show-pet", "显示桌宠", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(
         app,
         "autostart",
         "开机自启动",
         true,
-        autostart_enabled,
+        app.autolaunch().is_enabled().unwrap_or(autostart_enabled),
         None::<&str>,
     )?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &autostart, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &show_pet, &autostart, &quit])?;
     let icon = Image::from_bytes(include_bytes!("../icons/pet.png"))?;
 
     app.manage(AutostartItem(autostart));
@@ -359,6 +408,12 @@ fn setup_tray(app: &tauri::App, autostart_enabled: bool) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main(app.clone()),
+            "show-pet" => {
+                if let Some(window) = app.get_webview_window("pet") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
             "autostart" => {
                 if let Some(item) = app.try_state::<AutostartItem>() {
                     let next = !item.0.is_checked().unwrap_or(false);
@@ -415,7 +470,9 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
+                // 主窗口关掉=隐藏到托盘；桌宠/气泡误按 Alt+F4 也只隐藏，
+                // 否则窗口被销毁后托盘没有恢复入口。
+                if matches!(window.label(), "main" | "pet" | "bubble") {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -469,17 +526,12 @@ pub fn run() {
                     .map(|value| value.trim() == "1")
                     .unwrap_or(false)
             } else {
+                // 只在首次运行写默认值；之后不再每次启动强制 enable，
+                // 否则用户在系统“启动应用”里禁用的状态会被覆盖。
                 let _ = std::fs::write(&pref_file, "1");
+                let _ = app.autolaunch().enable();
                 true
             };
-            if !cfg!(debug_assertions) {
-                let autolaunch = app.autolaunch();
-                if autostart_enabled {
-                    let _ = autolaunch.enable();
-                } else {
-                    let _ = autolaunch.disable();
-                }
-            }
             let background = std::env::args().any(|arg| arg == "--autostart");
 
             let url = if cfg!(debug_assertions) {
@@ -496,7 +548,20 @@ pub fn run() {
             .ok()
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
             .and_then(|value| value.get("theme").cloned())
-            .map(|theme| format!("window.__PERSONA_THEME__ = {theme};"))
+            .and_then(|theme| {
+                // 只取白名单字段，避免被篡改的 preferences.json
+                // 把任意 JS 拼进 initialization_script。
+                let mode = theme.get("mode")?.as_str()?;
+                let accent = theme.get("accent")?.as_str()?;
+                if !matches!(mode, "dark" | "light") {
+                    return None;
+                }
+                if !["amber", "ocean", "sage", "rose", "lilac", "coral"].contains(&accent) {
+                    return None;
+                }
+                let safe = serde_json::json!({ "mode": mode, "accent": accent });
+                Some(format!("window.__PERSONA_THEME__ = {safe};"))
+            })
             .unwrap_or_default();
 
             let main_icon = Image::from_bytes(include_bytes!("../icons/pet.png"))?;

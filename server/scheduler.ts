@@ -1,9 +1,9 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import type { AppPreferences, WeatherReport } from '../src/shared/types.ts';
 import { loadPreferences } from './preferences.ts';
 import { ensureWeather, readWeatherCache } from './weather.ts';
 import type { ProactiveStore } from './proactive.ts';
+import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 
 const TICK_MS = 20_000;
 
@@ -56,20 +56,16 @@ function describeToday(report: WeatherReport): string {
 export function startScheduler(options: SchedulerOptions): () => void {
   const { dataDir, configDir, store } = options;
   const stateFile = path.join(configDir, 'scheduler-state.json');
-  let state: Record<string, string> = {};
-  try {
-    if (fs.existsSync(stateFile)) {
-      state = JSON.parse(fs.readFileSync(stateFile, 'utf8').replace(/^\uFEFF/, ''));
-    }
-  } catch {
-    state = {};
-  }
+  const loaded = readJsonFile<unknown>(stateFile, {});
+  let state: Record<string, string> =
+    loaded && typeof loaded === 'object' && !Array.isArray(loaded)
+      ? (loaded as Record<string, string>)
+      : {};
 
   let running = false;
 
   function saveState(): void {
-    fs.mkdirSync(configDir, { recursive: true });
-    fs.writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+    writeJsonAtomic(stateFile, state);
   }
 
   function done(key: string, date: string): boolean {
@@ -149,7 +145,7 @@ export function startScheduler(options: SchedulerOptions): () => void {
             store.append('weather', `天气有变化：${describeToday(report)}`);
           }
         }
-        mark('weather:update:noon', date);
+        if (report) mark('weather:update:noon', date);
       }
 
       if (
@@ -169,7 +165,7 @@ export function startScheduler(options: SchedulerOptions): () => void {
             store.append('weather', `天气有变化：${describeToday(report)}`);
           }
         }
-        mark('weather:update:evening', date);
+        if (report) mark('weather:update:evening', date);
       }
     } catch {
       // 天气/定时失败时静默，不编造。
