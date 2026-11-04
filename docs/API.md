@@ -20,6 +20,10 @@
 |---|---|---|---|---|
 | GET | `/api/settings` | `getSettings` | — | `PublicSettings` |
 | GET | `/api/usage` | `getUsage` | — | `UsageSnapshot`（今日/本月 tokens、估算费用、预算/剩余） |
+| POST | `/api/backup` | `backupData` | — | `BackupResult`（写入 `data/backups/manual-*`，不含 `.env`/Key） |
+| GET | `/api/export` | `exportData` | — | `ExportResult`（`data/exports/*.json`，不含 Key） |
+| POST | `/api/chat/history/clear` | `clearChatHistory` | — | `{ ok: true }`（只清 chat.json） |
+| POST | `/api/open-data` | `openDataDir` | — | `{ ok: true }`（打开数据目录） |
 | GET | `/api/health` | — | — | `{ ok: true, pid }`（sidecar 就绪探测；无鉴权） |
 | POST | `/api/settings` | `saveSettings` | `SettingsSaveInput`（可含 `apiKey`） | `PublicSettings` |
 | POST | `/api/clear-key` | `clearApiKey` | — | `PublicSettings` |
@@ -434,6 +438,14 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
 - 文件：开发版仓库根 `chat.json`，发布版 `data/chat.json`，已在 `.gitignore`；不是长期记忆，只是“刷新后还在”。
 - 主动消息仍存 `proactive.json`；前端加载时把两者按 `createdAt` 合并排序，避免“网断了/网恢复了”倒序。
 - 前端在流式结束后 250ms 防抖保存；保存失败不影响当前聊天。
+- `POST /api/chat/history/clear` 只写 `[]` 到 `chat.json`，不动记忆/任务/日历；UI 清空后刷新页面。
+
+### A8.1 备份 / 导出
+
+- `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache**。返回 `{ path, createdAt, files }`。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`；返回 `{ path, createdAt, bytes }`。
+- `POST /api/open-data`：Windows `explorer.exe`，Linux `xdg-open`，macOS `open`；返回 `{ ok: true }`。
+- 备份/导出都是本地文件，不经过网络；恢复没有自动按钮，需退出 app 后手工放回。
 
 ## A9. 记忆接口（M0 + M1 内核）
 
@@ -460,7 +472,7 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
   - `POST /api/focus/pause`：把当前运行段折进 `accumulatedSec`，`interruptions+1`，状态变 `paused`。
   - `POST /api/focus/resume`：重新写 `runningSince`；elapsed 仍按绝对时间算。
   - `POST /api/focus/finish`：`abandon=true` 记 `abandoned`，否则 `completed`；倒计时记录时长夹到 `plannedSec`，超过计划 5 分钟自动记 `abandoned`（关机一夜不会再记成 1440 分钟）；elapsed ≥ 60 秒会写 `focus.completed` 事件（不足 10 分钟只记事件，不生成卡片）。倒计时到点（含暂停在 00:00）由 5 秒 tick 自动结算，并写一条 `system` 主动消息。
-  - `GET /api/focus`：返回 active、最近 8 条、今日/本周统计、连续天数、累计段数；`elapsedSec` 已含当前运行段。
+  - `GET /api/focus`：返回 active、最近 8 条、今日/本周统计、连续天数、累计段数；`elapsedSec` 已含当前运行段。桌宠页每秒轮询此接口（允许 Origin），据此显示/隐藏专注计时气泡。
 - 日程：
   - `POST /api/schedule/create`：标题必填，截断 120 字；`dueAt` 接受 ISO/可解析时间，空值表示没定时间；`durationMin` 0–1440；`priority` 0–3；`remind` 默认开。
   - `POST /api/schedule/update`：部分字段更新；`status` 变 `done` 时写 `completedAt` 和 `task.completed` 事件，重复完成不重复写；到期时间/提醒开关变化会重置 `remindedAt`，重新打开任务也会重置。

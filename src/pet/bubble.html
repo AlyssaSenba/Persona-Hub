@@ -19,15 +19,27 @@
 
       body {
         display: flex;
-        align-items: flex-start;
+        align-items: flex-end;
         justify-content: stretch;
+      }
+
+      #bubbles {
+        box-sizing: border-box;
+        width: 100%;
+        display: flex;
+        /* 数组顺序是 [专注, 消息1, 消息2]；column-reverse 让专注固定在底部，
+           新消息不断向上叠。 */
+        flex-direction: column-reverse;
+        justify-content: flex-start;
+        gap: 6px;
+        padding-bottom: 2px;
       }
 
       .bubble {
         box-sizing: border-box;
         width: 100%;
         min-height: 54px;
-        max-height: 218px;
+        max-height: 160px;
         padding: 8px 12px;
         display: flex;
         align-items: center;
@@ -43,65 +55,123 @@
         overflow-wrap: anywhere;
         white-space: pre-wrap;
       }
+
+      .bubble.focus {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
     </style>
   </head>
   <body>
-    <div class="bubble" id="bubble" title="点气泡打开对话"></div>
+    <div id="bubbles"></div>
     <script>
       (() => {
         const internals = window.__TAURI_INTERNALS__;
         if (!internals) return;
         const invoke = internals.invoke.bind(internals);
-        const bubble = document.getElementById('bubble');
+        const root = document.getElementById('bubbles');
         let lastNonce = -1;
         let lastTheme = '';
-        let hideTimer = null;
+        let currentTheme = null;
+        let lastHeight = 0;
+        const hideTimers = new Map();
+
+        function styleBubble(bubble) {
+          if (!currentTheme) return;
+          if (currentTheme.background) bubble.style.background = currentTheme.background;
+          if (currentTheme.border) bubble.style.borderColor = currentTheme.border;
+          if (currentTheme.color) bubble.style.color = currentTheme.color;
+        }
 
         function applyTheme(theme) {
           if (!theme) return;
+          currentTheme = theme;
           const key = JSON.stringify(theme);
           if (key === lastTheme) return;
           lastTheme = key;
-          if (theme.background) bubble.style.background = theme.background;
-          if (theme.border) bubble.style.borderColor = theme.border;
-          if (theme.color) bubble.style.color = theme.color;
-          if (theme.accent) bubble.style.setProperty('--bubble-accent', theme.accent);
+          for (const bubble of root.querySelectorAll('.bubble')) styleBubble(bubble);
+          if (theme.accent) {
+            document.documentElement.style.setProperty('--bubble-accent', theme.accent);
+          }
+        }
+
+        function clearBubbles() {
+          for (const timer of hideTimers.values()) window.clearTimeout(timer);
+          hideTimers.clear();
+          root.textContent = '';
+          lastHeight = 0;
+        }
+
+        function scheduleHide(item) {
+          if (item.kind !== 'message' || hideTimers.has(item.id)) return;
+          hideTimers.set(
+            item.id,
+            window.setTimeout(() => {
+              hideTimers.delete(item.id);
+              invoke('dismiss_bubble', { id: item.id }).catch(() => undefined);
+            }, 10000),
+          );
+        }
+
+        function render(items) {
+          const activeIds = new Set(items.map((item) => item.id));
+          for (const [id, timer] of hideTimers) {
+            if (!activeIds.has(id)) {
+              window.clearTimeout(timer);
+              hideTimers.delete(id);
+            }
+          }
+
+          root.textContent = '';
+          for (const item of items) {
+            const bubble = document.createElement('div');
+            bubble.className = `bubble ${item.kind === 'focus' ? 'focus' : ''}`;
+            bubble.dataset.id = item.id;
+            bubble.textContent = item.text;
+            styleBubble(bubble);
+            root.appendChild(bubble);
+            scheduleHide(item);
+          }
+
+          // 等一帧，让 DOM 高度和字体都算完再调整窗口；窗口从底边向上长。
+          window.requestAnimationFrame(() => {
+            const height = Math.ceil(root.getBoundingClientRect().height) + 2;
+            if (height > 0 && Math.abs(height - lastHeight) >= 1) {
+              lastHeight = height;
+              invoke('resize_bubble', { height }).catch(() => undefined);
+            }
+          });
         }
 
         async function poll() {
           try {
             const state = await invoke('bubble_state');
-            if (!state || !state.visible) {
-              bubble.textContent = '';
-              window.clearTimeout(hideTimer);
+            applyTheme(state.theme);
+            if (
+              !state ||
+              !state.visible ||
+              !Array.isArray(state.items) ||
+              state.items.length === 0
+            ) {
+              clearBubbles();
               return;
             }
-            applyTheme(state.theme);
             if (state.nonce === lastNonce) return;
             lastNonce = state.nonce;
-            bubble.textContent = state.text;
-            // 直接量气泡自身的高度：CSS 里 min-height 固定 54、最大 218。
-            // 额外 +2px 透明余量，让窗口底边不裁掉气泡的 1px 下边框。
-            // 不能用 scrollHeight + 4：窗口高度会反过来把元素撑高。
-            const height =
-              Math.max(54, Math.min(218, Math.ceil(bubble.getBoundingClientRect().height))) + 2;
-            invoke('resize_bubble', { height }).catch(() => undefined);
-            window.clearTimeout(hideTimer);
-            hideTimer = window.setTimeout(() => {
-              invoke('hide_bubble').catch(() => undefined);
-            }, 10000);
+            render(state.items);
           } catch {
-            // 后端/命令暂时不可用时静默。
+            // 命令暂时不可用时静默，下一轮再试。
           }
         }
 
-        bubble.addEventListener('click', () => {
+        root.addEventListener('click', (event) => {
+          const target = event.target instanceof Element ? event.target.closest('.bubble') : null;
+          if (!target) return;
           invoke('show_main').catch(() => undefined);
           invoke('hide_bubble').catch(() => undefined);
         });
 
-        // 隐藏窗口里的定时器会被 Chromium 降频到 1 秒；窗口一显示就立刻取一次，
-        // 避免气泡先空着（或显示上一条）最多一秒。
+        // 隐藏窗口里的定时器会被 Chromium 降频到 1 秒；窗口一显示就立刻取一次。
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') void poll();
         });

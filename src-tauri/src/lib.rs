@@ -18,8 +18,16 @@ struct AutostartItem(CheckMenuItem<tauri::Wry>);
 struct ApiBase(Mutex<String>);
 static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 
-struct BubbleData {
+#[derive(Clone, serde::Serialize)]
+struct BubbleItem {
+    id: String,
+    /// "focus" = 专注计时（常驻，固定在底部）；"message" = 普通桌宠消息。
+    kind: String,
     text: String,
+}
+
+struct BubbleData {
+    items: Vec<BubbleItem>,
     nonce: u64,
     visible: bool,
 }
@@ -49,7 +57,7 @@ struct BubbleThemeState(Mutex<BubbleTheme>);
 
 #[derive(Clone, serde::Serialize)]
 struct BubbleSnapshot {
-    text: String,
+    items: Vec<BubbleItem>,
     nonce: u64,
     visible: bool,
     theme: BubbleTheme,
@@ -62,7 +70,9 @@ const BUBBLE_WIDTH: f64 = 240.0;
 const BUBBLE_MIN_HEIGHT: f64 = 54.0;
 const BUBBLE_BOTTOM_SLACK: f64 = 2.0;
 const BUBBLE_WINDOW_MIN: f64 = BUBBLE_MIN_HEIGHT + BUBBLE_BOTTOM_SLACK;
-const BUBBLE_WINDOW_MAX: f64 = 220.0;
+/// 最多 1 条专注计时 + 2 条消息；每条消息 CSS 最高 160，窗口最多约 460。
+const BUBBLE_WINDOW_MAX: f64 = 460.0;
+const BUBBLE_MESSAGE_LIMIT: usize = 2;
 /// 窗口底边到桌宠窗口顶边的距离；减去 2px 余量后，气泡可见底边离桌宠约 6px。
 const BUBBLE_GAP: i32 = 4;
 /// 气泡与工作区边缘的最小距离，避免贴屏幕边。
@@ -106,13 +116,27 @@ fn append_log(data_dir: &Path, message: &str) {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn window_is_minimized(window: &tauri::WebviewWindow) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
+    match window.hwnd() {
+        // windows crate 的 HWND 与 windows-sys 的 *mut c_void 是同一底层类型。
+        Ok(hwnd) => unsafe { IsIconic(hwnd.0) != 0 },
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn window_is_minimized(window: &tauri::WebviewWindow) -> bool {
+    window.is_minimized().unwrap_or(false)
+}
+
 fn main_window_visible(app: &tauri::AppHandle) -> bool {
     app.get_webview_window("main")
         .and_then(|window| {
             let visible = window.is_visible().unwrap_or(false);
-            // 最小化时 IsWindowVisible 仍为 TRUE；此时不应把桌宠气泡压掉。
-            let minimized = window.is_minimized().unwrap_or(false);
-            Some(visible && !minimized)
+            // 最小化时 IsWindowVisible 仍为 TRUE；Win32 IsIconic 才可靠。
+            Some(visible && !window_is_minimized(&window))
         })
         .unwrap_or(false)
 }
@@ -121,6 +145,8 @@ fn hide_bubble_window(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<BubbleState>() {
         if let Ok(mut data) = state.0.lock() {
             data.visible = false;
+            data.items.clear();
+            data.nonce = data.nonce.wrapping_add(1);
         }
     }
     if let Some(window) = app.get_webview_window("bubble") {
@@ -128,19 +154,28 @@ fn hide_bubble_window(app: &tauri::AppHandle) {
     }
 }
 
+fn pet_visible(app: &tauri::AppHandle) -> bool {
+    app.get_webview_window("pet")
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false)
+}
+
+fn show_bubble_window(app: &tauri::AppHandle, was_visible: bool) {
+    if !was_visible {
+        if let Some(window) = app.get_webview_window("bubble") {
+            let _ = window.set_size(tauri::LogicalSize::new(BUBBLE_WIDTH, BUBBLE_WINDOW_MIN));
+        }
+        let _ = place_bubble(app, Some(BUBBLE_WINDOW_MIN));
+    }
+    if let Some(window) = app.get_webview_window("bubble") {
+        let _ = window.show();
+    }
+}
+
 #[tauri::command]
 fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text: String) {
     // 主窗口可见时气泡不弹；如果此时还留着旧气泡，一并收掉。
-    if main_window_visible(&app) {
-        hide_bubble_window(&app);
-        return;
-    }
-    let pet_visible = app
-        .get_webview_window("pet")
-        .and_then(|window| window.is_visible().ok())
-        .unwrap_or(false);
-    if !pet_visible {
-        // 用户把桌宠也收起来时，不要再凭空弹一个气泡。
+    if main_window_visible(&app) || !pet_visible(&app) {
         hide_bubble_window(&app);
         return;
     }
@@ -151,23 +186,109 @@ fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text
     let mut was_visible = false;
     if let Ok(mut data) = state.0.lock() {
         was_visible = data.visible;
-        data.text = text;
+        // 普通消息最多保留 2 条；最新的在上，旧的自动让位，避免无限堆高。
+        while data
+            .items
+            .iter()
+            .filter(|item| item.kind == "message")
+            .count()
+            >= BUBBLE_MESSAGE_LIMIT
+        {
+            if let Some(position) = data
+                .items
+                .iter()
+                .position(|item| item.kind == "message")
+            {
+                data.items.remove(position);
+            } else {
+                break;
+            }
+        }
         data.nonce = data.nonce.wrapping_add(1);
+        let id = format!("msg-{}", data.nonce);
+        data.items.push(BubbleItem {
+            id,
+            kind: "message".into(),
+            text,
+        });
         data.visible = true;
     }
-    // 新气泡回到默认高度 56（气泡本体 54 + 2px 余量）：不沿用上一条长文的高度。
-    if !was_visible {
-        if let Some(window) = app.get_webview_window("bubble") {
-            let _ = window.set_size(tauri::LogicalSize::new(BUBBLE_WIDTH, BUBBLE_WINDOW_MIN));
-        }
-        let _ = place_bubble(&app, Some(BUBBLE_WINDOW_MIN));
-    }
-    if main_window_visible(&app) {
+    show_bubble_window(&app, was_visible);
+}
+
+#[tauri::command]
+fn show_focus_bubble(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, BubbleState>,
+    text: String,
+) {
+    // 主窗口可见/最小化之外的情况由页面轮询触发；这里再兜底一次。
+    if main_window_visible(&app) || !pet_visible(&app) {
         hide_bubble_window(&app);
         return;
     }
-    if let Some(window) = app.get_webview_window("bubble") {
-        let _ = window.show();
+    let text: String = text.trim().chars().take(100).collect();
+    if text.is_empty() {
+        return;
+    }
+    let mut was_visible = false;
+    if let Ok(mut data) = state.0.lock() {
+        was_visible = data.visible;
+        if let Some(item) = data.items.iter_mut().find(|item| item.kind == "focus") {
+            item.text = text;
+        } else {
+            // 专注计时固定在底部；消息 append 在它上面。
+            data.items.insert(
+                0,
+                BubbleItem {
+                    id: "focus".into(),
+                    kind: "focus".into(),
+                    text,
+                },
+            );
+        }
+        data.nonce = data.nonce.wrapping_add(1);
+        data.visible = true;
+    }
+    show_bubble_window(&app, was_visible);
+}
+
+#[tauri::command]
+fn hide_focus_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>) {
+    let mut empty = false;
+    if let Ok(mut data) = state.0.lock() {
+        let before = data.items.len();
+        data.items.retain(|item| item.kind != "focus");
+        if data.items.len() != before {
+            data.nonce = data.nonce.wrapping_add(1);
+        }
+        empty = data.items.is_empty();
+        if empty {
+            data.visible = false;
+        }
+    }
+    if empty {
+        if let Some(window) = app.get_webview_window("bubble") {
+            let _ = window.hide();
+        }
+    }
+}
+
+#[tauri::command]
+fn dismiss_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, id: String) {
+    let mut empty = false;
+    if let Ok(mut data) = state.0.lock() {
+        data.items.retain(|item| item.id != id);
+        data.nonce = data.nonce.wrapping_add(1);
+        empty = data.items.is_empty();
+        if empty {
+            data.visible = false;
+        }
+    }
+    if empty {
+        if let Some(window) = app.get_webview_window("bubble") {
+            let _ = window.hide();
+        }
     }
 }
 
@@ -215,14 +336,14 @@ fn bubble_state(
         .unwrap_or_default();
     if let Ok(data) = state.0.lock() {
         return BubbleSnapshot {
-            text: data.text.clone(),
+            items: data.items.clone(),
             nonce: data.nonce,
             visible: data.visible,
             theme,
         };
     }
     BubbleSnapshot {
-        text: String::new(),
+        items: Vec::new(),
         nonce: 0,
         visible: false,
         theme,
@@ -591,6 +712,9 @@ pub fn run() {
             show_main,
             api_base,
             show_bubble,
+            show_focus_bubble,
+            hide_focus_bubble,
+            dismiss_bubble,
             resize_bubble,
             hide_bubble,
             bubble_state,
@@ -638,7 +762,7 @@ pub fn run() {
             std::fs::create_dir_all(&bubble_webview_dir)?;
 
             app.manage(BubbleState(Mutex::new(BubbleData {
-                text: String::new(),
+                items: Vec::new(),
                 nonce: 0,
                 visible: false,
             })));

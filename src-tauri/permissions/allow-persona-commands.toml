@@ -7,4 +7,7 @@ commands.allow = [
   "resize_bubble",
   "hide_bubble",
   "bubble_state",
+  "show_focus_bubble",
+  "hide_focus_bubble",
+  "dismiss_bubble",
 ]

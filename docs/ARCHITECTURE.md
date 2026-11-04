@@ -167,7 +167,7 @@ out/                       构建产物（git 忽略）
 - 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口和桌宠；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。
 - 网络：sidecar 每 30 秒 `HEAD https://www.baidu.com/`，连续 2 次失败才算断；只在断/恢复时写 `network` 消息，启动初始状态不播报；设置里可关。
 - 定时消息：用户说“30 分钟后提醒我喝水 / 明早 8 点叫我 / 1 小时 30 分钟后提醒我开会 / 3 天后提醒我 / 周五下午 3 点”时，服务端解析相对/绝对时间，存 `data/scheduled.json`（最多 8 条，10 秒–7 天），5 秒 tick 到点写 `reminder` 主动消息；应用重启后 15 分钟内到点的会补发（前缀“（补发）”），超过 15 分钟的丢弃。取消/查看命令整句锚定（“明天9点提醒我取消订票”是新建提醒，不是取消全部）；“每天/每周/每月”暂不支持，会明确拒绝而不是只排一次。时间解析失败或没给时间时先问，不调模型、不空口答应。
-- 桌宠气泡：独立 `bubble` 窗口，位于桌宠上方。CSS 里气泡自身 `min-height: 54px / max-height: 218px`，文字垂直居中、无外阴影；页面用 `getBoundingClientRect()` 量自身高度后加 2px 透明余量再调 `resize_bubble`，保证 1px 下边框不被窗口裁掉。每条新气泡先回到窗口最小高度 56（气泡 54），不沿用上一条长文的高度。Rust 侧用**新高度**直接计算位置（不等异步 `set_size` 生效），可见底边离桌宠约 6px；气泡左右/上下与工作区边缘至少留 12px，避免贴屏幕边。主窗口可见/获得焦点时 `show_bubble` 与 `resize_bubble` 都会收起气泡，避免盖住页面；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。气泡主题：主窗口 `theme.ts` 把计算出的 `--panel-2`/`--line-strong`/`--text` 通过 Tauri `set_bubble_theme` 写进 `BubbleThemeState`；`bubble_state` 返回 `theme`，`bubble.html` 的 `applyTheme` 写背景/边框/文字。主窗口是 localhost 远程 URL，capability 需要 `remote.urls` + 自定义 `allow-set-bubble-theme` 权限，否则 IPC 会被 ACL 拒绝。
+- 桌宠气泡栈：独立 `bubble` 窗口，位于桌宠上方。Rust 的 `BubbleData.items` 保存 `[专注, 消息1, 消息2]`；`bubble.html` 用 `flex-direction: column-reverse`，专注固定在底部，新消息不断向上叠。普通消息最多 2 条（旧的自动让位），每条 CSS 最高 160；专注计时由 `pet.html` 每秒 `GET /api/focus` 后调 `show_focus_bubble`，主窗口最小化/关闭时显示，恢复主窗口时隐藏。`show_bubble` 追加消息，`dismiss_bubble` 单条 10 秒后移除，`hide_focus_bubble` 移除计时；页面量 `#bubbles` 实际高度后加 2px 调 `resize_bubble`，Rust 用新高度把窗口底边固定在桌宠上方，最大 460，避免重叠/穿模。最小化判断用 Win32 `IsIconic`（Tauri `is_minimized` 在最小化窗口上不够可靠）。主窗口可见/获得焦点时气泡收起；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。气泡主题：主窗口 `theme.ts` 把计算出的 `--panel-2`/`--line-strong`/`--text` 通过 Tauri `set_bubble_theme` 写进 `BubbleThemeState`；`bubble_state` 返回 `items/theme`，`bubble.html` 的 `applyTheme` 写背景/边框/文字。主窗口是 localhost 远程 URL，capability 需要 `remote.urls` + 自定义 `allow-set-bubble-theme`/`allow-persona-commands` 权限，否则 IPC 会被 ACL 拒绝。
 - 桌宠拖动：宠物图用 CSS `background-image` 而不是 `<img>`；`dragstart` / `selectstart` / `dragover` / `drop` 全部 preventDefault；`pointerdown` 捕获指针，移动超过 6px 才调 `start_dragging`。这样 WebView2 不会把宠物当成图片/文件拖给百度网盘/微信，也不会出现禁止符或拖不动。
 - 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` 打开专注房间，`记忆` 打开设置 → 记忆，都不发模型。
 - 触发只在 app/sidecar 运行时发生；托盘退出后不播报。
@@ -252,9 +252,18 @@ out/                       构建产物（git 忽略）
 
 - 价格：DeepSeek Flash 官方价，缓存命中 0.02/0.04、未命中 1/2、输出 4/8 元每百万 tokens（错峰/峰时）；峰时按北京时间工作日 9–12、14–18 点判断，法定节假日未单独扣除（会标估算）。
 - 记录：流式请求带 `stream_options.include_usage`，有 `usage` 用实际值；没有（或中途停止）用 `estimateUsage` 按文本估算，写 `estimated=1`；非流式直接读响应 `usage`。
-- 预算：`dailyBudgetCny` 默认 2 元，设置 → 模型可改（0 = 不限制）。每次真实模型调用前查今日费用；聊天返回 SSE error，调试/记忆/磨合返回 429，本地功能不受影响。
+- 预算：`dailyBudgetCny` 默认 2 元，设置 → 模型可改（0 = 不限制）。每次真实模型调用前查今日费用；到 80% 时 `maybeWarnBudget` 写一条 `system` 主动消息（每天一次，重启会重置），聊天返回 SSE error，调试/记忆/磨合返回 429，本地功能不受影响。
 - API/UI：`GET /api/usage` 返回 `UsageSnapshot`；`UsageSettings` 在设置 → 模型显示今日/本月 tokens、缓存命中、调用次数、估算次数、预算/剩余；`usage_log` 在 `memory.sqlite`。
 - 验证：临时 4199 + 真实 Key，一次流式聊天记录 `input=1470/output=9`、`cost=0.003012`、`estimatedCalls=0`；插入 ¥2 fake 费用后聊天返回预算错误、剩余 0。图标为 2048×2048 透明 orb 生成的多尺寸 ICO/ICNS/PNG；旧快捷方式因 Explorer 按 exe 路径缓存仍显示旧图，改为独立 `PersonaHub.ico` 并清理图标缓存后桌面截图确认 orb；便携包约 39.7MB 已重打（含 `PersonaHub.ico`）。
+
+## A14. 数据主权（2026-11-04）
+
+- `POST /api/backup`：先 `PRAGMA wal_checkpoint(TRUNCATE)`，复制 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 到 `data/backups/manual-<时间戳>/`；**不复制 `.env`/Key、logs、旧 backups、cache**。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆、任务、±10 年日历、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`。
+- `POST /api/chat/history/clear`：只写 `chat.json=[]`，不动记忆/任务/日历；UI 确认后刷新页面。
+- `POST /api/open-data`：Windows 用 `explorer.exe` 打开数据目录，Linux/macOS 用 `xdg-open`/`open`。
+- UI：设置 → 文件显示数据目录，提供“立即备份/导出 JSON/打开数据目录/清空聊天记录”；备份/导出路径直接显示。
+- 恢复没有自动按钮：备份/导出是防丢，恢复需退出 app 后手工把文件放回 `data/`；避免运行中半覆盖 SQLite。
 
 ---
 

@@ -143,6 +143,7 @@
         const seen = new Set();
         const startedAt = Date.now();
         const MAX_AGE_MS = 30 * 1000;
+        let apiBase = '';
 
         function show(message) {
           if (!message || !message.id || !message.text || seen.has(message.id)) return;
@@ -159,10 +160,41 @@
           invoke('show_bubble', { text: message.text }).catch(() => undefined);
         }
 
+        function focusText(active) {
+          const seconds =
+            active.kind === 'countdown'
+              ? Math.max(0, Number(active.plannedSec) - Number(active.elapsedSec))
+              : Number(active.elapsedSec);
+          const total = Math.max(0, Math.floor(seconds));
+          const clock = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(
+            total % 60,
+          ).padStart(2, '0')}`;
+          const prefix = active.status === 'paused' ? '暂停' : '专注';
+          const task = active.taskTitle ? ` · ${active.taskTitle}` : '';
+          return `${prefix} ${clock}${task}`;
+        }
+
+        async function pollFocus() {
+          if (!apiBase) return;
+          try {
+            const response = await fetch(`${apiBase}/api/focus`, { cache: 'no-store' });
+            if (!response.ok) return;
+            const snapshot = await response.json();
+            if (snapshot && snapshot.active) {
+              // 主窗口可见时 Rust 会忽略；最小化/隐藏后才真正显示。
+              await invoke('show_focus_bubble', { text: focusText(snapshot.active) });
+            } else {
+              await invoke('hide_focus_bubble');
+            }
+          } catch {
+            // sidecar 暂时不可用时静默，下一轮再试。
+          }
+        }
+
         async function connect() {
           try {
-            const base = await invoke('api_base');
-            const source = new EventSource(`${base}/api/events`);
+            apiBase = await invoke('api_base');
+            const source = new EventSource(`${apiBase}/api/events`);
             source.onmessage = (event) => {
               try {
                 show(JSON.parse(event.data));
@@ -176,6 +208,8 @@
         }
 
         void connect();
+        window.setInterval(pollFocus, 1000);
+        void pollFocus();
       })();
     </script>
   </body>
