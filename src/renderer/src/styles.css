@@ -2417,25 +2417,26 @@ button.small {
 
 /* 日历里的“+ 新建 / + 任务”统一成和底部主按钮一致的可读样式；
    之前 ghost 在深色面板上几乎看不见。 */
-button.ghost.calendar-add {
+.calendar-wide.calendar-inline {
+  width: auto;
+  margin-top: 0;
   padding: 6px 10px;
-  border-color: transparent;
-  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
-  color: #21160f;
+  border: 1px solid rgba(var(--accent-rgb), .18);
+  border-radius: 8px;
+  background: var(--amber-soft);
+  color: var(--accent-text);
   font-size: 11px;
-  font-weight: 700;
 }
 
-.calendar-section-head button.calendar-add {
+.calendar-section-head .calendar-wide.calendar-inline {
   padding: 5px 9px;
   font-size: 10px;
 }
 
-button.ghost.calendar-add:hover {
-  border-color: transparent;
-  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
-  color: #21160f;
-  filter: brightness(1.06);
+.calendar-wide.calendar-inline:hover {
+  border-color: var(--line-strong);
+  background: rgba(var(--accent-rgb), .12);
+  color: var(--text);
 }
 
 .calendar-task small {
