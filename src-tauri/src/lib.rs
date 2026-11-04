@@ -34,6 +34,97 @@ struct BubbleData {
 
 struct BubbleState(Mutex<BubbleData>);
 
+impl BubbleData {
+    fn empty() -> Self {
+        Self {
+            items: Vec::new(),
+            nonce: 0,
+            visible: false,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.items.clear();
+        self.visible = false;
+        self.nonce = self.nonce.wrapping_add(1);
+    }
+
+    /// 追加一条普通消息，最多保留 `BUBBLE_MESSAGE_LIMIT` 条；最新的在数组末尾。
+    /// 返回是否真的加入了内容（空文本直接忽略）。
+    fn push_message(&mut self, text: &str) -> bool {
+        let text: String = text.trim().chars().take(120).collect();
+        if text.is_empty() {
+            return false;
+        }
+        while self
+            .items
+            .iter()
+            .filter(|item| item.kind == "message")
+            .count()
+            >= BUBBLE_MESSAGE_LIMIT
+        {
+            if let Some(position) = self
+                .items
+                .iter()
+                .position(|item| item.kind == "message")
+            {
+                self.items.remove(position);
+            } else {
+                break;
+            }
+        }
+        self.nonce = self.nonce.wrapping_add(1);
+        self.items.push(BubbleItem {
+            id: format!("msg-{}", self.nonce),
+            kind: "message".into(),
+            text,
+        });
+        self.visible = true;
+        true
+    }
+
+    /// 专注计时固定在数组第一个（页面用 column-reverse 让它显示在底部）。
+    fn set_focus(&mut self, text: &str) -> bool {
+        let text: String = text.trim().chars().take(100).collect();
+        if text.is_empty() {
+            return false;
+        }
+        if let Some(item) = self.items.iter_mut().find(|item| item.kind == "focus") {
+            item.text = text;
+        } else {
+            self.items.insert(
+                0,
+                BubbleItem {
+                    id: "focus".into(),
+                    kind: "focus".into(),
+                    text,
+                },
+            );
+        }
+        self.nonce = self.nonce.wrapping_add(1);
+        self.visible = true;
+        true
+    }
+
+    fn remove_focus(&mut self) -> bool {
+        let before = self.items.len();
+        self.items.retain(|item| item.kind != "focus");
+        if self.items.len() != before {
+            self.nonce = self.nonce.wrapping_add(1);
+        }
+        self.visible = !self.items.is_empty();
+        self.items.is_empty()
+    }
+
+    /// 移除一条消息；返回移除后是否已经空了。
+    fn remove_item(&mut self, id: &str) -> bool {
+        self.items.retain(|item| item.id != id);
+        self.nonce = self.nonce.wrapping_add(1);
+        self.visible = !self.items.is_empty();
+        self.items.is_empty()
+    }
+}
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct BubbleTheme {
     background: String,
@@ -144,9 +235,7 @@ fn main_window_visible(app: &tauri::AppHandle) -> bool {
 fn hide_bubble_window(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<BubbleState>() {
         if let Ok(mut data) = state.0.lock() {
-            data.visible = false;
-            data.items.clear();
-            data.nonce = data.nonce.wrapping_add(1);
+            data.clear();
         }
     }
     if let Some(window) = app.get_webview_window("bubble") {
@@ -186,32 +275,7 @@ fn show_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, text
     let mut was_visible = false;
     if let Ok(mut data) = state.0.lock() {
         was_visible = data.visible;
-        // 普通消息最多保留 2 条；最新的在上，旧的自动让位，避免无限堆高。
-        while data
-            .items
-            .iter()
-            .filter(|item| item.kind == "message")
-            .count()
-            >= BUBBLE_MESSAGE_LIMIT
-        {
-            if let Some(position) = data
-                .items
-                .iter()
-                .position(|item| item.kind == "message")
-            {
-                data.items.remove(position);
-            } else {
-                break;
-            }
-        }
-        data.nonce = data.nonce.wrapping_add(1);
-        let id = format!("msg-{}", data.nonce);
-        data.items.push(BubbleItem {
-            id,
-            kind: "message".into(),
-            text,
-        });
-        data.visible = true;
+        data.push_message(&text);
     }
     show_bubble_window(&app, was_visible);
 }
@@ -234,21 +298,7 @@ fn show_focus_bubble(
     let mut was_visible = false;
     if let Ok(mut data) = state.0.lock() {
         was_visible = data.visible;
-        if let Some(item) = data.items.iter_mut().find(|item| item.kind == "focus") {
-            item.text = text;
-        } else {
-            // 专注计时固定在底部；消息 append 在它上面。
-            data.items.insert(
-                0,
-                BubbleItem {
-                    id: "focus".into(),
-                    kind: "focus".into(),
-                    text,
-                },
-            );
-        }
-        data.nonce = data.nonce.wrapping_add(1);
-        data.visible = true;
+        data.set_focus(&text);
     }
     show_bubble_window(&app, was_visible);
 }
@@ -257,15 +307,7 @@ fn show_focus_bubble(
 fn hide_focus_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>) {
     let mut empty = false;
     if let Ok(mut data) = state.0.lock() {
-        let before = data.items.len();
-        data.items.retain(|item| item.kind != "focus");
-        if data.items.len() != before {
-            data.nonce = data.nonce.wrapping_add(1);
-        }
-        empty = data.items.is_empty();
-        if empty {
-            data.visible = false;
-        }
+        empty = data.remove_focus();
     }
     if empty {
         if let Some(window) = app.get_webview_window("bubble") {
@@ -278,12 +320,7 @@ fn hide_focus_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>
 fn dismiss_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, id: String) {
     let mut empty = false;
     if let Ok(mut data) = state.0.lock() {
-        data.items.retain(|item| item.id != id);
-        data.nonce = data.nonce.wrapping_add(1);
-        empty = data.items.is_empty();
-        if empty {
-            data.visible = false;
-        }
+        empty = data.remove_item(&id);
     }
     if empty {
         if let Some(window) = app.get_webview_window("bubble") {
@@ -292,9 +329,16 @@ fn dismiss_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, i
     }
 }
 
+fn clamp_bubble_height(height: f64) -> f64 {
+    if !height.is_finite() {
+        return BUBBLE_WINDOW_MIN;
+    }
+    height.clamp(BUBBLE_WINDOW_MIN, BUBBLE_WINDOW_MAX)
+}
+
 #[tauri::command]
 fn resize_bubble(app: tauri::AppHandle, state: tauri::State<'_, BubbleState>, height: f64) {
-    let height = height.clamp(BUBBLE_WINDOW_MIN, BUBBLE_WINDOW_MAX);
+    let height = clamp_bubble_height(height);
     let Some(window) = app.get_webview_window("bubble") else {
         return;
     };
@@ -751,7 +795,12 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let root = app.path().local_data_dir()?.join("PersonaHub");
+            // 正式安装版写在 %LOCALAPPDATA%\PersonaHub；E2E/便携测试可用
+            // PERSONA_HUB_HOME 指向临时目录，避免读写真数据。
+            let root = match std::env::var_os("PERSONA_HUB_HOME") {
+                Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+                _ => app.path().local_data_dir()?.join("PersonaHub"),
+            };
             let data_dir = root.join("data");
             let webview_dir = root.join("webview");
             let pet_webview_dir = root.join("webview-pet");
@@ -761,11 +810,7 @@ pub fn run() {
             std::fs::create_dir_all(&pet_webview_dir)?;
             std::fs::create_dir_all(&bubble_webview_dir)?;
 
-            app.manage(BubbleState(Mutex::new(BubbleData {
-                items: Vec::new(),
-                nonce: 0,
-                visible: false,
-            })));
+            app.manage(BubbleState(Mutex::new(BubbleData::empty())));
             app.manage(BubbleThemeState(Mutex::new(BubbleTheme::default())));
 
             let config_dir = data_dir.join("config");
@@ -944,4 +989,89 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_keep_newest_two_and_increment_nonce() {
+        let mut data = BubbleData::empty();
+        assert!(data.push_message("第一条"));
+        assert!(data.push_message("第二条"));
+        assert!(data.push_message("第三条"));
+        assert_eq!(data.visible, true);
+        assert_eq!(
+            data.items.iter().map(|item| item.text.as_str()).collect::<Vec<_>>(),
+            vec!["第二条", "第三条"]
+        );
+        assert_eq!(data.items.iter().filter(|item| item.kind == "message").count(), 2);
+        assert!(data.nonce >= 3);
+    }
+
+    #[test]
+    fn focus_stays_first_and_updates_in_place() {
+        let mut data = BubbleData::empty();
+        data.push_message("提醒");
+        data.set_focus("专注 10:00");
+        data.set_focus("专注 09:59");
+        assert_eq!(data.items.len(), 2);
+        assert_eq!(data.items[0].kind, "focus");
+        assert_eq!(data.items[0].text, "专注 09:59");
+        assert_eq!(data.items[1].text, "提醒");
+    }
+
+    #[test]
+    fn dismiss_and_remove_focus_update_visibility() {
+        let mut data = BubbleData::empty();
+        data.set_focus("专注");
+        data.push_message("提醒");
+        assert_eq!(data.visible, true);
+
+        assert_eq!(data.remove_focus(), false);
+        assert_eq!(data.items.len(), 1);
+        assert_eq!(data.items[0].kind, "message");
+
+        let id = data.items[0].id.clone();
+        assert_eq!(data.remove_item(&id), true);
+        assert_eq!(data.visible, false);
+    }
+
+    #[test]
+    fn empty_text_is_ignored() {
+        let mut data = BubbleData::empty();
+        assert_eq!(data.push_message("   "), false);
+        assert_eq!(data.set_focus(""), false);
+        assert_eq!(data.items.len(), 0);
+        assert_eq!(data.visible, false);
+    }
+
+    #[test]
+    fn text_is_truncated_by_chars_not_bytes() {
+        let mut data = BubbleData::empty();
+        assert!(data.push_message(&"中".repeat(200)));
+        assert_eq!(data.items[0].text.chars().count(), 120);
+        assert!(data.set_focus(&"专".repeat(200)));
+        assert_eq!(data.items[0].text.chars().count(), 100);
+    }
+
+    #[test]
+    fn bubble_height_is_clamped_to_window_limits() {
+        assert_eq!(clamp_bubble_height(-10.0), BUBBLE_WINDOW_MIN);
+        assert_eq!(clamp_bubble_height(100.0), 100.0);
+        assert_eq!(clamp_bubble_height(9999.0), BUBBLE_WINDOW_MAX);
+        assert_eq!(clamp_bubble_height(f64::NAN), BUBBLE_WINDOW_MIN);
+    }
+
+    #[test]
+    fn clear_resets_visibility_and_bumps_nonce() {
+        let mut data = BubbleData::empty();
+        data.push_message("提醒");
+        let before = data.nonce;
+        data.clear();
+        assert_eq!(data.visible, false);
+        assert_eq!(data.items.len(), 0);
+        assert_eq!(data.nonce, before.wrapping_add(1));
+    }
 }
