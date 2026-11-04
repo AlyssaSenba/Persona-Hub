@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-04（最新：桌宠气泡栈 + 专注计时气泡 + 数据备份/导出/清空 + 80% 预算提醒 + 39 条自动化测试；下一步补日历拖拽/重复例外/CSV）
+> 更新时间：2026-11-04（最新：39 条自动化测试 + CI；下一步补 5MB/E2E，再做日历拖拽/重复例外/CSV）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；记忆 M0/M1 + 专注/日程/日历已装进安装版
 
@@ -44,7 +44,7 @@
 - 天气/提醒：设置页“天气与提醒”手动搜索城市（不自动定位）；Open-Meteo current/daily/hourly；07:30 早报、12:00/18:00 对比变化后播报；饭点默认 07:30/12:00/17:30，可开关/改时间。
 - 主动消息：写入 `data/proactive.json`（最近 100 条），`/api/events` SSE 推给主窗口，加载时补历史并标“主动”。
 - 定时消息：聊天里说“30 分钟后提醒我喝水 / 明天早上 8 点叫我 / 3 天后提醒我”时，服务端本地解析时间并写 `data/scheduled.json`（10 秒–7 天，最多 8 条），直接确认、不调模型；5 秒 tick 到点写 `reminder` 主动消息（主窗口关着冒泡、开着进聊天记录）。支持“取消定时消息”和“查看定时消息”；重启后 15 分钟内到点的补发，超过 15 分钟丢弃。
-- 桌宠气泡：主窗口隐藏时，天气/饭点/网络/定时消息在桌宠上方冒泡；点气泡打开主窗口；主窗口可见/获得焦点时不弹并收起，避免盖住页面。一行文字时气泡本体 54 高、文字居中、无外阴影；多行按内容增高到最多 218，窗口另留 2px 防裁下边框；离工作区边缘至少 12px，不沿用上一条长文的高度。
+- 桌宠气泡：主窗口隐藏时，天气/饭点/网络/定时消息在桌宠上方冒泡；点气泡打开主窗口；主窗口可见/获得焦点时不弹并收起，避免盖住页面。2026-11-04 已改为气泡栈：专注计时固定底部，普通消息最多 2 条向上叠，每条最高 160、窗口最大 460；详见 2.18 和 D081。
 - 网络状态：30 秒探测，连续 2 次失败才算断，只在断/恢复时播报；设置里可关。
 - 快捷词：`天气` 直接回真实天气；`开始专注`/`记忆` 只留用户消息，不回复、不打开模块。
 - 设置页：左侧 10 个模块（人设/关于你/模型/天气与提醒/外观/patch/磨合/记忆/调试/文件），右侧只显示当前详情；顶部/底部固定，不再上下长划。
@@ -80,7 +80,7 @@
 - `tauri info` 当前环境项全绿。
 - **`src-tauri/` 已落地**：开发版加载外部 4173；发布版启动 sidecar、准备数据目录；主窗口 + 透明桌宠 + 托盘 + 开机自启；关闭主窗口只隐藏。
 - `tauri build --no-bundle` 已验证：release exe 能拉起 `resources/app` 里的 Node sidecar 并加载 UI。
-- NSIS 安装包构建：首次需从 GitHub 下载 NSIS 3.13；本机先卡住 3 小时，重试报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压可运行）。
+- NSIS 安装包构建：首次需从 GitHub 下载 NSIS 3.13；本机先卡住 3 小时，重试报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（当前约 39.7MB，解压可运行）。
 - 2026-10-28 凌晨的临时诊断壳已删除；仓库只保留正式壳。
 
 ### 1.4 验证记录
@@ -99,7 +99,7 @@
 - 桌面壳健康检查：4173 服务已在跑时脚本不重复启动；窗口标题 `Persona Hub`，尺寸 1100×760（含边框 1114×798）。
 - sidecar 资源：`npm run build:app` 生成 `src-tauri/resources/app`（node.exe 93.5MB、server、shared、renderer、persona.md）；用该目录单独起服务，`/api/health`、`/api/settings`、`/` 均正常。
 - 发布版：`npm run tauri build -- --no-bundle` 通过；运行 `build\release\persona-hub.exe` 自动拉起 sidecar（随机端口，例如 9418），窗口正常显示并加载 UI；`data\persona.md` 首次复制成功，`data\config`、`data\logs\sidecar.log` 生成。
-- 便携包：`PersonaHub-portable.zip`（36MB）解压到临时目录后运行，窗口 `Persona Hub` 正常；sidecar 从解压目录的 `app/` 启动（端口 1100），验证了“换目录也能跑”。
+- 便携包：`PersonaHub-portable.zip`（当前约 39.7MB）解压到临时目录后运行，窗口 `Persona Hub` 正常；sidecar 从解压目录的 `app/` 启动（端口 1100），验证了“换目录也能跑”。
 - 生命周期：强杀 `persona-hub.exe` 后，sidecar 约 4 秒内自行退出（父进程 PID 看门狗生效）。
 - 窗口还原：从后台进程启动时 Windows 会把首个窗口按最小化创建；加 700ms 延迟 `unminimize/show` 后，窗口稳定为 1114×798（开发版与发布版都验证）。
 - 桌宠/托盘（开发版 + 发布版）：主窗口 1114×798 + 桌宠 200×200（默认 1296,500，避开右下角通知）；关闭主窗口后进程仍在、主窗口隐藏；点击桌宠恢复主窗口；拖动后移到 1356,535。桌宠是本地 `pet.html`，不依赖 sidecar；点击走本地 Tauri 命令 `show_main`。
@@ -334,6 +334,20 @@
 - 验证（2026-11-01 17:12，安装版真实 DeepSeek）：`我累得快死了` → “嗯，辛苦了。先别撑着……想闭眼休息十分钟，还是想让我陪你聊会儿？”；`现在已经是第二天了` → “按我这边的时间，还是 11 月 1 日，星期日，17:14。你说的‘第二天’是从哪儿算的？”。不再附和“过了零点/你睡”。
 - 备注：模型仍可能偶发不遵守；这次是系统提示词 + 本地时间直答两层兜底。若再现“白天催睡”，记下本地时间、原话和回复再回归。
 
+### 2.18 自动化测试与 CI（2026-11-04，当前交接）
+
+- **当前完成**：`tests/` + `npm test` 39 条全过，约 1.1 秒；`npm run typecheck` 通过；`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + typecheck + test。
+- **覆盖**：26 条单元（定时解析、峰谷价、usage 归一化、80%/100% 预算）+ 5 条日历（全天半开区间、每周/每月重复、截止日、本地日期）+ 8 条 HTTP 集成（Host/Origin/Content-Type/路径穿越、导出无 Key、备份无 `.env`、预算拦截）。
+- **隔离**：临时 `PERSONA_DATA_DIR`、临时 SQLite、假 key；不读真实聊天/记忆/Key，不调模型。
+- **未覆盖**：5MB 请求体/413、80% 提醒“每天只一次”的主动消息路径、Tauri/桌宠气泡 E2E。
+- **当前安装版**：仍是 `b36c64a` 构建的二进制（18:14 安装）；`cf8df0a` 只把预算判断抽成 `budgetState`，行为不变，**没有重新构建/安装**。便携包也仍是 18:18 的 39.7MB 版本。
+- **接下来建议顺序**：
+  1. 补 5MB/80% 只提醒一次/气泡 E2E 这三块测试，或直接进日历二期。
+  2. 日历二期：拖拽/缩放、单次重复例外、CSV 导入。
+  3. 首次引导 3 步：**“重新查看首次引导”必须做成重启后才触发**，不能从设置退回去就触发；R18 的 18+ 确认已有，不要重复做第二个 18+ 弹窗。
+  4. 工具调用/行动账本（AI 经确认建任务/日程/记忆）。
+- **备注**：CI 还没在 GitHub 上实际跑过（未 push）；本地 `main` 已 ahead 99，未 push；`初步要求.txt` 仍是唯一未提交用户文件。
+
 ## 3. 注意与备注
 
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
@@ -344,7 +358,7 @@
 - **安装版 Key / `Failed to fetch`**：安装版只读 `data\.env`，不读仓库根 `.env`；安装脚本首次会复制，已装过的需要手动把 `.env` 复制到 `data\.env`。`Failed to fetch` 当时是两个实例/端口错位，已加单实例；如果再现，先看 `data\logs\sidecar.log` 的端口和 `netstat`。
 - **不要看到黑窗**：侧车 `node.exe` 启动时带 `CREATE_NO_WINDOW`；如果你看到控制台窗口，说明跑的是旧安装/开发版，重新安装或从桌面快捷方式启动。
 - **天气城市**：只由你在设置里手动搜索选择，不自动定位、不读 IP；未选城市时不请求天气；失败静默，不编造。搜索全名带省份时可能先拆地名；失败会重试并缓存，成功过一次就快。
-- **主动消息/气泡**：只在 app/sidecar 运行时触发（含桌宠常驻）；托盘退出后不播报。主窗口可见/获得焦点时气泡不弹并收起（避免盖住页面），消息只进聊天记录；主窗口隐藏时气泡显示在桌宠上方，点气泡打开主窗口。一行文字气泡本体 54 高、文字居中、无外阴影；多行最多 218，窗口另留 2px 防裁下边框；离工作区边缘至少 12px。拖动桌宠会被夹到至少一半可见，气泡夹在工作区内。
+- **主动消息/气泡**：只在 app/sidecar 运行时触发（含桌宠常驻）；托盘退出后不播报。主窗口可见/获得焦点时气泡不弹并收起（避免盖住页面），消息只进聊天记录；主窗口隐藏时气泡显示在桌宠上方，点气泡打开主窗口。现在是**气泡栈**：专注计时固定底部，普通消息向上叠，最多 2 条消息；每条消息最高 160px、10 秒单条消失；窗口按 DOM 高度从底边向上长，最大 460，避免穿模；离工作区边缘至少 12px。拖动桌宠会被夹到至少一半可见，气泡夹在工作区内。
 - **定时消息**：只在 `/api/chat` 里本地解析，成功/取消/查看都不调模型；存 `data/scheduled.json`；到点写 `proactive`（`kind: reminder`），走气泡/聊天记录。支持 10 秒–7 天、最多 8 条；重启后 15 分钟内到点的补发（带“（补发）”），超过 15 分钟丢弃。要取消说“取消定时消息”；要列出说“查看定时消息”。
 - **快捷词**：`天气` 直接回真实天气，不调模型；`开始专注` 打开专注，`记忆` 打开设置 → 记忆，都不发给模型。
 - **外观**：亮/暗 + 6 主色存在 `data/config/preferences.json` 的 `theme` 字段；localStorage 只做同端口兜底，Rust 启动注入 `window.__PERSONA_THEME__` 防闪；删 `data` 才会丢，清 WebView 缓存不会；主色通过 `color-mix` 混入背景/面板/边框/文字，整页沉浸；桌宠气泡通过 `set_bubble_theme` 跟随主窗口主题（面板/边框/文字）。
@@ -352,15 +366,18 @@
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview`、`webview-pet` 和 `webview-bubble`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。改 `server/*.ts`（如【能力边界】块）必须重新打包，只改 `persona.md` 则复制到 `data\persona.md` 就立即生效。本次 v1.1 已有 data 的安装版**不会**自动覆盖，需手动把仓库 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`。
-- 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（36MB，解压后运行 `persona-hub.exe`，已验证开窗）；网络恢复后可再跑 `npm run tauri build`。
+- 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（39.7MB，含新图标/气泡栈/数据功能，解压后运行 `persona-hub.exe`）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **91 个提交**（2026-11-01 白天催睡修复后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **99 个提交**（2026-11-04 自动化测试/CI 后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注、日程、日历三个真实模块；demo 按钮只用于验证契约。
 - **专注/日程/日历状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历状态。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有 Windows 系统通知（桌面提醒走桌宠气泡）；日历没有拖拽/单次重复例外/CSV，日程没有导入/条件任务。
-- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-04 版本（约 39.7MB，含新图标/日历/ACL/用量预算/看门狗）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。
+- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-04 版本（约 39.7MB，含新图标/日历/ACL/用量预算/看门狗）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；当前安装版就是这个二进制，`/api/health` 正常。之后的 `cf8df0a` 只抽 `budgetState`，行为不变，未重新安装。
+- **首次引导（未实现，已记需求）**：计划做 3 步资料设置 + 模块“待设定”；R18 的 18+ 确认已经在设置 → 记忆里，不要重复做第二个 18+ 弹窗。设置里的“重新查看首次引导”必须做成**重启后才触发**，不能从设置退回去就触发。用 `onboardingVersion` 存状态，重置只改这个字段，不删聊天/记忆/Key。
+- **测试与安装版**：`npm test` 39 条通过、约 1.1 秒；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。安装版仍是 18:14 的 `b36c64a` 二进制；`cf8df0a` 只把预算判断抽成 `budgetState`，行为不变，未重新构建/安装。便携包仍是 18:18 的 39.7MB 版本。
+- **数据备份/导出**：设置 → 文件“立即备份”写到 `data/backups/manual-*`，**不含 `.env`/Key/日志**；“导出 JSON”写到 `data/exports/persona-export-*.json`，不含 Key；清空聊天只清 `chat.json`，不动记忆/任务/日历。恢复需退出 app 后手工放回，避免运行中半覆盖 SQLite。
 - **工作区协作**：当前唯一未提交的用户文件是 `初步要求.txt`，不要提交/覆盖；`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
 - **能力边界**：聊天/人设/磨合/记忆 M0/M1/专注/日程/日历 v1 已做；外语、咨询、技能、游戏未做；日历拖拽/重复单次例外/CSV/Windows 系统通知、日程导入/条件任务、专注番茄循环/免打扰也未做。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。
