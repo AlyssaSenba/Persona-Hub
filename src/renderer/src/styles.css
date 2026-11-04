@@ -2332,6 +2332,43 @@ button.small {
   text-decoration: line-through;
 }
 
+.calendar-day-event.is-cycle b {
+  color: #9ec9a8;
+}
+
+.calendar-pane .fc-event.cal-cycle-event {
+  border-style: dashed;
+}
+
+.period-block {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.period-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.period-head h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.period-tag {
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+
+.period-actions {
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+
 .calendar-task {
   display: flex;
   align-items: center;

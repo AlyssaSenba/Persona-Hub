@@ -65,6 +65,12 @@ import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { UsageStore } from './usage-store.ts';
 import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
 import { buildBudgetWarning } from './budget-alert.ts';
+import {
+  cycleCalendarEvents,
+  cyclePromptLines,
+  cycleReminders,
+  isDateKey,
+} from './cycle.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -155,6 +161,11 @@ const DEFAULT_SETTINGS: LabSettings = {
   r18Enabled: false,
   r18ConfirmedAt: '',
   dailyBudgetCny: 2,
+  periodEnabled: null,
+  periodReminderEnabled: null,
+  periodCycleDays: 28,
+  periodLengthDays: 5,
+  periodLastStart: '',
   activePatchIds: [],
 };
 
@@ -207,6 +218,23 @@ function normalizeBudget(value: unknown): number {
   const number = Number(value);
   if (!Number.isFinite(number)) return DEFAULT_SETTINGS.dailyBudgetCny;
   return Math.min(100, Math.max(0, Math.round(number * 100) / 100));
+}
+
+/** null = 跟随性别默认（女开/其他关）；true/false = 用户手动选择。 */
+function normalizePeriodFlag(value: unknown): boolean | null {
+  if (value === true || value === false) return value;
+  return null;
+}
+
+function normalizePeriodDays(value: unknown, min: number, max: number, fallback: number): number {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+function normalizePeriodDate(value: unknown): string {
+  const text = String(value ?? '').trim();
+  return isDateKey(text) ? text : '';
 }
 
 let apiKey: string | null = null;
@@ -315,6 +343,21 @@ function loadSettings(): LabSettings {
     r18ConfirmedAt: clampText(raw.r18ConfirmedAt, 40),
     r18Enabled: Boolean(raw.r18Enabled) && Boolean(clampText(raw.r18ConfirmedAt, 40)),
     dailyBudgetCny: normalizeBudget(raw.dailyBudgetCny),
+    periodEnabled: normalizePeriodFlag(raw.periodEnabled),
+    periodReminderEnabled: normalizePeriodFlag(raw.periodReminderEnabled),
+    periodCycleDays: normalizePeriodDays(
+      raw.periodCycleDays,
+      21,
+      45,
+      DEFAULT_SETTINGS.periodCycleDays,
+    ),
+    periodLengthDays: normalizePeriodDays(
+      raw.periodLengthDays,
+      1,
+      10,
+      DEFAULT_SETTINGS.periodLengthDays,
+    ),
+    periodLastStart: normalizePeriodDate(raw.periodLastStart),
     activePatchIds: Array.isArray(raw.activePatchIds) ? raw.activePatchIds : [],
   };
 }
@@ -346,6 +389,30 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
       Boolean(input.r18Enabled ?? current.r18Enabled) &&
       Boolean(input.r18ConfirmedAt ?? current.r18ConfirmedAt),
     dailyBudgetCny: normalizeBudget(input.dailyBudgetCny ?? current.dailyBudgetCny),
+    periodEnabled:
+      input.periodEnabled === undefined
+        ? current.periodEnabled
+        : normalizePeriodFlag(input.periodEnabled),
+    periodReminderEnabled:
+      input.periodReminderEnabled === undefined
+        ? current.periodReminderEnabled
+        : normalizePeriodFlag(input.periodReminderEnabled),
+    periodCycleDays: normalizePeriodDays(
+      input.periodCycleDays ?? current.periodCycleDays,
+      21,
+      45,
+      DEFAULT_SETTINGS.periodCycleDays,
+    ),
+    periodLengthDays: normalizePeriodDays(
+      input.periodLengthDays ?? current.periodLengthDays,
+      1,
+      10,
+      DEFAULT_SETTINGS.periodLengthDays,
+    ),
+    periodLastStart:
+      input.periodLastStart === undefined
+        ? current.periodLastStart
+        : normalizePeriodDate(input.periodLastStart),
     activePatchIds: current.activePatchIds,
   };
   if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
@@ -938,6 +1005,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
         ...calendarStore.summaryLines(),
         ...scheduleStore.summaryLines(),
         ...focusStore.summaryLines(),
+        ...cyclePromptLines(settings),
       ];
       const messages = [
         {
@@ -1402,7 +1470,11 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const now = Date.now();
     const start = url.searchParams.get('start') ?? new Date(now - 45 * 86400000).toISOString();
     const end = url.searchParams.get('end') ?? new Date(now + 45 * 86400000).toISOString();
-    json(res, 200, calendarStore.list(start, end));
+    const snapshot = calendarStore.list(start, end);
+    // 经期是虚拟日程：只按设置生成，不写 calendar_events，避免和用户手动事件混在一起。
+    snapshot.events.push(...cycleCalendarEvents(loadSettings(), start, end));
+    snapshot.events.sort((a, b) => a.occurrenceStart.localeCompare(b.occurrenceStart));
+    json(res, 200, snapshot);
     return;
   }
   if (method === 'POST' && p === '/api/calendar/create') {
@@ -1718,7 +1790,7 @@ server.listen(PORT, '127.0.0.1', () => {
   }
 });
 
-startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore });
+startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore, getSettings: loadSettings });
 startNetworkMonitor({ configDir: CONFIG_DIR, store: proactiveStore });
 startScheduledMessages({ store: scheduledStore, proactive: proactiveStore });
 learningStore.prune();

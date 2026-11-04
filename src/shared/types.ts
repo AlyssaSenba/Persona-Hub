@@ -75,6 +75,19 @@ export interface LabSettings {
   r18ConfirmedAt: string;
   /** 每日模型预算（元）；0 表示不限制。只统计 DeepSeek 调用，不拦本地功能。 */
   dailyBudgetCny: number;
+  /**
+   * 经期模块开关；null = 按性别自动（女开，其他关），true/false = 用户手动指定。
+   * 男性入口隐藏，即使存了 true 也不会生效。
+   */
+  periodEnabled: boolean | null;
+  /** 经期提醒/关心；null = 按性别自动（女开，其他关）。 */
+  periodReminderEnabled: boolean | null;
+  /** 21–45 天。 */
+  periodCycleDays: number;
+  /** 1–10 天。 */
+  periodLengthDays: number;
+  /** 最近一次经期开始日（YYYY-MM-DD）；空字符串 = 待设定。 */
+  periodLastStart: string;
   activePatchIds: string[];
 }
 
@@ -262,7 +275,7 @@ export interface WeatherReport {
 
 export interface ProactiveMessage {
   id: string;
-  kind: 'weather' | 'meal' | 'network' | 'reminder' | 'system';
+  kind: 'weather' | 'meal' | 'network' | 'reminder' | 'system' | 'cycle';
   text: string;
   createdAt: string;
 }
@@ -563,7 +576,7 @@ export interface CalendarEvent {
   recurrenceUntil: string | null;
   remindStart: boolean;
   remindBefore: number;
-  source: 'manual' | 'task';
+  source: 'manual' | 'task' | 'cycle';
   taskId?: string;
   createdAt: string;
   updatedAt: string;

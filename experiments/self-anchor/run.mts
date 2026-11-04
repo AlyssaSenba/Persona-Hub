@@ -83,6 +83,11 @@ const SETTINGS: LabSettings = {
   r18Enabled: false,
   r18ConfirmedAt: '',
   dailyBudgetCny: 2,
+  periodEnabled: null,
+  periodReminderEnabled: null,
+  periodCycleDays: 28,
+  periodLengthDays: 5,
+  periodLastStart: '',
   activePatchIds: [],
 };
 
