@@ -1147,7 +1147,7 @@ export function CalendarRoom({ onNotice }: Props) {
                 </div>
                 <button
                   type="button"
-                  className="ghost small calendar-add"
+                  className="calendar-wide calendar-inline"
                   onClick={() => openCreate(selectedDate, true)}
                 >
                   + 新建
@@ -1181,7 +1181,11 @@ export function CalendarRoom({ onNotice }: Props) {
               )}
               <div className="calendar-section-head">
                 <h4>任务</h4>
-                <button type="button" className="ghost small calendar-add" onClick={openTaskCreate}>
+                <button
+                  type="button"
+                  className="calendar-wide calendar-inline"
+                  onClick={openTaskCreate}
+                >
                   + 任务
                 </button>
               </div>
