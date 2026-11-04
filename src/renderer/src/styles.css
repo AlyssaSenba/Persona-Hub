@@ -2415,6 +2415,28 @@ button.small {
   font-size: 9px;
 }
 
+/* 日历里的“+ 新建 / + 任务”统一成和底部主按钮一致的可读样式；
+   之前 ghost 在深色面板上几乎看不见。 */
+button.ghost.calendar-add {
+  padding: 6px 10px;
+  border-color: rgba(var(--accent-rgb), .34);
+  background: var(--amber-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.calendar-section-head button.calendar-add {
+  padding: 5px 9px;
+  font-size: 10px;
+}
+
+button.ghost.calendar-add:hover {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), .18);
+  color: var(--text);
+}
+
 .calendar-task small {
   color: var(--faint);
   font-size: 9px;
