@@ -307,16 +307,18 @@ export function CalendarRoom({ onNotice }: Props) {
         classNames: [
           'cal-event',
           `cat-${event.category}`,
+          event.source === 'cycle' ? 'cal-cycle-event' : '',
           event.status === 'done' ? 'is-done' : '',
           event.important ? 'is-important' : '',
         ].filter(Boolean),
         extendedProps: {
-          kind: 'calendar',
+          kind: event.source === 'cycle' ? 'cycle' : 'calendar',
           masterId: event.masterId,
           category: event.category,
           color,
           important: event.important,
           status: event.status,
+          source: event.source,
         },
       };
     });
@@ -728,6 +730,10 @@ export function CalendarRoom({ onNotice }: Props) {
               if (props.kind === 'task' && props.taskId) {
                 const task = tasks.find((item) => item.id === props.taskId);
                 if (task) openTask(task);
+                return;
+              }
+              if (props.kind === 'cycle') {
+                onNotice('这是根据经期设置自动生成的日期；到“设置 → 关于你 → 经期”修改。');
                 return;
               }
               // 先按这次 occurrence 的 id 找；找不到再退回系列第一条。
@@ -1154,13 +1160,18 @@ export function CalendarRoom({ onNotice }: Props) {
                   return (
                     <button
                       type="button"
-                      className={`calendar-day-event ${event.status === 'done' ? 'is-done' : ''}`}
+                      className={`calendar-day-event ${event.status === 'done' ? 'is-done' : ''} ${event.source === 'cycle' ? 'is-cycle' : ''}`}
                       key={event.id}
                       style={{ borderLeftColor: color }}
-                      onClick={() => openEdit(event)}
+                      onClick={() =>
+                        event.source === 'cycle'
+                          ? onNotice('这是根据经期设置自动生成的日期；到“设置 → 关于你 → 经期”修改。')
+                          : openEdit(event)
+                      }
                     >
                       <time>{eventTime(event)}</time>
                       <span>{event.title}</span>
+                      {event.source === 'cycle' ? <b>自动</b> : null}
                       {event.important ? <b>重要</b> : null}
                     </button>
                   );

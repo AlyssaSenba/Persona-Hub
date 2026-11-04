@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（47 条：定时/重复/预算/5MB 413/气泡页/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料）和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（53 条：定时/重复/预算/5MB 413/气泡页/经期/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料和经期）和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -273,10 +273,20 @@ out/                       构建产物（git 忽略）
 - `tests/scheduled.test.mts`：30 分钟/1 小时 30 分/明天 8 点/周五 15 点/下周二 9 点；拒绝每天/每周；取消订票不误判；无时间文本返回 null。
 - `tests/calendar.test.mts`：临时 `MemoryStore` + 假 `MemoryClient`；全天半开区间、每周 1/31→2/7/14/21/28、每月 31 日跳过 2 月、`recurrenceUntil`、定时事件本地日期。
 - `tests/bubble-ui.test.mts`：用 `node:vm` + 轻量假 DOM 直接跑 `src/pet/bubble.html` 的内联脚本；气泡栈顺序（专注在底部）、主题、DOM 高度→`resize_bubble`、消息 10 秒 `dismiss_bubble`、点击 `show_main`/`hide_bubble`、隐藏清空。
-- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截。
+- `tests/cycle.test.mts`：性别默认（女开/男隐藏/其他可见但关）、经期第几天、跨过旧预测、实际/预计日历事件、预计前 2 天与经期每日关心、提示词摘要边界（不做诊断/不避孕）。
+- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、经期设置持久化+日历虚拟事件。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
 - 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身已就绪，但尚未在正常桌面会话跑通，不能算已验证。**
 - CI：`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + `npm run typecheck` + `npm test`；不跑 Tauri/E2E（需要 WebView2/桌面环境）。
+
+## A16. 经期模块最小版（2026-11-04）
+
+- 设置：`data/config/web-settings.json` 的 `periodEnabled`（null=跟随性别默认）、`periodReminderEnabled`、`periodCycleDays`（21–45，默认 28）、`periodLengthDays`（1–10，默认 5）、`periodLastStart`（YYYY-MM-DD，空=待设定）。女性默认开、男性隐藏、其他可见但默认关；切换性别只改显示/生效，不删数据。
+- 逻辑：`server/cycle.ts` 纯函数。按本地日期算“今天第几天/下一次预计/预计区间”，用最近一次开始日 + 周期逐周期推进，旧记录不会把预测停在过去；不写 `calendar_events`。
+- 日历：`GET /api/calendar` 在正常事件后追加 `source: "cycle"` 的只读全天事件（实际“经期”+未来“预计经期”，`category: "health"`）；前端禁止编辑/删除，只提示去“关于你 → 经期”修改。
+- 提醒：`scheduler.ts` 每 20 秒检查一次，8:00–22:00 内、按 `scheduler-state.json` 的 key 去重；女性默认开，预计前 2 天提醒一次，经期每天一条轻量关心（`kind: cycle`，走主动消息/桌宠气泡）。关闭提醒后不主动发，但聊天相关时仍可正常关心。
+- 提示词：启用且填了日期时，`cyclePromptLines` 注入一句摘要（最近一次、周期、天数、预计下次、今天第几天、可关心但禁止诊断/药物/避孕建议）；不建记忆卡。
+- 验证：`tests/cycle.test.mts` 5 条 + HTTP 设置/日历集成 1 条；`npm test` 53 条通过，`npm run typecheck` 通过。
 
 ---
 

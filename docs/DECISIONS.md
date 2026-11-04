@@ -660,12 +660,12 @@
 - 理由：系统通知需要额外权限/平台分支，且用户明确要桌宠通知；单个气泡会覆盖前一条，专注计时又需要常驻，所以用“一个窗口、多个气泡”的栈最稳；数据备份/导出/清空是用户真实数据的安全底线。
 - 后果：气泡最多 1 条专注 + 2 条消息，长文本按 160px 裁切；主窗口恢复后专注气泡自动收起；备份不含 Key，恢复需手工；`/api/open-data` 会打开资源管理器。桌宠页面每秒请求一次本地 `/api/focus`，开销可忽略；sidecar 重启时桌宠页会 reload。
 
-## D082 自动化测试（47 条）
+## D082 自动化测试（53 条）
 
 - 状态：accepted（2026-11-04）
-- 决定：用 Node 24 自带 `node:test` + `--experimental-strip-types`，不引入 Jest/Vitest；`npm test` 跑 47 条：28 条单元（定时/峰谷价/usage 归一化/80%/100% 预算/80% 提醒日期）+ 5 条日历（全天半开区间/每周/每月 31 日/截止日/本地日期）+ 10 条 HTTP 集成（Host/Origin/Content-Type/5MB+ 413/路径穿越/导出无 Key/备份无 `.env`/预算拦截/80% 每天一次且重启不重复）+ 4 条气泡页 DOM（顺序/主题/量高/消失/点击/清空）。
+- 决定：用 Node 24 自带 `node:test` + `--experimental-strip-types`，不引入 Jest/Vitest；`npm test` 跑 53 条：28 条单元（定时/峰谷价/usage 归一化/80%/100% 预算/80% 提醒日期）+ 5 条日历（全天半开区间/每周/每月 31 日/截止日/本地日期）+ 11 条 HTTP 集成（Host/Origin/Content-Type/5MB+ 413/路径穿越/导出无 Key/备份无 `.env`/预算拦截/80% 每天一次且重启不重复/经期设置+日历）+ 4 条气泡页 DOM（顺序/主题/量高/消失/点击/清空）+ 5 条经期（性别默认/状态/日历/提醒/提示词）。
 - 理由：最近几轮修的都是日期/时区/预算/API 边界问题，手动点一次正常、换输入就坏；测试应长期留在仓库，而不是每次临时开 4199 实例。
-- 后果：HTTP 测试 spawn 临时 sidecar，使用临时 `PERSONA_DATA_DIR` 和假 key，不读真实聊天/记忆/Key、不调模型；测试文件也进 `tsc --noEmit`。`.github/workflows/test.yml` 在 push/PR 跑 `npm ci`/typecheck/test；不跑 Tauri E2E。以后改定时/重复/预算/安全边界/气泡先跑 `npm test`。
+- 后果：HTTP 测试 spawn 临时 sidecar，使用临时 `PERSONA_DATA_DIR` 和假 key，不读真实聊天/记忆/Key、不调模型；测试文件也进 `tsc --noEmit`。`.github/workflows/test.yml` 在 push/PR 跑 `npm ci`/typecheck/test；不跑 Tauri E2E。以后改定时/重复/预算/安全边界/气泡/经期先跑 `npm test`。
 
 ## D083 5MB/413、80% 每日去重与桌面气泡 E2E
 
@@ -673,3 +673,10 @@
 - 决定：请求体超 5MB 明确返回 413（`Content-Length` 预检 + 累计字节；不 `destroy` 连接，先把 413 写回），非法 JSON 返回 400。80% 提醒不再只用进程内 `budgetWarnedDay`，新增 `budget_warn_log(day primary key)`，按本地日期持久化；`GET /api/usage` 也调用 `maybeWarnBudget` 兜底。Tauri 侧把气泡栈的状态变更抽成 `BubbleData::push_message/set_focus/remove_item/remove_focus/clear`，加 Rust 单测；`src/pet/bubble.html` 用轻量假 DOM 跑真实内联脚本；另加 Windows 真实 E2E `scripts/e2e-bubble.ps1`，用 `PERSONA_HUB_HOME` 临时目录启动 release exe，排提醒后枚举 Win32 窗口断言气泡可见/尺寸/在桌宠上方。
 - 理由：413 原先把请求体错误统一落到 500；预算提醒重启后会重复（COST/ARCHITECTURE 都写着“重启会重置”）；气泡此前只有手工 CDP 验证，回归成本高。
 - 后果：`PERSONA_HUB_HOME` 只用于 E2E/便携测试，不设时仍用 `%LOCALAPPDATA%\PersonaHub`；E2E 需要 release exe + WebView2 + 桌面环境，不进 CI，且启动前必须退出正在运行的 app。`npm test` 改用 `--test-isolation=none`，单进程跑全部测试。2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），E2E 脚本尚未跑通，需在正常桌面会话复验。
+
+## D084 经期模块：性别默认、关于你资料、主动关心
+
+- 状态：accepted（2026-11-04，最小版已实现）
+- 决定：女性默认开启并显示；男性默认关闭且隐藏入口；不填/无性别默认关闭但保留入口。切换性别只改显示/生效，不删数据。不做单独加密/密码锁。经期开关、周期、经期天数、最近一次开始日放在“关于你 → 经期”，提示词只注入一句摘要，不建独立记忆卡。日历用 `source: "cycle"` 的只读虚拟全天事件显示实际/预计经期。女性默认开提醒：预计前 2 天一次、经期每天一条轻量关心；关闭后不主动发。不做诊断、不推荐药物、不作为避孕依据。
+- 理由：用户明确要“在基本信息栏 + 日程显示”，不要另建记忆卡，也不要“不主动提”的保护；经期数据要能驱动主动关心而不是被静默。虚拟事件避免预测数据写进用户日历后难以撤回。
+- 后果：男性/其他用户的旧经期数据保留但不生效；清除经期记录只清设置和日期，不涉及记忆卡（本来就没有）；预测日期可能前后差几天，界面统一用“预计”措辞。经期提醒只在 app/sidecar 运行且 8:00–22:00 内触发，不补发。

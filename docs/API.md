@@ -84,7 +84,7 @@
 ```
 
 - 服务端事件不带 `requestId`，`webLab.ts` 在转成 `ChatEvent` 时补上。
-- `/api/events` 是独立的主动消息 SSE：连接后先收到 `: connected`，再重放最后一条，之后每条 `data: <ProactiveMessage>`；主窗口和桌宠气泡都订阅同一条流。`kind` 当前有 `weather` / `meal` / `network` / `reminder` / `system`（专注结束）。
+- `/api/events` 是独立的主动消息 SSE：连接后先收到 `: connected`，再重放最后一条，之后每条 `data: <ProactiveMessage>`；主窗口和桌宠气泡都订阅同一条流。`kind` 当前有 `weather` / `meal` / `network` / `reminder` / `system` / `cycle`（经期提醒与关心）。
 - 网络状态每 30 秒探测一次，连续 2 次失败才算断；只在断/恢复时写 `network` 主动消息；`networkNotify=false` 时不写。启动时的初始状态不播报。
 - 时间/日期问题（“现在几点/今天几号/星期几/什么时间”）在 `/api/chat` 内本地直接答，不调用模型；避免模型从“第二天/熬夜”之类聊天内容推断时间。系统提示词末尾另有【时间校准】，重复真实时间并禁止附和“过了零点”。
 - 定时消息也在 `/api/chat` 内处理，不是独立接口：服务端先解析用户这句话里的时间（相对/绝对，10 秒–7 天，最多 8 条待发；支持“明早8点”“周五下午3点”“下周二上午10点”），成功则写 `data/scheduled.json` 并直接走 SSE 确认，**不调用模型**；取消/查看命令整句锚定（“明天9点提醒我取消订票”是新建提醒，不是取消全部）；“每天/每周/每月”会明确说暂不支持，避免只响一次。到点由 sidecar 的 5 秒 tick 写入 `proactive`（`kind: reminder`），再走同一条 `/api/events` 气泡通道。识别不到明确时间时只问“几分钟后/几点”，不排消息。
@@ -128,6 +128,11 @@ interface LabSettings {
   r18Enabled: boolean;         // R18 模式；默认 false，必须有 r18ConfirmedAt
   r18ConfirmedAt: string;      // 18+ 确认时间；空字符串表示未确认
   dailyBudgetCny: number;      // 每日模型预算（元）；0 = 不限制
+  periodEnabled: boolean | null;        // null = 跟随性别默认（女开，其他关）；男性隐藏
+  periodReminderEnabled: boolean | null; // null = 跟随性别默认
+  periodCycleDays: number;              // 21–45，默认 28
+  periodLengthDays: number;             // 1–10，默认 5
+  periodLastStart: string;              // YYYY-MM-DD；空字符串 = 待设定
   activePatchIds: string[];
 }
 interface PublicSettings extends LabSettings {
@@ -486,7 +491,7 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
 
 - 技术：FullCalendar v6.1.22 React（月/周/日/列表）+ `chinese-days`（农历/节气/节假日）+ 服务端本地日期重复展开（不再用 `rrule` 的 UTC 序列化）。v7 因 hashed CSS / render hook 改名不采用。
 - 存储：`calendar_events`、`calendar_categories`、`calendar_reminder_log` 与 `memory_events` 同在 `memory.sqlite`；事件/分类 + 事件 outbox 同事务。
-- `GET /api/calendar?start=&end=`：按范围展开重复事件，返回 `CalendarSnapshot`（events/categories/serverNow）。定时事件为 ISO，全天事件为 `YYYY-MM-DD`；`occurrenceStart/End` 是本次实例，`masterId` 指回系列。
+- `GET /api/calendar?start=&end=`：按范围展开重复事件，返回 `CalendarSnapshot`（events/categories/serverNow）。定时事件为 ISO，全天事件为 `YYYY-MM-DD`；`occurrenceStart/End` 是本次实例，`masterId` 指回系列。启用经期且填了最近一次开始日时，会在 `events` 里追加 `source: "cycle"` 的虚拟事件（实际“经期”+ 未来“预计经期”，`category: "health"`，只读，不写 `calendar_events`）。
 - `POST /api/calendar/create`：标题必填；定时事件用 ISO/本地可解析时间，全天用日期；`category` 必须是 5 类之一；`recurrence` 为 `none|daily|weekly|monthly`，`recurrenceUntil` 为结束日期；`remindStart` 默认 true，`remindBefore` 默认 10。分类为纪念日或 `important=true` 时写 `calendar.event.important`。
 - `POST /api/calendar/update`：部分更新；`status=done` 写 `calendar.event.completed`，`important` 从 false→true 写 `calendar.event.important`；改开始/重复规则会更新 `recurrence`/`recurrenceUntil`（`rrule` 列保留旧值/导出，不参与展开）。一期只支持整条系列，不支持单次例外。
 - `POST /api/calendar/delete`：删主事件和提醒日志；已生成记忆卡片不删。

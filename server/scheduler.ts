@@ -1,9 +1,10 @@
 import path from 'node:path';
-import type { AppPreferences, WeatherReport } from '../src/shared/types.ts';
+import type { AppPreferences, LabSettings, WeatherReport } from '../src/shared/types.ts';
 import { loadPreferences } from './preferences.ts';
 import { ensureWeather, readWeatherCache } from './weather.ts';
 import type { ProactiveStore } from './proactive.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
+import { cycleReminders } from './cycle.ts';
 
 const TICK_MS = 20_000;
 
@@ -11,6 +12,7 @@ interface SchedulerOptions {
   dataDir: string;
   configDir: string;
   store: ProactiveStore;
+  getSettings: () => LabSettings;
 }
 
 function pad(value: number): string {
@@ -90,6 +92,16 @@ export function startScheduler(options: SchedulerOptions): () => void {
       const date = localDate(now);
       const minutes = minutesSinceMidnight(now);
       const preferences = loadPreferences(configDir);
+      const settings = options.getSettings();
+
+      // 经期提醒/关心只在 8:00–22:00 发，避免半夜吵醒；每个 key 每个本地日只发一次。
+      if (minutes >= 8 * 60 && minutes <= 22 * 60) {
+        for (const reminder of cycleReminders(settings, now)) {
+          if (done(reminder.key, date)) continue;
+          store.append('cycle', reminder.text);
+          mark(reminder.key, date);
+        }
+      }
 
       if (preferences.meals.breakfast.enabled) {
         const at = parseTime(preferences.meals.breakfast.time);
