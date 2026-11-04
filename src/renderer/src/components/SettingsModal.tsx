@@ -61,6 +61,57 @@ export function SettingsModal(props: Props) {
   }, [props.initialSection]);
   const activePatches = patches.filter((patch) => patch.active);
   const inactivePatches = patches.filter((patch) => !patch.active);
+  const [fileBusy, setFileBusy] = useState(false);
+  const [fileNotice, setFileNotice] = useState('');
+  const dataDir = personaPath ? personaPath.replace(/[\\/][^\\/]+$/, '') : '';
+
+  async function backup(): Promise<void> {
+    setFileBusy(true);
+    setFileNotice('');
+    try {
+      const result = await window.lab.backupData();
+      setFileNotice(`已备份到：${result.path}`);
+    } catch (reason) {
+      setFileNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
+  async function exportBundle(): Promise<void> {
+    setFileBusy(true);
+    setFileNotice('');
+    try {
+      const result = await window.lab.exportData();
+      setFileNotice(`已导出 ${Math.round(result.bytes / 1024)}KB 到：${result.path}`);
+    } catch (reason) {
+      setFileNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
+  async function clearChat(): Promise<void> {
+    if (!window.confirm('只清空聊天记录，不动记忆、日程、日历。确定？')) return;
+    setFileBusy(true);
+    setFileNotice('');
+    try {
+      await window.lab.clearChatHistory();
+      setFileNotice('聊天记录已清空，正在刷新…');
+      window.setTimeout(() => window.location.reload(), 600);
+    } catch (reason) {
+      setFileNotice(reason instanceof Error ? reason.message : String(reason));
+      setFileBusy(false);
+    }
+  }
+
+  async function openDataDir(): Promise<void> {
+    try {
+      await window.lab.openDataDir();
+    } catch (reason) {
+      setFileNotice(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
 
   return (
     <div className="modal-backdrop">
@@ -440,11 +491,31 @@ export function SettingsModal(props: Props) {
 
             {active === 'files' ? (
               <section className="form-section">
-                <h3>文件</h3>
+                <h3>文件与数据</h3>
                 <p className="path-line" title={personaPath}>
                   {personaPath}
                 </p>
-                <p className="hint">patch 会写到 config/persona-patches/，不会改 persona.md。</p>
+                <p className="hint">
+                  数据目录：{dataDir || '（未知）'}。patch 会写到 config/persona-patches/，不会改 persona.md。
+                </p>
+                <div className="file-actions">
+                  <button type="button" className="ghost small" onClick={() => void backup()} disabled={fileBusy}>
+                    {fileBusy ? '处理中…' : '立即备份'}
+                  </button>
+                  <button type="button" className="ghost small" onClick={() => void exportBundle()} disabled={fileBusy}>
+                    导出 JSON
+                  </button>
+                  <button type="button" className="ghost small" onClick={() => void openDataDir()}>
+                    打开数据目录
+                  </button>
+                  <button type="button" className="ghost small danger" onClick={() => void clearChat()} disabled={fileBusy}>
+                    清空聊天记录
+                  </button>
+                </div>
+                <p className="hint">
+                  备份写到 data/backups/，不含 .env/Key 和日志；导出包含聊天、记忆卡片、任务、日程、日历和设置（不含 Key）。
+                </p>
+                {fileNotice ? <p className="path-line file-notice">{fileNotice}</p> : null}
               </section>
             ) : null}
           </div>

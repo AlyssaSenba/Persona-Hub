@@ -101,6 +101,18 @@ export interface UsageSnapshot {
   serverNow: string;
 }
 
+export interface BackupResult {
+  path: string;
+  createdAt: string;
+  files: string[];
+}
+
+export interface ExportResult {
+  path: string;
+  createdAt: string;
+  bytes: number;
+}
+
 export interface SettingsSaveInput extends LabSettings {
   apiKey?: string;
 }
@@ -631,6 +643,10 @@ export interface LabApi {
   getSettings(): Promise<PublicSettings>;
   saveSettings(input: SettingsSaveInput): Promise<PublicSettings>;
   getUsage(): Promise<UsageSnapshot>;
+  backupData(): Promise<BackupResult>;
+  exportData(): Promise<ExportResult>;
+  clearChatHistory(): Promise<{ ok: boolean }>;
+  openDataDir(): Promise<{ ok: boolean }>;
   clearApiKey(): Promise<PublicSettings>;
   getPersona(): Promise<{ text: string; path: string }>;
   sendChat(input: ChatSendInput): Promise<{ started: boolean }>;

@@ -858,6 +858,21 @@ button.small {
   white-space: nowrap;
 }
 
+.file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.path-line.file-notice {
+  white-space: normal;
+  word-break: break-all;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+}
+
 .patch-list {
   display: grid;
   gap: 8px;

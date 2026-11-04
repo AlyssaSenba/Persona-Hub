@@ -103,6 +103,25 @@ function budgetError(): Error {
     `今天的模型预算已用完（¥${usageStore.todayCostCny().toFixed(3)} / ¥${budget.toFixed(2)}）。可在设置 → 模型里调高每日预算，或明天再用；本地功能不受影响。`,
   );
 }
+
+let budgetWarnedDay = '';
+function maybeWarnBudget(): void {
+  const budget = dailyBudgetCny();
+  if (budget <= 0) return;
+  const cost = usageStore.todayCostCny();
+  if (cost < budget * 0.8) return;
+  const day = new Date().toDateString();
+  if (budgetWarnedDay === day) return;
+  budgetWarnedDay = day;
+  try {
+    proactiveStore.append(
+      'system',
+      `今天的模型预算已用 ${Math.round((cost / budget) * 100)}%（¥${cost.toFixed(2)} / ¥${budget.toFixed(2)}）。还能继续用，接近上限时会停止模型调用。`,
+    );
+  } catch {
+    // 提醒失败不影响调用。
+  }
+}
 const demoMemoryClient = new MemoryClient(memoryStore, demoModule, memoryEnabled);
 const focusMemoryClient = new MemoryClient(memoryStore, focusModule, memoryEnabled);
 const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule, memoryEnabled);
@@ -569,6 +588,7 @@ async function streamDeepSeek(
         usage,
         estimated: !normalized,
       });
+      maybeWarnBudget();
     } catch (error) {
       // 记账失败不能反过来打断聊天。
       console.error('[usage] record failed:', error);
@@ -648,6 +668,7 @@ async function completeDeepSeek(
       usage: normalized ?? estimateUsage(messages, content),
       estimated: !normalized,
     });
+    maybeWarnBudget();
   } catch (error) {
     console.error('[usage] record failed:', error);
   }
@@ -689,6 +710,87 @@ function readBody(req: http.IncomingMessage): Promise<unknown> {
     req.on('error', (error) => fail(error instanceof Error ? error : new Error(String(error))));
     req.on('aborted', () => fail(new Error('请求被中断。')));
   });
+}
+
+function stamp(): string {
+  return new Date().toISOString().replace(/[:.]/g, '-');
+}
+
+function backupData(): { path: string; createdAt: string; files: string[] } {
+  const createdAt = new Date().toISOString();
+  const dir = path.join(DATA_DIR, 'backups', `manual-${stamp()}`);
+  fs.mkdirSync(dir, { recursive: true });
+
+  // 让 SQLite 把 WAL 写回主库，再复制；复制期间 Node 单线程同步执行，不会夹着写。
+  try {
+    memoryStore.connection.exec('pragma wal_checkpoint(TRUNCATE)');
+  } catch {
+    // 有读者时 checkpoint 可能失败，仍继续复制主库 + WAL。
+  }
+
+  const files: string[] = [];
+  const copyFile = (name: string): void => {
+    const source = path.join(DATA_DIR, name);
+    if (!fs.existsSync(source) || !fs.statSync(source).isFile()) return;
+    fs.copyFileSync(source, path.join(dir, name));
+    files.push(name);
+  };
+  const copyDir = (name: string): void => {
+    const source = path.join(DATA_DIR, name);
+    if (!fs.existsSync(source) || !fs.statSync(source).isDirectory()) return;
+    fs.cpSync(source, path.join(dir, name), { recursive: true });
+    files.push(`${name}/`);
+  };
+
+  copyDir('config');
+  copyDir('memory');
+  copyDir('learning');
+  copyFile('persona.md');
+  copyFile('chat.json');
+  copyFile('proactive.json');
+  copyFile('scheduled.json');
+  copyFile('memory.sqlite');
+  copyFile('memory.sqlite-wal');
+  copyFile('memory.sqlite-shm');
+  // 刻意不复制 .env / logs / backups / cache：备份不应包含 Key 和旧备份。
+
+  return { path: dir, createdAt, files };
+}
+
+function exportData(): { path: string; createdAt: string; bytes: number } {
+  const createdAt = new Date().toISOString();
+  const now = new Date();
+  const rangeStart = new Date(now.getFullYear() - 10, 0, 1).toISOString();
+  const rangeEnd = new Date(now.getFullYear() + 10, 0, 1).toISOString();
+  const bundle = {
+    version: 1,
+    exportedAt: createdAt,
+    settings: publicSettings(loadSettings()),
+    preferences: loadPreferences(CONFIG_DIR),
+    chat: loadChatHistory(),
+    proactive: proactiveStore.list(100),
+    memory: memoryStore.snapshot(),
+    schedule: scheduleStore.snapshot(),
+    calendar: calendarStore.list(rangeStart, rangeEnd),
+    learning: learningStore.snapshot(),
+    usage: usageStore.snapshot(dailyBudgetCny()),
+  };
+  const dir = path.join(DATA_DIR, 'exports');
+  const file = path.join(dir, `persona-export-${stamp()}.json`);
+  const text = `${JSON.stringify(bundle, null, 2)}\n`;
+  writeJsonAtomic(file, bundle);
+  return { path: file, createdAt, bytes: Buffer.byteLength(text, 'utf8') };
+}
+
+function clearChatHistory(): void {
+  writeJson(CHAT_FILE, []);
+}
+
+function openDataDir(): void {
+  const command =
+    process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const child = spawn(command, [DATA_DIR], { detached: true, stdio: 'ignore' });
+  child.unref();
 }
 
 function json(res: http.ServerResponse, status: number, data: unknown): void {
@@ -905,6 +1007,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 403, { error: 'Origin 不被允许。' });
     return;
   }
+  // 桌宠页是 tauri:// 来源，需要能跨源读取 /api/focus 等 JSON；只回显白名单 Origin。
+  applyCors(res, origin);
   if (method === 'OPTIONS') {
     applyCors(res, origin);
     res.writeHead(204, {
@@ -928,6 +1032,24 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
 
+  if (method === 'POST' && p === '/api/backup') {
+    json(res, 200, backupData());
+    return;
+  }
+  if (method === 'GET' && p === '/api/export') {
+    json(res, 200, exportData());
+    return;
+  }
+  if (method === 'POST' && p === '/api/chat/history/clear') {
+    clearChatHistory();
+    json(res, 200, { ok: true });
+    return;
+  }
+  if (method === 'POST' && p === '/api/open-data') {
+    openDataDir();
+    json(res, 200, { ok: true });
+    return;
+  }
   if (method === 'GET' && p === '/api/settings') {
     json(res, 200, publicSettings(loadSettings()));
     return;
