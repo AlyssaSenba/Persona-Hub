@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  budgetState,
   costOf,
   emptyTotals,
   estimateUsage,
@@ -123,4 +124,35 @@ test('emptyTotals 全零', () => {
     cacheMissTokens: 0,
     costCny: 0,
   });
+});
+
+test('预算 0 表示不限制', () => {
+  assert.deepEqual(budgetState(10, 0), {
+    percent: 0,
+    warn: false,
+    blocked: false,
+    remaining: 0,
+  });
+});
+
+test('预算 80% 边界：79.5% 不提醒，80% 提醒但不拦截', () => {
+  assert.equal(budgetState(1.59, 2).warn, false);
+  const at80 = budgetState(1.6, 2);
+  assert.equal(at80.warn, true);
+  assert.equal(at80.blocked, false);
+  assert.ok(Math.abs(at80.percent - 80) < 1e-9);
+});
+
+test('预算 100% 拦截，剩余为 0', () => {
+  const blocked = budgetState(2, 2);
+  assert.equal(blocked.warn, true);
+  assert.equal(blocked.blocked, true);
+  assert.equal(blocked.remaining, 0);
+});
+
+test('超过预算：percent > 100，blocked 仍为 true', () => {
+  const over = budgetState(2.5, 2);
+  assert.ok(over.percent > 100);
+  assert.equal(over.blocked, true);
+  assert.equal(over.remaining, 0);
 });
