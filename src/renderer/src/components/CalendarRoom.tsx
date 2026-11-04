@@ -688,13 +688,6 @@ export function CalendarRoom({ onNotice }: Props) {
           <button type="button" className="cal-tool" onClick={() => setTaskListOpen(true)}>
             任务
           </button>
-          <button
-            type="button"
-            className="cal-tool primary"
-            onClick={() => openCreate(selectedDate, true)}
-          >
-            + 新建
-          </button>
         </div>
       </div>
 

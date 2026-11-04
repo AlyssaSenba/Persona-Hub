@@ -2187,13 +2187,6 @@ button.small {
   color: var(--text);
 }
 
-.cal-tool.primary {
-  border-color: transparent;
-  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
-  color: #21160f;
-  font-weight: 700;
-}
-
 .cal-seg {
   display: flex;
   gap: 2px;
