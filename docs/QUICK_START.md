@@ -5,7 +5,7 @@
 ## 1. 你现在需要准备什么
 
 1. Windows 或 Linux 电脑。
-2. Node.js ≥ 22（`node --version` 可查）和 npm；Git。
+2. Node.js ≥ 24（`node --version` 可查）和 npm；Git。
 3. 一个现代浏览器（Edge / Chrome / Firefox）。
 4. 一个 DeepSeek 账号 + 少量余额（可选；没有也能先用演示模式）。
 5. 读一遍 [`PRD.md`](PRD.md) 和 [`COST.md`](COST.md)。
@@ -142,7 +142,7 @@ npm start
 
 Windows PowerShell 里把 `npm` 换成 `npm.cmd`。
 
-- 需要 Node ≥ 22；服务只监听 `127.0.0.1`，不要暴露到局域网/公网。
+- 需要 Node ≥ 24；服务只监听 `127.0.0.1`，不要暴露到局域网/公网。
 - 端口可用 `PORT=5000 npm start` 修改；`NO_OPEN=1` 则不自动打开浏览器（Windows cmd 用 `set`，PowerShell 用 `$env:NO_OPEN=1`）。
 - 如果没有自动弹出浏览器（比如没有图形界面），手动访问上面的地址。
 - API Key 优先从 `.env` 读取（每次请求实时读取，改完不用重启）；设置页临时填的只保存在本次 Node 内存。
@@ -260,7 +260,7 @@ A：设计上不允许。所有行动必须来自行动账本；没有记录就�
 | `tauri build` 生成安装包时卡住 | 首次要下载 NSIS，GitHub 网络不通 | 先用 `--no-bundle` 生成 exe；网络恢复后重试安装包 |
 | 端口被占用 | 4173 已有进程 | 换端口：`PORT=5000 npm start` |
 | 浏览器没自动打开 | 无图形界面 / 缺 `xdg-open` | 手动访问 `http://127.0.0.1:4173` |
-| 安装依赖失败 | 网络 / Node 版本过低 | 检查网络和代理；确认 Node ≥ 22 |
+| 安装依赖失败 | 网络 / Node 版本过低 | 检查网络和代理；确认 Node ≥ 24 |
 | 记忆不更新 | 文件被占用/格式错 | 重启；看 `memory/` 是否有写入权限 |
 
 ## 11. 安全提醒

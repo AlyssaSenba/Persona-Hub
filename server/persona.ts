@@ -13,6 +13,11 @@ const RELATIONSHIP_LABEL: Record<LabSettings['relationship'], string> = {
   custom: '自定义关系',
 };
 
+/** 旧设置/手改设置可能带非法关系值，避免把字面量 "undefined" 注入提示词。 */
+function relationshipLabel(settings: LabSettings): string {
+  return RELATIONSHIP_LABEL[settings.relationship] ?? RELATIONSHIP_LABEL.custom;
+}
+
 const GENDER_LABEL: Record<LabSettings['userGender'], string> = {
   unspecified: '',
   male: '男',
@@ -97,7 +102,7 @@ export function fillPersona(personaText: string, settings: LabSettings): string 
     .replaceAll('{{USER_NAME}}', userName)
     .replaceAll('{{USER_NICKNAME}}', userNickname)
     .replaceAll('{{USER_ADDRESS}}', addressLabel(settings))
-    .replaceAll('{{RELATIONSHIP}}', RELATIONSHIP_LABEL[settings.relationship]);
+    .replaceAll('{{RELATIONSHIP}}', relationshipLabel(settings));
 }
 
 /** 版本记录是给人看的，不进提示词，避免模型复述内部机制。 */
@@ -169,7 +174,7 @@ export function buildSystemPrompt(
   moduleLines?: string[],
 ): string {
   const persona = fillPersona(stripMetaSections(personaText), settings);
-  const relationship = RELATIONSHIP_LABEL[settings.relationship];
+  const relationship = relationshipLabel(settings);
   const nicknameLine = settings.aiNickname
     ? `用户可能叫你“${settings.aiNickname}”；这是昵称，不是另一个人。`
     : '用户可以直接叫你的名字。';

@@ -1,5 +1,5 @@
-import fs from 'node:fs';
 import path from 'node:path';
+import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import type {
   AccentId,
   AppPreferences,
@@ -84,18 +84,11 @@ export function preferencesFile(configDir: string): string {
 }
 
 export function loadPreferences(configDir: string): AppPreferences {
-  try {
-    const file = preferencesFile(configDir);
-    if (!fs.existsSync(file)) return normalizePreferences(DEFAULT_PREFERENCES);
-    return normalizePreferences(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
-  } catch {
-    return normalizePreferences(DEFAULT_PREFERENCES);
-  }
+  return normalizePreferences(readJsonFile<unknown>(preferencesFile(configDir), {}));
 }
 
 export function savePreferences(configDir: string, value: unknown): AppPreferences {
   const next = normalizePreferences(value);
-  fs.mkdirSync(configDir, { recursive: true });
-  fs.writeFileSync(preferencesFile(configDir), `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+  writeJsonAtomic(preferencesFile(configDir), next);
   return next;
 }

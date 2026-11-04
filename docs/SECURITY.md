@@ -42,7 +42,9 @@
 ### 2.1 当前实现（P0.5，Node 服务 + 浏览器）
 
 - 服务只监听 `127.0.0.1`，没有鉴权：**不要用端口转发 / 反向代理暴露到局域网或公网**；多用户机器上同机其他用户也能访问该端口，需自行评估。
-- 静态文件托管做路径规范化并拒绝越出 `out/renderer` 的路径；请求体上限 5 MB。
+- API 校验 `Host`（仅 127.0.0.1/localhost）；带 `Origin` 的请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`。这挡住浏览器网页跨站调用和 DNS rebinding 的常见路径，但不替代同机恶意进程防护。
+- `/api/events` 不再返回 `Access-Control-Allow-Origin: *`，只按允许的 Origin 回显；避免任意网页读取天气/提醒/日程标题。
+- 静态文件托管用 `path.relative` 拒绝越出 `out/renderer` 的路径；畸形 `%` 返回 400；请求体按字节上限 5 MB，用 `Buffer.concat` 统一解码 UTF-8。
 - 前端 CSP 写在 `src/renderer/index.html`：`default-src 'self'`，`connect-src` 仅同源和 `localhost`；模型调用在后端发出，浏览器不直连 DeepSeek。
 - 前端不接触文件系统，不持有 Key（只知道 `hasApiKey`）。
 - 没有远程脚本，没有 iframe。
@@ -50,7 +52,7 @@
 ### 2.2 桌面壳基线（P1 选定壳之后适用）
 
 - 渲染层隔离：禁用 Node 集成，开启上下文隔离与沙箱。
-- Tauri IPC：主窗口加载 `http://127.0.0.1:<随机端口>`，capability 只对 `http://127.0.0.1:*` / `http://localhost:*` 开 `remote.urls`；气泡主题只开 `allow-set-bubble-theme`，`show_bubble` 只给本地诊断/未来 UI 用，不开文件/命令/任意 shell 权限。`set_bubble_theme` 只接收四个颜色字符串，不执行代码。
+- Tauri IPC：主窗口加载 `http://127.0.0.1:<随机端口>`，capability 只对 `http://127.0.0.1:*` / `http://localhost:*` 开 `remote.urls`；app 命令按白名单放行（`allow-persona-commands`：`show_main/api_base/resize_bubble/hide_bubble/bubble_state`；另有 `allow-set-bubble-theme`、`allow-show-bubble`），不开文件/命令/任意 shell 权限。`set_bubble_theme` 只接收四个颜色字符串，不执行代码；主题初始化脚本只接受 `dark/light` + 固定 accent 白名单。
 - 拒绝外部导航；外链走系统浏览器，协议白名单。
 - CSP：只允许自身脚本；`connect-src` 仅允许自身和模型域名。
 - 单实例锁；第二实例聚焦已有窗口。

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import rrulePkg from 'rrule';
 import type {
   CalendarCategory,
   CalendarEvent,
@@ -11,8 +10,6 @@ import type {
 } from '../src/shared/types.ts';
 import type { MemoryStore } from './memory.ts';
 import type { MemoryClient } from './memory-client.ts';
-
-const { RRule } = rrulePkg;
 
 interface CalendarRow {
   id: string;
@@ -123,35 +120,6 @@ function normalizeRecurrence(value: unknown): CalendarRecurrence {
 
 function normalizeStatus(value: unknown, fallback: CalendarStatus): CalendarStatus {
   return STATUSES.includes(value as CalendarStatus) ? (value as CalendarStatus) : fallback;
-}
-
-function buildRRule(
-  recurrence: CalendarRecurrence,
-  startAt: string,
-  allDay: boolean,
-  until?: string | null,
-): string | null {
-  if (recurrence === 'none') return null;
-  const start = allDay ? parseAllDay(startAt) : new Date(startAt);
-  const options: ConstructorParameters<typeof RRule>[0] = {
-    freq:
-      recurrence === 'daily'
-        ? RRule.DAILY
-        : recurrence === 'weekly'
-          ? RRule.WEEKLY
-          : RRule.MONTHLY,
-    interval: 1,
-    dtstart: start,
-  };
-  if (until && isDateOnly(until)) {
-    options.until = new Date(`${until}T23:59:59`);
-  }
-  if (recurrence === 'weekly') {
-    const weekday = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'][(start.getDay() + 6) % 7];
-    options.byweekday = RRule[weekday as 'MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA' | 'SU'];
-  }
-  if (recurrence === 'monthly') options.bymonthday = start.getDate();
-  return new RRule(options).toString();
 }
 
 function timeText(value: string, allDay: boolean): string {
@@ -291,20 +259,37 @@ export class CalendarStore {
     return `${rowId}@${occurrenceStart}`;
   }
 
+  /**
+   * 重复展开在本地日历时间上做，不经过 rrule 的 UTC 序列化。
+   * 否则本地 00:30 的每周/每月事件会被 RRule 当成前一天的 UTC 时刻，
+   * 复发日整体错一天（本机 +08:00 实测：周日 00:30 的每周事件会落到周一）。
+   */
   private expandRow(row: CalendarRow, rangeStart: Date, rangeEnd: Date): CalendarEvent[] {
     const allDay = Boolean(row.all_day);
-    const durationDays = allDay ? Math.max(1, dayDiff(row.start_at.slice(0, 10), row.end_at.slice(0, 10))) : 0;
+    const durationDays = allDay
+      ? Math.max(1, dayDiff(row.start_at.slice(0, 10), row.end_at.slice(0, 10)))
+      : 0;
     const durationMs = allDay ? 0 : Math.max(60000, Date.parse(row.end_at) - Date.parse(row.start_at));
+    const start = allDay ? parseAllDay(row.start_at) : new Date(row.start_at);
+    if (!Number.isFinite(start.getTime())) return [];
     const events: CalendarEvent[] = [];
+    const rangeStartDay = new Date(`${dateOnly(rangeStart)}T00:00:00`).getTime();
+    const rangeEndDay = new Date(`${dateOnly(rangeEnd)}T00:00:00`).getTime();
 
     const push = (occurrenceStart: Date): void => {
       const startValue = allDay ? dateOnly(occurrenceStart) : occurrenceStart.toISOString();
       const endValue = allDay
         ? addDays(startValue, durationDays)
         : new Date(occurrenceStart.getTime() + durationMs).toISOString();
-      const startMs = allDay ? parseAllDay(startValue).getTime() : Date.parse(startValue);
-      const endMs = allDay ? parseAllDay(endValue).getTime() : Date.parse(endValue);
-      if (endMs <= rangeStart.getTime() || startMs >= rangeEnd.getTime()) return;
+      if (allDay) {
+        const startDay = new Date(`${startValue}T00:00:00`).getTime();
+        const endDay = new Date(`${endValue}T00:00:00`).getTime();
+        // 全天事件按“日期半开区间”比较，不能用中午 12:00 的毫秒；
+        // 否则前一天的全天事件会漏进今天的窗口。
+        if (endDay <= rangeStartDay || startDay >= rangeEndDay) return;
+      } else if (Date.parse(endValue) <= rangeStart.getTime() || Date.parse(startValue) >= rangeEnd.getTime()) {
+        return;
+      }
       const event = this.rowToEvent(row);
       event.id = this.occurrenceId(row.id, startValue);
       event.occurrenceStart = startValue;
@@ -312,18 +297,53 @@ export class CalendarStore {
       events.push(event);
     };
 
-    if (!row.rrule) {
-      push(allDay ? parseAllDay(row.start_at) : new Date(row.start_at));
+    const recurrence = normalizeRecurrence(row.recurrence);
+    if (recurrence === 'none') {
+      push(start);
       return events;
     }
 
-    try {
-      const rule = RRule.fromString(row.rrule);
-      const dates = rule.between(rangeStart, rangeEnd, true).slice(0, 500);
-      for (const date of dates) push(date);
-    } catch {
-      // 坏规则按单次事件显示，避免整个月历空白。
-      push(allDay ? parseAllDay(row.start_at) : new Date(row.start_at));
+    const until =
+      row.recurrence_until && isDateOnly(row.recurrence_until)
+        ? new Date(`${row.recurrence_until}T23:59:59.999`).getTime()
+        : null;
+    const cap = 500;
+
+    if (recurrence === 'monthly') {
+      const monthDiff =
+        (rangeStart.getFullYear() - start.getFullYear()) * 12 +
+        (rangeStart.getMonth() - start.getMonth());
+      const first = Math.max(0, monthDiff - 2);
+      for (let index = first; index < first + 600 && events.length < cap; index += 1) {
+        const date = new Date(
+          start.getFullYear(),
+          start.getMonth() + index,
+          start.getDate(),
+          start.getHours(),
+          start.getMinutes(),
+          start.getSeconds(),
+          start.getMilliseconds(),
+        );
+        // 2 月没有 31 日：跳过这个月，不要被 Date 自动滚到下个月。
+        if (date.getDate() !== start.getDate()) continue;
+        if (until !== null && date.getTime() > until) break;
+        if (date.getTime() > rangeEnd.getTime()) break;
+        push(date);
+      }
+      return events;
+    }
+
+    const stepDays = recurrence === 'weekly' ? 7 : 1;
+    const cursor = new Date(start);
+    const diffDays = Math.floor((rangeStart.getTime() - start.getTime()) / 86400000);
+    if (diffDays > stepDays) {
+      cursor.setDate(cursor.getDate() + Math.floor(diffDays / stepDays) * stepDays - stepDays);
+    }
+    for (let index = 0; index < 20000 && events.length < cap; index += 1) {
+      if (until !== null && cursor.getTime() > until) break;
+      if (cursor.getTime() > rangeEnd.getTime()) break;
+      push(cursor);
+      cursor.setDate(cursor.getDate() + stepDays);
     }
     return events;
   }
@@ -360,7 +380,8 @@ export class CalendarStore {
       ? String(input.category)
       : 'personal';
     const recurrence = normalizeRecurrence(input.recurrence);
-    const rrule = buildRRule(recurrence, startAt, allDay, input.recurrenceUntil);
+    // rrule 列保留给旧数据/导出；展开改由本地日期算法负责。
+    const rrule = null;
     const important = Boolean(input.important) || category === 'anniversary';
     const now = new Date().toISOString();
     const id = randomUUID();
@@ -444,10 +465,7 @@ export class CalendarStore {
         : input.recurrenceUntil && isDateOnly(input.recurrenceUntil)
           ? input.recurrenceUntil
           : null;
-    const rrule =
-      recurrence === 'none'
-        ? null
-        : buildRRule(recurrence, startAt, allDay, recurrenceUntil ?? undefined);
+    const rrule = null;
     const status = normalizeStatus(input.status, current.status);
     const important = input.important === undefined ? current.important : Boolean(input.important);
     const now = new Date().toISOString();

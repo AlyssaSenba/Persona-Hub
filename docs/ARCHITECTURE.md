@@ -41,7 +41,7 @@
 | 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`）；日历用 FullCalendar 6.1.22 + `chinese-days`；桌宠是独立静态页 `src/pet/pet.html`，气泡是 `src/pet/bubble.html` |
 | 构建 | Vite 8（`vite.config.mts`，输出 `out/renderer`） |
 | 桌面壳 | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；主窗口 + 透明桌宠 + 托盘 + 开机自启 + 单实例；发布版内置 Node 24 sidecar |
-| 服务 | Node ≥ 22，`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
+| 服务 | Node ≥ 24（`node:sqlite`；22 早期版本需要额外 flag），`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
 | 模型 | DeepSeek `deepseek-flash`，非思考模式，OpenAI 兼容 `chat/completions` |
 | 校验 | 暂无（P1 引入 Zod） |
 | 类型检查 | `tsc --noEmit`（`npm run typecheck`） |
@@ -142,7 +142,7 @@ out/                       构建产物（git 忽略）
 7. 提示词只用 `persona.md` 的正文；`## 18. 版本` 段（变更记录）不注入，避免模型复述内部机制。
 8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用已经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
 9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。反馈按钮由设置里的“调试版本”开关 `feedbackEnabled` 控制，默认关闭；关闭只隐藏入口，已生效经验仍保留。点“不像”提交后会调 `POST /api/learning/compare` 生成另一版，匿名 A/B；选完把 `alternativeReply` + `preference` 一起写入 moments。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
-10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；流式结束后 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。
+10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；历史读取失败时**禁止写回**并每 3 秒重试，避免空数组覆盖 `chat.json`；成功后流式结束 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。
 11. 记忆：每 8 条普通消息或手动“整理记忆”调用 `POST /api/memory/extract`；normal 高置信自动生效，core/sensitive/r18/推断/低置信进 `memory/cards/` 的 candidate，用户收下才注入。聊天时 `memoryStore.promptLines(input.text, settings)` 取 core + FTS5 top 3–6 条，追加到系统提示词末尾；sensitive/r18/candidate/archived/hidden 不进普通检索。R18 关闭时不生成/不提/不写/不检索。
 12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片；专注、日程、日历已接真实 manifest/事件。
 13. 模块状态：每轮聊天把日历摘要（今天日程）、日程摘要（今天待办/逾期）和专注摘要（今日/本周/进行中）拼进系统提示词的【今天的状态（只作背景）】，明确 AI 不能替用户建/改日程、任务或开始/结束计时。该状态不受 `memoryEnabled` 影响，也不写成记忆卡片。
@@ -165,7 +165,7 @@ out/                       构建产物（git 忽略）
 - 饭点：默认 07:30 / 12:00 / 17:30，可在设置里开关/改时间；到点只说到点，不猜吃没吃。
 - 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口和桌宠；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。
 - 网络：sidecar 每 30 秒 `HEAD https://www.baidu.com/`，连续 2 次失败才算断；只在断/恢复时写 `network` 消息，启动初始状态不播报；设置里可关。
-- 定时消息：用户说“30 分钟后提醒我喝水 / 明早 8 点叫我 / 1 小时 30 分钟后提醒我开会 / 3 天后提醒我”时，服务端解析相对/绝对时间，存 `data/scheduled.json`（最多 8 条，10 秒–7 天），5 秒 tick 到点写 `reminder` 主动消息；应用重启后 15 分钟内到点的会补发（前缀“（补发）”），超过 15 分钟的丢弃。支持“取消定时消息”（全部取消）和“查看定时消息”（列前 5 条）。时间解析失败或没给时间时先问，不调模型、不空口答应。
+- 定时消息：用户说“30 分钟后提醒我喝水 / 明早 8 点叫我 / 1 小时 30 分钟后提醒我开会 / 3 天后提醒我 / 周五下午 3 点”时，服务端解析相对/绝对时间，存 `data/scheduled.json`（最多 8 条，10 秒–7 天），5 秒 tick 到点写 `reminder` 主动消息；应用重启后 15 分钟内到点的会补发（前缀“（补发）”），超过 15 分钟的丢弃。取消/查看命令整句锚定（“明天9点提醒我取消订票”是新建提醒，不是取消全部）；“每天/每周/每月”暂不支持，会明确拒绝而不是只排一次。时间解析失败或没给时间时先问，不调模型、不空口答应。
 - 桌宠气泡：独立 `bubble` 窗口，位于桌宠上方。CSS 里气泡自身 `min-height: 54px / max-height: 218px`，文字垂直居中、无外阴影；页面用 `getBoundingClientRect()` 量自身高度后加 2px 透明余量再调 `resize_bubble`，保证 1px 下边框不被窗口裁掉。每条新气泡先回到窗口最小高度 56（气泡 54），不沿用上一条长文的高度。Rust 侧用**新高度**直接计算位置（不等异步 `set_size` 生效），可见底边离桌宠约 6px；气泡左右/上下与工作区边缘至少留 12px，避免贴屏幕边。主窗口可见/获得焦点时 `show_bubble` 与 `resize_bubble` 都会收起气泡，避免盖住页面；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。气泡主题：主窗口 `theme.ts` 把计算出的 `--panel-2`/`--line-strong`/`--text` 通过 Tauri `set_bubble_theme` 写进 `BubbleThemeState`；`bubble_state` 返回 `theme`，`bubble.html` 的 `applyTheme` 写背景/边框/文字。主窗口是 localhost 远程 URL，capability 需要 `remote.urls` + 自定义 `allow-set-bubble-theme` 权限，否则 IPC 会被 ACL 拒绝。
 - 桌宠拖动：宠物图用 CSS `background-image` 而不是 `<img>`；`dragstart` / `selectstart` / `dragover` / `drop` 全部 preventDefault；`pointerdown` 捕获指针，移动超过 6px 才调 `start_dragging`。这样 WebView2 不会把宠物当成图片/文件拖给百度网盘/微信，也不会出现禁止符或拖不动。
 - 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` 打开专注房间，`记忆` 打开设置 → 记忆，都不发模型。
@@ -174,7 +174,9 @@ out/                       构建产物（git 忽略）
 ## A8. 安全现状
 
 - 只监听 `127.0.0.1`；未做鉴权，**不要用反向代理 / 端口转发暴露到局域网或公网**。
-- 静态文件托管有路径穿越校验；请求体上限 5 MB。
+- 校验 `Host`（仅 127.0.0.1/localhost）；带 `Origin` 的 API 请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`；`/api/events` 只回具体 Origin，不再用 `Access-Control-Allow-Origin: *`。
+- 静态文件托管用 `path.relative` 校验，拒绝 `..`/绝对路径；畸形 `%` 返回 400；请求体按字节上限 5 MB，并用 `Buffer.concat` 统一解码 UTF-8。
+- 设置/聊天/偏好/主动消息/定时消息/调度状态用临时文件 + `rename` 原子写；JSON 解析失败会改名 `.corrupt-<时间戳>` 保留，不再静默覆盖。
 - API Key 不落盘（`.env` 除外，已 gitignore）；`config/` 在 `.gitignore` 中。
 - 前端 CSP 在 `src/renderer/index.html`，仅允许同源和 `localhost` 连接。
 - 完整的安全设计（路径守卫、prompt injection、工具确认）属规划，见 [SECURITY](SECURITY.md)。
@@ -183,9 +185,9 @@ out/                       构建产物（git 忽略）
 
 当前没有自动化测试。改动后至少执行：`npm run typecheck`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料）和调试 patch 流程。改动服务端逻辑时，可用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start` 起第二个实例做往返验证，不要动正在用的 `config/`。
 
-桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版 `npm run tauri build -- --no-bundle` 后运行 `build\release\persona-hub.exe`，应能自动拉起 sidecar、开窗并加载 UI。已验证两者；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
+桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
-桌宠/托盘：开发版和发布版都应出现 200×200 透明桌宠和托盘图标；关闭主窗口只隐藏，点桌宠恢复主窗口，拖动可换位置（均已验证）。桌宠默认放在右下角上方（1296,500），避免点击时命中 Windows 通知。时间提示词：临时脚本调用 `buildSystemPrompt`，确认含【当前时间】和真实本地时间。
+桌宠/托盘：开发版和发布版都应出现 200×200 透明桌宠和托盘图标；关闭主窗口只隐藏，点桌宠恢复主窗口，拖动可换位置（均已验证）。2026-11-04 起 `capabilities/default.json` 显式放行 `show_main/api_base/resize_bubble/hide_bubble/bubble_state`；之前 Tauri 只允许 `show_bubble`/`set_bubble_theme`，其余 IPC 会被 ACL 拒绝。桌宠/气泡被 Alt+F4 关闭时也只隐藏，托盘“显示桌宠”可恢复。桌宠默认放在右下角上方（1296,500），避免点击时命中 Windows 通知。时间提示词：临时脚本调用 `buildSystemPrompt`，确认含【当前时间】和真实本地时间。
 
 开机自启：设置里/托盘勾选后写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Persona Hub` 值（带 `--autostart`）；登录启动时主窗口隐藏、只显示桌宠。已用 release 验证注册值和 `--autostart` 隐藏主窗口。
 
@@ -225,14 +227,24 @@ out/                       构建产物（git 忽略）
 
 ## A11. 日历（v1）
 
-- 技术：FullCalendar v6.1.22 React（MIT 标准版，React 19 peer 兼容）+ `chinese-days` + `rrule`。v7 的 hashed CSS/class-name props 会迫使主题重写，不采用。
+- 技术：FullCalendar v6.1.22 React（MIT 标准版，React 19 peer 兼容）+ `chinese-days`；重复展开在服务端用**本地日期**算法，不再依赖 `rrule`（避免本地 00:30 的每周/每月事件被 UTC 序列化错一天）。v7 的 hashed CSS/class-name props 会迫使主题重写，不采用。
 - 视图：月/周/日/列表；月视图单月网格、周一开头；三档密度；右侧当天详情/编辑；分类固定 5 类、颜色可改。
-- 数据：`calendar_events`（start/end/all_day/category/status/important/recurrence/rrule/recurrence_until/remind_start/remind_before）、`calendar_categories`、`calendar_reminder_log`。重复由服务端 `rrule` 在查询范围内展开，最多 500 条/次；一期只支持整条系列，单次例外留二期。
+- 数据：`calendar_events`（start/end/all_day/category/status/important/recurrence/rrule/recurrence_until/remind_start/remind_before）、`calendar_categories`、`calendar_reminder_log`。`rrule` 列保留给旧数据/导出，展开由 `recurrence + recurrence_until + start_at` 在本地时间做，最多 500 条/次；一期只支持整条系列，单次例外留二期。
+- 全天事件用日期半开区间过滤（不用中午 12:00 的毫秒），避免前一天的全天事件漏进今天的窗口/摘要。
 - 中国日历：前端 `dayCellContent` 用 `chinese-days` 注入农历/节气/节假日/休班/大节；过滤逐日民俗噪声。
 - 任务：`tasks` 按 `dueAt` 投影成只读日历条目，任务 CRUD 仍走 `/api/schedule/*`；右侧可编辑任务。
 - 提醒：20 秒 tick 扫描未来 2 天，开始 + 提前 N 分钟，10 分钟补发窗口，写 `reminder` 主动消息；全天按 09:00。
 - 记忆：新增 `calendar` manifest；完成/重要/纪念日写 `calendar.event.completed`/`calendar.event.important`，worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
 - 边界：拖拽/缩放、单次例外/此后所有、CSV、系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
+
+## A12. 2026-11-04 修复与验证
+
+- **Tauri ACL**：`capabilities/default.json` 增加 `allow-persona-commands`，放行 `show_main/api_base/resize_bubble/hide_bubble/bubble_state`；否则 app 自定义命令被 Tauri 拒绝，桌宠/气泡静默失效。
+- **本地 API**：Host/Origin/Content-Type 校验；`/api/events` 动态回显允许的 Origin；`/api/chat` 先发 SSE 头、先登记 controller，天气请求期间也能取消；天气失败 60 秒负缓存。
+- **数据**：设置/聊天/preferences/proactive/scheduled/scheduler-state 原子写；损坏文件隔离；记忆删除先删文件；memory worker 兜底 catch；`memoryEnabled` 关闭时模块事件不再入 outbox。
+- **时间/输入**：任务 dueAt 和日历 occurrence 一律用本地日期；定时消息支持“周五/下周二”并拒绝“每天/每周”；重复日程本地展开；倒计时停机只记到计划值，超 5 分钟记 abandoned；IME 回车不发送。
+- **桌面壳/安装**：sidecar 健康检查比对 PID；写 `PERSONA_DATA_DIR`；主窗口最小化不压气泡；桌宠/气泡关闭只隐藏；托盘“显示桌宠”；自启不每次强制 enable；安装脚本识别两种 cargo 输出、删除重试、路径哨兵、`icacls` 失败告警。
+- **验证**：`npm run typecheck`、`npm run build`、`npm run tauri build -- --no-bundle`、`scripts/install-windows.ps1 -Launch` 通过；临时 4199 实例验证 Host 403、text/plain 415、evil Origin 403、Tauri Origin/SSE CORS 200、`demoMode` 部分保存保持 true；定时解析、本地重复展开、倒计时 clamp 均有临时脚本通过；安装版 `/api/health` 与 `/api/settings` 正常。
 
 ---
 

@@ -264,8 +264,15 @@ export class FocusStore {
     const nowMs = Date.now();
     const session = this.rowToSession(row, nowMs);
     const endedAt = new Date(nowMs).toISOString();
-    const abandoned = Boolean(input.abandon);
+    const isCountdown = session.kind === 'countdown' && session.plannedSec > 0;
+    // 倒计时在关机/托盘退出期间继续“按绝对时间”走；隔天再开不能把 1440 分钟
+    // 当成一次完成。超过计划时间 5 分钟视为中断，记录时长最多计到计划值。
+    const overtimeSec = isCountdown ? session.elapsedSec - session.plannedSec : 0;
+    const abandoned = Boolean(input.abandon) || (isCountdown && overtimeSec > 5 * 60);
     const status = abandoned ? 'abandoned' : 'completed';
+    const recordedSec = isCountdown
+      ? Math.max(0, Math.min(session.elapsedSec, session.plannedSec))
+      : session.elapsedSec;
     const note = String(input.note ?? '').trim().slice(0, 300);
     const completed = status === 'completed';
 
@@ -277,8 +284,8 @@ export class FocusStore {
                note = ?, updated_at = ?
            where id = ?`,
         )
-        .run(session.elapsedSec, endedAt, status, note, endedAt, row.id);
-      if (completed && session.elapsedSec >= 60) {
+        .run(recordedSec, endedAt, status, note, endedAt, row.id);
+      if (completed && recordedSec >= 60) {
         this.client.ingest({
           id: `focus.completed:${row.id}`,
           kind: 'focus.completed',
@@ -287,7 +294,7 @@ export class FocusStore {
             sessionId: row.id,
             kind: session.kind,
             plannedSec: session.plannedSec,
-            elapsedSec: session.elapsedSec,
+            elapsedSec: recordedSec,
             taskId: session.taskId,
             taskTitle: session.taskTitle,
             endedAt,
@@ -301,15 +308,14 @@ export class FocusStore {
         .prepare('select * from focus_sessions where id = ?')
         .get(row.id) as unknown as FocusRow,
     );
-    if (completed && session.elapsedSec >= 60 && this.onCompleted) this.onCompleted(finished);
+    if (completed && recordedSec >= 60 && this.onCompleted) this.onCompleted(finished);
     return { state: this.state(), finished };
   }
 
-  /** 倒计时到点自动结束；由 5 秒 tick 调用。 */
+  /** 倒计时到点自动结束；running 或暂停在 00:00 都补一次结算。 */
   tick(): FocusSession | null {
     const row = this.activeRow();
-    if (!row || row.status !== 'running') return null;
-    if (!row.planned_sec) return null;
+    if (!row || !row.planned_sec) return null;
     const session = this.rowToSession(row);
     if (session.elapsedSec < session.plannedSec) return null;
     return this.finish({}).finished;

@@ -104,7 +104,7 @@ function monthRange(date = new Date()): { start: Date; end: Date } {
 }
 
 function dateInput(value: string): string {
-  if (!value) return todayStr();
+  if (!value) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   return ymd(new Date(value));
 }
@@ -150,7 +150,9 @@ function eventTime(event: CalendarEvent): string {
 }
 
 function eventDate(event: CalendarEvent): string {
-  return event.occurrenceStart.slice(0, 10);
+  // 定时事件的 occurrenceStart 是 UTC ISO；直接 slice(0,10) 在 +08:00
+  // 会把 00:00–07:59 的事件归到前一天。全天事件本身是 YYYY-MM-DD。
+  return event.allDay ? event.occurrenceStart.slice(0, 10) : ymd(new Date(event.occurrenceStart));
 }
 
 function clockTime(value: string): string {
@@ -382,14 +384,15 @@ export function CalendarRoom({ onNotice }: Props) {
 
   function openTask(task: ScheduleTask): void {
     if (!task.dueAt) return;
-    setSelectedDate(task.dueAt.slice(0, 10));
+    const date = new Date(task.dueAt);
+    const dueDate = ymd(date);
+    setSelectedDate(dueDate);
     setEditing(null);
     setForm(null);
     setTaskEditing(task);
-    const date = new Date(task.dueAt);
     setTaskForm({
       title: task.title,
-      date: task.dueAt.slice(0, 10),
+      date: dueDate,
       time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
       durationMin: task.durationMin || 30,
       notes: task.notes,
@@ -453,6 +456,7 @@ export function CalendarRoom({ onNotice }: Props) {
       const endAt = form.allDay
         ? dateInput(form.end) || addDaysInput(form.start, 1)
         : localIso(form.end) || localIso(addMinutesInput(form.start, 60));
+      // 全天结束日期为空时 dateInput('') 返回 ''，上面的 || 才会真正生效。
       const input: CalendarEventInput = {
         title: form.title.trim(),
         notes: form.notes.trim(),
@@ -600,7 +604,9 @@ export function CalendarRoom({ onNotice }: Props) {
   const selectedEvents = (snapshot?.events ?? []).filter((event) =>
     occursOn(event, selectedDate),
   );
-  const selectedTasks = tasks.filter((task) => task.dueAt?.slice(0, 10) === selectedDate);
+  const selectedTasks = tasks.filter(
+    (task) => task.dueAt && ymd(new Date(task.dueAt)) === selectedDate,
+  );
   const selectedInfo = lunarInfo(selectedDate);
   const selectedDateObject = new Date(`${selectedDate}T12:00:00`);
   const selectedWeek = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][
@@ -724,7 +730,12 @@ export function CalendarRoom({ onNotice }: Props) {
                 if (task) openTask(task);
                 return;
               }
-              const event = snapshot?.events.find((item) => item.masterId === props.masterId);
+              // 先按这次 occurrence 的 id 找；找不到再退回系列第一条。
+              // 这样点 11/10 的那次不会打开 10/6 的系列起始日。
+              const events = snapshot?.events ?? [];
+              const event =
+                events.find((item) => item.id === info.event.id) ??
+                events.find((item) => item.masterId === props.masterId);
               if (event) openEdit(event);
             }}
             datesSet={(arg) => {

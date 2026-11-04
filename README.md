@@ -20,6 +20,7 @@
 - 已实现：聊天会看到今天的日程、待办和专注摘要（只作背景，不机械播报）；快捷词“开始专注”直接打开专注，“记忆”打开设置 → 记忆。
 - 已实现：桌宠气泡跟随主窗口亮/暗/主色（不再固定棕色）；桌面快捷方式用 exe 内嵌图标，安装脚本会修 DSH 桌面 Low 完整性导致的通用文件图标。
 - 已实现：设置页左模块/右详情；亮/暗主题 + 6 个预设主色，即时预览、本地记住。
+- 已修复（2026-11-04）：Tauri 自定义命令 ACL（桌宠/气泡）、本地 API 的 Host/Origin/Content-Type 校验、运行时 JSON 原子写入、聊天历史加载失败保护、中文输入法回车、任务/日历 UTC 日期切片、重复日程改为本地日期展开、倒计时停机 clamp、定时消息命令误判、安装脚本路径/删除重试。桌面目录的 Low 完整性是 DSH 沙箱残留，不属于应用安装脚本；需要用 `icacls` 手工恢复。
 - 未实现：外语、心理、技能、游戏等完整模块；日历的拖拽/缩放、单次重复例外、CSV 导入、系统通知，日程的导入/重复/条件任务/月历视图、专注的自定义番茄循环/免打扰联动；记忆只到 M1 内核，L1 情节/L3 洞见/1 跳链接/睡眠整理还没做。
 - 文档：PRD、架构、记忆、安全、内容政策、成本、决策、调研都已定稿到当前版本。
 
@@ -30,7 +31,7 @@
 
 ## 快速运行
 
-需要 Node.js ≥ 22 和 npm，以及一个现代浏览器。
+需要 Node.js ≥ 24 和 npm，以及一个现代浏览器（`node:sqlite` 在 Node 22 早期版本需要额外 flag，未做兼容验证）。
 
 ### 一键启动
 
@@ -60,6 +61,7 @@ Windows PowerShell 里把 `npm` 换成 `npm.cmd`。可用环境变量 `PORT`（�
 **安装成普通 app（日常用这个）**：
 
 ```powershell
+$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\PersonaHub\build"
 npm run tauri build -- --no-bundle
 powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1 -Launch
 ```
@@ -81,7 +83,7 @@ npm run tauri build                 # 生成安装包
 npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资源）
 ```
 
-- 不想装安装包时，可直接解压 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（约 36MB），运行里面的 `persona-hub.exe`。
+- `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip` 是 2026-10-29 的旧包，不含日历/ACL/11-04 修复，**不要再用它**；需要便携版请从当前 `app\` 目录自行打包。
 - 窗口加载 `http://127.0.0.1:<随机端口>`，该服务由 app 自己启动，退出时一起结束。
 - 桌宠：透明置顶小窗（初版图标），点它打开/聚焦聊天，拖动可以换位置；拖动只走窗口移动，不会变成图片/文件拖拽，不会触发百度网盘或微信的“拖拽接收”。关闭主窗口只是**隐藏到托盘**，托盘菜单可“显示对话”或“退出”。
 - 开机自启动：发布版首次运行默认开启；托盘菜单勾选/取消；登录启动只显示桌宠和托盘，不弹主窗口。
@@ -154,7 +156,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 | 模型 | DeepSeek `deepseek-flash`；聊天默认不深度思考，high 手动开；背景任务可单独高 |
 | 记忆 | Markdown 真相源 + SQLite 索引；自动写入 + 收件箱；心理咨询敏感内容不主动提 |
 | 数据 | 工作区 `data/`、`memory/`、`config/`、`backups/`；私密内容不进 Git；API Key 优先从 `.env` 实时读取，设置页填的仅内存 |
-| 成本 | 每日上限 ¥2；先充 ¥20 试水 |
+| 成本 | 目标每日上限 ¥2；先充 ¥20 试水（**自动计费/上限尚未实现**，目前只能靠用量自查） |
 | 提醒 | 托盘常驻 + 开机自启 + 系统通知（P1，随桌面壳实现）；免打扰时闲聊静默，硬提醒仍响 |
 | 主动 | 频率可选：1–2 次/天、2–3 次/天、60–90 分钟、约 30 分钟、自定义；默认 2–3 次/天，带安静时段/降频 |
 | 调试 | 安全词/快捷键打开；自然语言 → patch → 预览 → 应用/回滚；不能关闭安全边界 |
@@ -169,8 +171,8 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 **当前已实现**
 
 - **前端**：React 19 + TypeScript + Vite 8，手写 CSS；日历用 FullCalendar 6.1.22（MIT 标准版）
-- **日历数据**：`chinese-days`（农历/节气/法定节假日/调休）+ `rrule`（重复展开）
-- **后端**：Node ≥ 22 内置 `node:http`，无框架、无原生依赖；直接运行 `.mts`
+- **日历数据**：`chinese-days`（农历/节气/法定节假日/调休）+ 服务端本地日期重复展开（不再依赖 `rrule` 的 UTC 序列化）
+- **后端**：Node ≥ 24 内置 `node:http`，无框架、无原生依赖；直接运行 `.mts`
 - **桌面壳**：Tauri 2.12 + Rust 1.99；发布版内置 Node 24 sidecar（自带前端的 Node 运行时），Windows 用 WebView2；开发版复用外部服务
 - **模型**：DeepSeek `deepseek-flash`（OpenAI 兼容接口，流式 SSE）
 - **平台**：Windows、Linux（macOS 理论可用，未验证）

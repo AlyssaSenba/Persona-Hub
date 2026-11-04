@@ -1,0 +1,10 @@
+[[permission]]
+identifier = "allow-persona-commands"
+description = "Allow the pet and bubble windows to use the Persona Hub app commands."
+commands.allow = [
+  "show_main",
+  "api_base",
+  "resize_bubble",
+  "hide_bubble",
+  "bubble_state",
+]

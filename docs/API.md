@@ -8,10 +8,11 @@
 ## A1. 约定
 
 - 基址：`http://127.0.0.1:4173`（`PORT` 环境变量可改；发布版 sidecar 用随机端口，由 Tauri 传入 `PORT`）。
-- 请求与响应均为 JSON（UTF-8），响应带 `Cache-Control: no-store`；请求体上限 5 MB。
+- 请求与响应均为 JSON（UTF-8），响应带 `Cache-Control: no-store`；请求体按**字节**上限 5 MB。
 - 出错：HTTP 4xx/5xx，body 为 `{ "error": string }`；未知路径返回 404。
+- 安全：只接受 `Host: 127.0.0.1` / `localhost`；带 `Origin` 的 API 请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`（否则 415）。`/api/events` 只回显允许的 Origin，不再使用 `*`。
 - 前端通过 `window.lab`（`LabApi`，定义在 `src/shared/types.ts`）调用，由 `src/renderer/src/webLab.ts` 实现为下列 HTTP 请求。
-- API Key 只经 `POST /api/settings` 进入服务进程内存，任何响应都不返回 Key，只返回 `hasApiKey`。
+- API Key 只经 `POST /api/settings` 进入服务进程内存，任何响应都不返回 Key，只返回 `hasApiKey` 与 `keySource`。
 
 ## A2. 接口一览
 
@@ -51,7 +52,7 @@
 | POST | `/api/calendar/update` | `updateCalendarEvent` | `CalendarEventUpdateInput` | `CalendarEvent` |
 | POST | `/api/calendar/delete` | `deleteCalendarEvent` | `{ id }` | `{ ok: true }` |
 | POST | `/api/calendar/categories` | `saveCalendarCategories` | `{ categories }` | `CalendarCategory[]` |
-| GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（最近 20 条主动消息） |
+| GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（默认最近 20 条，`?limit=1..100`） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
 | POST | `/api/preferences` | `savePreferences` | `AppPreferences` | `AppPreferences` |
@@ -78,17 +79,17 @@
 ```
 
 - 服务端事件不带 `requestId`，`webLab.ts` 在转成 `ChatEvent` 时补上。
-- `/api/events` 是独立的主动消息 SSE：连接后先收到 `: connected`，之后每条 `data: <ProactiveMessage>`；主窗口和桌宠气泡都订阅同一条流。`kind` 当前有 `weather` / `meal` / `network` / `reminder`（`system` 预留）。
+- `/api/events` 是独立的主动消息 SSE：连接后先收到 `: connected`，再重放最后一条，之后每条 `data: <ProactiveMessage>`；主窗口和桌宠气泡都订阅同一条流。`kind` 当前有 `weather` / `meal` / `network` / `reminder` / `system`（专注结束）。
 - 网络状态每 30 秒探测一次，连续 2 次失败才算断；只在断/恢复时写 `network` 主动消息；`networkNotify=false` 时不写。启动时的初始状态不播报。
 - 时间/日期问题（“现在几点/今天几号/星期几/什么时间”）在 `/api/chat` 内本地直接答，不调用模型；避免模型从“第二天/熬夜”之类聊天内容推断时间。系统提示词末尾另有【时间校准】，重复真实时间并禁止附和“过了零点”。
-- 定时消息也在 `/api/chat` 内处理，不是独立接口：服务端先解析用户这句话里的时间（相对/绝对，10 秒–7 天，最多 8 条待发），成功则写 `data/scheduled.json` 并直接走 SSE 确认，**不调用模型**；取消/查看也直接回复。到点由 sidecar 的 5 秒 tick 写入 `proactive`（`kind: reminder`），再走同一条 `/api/events` 气泡通道。识别不到明确时间时只问“几分钟后/几点”，不排消息。
+- 定时消息也在 `/api/chat` 内处理，不是独立接口：服务端先解析用户这句话里的时间（相对/绝对，10 秒–7 天，最多 8 条待发；支持“明早8点”“周五下午3点”“下周二上午10点”），成功则写 `data/scheduled.json` 并直接走 SSE 确认，**不调用模型**；取消/查看命令整句锚定（“明天9点提醒我取消订票”是新建提醒，不是取消全部）；“每天/每周/每月”会明确说暂不支持，避免只响一次。到点由 sidecar 的 5 秒 tick 写入 `proactive`（`kind: reminder`），再走同一条 `/api/events` 气泡通道。识别不到明确时间时只问“几分钟后/几点”，不排消息。
 - 桌宠气泡是独立的 `bubble` 窗口，不通过 HTTP 拉数据；Rust 的 `show_bubble` / `resize_bubble` / `hide_bubble` 命令由桌宠页调用，气泡页用 `bubble_state` 轮询新消息。主窗口可见时 `show_bubble` 直接收起气泡，主窗口获得焦点时也会收起，避免盖住页面。一行文字时气泡本体 54 高、文字居中；页面量自身内容后 `resize_bubble` 增高到最多 218，另加 2px 窗口余量防裁下边框；Rust 按新高度定位，可见底边离桌宠约 6px，离工作区边缘至少 12px。
 - `/api/preferences` 的 `theme` 字段保存亮/暗+主色；`POST /api/appearance` 只改主题、不重置城市/饭点。安装版 sidecar 端口每次随机，因此主题不能只靠 localStorage；启动时 Rust 会把 `theme` 注入 `window.__PERSONA_THEME__`，首屏直接用保存的主题。
 - 天气城市只由用户在设置里手动搜索选择；服务端不读 IP 或系统定位。未选城市时不请求天气。
 - `/api/weather/search` 对“海南陵水”这种省份+地名会先拆出“陵水”搜索；单次失败自动重试一次；成功结果写入 `data/cache/places.json`，同一地名下次直接命中缓存。
 - 演示模式（`demoMode` 为真或未配置 Key）由本地关键词回复，不访问网络。
 - 否则调用 DeepSeek `chat/completions`（`deepseek-flash`，`stream: true`，`thinking: disabled`，`max_tokens: 1200`，`temperature: 0.7`）。
-- 历史只取最近 20 条，过滤空消息和以 `[错误]` 开头的消息。
+- 历史只取最近 20 条，过滤空消息、`proactive` 主动消息和以 `[错误]` 开头的消息；每条截断 4000 字。
 - 取消：`POST /api/cancel` 或客户端断开连接，都会中止上游请求，随后发送 `done`。
 
 ## A4. 核心类型
@@ -121,7 +122,11 @@ interface LabSettings {
   r18ConfirmedAt: string;      // 18+ 确认时间；空字符串表示未确认
   activePatchIds: string[];
 }
-interface PublicSettings extends LabSettings { hasApiKey: boolean }
+interface PublicSettings extends LabSettings {
+  hasApiKey: boolean;
+  keySource: 'env' | 'memory' | 'none';
+}
+// 运行时允许部分字段（缺省沿用当前值）；类型保持完整，避免前端表单到处可选。
 interface SettingsSaveInput extends LabSettings { apiKey?: string }
 
 interface ChatSendInput { requestId: string; text: string; history: ChatMessage[] }
@@ -352,7 +357,7 @@ interface CalendarEvent {
   occurrenceStart: string; occurrenceEnd: string;
   allDay: boolean; category: string;
   status: CalendarStatus; important: boolean;
-  recurrence: CalendarRecurrence; rrule: string | null;
+  recurrence: CalendarRecurrence; rrule: string | null;  // 旧字段，不参与展开
   recurrenceUntil: string | null;
   remindStart: boolean; remindBefore: number;
   source: 'manual' | 'task'; taskId?: string;
@@ -392,7 +397,7 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
 
 - `userGender`：`unspecified`（不填）/ `male` / `female` / `none`（无性别）；未知值回落为 `unspecified`。
 - `nationality`：自由文本，服务端截断 40 字；`userNotes`（特殊注意事项）截断 500 字。
-- 保存：`POST /api/settings` 提交 `SettingsSaveInput`，缺省字段沿用当前值；只写 `config/web-settings.json`，不含 Key。
+- 保存：`POST /api/settings` 提交 `SettingsSaveInput`，缺省字段沿用当前值（包括 `demoMode`）；`relationship`/`addressPreference` 走白名单，非法值回落默认；只写 `config/web-settings.json`，不含 Key。读取失败时不要提交部分字段，否则会以默认值覆盖。
 - 生效：系统提示词每轮重建，保存后下一轮聊天立即生效；对话里临时改的说法只在本轮会话内生效，**不会自动写回设置**（P0.5 没有工具调用）。
 - 兼容：旧设置文件缺少这些字段时补默认值；JSON 带 UTF-8 BOM 也能正常读取。
 - 家人称呼：`familyRole` 只在 `relationship === 'family'` 时生效。`female` 接受妈妈/姐姐/妹妹/女儿，`male` 接受爸爸/哥哥/弟弟/儿子，`none` / `unspecified` 接受全部，另有 `custom` + `familyAddress`；与性别不匹配的值在 `loadSettings` / `saveSettings` 时回落为 `unspecified`。
@@ -440,7 +445,7 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
   - `POST /api/focus/start`：`kind=countdown` 时 `plannedSec` 夹到 10 秒–4 小时，`countup` 时忽略；已有 running/paused 会话返回 400；`taskId` 必须指向 open 任务，服务端会把任务标题快照进会话。
   - `POST /api/focus/pause`：把当前运行段折进 `accumulatedSec`，`interruptions+1`，状态变 `paused`。
   - `POST /api/focus/resume`：重新写 `runningSince`；elapsed 仍按绝对时间算。
-  - `POST /api/focus/finish`：`abandon=true` 记 `abandoned`，否则 `completed`；elapsed ≥ 60 秒会写 `focus.completed` 事件（不足 10 分钟只记事件，不生成卡片）。倒计时到点由服务端 5 秒 tick 自动调用同一逻辑，并写一条 `system` 主动消息。
+  - `POST /api/focus/finish`：`abandon=true` 记 `abandoned`，否则 `completed`；倒计时记录时长夹到 `plannedSec`，超过计划 5 分钟自动记 `abandoned`（关机一夜不会再记成 1440 分钟）；elapsed ≥ 60 秒会写 `focus.completed` 事件（不足 10 分钟只记事件，不生成卡片）。倒计时到点（含暂停在 00:00）由 5 秒 tick 自动结算，并写一条 `system` 主动消息。
   - `GET /api/focus`：返回 active、最近 8 条、今日/本周统计、连续天数、累计段数；`elapsedSec` 已含当前运行段。
 - 日程：
   - `POST /api/schedule/create`：标题必填，截断 120 字；`dueAt` 接受 ISO/可解析时间，空值表示没定时间；`durationMin` 0–1440；`priority` 0–3；`remind` 默认开。
@@ -453,14 +458,14 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
 
 ## A11. 日历接口
 
-- 技术：FullCalendar v6.1.22 React（月/周/日/列表）+ `chinese-days`（农历/节气/节假日）+ `rrule`（重复展开）。v7 因 hashed CSS / render hook 改名不采用。
+- 技术：FullCalendar v6.1.22 React（月/周/日/列表）+ `chinese-days`（农历/节气/节假日）+ 服务端本地日期重复展开（不再用 `rrule` 的 UTC 序列化）。v7 因 hashed CSS / render hook 改名不采用。
 - 存储：`calendar_events`、`calendar_categories`、`calendar_reminder_log` 与 `memory_events` 同在 `memory.sqlite`；事件/分类 + 事件 outbox 同事务。
 - `GET /api/calendar?start=&end=`：按范围展开重复事件，返回 `CalendarSnapshot`（events/categories/serverNow）。定时事件为 ISO，全天事件为 `YYYY-MM-DD`；`occurrenceStart/End` 是本次实例，`masterId` 指回系列。
 - `POST /api/calendar/create`：标题必填；定时事件用 ISO/本地可解析时间，全天用日期；`category` 必须是 5 类之一；`recurrence` 为 `none|daily|weekly|monthly`，`recurrenceUntil` 为结束日期；`remindStart` 默认 true，`remindBefore` 默认 10。分类为纪念日或 `important=true` 时写 `calendar.event.important`。
-- `POST /api/calendar/update`：部分更新；`status=done` 写 `calendar.event.completed`，`important` 从 false→true 写 `calendar.event.important`；改开始/重复规则会重建 RRULE，保留 `recurrenceUntil`。一期只支持整条系列，不支持单次例外。
+- `POST /api/calendar/update`：部分更新；`status=done` 写 `calendar.event.completed`，`important` 从 false→true 写 `calendar.event.important`；改开始/重复规则会更新 `recurrence`/`recurrenceUntil`（`rrule` 列保留旧值/导出，不参与展开）。一期只支持整条系列，不支持单次例外。
 - `POST /api/calendar/delete`：删主事件和提醒日志；已生成记忆卡片不删。
 - `POST /api/calendar/categories`：只允许改 5 个固定分类的 label/color；颜色为 `#rrggbb`。
-- 重复展开：服务端 `rrule` 在查询范围展开，最多 500 条/次；`focus/task` 事件不受影响。
+- 重复展开：服务端按 `recurrence` + `start_at` + `recurrence_until` 在**本地日历时间**展开，最多 500 条/次；全天事件按日期半开区间过滤，`focus/task` 事件不受影响。旧数据的 `rrule` 列不参与展开。
 - 提醒：20 秒 tick 扫描未来 2 天；事件开始和提前 N 分钟各一条，10 分钟补发窗口；全天事件按当天 09:00 计算；写 `reminder` 主动消息。只在应用/sidecar 运行时发生。
 - 记忆：`calendar.event.completed` / `calendar.event.important` 由 worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
 - 任务投影：前端把 `tasks` 的 `dueAt` 映射成只读日历条目，任务完成/编辑仍走 `/api/schedule/*`；后端不把任务写入 `calendar_events`。
@@ -606,7 +611,7 @@ Agent 工具使用 JSON Schema；后端用 Zod 再校验。示例：
 | `RATE_LIMIT` | 限流 | 稍后再试 | 是 |
 | `NETWORK` | 网络失败 | 检查网络/代理 | 是 |
 | `TIMEOUT` | 超时 | 重试/简化请求 | 是 |
-| `BUDGET_EXCEEDED` | 超过每日上限 | 提高上限或明天再试；本地功能可用 | 否 |
+| `BUDGET_EXCEEDED` | 超过每日上限 | 提高上限或明天再试；本地功能可用（**规划项，当前未实现计费**） | 否 |
 | `VALIDATION` | 参数不合法 | 这是程序问题；记录日志 | 否 |
 | `TOOL_DENIED` | 工具被拒绝 | 用户拒绝/权限不足 | 否 |
 | `CONFIRM_REQUIRED` | 需要确认 | 弹确认框 | 是（确认后） |

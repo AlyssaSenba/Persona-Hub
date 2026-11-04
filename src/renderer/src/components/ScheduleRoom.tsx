@@ -77,9 +77,11 @@ function dueText(iso: string | null): string {
   const today = startOfDay(new Date());
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
+  const dayAfterTomorrow = new Date(tomorrow);
+  dayAfterTomorrow.setDate(dayAfterTomorrow.getDate() + 1);
   const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   if (date >= today && date < tomorrow) return `今天 ${clock}`;
-  if (date >= tomorrow && date < new Date(tomorrow.getTime() + 86400000)) return `明天 ${clock}`;
+  if (date >= tomorrow && date < dayAfterTomorrow) return `明天 ${clock}`;
   return `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${clock}`;
 }
 
@@ -113,8 +115,12 @@ export function ScheduleRoom({ onNotice }: Props) {
   const openTasks = tasks.filter((task) => task.status === 'open');
   const doneTasks = tasks.filter((task) => task.status === 'done');
   const now = Date.now();
+  const todayStart = startOfDay(new Date()).getTime();
   const todayEnd = endOfDay(new Date()).getTime();
-  const weekEnd = new Date(startOfWeek(new Date()).getTime() + 7 * 86400000).getTime();
+  const weekStart = startOfWeek(new Date());
+  const weekEndDate = new Date(weekStart);
+  weekEndDate.setDate(weekEndDate.getDate() + 7);
+  const weekEnd = weekEndDate.getTime();
 
   const visible = useMemo(() => {
     if (filter === 'done') return doneTasks;
@@ -226,9 +232,11 @@ export function ScheduleRoom({ onNotice }: Props) {
     }
   }
 
-  const todayCount = openTasks.filter(
-    (task) => task.dueAt && Date.parse(task.dueAt) < todayEnd,
-  ).length;
+  const todayCount = openTasks.filter((task) => {
+    if (!task.dueAt) return false;
+    const due = Date.parse(task.dueAt);
+    return due >= todayStart && due < todayEnd;
+  }).length;
   const overdueCount = openTasks.filter(isOverdue).length;
 
   return (
@@ -268,6 +276,7 @@ export function ScheduleRoom({ onNotice }: Props) {
                 placeholder="例如：写周报 / 看牙医"
                 maxLength={120}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if (event.key === 'Enter') {
                     event.preventDefault();
                     void submit();

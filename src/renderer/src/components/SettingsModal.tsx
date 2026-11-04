@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { LabSettings, PersonaPatch, PublicSettings } from '@shared/types';
 import { familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
 import type { ThemeSettings } from '../theme';
@@ -54,6 +54,10 @@ const NAV: Array<{ id: SettingsSection; label: string; hint: string }> = [
 export function SettingsModal(props: Props) {
   const { settings, form, apiKeyInput, saving, personaPath, patches } = props;
   const [active, setActive] = useState<SettingsSection>(props.initialSection ?? 'persona');
+  useEffect(() => {
+    // 设置已经打开时，再触发“记忆”等入口要能切页，而不是被首次挂载值锁死。
+    if (props.initialSection) setActive(props.initialSection);
+  }, [props.initialSection]);
   const activePatches = patches.filter((patch) => patch.active);
   const inactivePatches = patches.filter((patch) => !patch.active);
 

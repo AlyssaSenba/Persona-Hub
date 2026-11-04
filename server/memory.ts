@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { atomicWriteFile } from './json-file.ts';
 import type {
   ChatMessage,
   LabSettings,
@@ -392,7 +393,7 @@ export class MemoryStore {
 
   private insert(card: MemoryCard, writeFile = true): void {
     if (writeFile) {
-      fs.writeFileSync(path.join(this.cardsDir, `${card.id}.md`), cardToFrontmatter(card), 'utf8');
+      atomicWriteFile(path.join(this.cardsDir, `${card.id}.md`), cardToFrontmatter(card));
     }
     this.db
       .prepare(
@@ -501,13 +502,18 @@ export class MemoryStore {
     const card = this.listCards().find((item) => item.id === id);
     if (!card) throw new Error('这条记忆不存在。');
     if (action === 'delete') {
+      const file = path.join(this.cardsDir, `${id}.md`);
+      try {
+        fs.unlinkSync(file);
+      } catch (error) {
+        // 文件本来就不存在时继续删索引；被占用/无权限时拒绝删除，
+        // 否则重启后 rebuildFromFiles 会把这条记忆“复活”。
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw new Error('记忆卡片文件删除失败，索引未删除；请关闭占用它的程序后重试。');
+        }
+      }
       this.db.prepare('delete from memories where id = ?').run(id);
       this.db.prepare('delete from memory_fts where id = ?').run(id);
-      try {
-        fs.unlinkSync(path.join(this.cardsDir, `${id}.md`));
-      } catch {
-        // 文件可能已被用户手动删除。
-      }
       return this.snapshot();
     }
     if (action === 'edit') {
@@ -707,18 +713,26 @@ export class MemoryStore {
          order by created_at asc limit ?`,
       )
       .all(limit) as Array<Record<string, unknown>>;
-    return rows.map((row) => ({
-      id: String(row.id),
-      module: String(row.module),
-      kind: String(row.kind),
-      namespace: String(row.namespace),
-      occurredAt: String(row.occurred_at),
-      payload: JSON.parse(String(row.payload_json ?? '{}')) as unknown,
-      status: row.status as MemoryEvent['status'],
-      attempts: Number(row.attempts) || 0,
-      lastError: row.last_error ? String(row.last_error) : undefined,
-      createdAt: String(row.created_at),
-    }));
+    return rows.map((row) => {
+      let payload: unknown = {};
+      try {
+        payload = JSON.parse(String(row.payload_json ?? '{}')) as unknown;
+      } catch {
+        payload = {};
+      }
+      return {
+        id: String(row.id),
+        module: String(row.module),
+        kind: String(row.kind),
+        namespace: String(row.namespace),
+        occurredAt: String(row.occurred_at),
+        payload,
+        status: row.status as MemoryEvent['status'],
+        attempts: Number(row.attempts) || 0,
+        lastError: row.last_error ? String(row.last_error) : undefined,
+        createdAt: String(row.created_at),
+      };
+    });
   }
 
   markEventDone(id: string): void {

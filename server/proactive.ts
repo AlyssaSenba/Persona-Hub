@@ -1,8 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import type { ProactiveMessage } from '../src/shared/types.ts';
+import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 
 type Kind = ProactiveMessage['kind'];
 
@@ -17,22 +16,16 @@ export class ProactiveStore {
   }
 
   private load(): void {
-    try {
-      if (!fs.existsSync(this.file)) return;
-      const parsed = JSON.parse(fs.readFileSync(this.file, 'utf8').replace(/^\uFEFF/, ''));
-      if (Array.isArray(parsed)) {
-        this.messages = parsed
-          .filter((item): item is ProactiveMessage => Boolean(item?.id && item?.text))
-          .slice(-100);
-      }
-    } catch {
-      this.messages = [];
+    const parsed = readJsonFile<unknown>(this.file, []);
+    if (Array.isArray(parsed)) {
+      this.messages = parsed
+        .filter((item): item is ProactiveMessage => Boolean(item?.id && item?.text))
+        .slice(-100);
     }
   }
 
   private persist(): void {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, `${JSON.stringify(this.messages.slice(-100), null, 2)}\n`, 'utf8');
+    writeJsonAtomic(this.file, this.messages.slice(-100));
   }
 
   append(kind: Kind, text: string): ProactiveMessage {
@@ -46,7 +39,12 @@ export class ProactiveStore {
     this.messages = this.messages.slice(-100);
     this.persist();
     for (const response of this.subscribers) {
-      this.write(response, message);
+      try {
+        this.write(response, message);
+      } catch {
+        // 一个已经断开的响应不能中断对其他订阅者的投递。
+        this.subscribers.delete(response);
+      }
     }
     return message;
   }
@@ -57,8 +55,9 @@ export class ProactiveStore {
 
   subscribe(response: ServerResponse): () => void {
     this.subscribers.add(response);
-    for (const message of this.messages.slice(-1)) this.write(response, message);
+    // 文档约定先发 connected，再重放最后一条；桌宠仍会按消息时间过滤旧消息。
     response.write(': connected\n\n');
+    for (const message of this.messages.slice(-1)) this.write(response, message);
     const close = (): void => {
       this.subscribers.delete(response);
     };
