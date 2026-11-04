@@ -2419,11 +2419,11 @@ button.small {
    之前 ghost 在深色面板上几乎看不见。 */
 button.ghost.calendar-add {
   padding: 6px 10px;
-  border-color: rgba(var(--accent-rgb), .34);
-  background: var(--amber-soft);
-  color: var(--accent-text);
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+  color: #21160f;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .calendar-section-head button.calendar-add {
@@ -2432,9 +2432,10 @@ button.ghost.calendar-add {
 }
 
 button.ghost.calendar-add:hover {
-  border-color: var(--accent);
-  background: rgba(var(--accent-rgb), .18);
-  color: var(--text);
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+  color: #21160f;
+  filter: brightness(1.06);
 }
 
 .calendar-task small {
