@@ -7,6 +7,7 @@
     "build": "vite build && node scripts/copy-pet.mjs",
     "build:app": "node scripts/build-app-resources.mjs",
     "start": "node --experimental-strip-types --no-warnings server/index.mts",
+    "test": "node --experimental-strip-types --no-warnings --test tests/usage.test.mts tests/scheduled.test.mts tests/calendar.test.mts tests/http-security.test.mts",
     "typecheck": "tsc --noEmit",
     "experiment:self-anchor": "node --experimental-strip-types --no-warnings experiments/self-anchor/run.mts",
     "experiment:self-anchor-select": "node --experimental-strip-types --no-warnings experiments/self-anchor/select.mts",

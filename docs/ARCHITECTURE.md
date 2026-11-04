@@ -265,6 +265,15 @@ out/                       构建产物（git 忽略）
 - UI：设置 → 文件显示数据目录，提供“立即备份/导出 JSON/打开数据目录/清空聊天记录”；备份/导出路径直接显示。
 - 恢复没有自动按钮：备份/导出是防丢，恢复需退出 app 后手工把文件放回 `data/`；避免运行中半覆盖 SQLite。
 
+## A15. 自动化测试（2026-11-04）
+
+- `npm test`：Node 24 `node:test` + `--experimental-strip-types`，不装 Jest/Vitest。
+- `tests/usage.test.mts`：峰时/错峰、缓存命中/未命中/输出单价、`normalizeUsage`、`estimateUsage`。
+- `tests/scheduled.test.mts`：30 分钟/1 小时 30 分/明天 8 点/周五 15 点/下周二 9 点；拒绝每天/每周；取消订票不误判；无时间文本返回 null。
+- `tests/calendar.test.mts`：临时 `MemoryStore` + 假 `MemoryClient`；全天半开区间、每周 1/31→2/7/14/21/28、每月 31 日跳过 2 月、`recurrenceUntil`、定时事件本地日期。
+- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截。
+- 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 已实现，其余待做）
