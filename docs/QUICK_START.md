@@ -138,7 +138,7 @@ http://127.0.0.1:4173
 npm install        # 首次
 npm run build
 npm start
-npm test           # 39 条定时/重复/预算/安全边界测试；临时数据目录，不读真实数据
+npm test           # 47 条定时/重复/预算/5MB 413/气泡页/安全边界测试；临时数据目录，不读真实数据
 ```
 
 Windows PowerShell 里把 `npm` 换成 `npm.cmd`。

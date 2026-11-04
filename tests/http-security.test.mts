@@ -134,6 +134,17 @@ test('POST 不是 application/json 返回 415', async () => {
   assert.equal(response.status, 415);
 });
 
+test('POST 请求体超过 5MB 返回 413', async () => {
+  const response = await raw(
+    'POST',
+    '/api/settings',
+    { 'Content-Type': 'application/json' },
+    'x'.repeat(5_000_001),
+  );
+  assert.equal(response.status, 413);
+  assert.match(response.text, /5_?000_?000|5MB|请求体/);
+});
+
 test('静态路径穿越不返回项目根目录文件', async () => {
   const response = await raw('GET', '/..%2f..%2fpackage.json');
   assert.notEqual(response.status, 200);

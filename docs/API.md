@@ -8,8 +8,8 @@
 ## A1. 约定
 
 - 基址：`http://127.0.0.1:4173`（`PORT` 环境变量可改；发布版 sidecar 用随机端口，由 Tauri 传入 `PORT`）。
-- 请求与响应均为 JSON（UTF-8），响应带 `Cache-Control: no-store`；请求体按**字节**上限 5 MB。
-- 出错：HTTP 4xx/5xx，body 为 `{ "error": string }`；未知路径返回 404。
+- 请求与响应均为 JSON（UTF-8），响应带 `Cache-Control: no-store`；请求体按**字节**上限 5 MB，超过返回 `413`。
+- 出错：HTTP 4xx/5xx，body 为 `{ "error": string }`；非法 JSON `400`，非 JSON POST `415`，未知路径 `404`。
 - 安全：只接受 `Host: 127.0.0.1` / `localhost`；带 `Origin` 的 API 请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`（否则 415）。`/api/events` 只回显允许的 Origin，不再使用 `*`。
 - 前端通过 `window.lab`（`LabApi`，定义在 `src/shared/types.ts`）调用，由 `src/renderer/src/webLab.ts` 实现为下列 HTTP 请求。
 - API Key 只经 `POST /api/settings` 进入服务进程内存，任何响应都不返回 Key，只返回 `hasApiKey` 与 `keySource`。
@@ -92,7 +92,7 @@
 - `/api/preferences` 的 `theme` 字段保存亮/暗+主色；`POST /api/appearance` 只改主题、不重置城市/饭点。安装版 sidecar 端口每次随机，因此主题不能只靠 localStorage；启动时 Rust 会把 `theme` 注入 `window.__PERSONA_THEME__`，首屏直接用保存的主题。
 - 天气城市只由用户在设置里手动搜索选择；服务端不读 IP 或系统定位。未选城市时不请求天气。
 - `/api/weather/search` 对“海南陵水”这种省份+地名会先拆出“陵水”搜索；单次失败自动重试一次；成功结果写入 `data/cache/places.json`，同一地名下次直接命中缓存。
-- 预算：每次真实 DeepSeek 调用前检查今日估算费用；达到 `dailyBudgetCny` 时聊天返回 SSE `error`（“今天的模型预算已用完…”），调试/记忆/磨合接口返回 429；本地时间、天气、专注、日程、日历、设置不受影响。用量写入 `usage_log`；流式接口没有 `usage` 时按文本估算并标记 `estimatedCalls`。
+- 预算：每次真实 DeepSeek 调用前检查今日估算费用；达到 `dailyBudgetCny` 时聊天返回 SSE `error`（“今天的模型预算已用完…”），调试/记忆/磨合接口返回 429；本地时间、天气、专注、日程、日历、设置不受影响。达到 80% 时写一条 `system` 主动消息，`budget_warn_log` 按本地日期去重，同一天只发一次（`GET /api/usage` 也会兜底检查，重启不重复）。用量写入 `usage_log`；流式接口没有 `usage` 时按文本估算并标记 `estimatedCalls`。
 - 价格按 DeepSeek Flash 官方峰谷价估算（缓存命中 0.02/0.04、未命中 1/2、输出 4/8 元每百万 tokens）；峰时为北京时间工作日 9–12、14–18 点，法定节假日未单独扣除，可能差一档。
 - 演示模式（`demoMode` 为真或未配置 Key）由本地关键词回复，不访问网络，也不计入用量。
 - 否则调用 DeepSeek `chat/completions`（`deepseek-flash`，`stream: true`，`thinking: disabled`，`max_tokens: 1200`，`temperature: 0.7`）。

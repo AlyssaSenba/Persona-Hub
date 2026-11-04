@@ -656,13 +656,20 @@
 ## D081 桌宠气泡栈、专注计时气泡与数据主权
 
 - 状态：accepted（2026-11-04，已实现并装进安装版）
-- 决定：桌宠通知替代 Windows 系统通知。`bubble` 窗口改成气泡栈：`BubbleData.items` 里专注计时固定在最底部，普通消息 append 向上；最多 2 条消息，每条 10 秒后 `dismiss_bubble` 单条消失；窗口高度按 DOM 实测，底边固定在桌宠上方，最大 460，避免穿模。`pet.html` 每秒 `GET /api/focus`，主窗口最小化/关闭时调 `show_focus_bubble`；最小化判断用 Win32 `IsIconic`。数据主权放到设置 → 文件：`/api/backup`（不含 `.env`/Key/日志）、`/api/export`（不含 Key）、`/api/open-data`、`/api/chat/history/clear`（只清聊天）。预算 80% 通过 `maybeWarnBudget` 发一条系统主动消息（桌宠气泡）。
+- 决定：桌宠通知替代 Windows 系统通知。`bubble` 窗口改成气泡栈：`BubbleData.items` 里专注计时固定在最底部，普通消息 append 向上；最多 2 条消息，每条 10 秒后 `dismiss_bubble` 单条消失；窗口高度按 DOM 实测，底边固定在桌宠上方，最大 460，避免穿模。`pet.html` 每秒 `GET /api/focus`，主窗口最小化/关闭时调 `show_focus_bubble`；最小化判断用 Win32 `IsIconic`。数据主权放到设置 → 文件：`/api/backup`（不含 `.env`/Key/日志）、`/api/export`（不含 Key）、`/api/open-data`、`/api/chat/history/clear`（只清聊天）。预算 80% 通过 `maybeWarnBudget` 发一条系统主动消息（桌宠气泡），`budget_warn_log` 按本地日期去重，同一天只发一次。
 - 理由：系统通知需要额外权限/平台分支，且用户明确要桌宠通知；单个气泡会覆盖前一条，专注计时又需要常驻，所以用“一个窗口、多个气泡”的栈最稳；数据备份/导出/清空是用户真实数据的安全底线。
 - 后果：气泡最多 1 条专注 + 2 条消息，长文本按 160px 裁切；主窗口恢复后专注气泡自动收起；备份不含 Key，恢复需手工；`/api/open-data` 会打开资源管理器。桌宠页面每秒请求一次本地 `/api/focus`，开销可忽略；sidecar 重启时桌宠页会 reload。
 
-## D082 自动化测试（39 条）
+## D082 自动化测试（47 条）
 
 - 状态：accepted（2026-11-04）
-- 决定：用 Node 24 自带 `node:test` + `--experimental-strip-types`，不引入 Jest/Vitest；`npm test` 跑 39 条：26 条单元（定时/峰谷价/usage 归一化/80%/100% 预算）+ 5 条日历（全天半开区间/每周/每月 31 日/截止日/本地日期）+ 8 条 HTTP 集成（Host/Origin/Content-Type/路径穿越/导出无 Key/备份无 `.env`/预算拦截）。
+- 决定：用 Node 24 自带 `node:test` + `--experimental-strip-types`，不引入 Jest/Vitest；`npm test` 跑 47 条：28 条单元（定时/峰谷价/usage 归一化/80%/100% 预算/80% 提醒日期）+ 5 条日历（全天半开区间/每周/每月 31 日/截止日/本地日期）+ 10 条 HTTP 集成（Host/Origin/Content-Type/5MB+ 413/路径穿越/导出无 Key/备份无 `.env`/预算拦截/80% 每天一次且重启不重复）+ 4 条气泡页 DOM（顺序/主题/量高/消失/点击/清空）。
 - 理由：最近几轮修的都是日期/时区/预算/API 边界问题，手动点一次正常、换输入就坏；测试应长期留在仓库，而不是每次临时开 4199 实例。
-- 后果：HTTP 测试 spawn 临时 sidecar，使用临时 `PERSONA_DATA_DIR` 和假 key，不读真实聊天/记忆/Key、不调模型；测试文件也进 `tsc --noEmit`。`.github/workflows/test.yml` 在 push/PR 跑 `npm ci`/typecheck/test；不跑 Tauri E2E。以后改定时/重复/预算/安全边界先跑 `npm test`。
+- 后果：HTTP 测试 spawn 临时 sidecar，使用临时 `PERSONA_DATA_DIR` 和假 key，不读真实聊天/记忆/Key、不调模型；测试文件也进 `tsc --noEmit`。`.github/workflows/test.yml` 在 push/PR 跑 `npm ci`/typecheck/test；不跑 Tauri E2E。以后改定时/重复/预算/安全边界/气泡先跑 `npm test`。
+
+## D083 5MB/413、80% 每日去重与桌面气泡 E2E
+
+- 状态：accepted（2026-11-04）
+- 决定：请求体超 5MB 明确返回 413（`Content-Length` 预检 + 累计字节；不 `destroy` 连接，先把 413 写回），非法 JSON 返回 400。80% 提醒不再只用进程内 `budgetWarnedDay`，新增 `budget_warn_log(day primary key)`，按本地日期持久化；`GET /api/usage` 也调用 `maybeWarnBudget` 兜底。Tauri 侧把气泡栈的状态变更抽成 `BubbleData::push_message/set_focus/remove_item/remove_focus/clear`，加 Rust 单测；`src/pet/bubble.html` 用轻量假 DOM 跑真实内联脚本；另加 Windows 真实 E2E `scripts/e2e-bubble.ps1`，用 `PERSONA_HUB_HOME` 临时目录启动 release exe，排提醒后枚举 Win32 窗口断言气泡可见/尺寸/在桌宠上方。
+- 理由：413 原先把请求体错误统一落到 500；预算提醒重启后会重复（COST/ARCHITECTURE 都写着“重启会重置”）；气泡此前只有手工 CDP 验证，回归成本高。
+- 后果：`PERSONA_HUB_HOME` 只用于 E2E/便携测试，不设时仍用 `%LOCALAPPDATA%\PersonaHub`；E2E 需要 release exe + WebView2 + 桌面环境，不进 CI，且启动前必须退出正在运行的 app。`npm test` 改用 `--test-isolation=none`，单进程跑全部测试。2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），E2E 脚本尚未跑通，需在正常桌面会话复验。

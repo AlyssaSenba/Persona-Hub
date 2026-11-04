@@ -64,6 +64,7 @@ import { CalendarStore } from './calendar-store.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { UsageStore } from './usage-store.ts';
 import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
+import { buildBudgetWarning } from './budget-alert.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -104,21 +105,17 @@ function budgetError(): Error {
 
 let budgetWarnedDay = '';
 function maybeWarnBudget(): void {
-  const budget = dailyBudgetCny();
-  if (budget <= 0) return;
-  const cost = usageStore.todayCostCny();
-  const state = budgetState(cost, budget);
-  if (!state.warn) return;
-  const day = new Date().toDateString();
-  if (budgetWarnedDay === day) return;
-  budgetWarnedDay = day;
+  const warning = buildBudgetWarning(usageStore.todayCostCny(), dailyBudgetCny());
+  if (!warning) return;
+  // SQLite 记录已提醒日期，重启/多窗口同一天都只发一条；内存变量只做快速短路。
+  if (budgetWarnedDay === warning.day || usageStore.hasBudgetWarning(warning.day)) return;
+  budgetWarnedDay = warning.day;
   try {
-    proactiveStore.append(
-      'system',
-      `今天的模型预算已用 ${Math.round(state.percent)}%（¥${cost.toFixed(2)} / ¥${budget.toFixed(2)}）。还能继续用，接近上限时会停止模型调用。`,
-    );
+    proactiveStore.append('system', warning.message);
+    usageStore.markBudgetWarning(warning.day);
   } catch {
-    // 提醒失败不影响调用。
+    // 提醒失败不影响调用；不写日期，下次还能重试。
+    budgetWarnedDay = '';
   }
 }
 const demoMemoryClient = new MemoryClient(memoryStore, demoModule, memoryEnabled);
@@ -676,6 +673,16 @@ async function completeDeepSeek(
 
 const MAX_BODY_BYTES = 5_000_000;
 
+/** 带 HTTP 状态码的错误；顶层统一映射，避免所有请求体错误都变成 500。 */
+class HttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 function readBody(req: http.IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -686,12 +693,22 @@ function readBody(req: http.IncomingMessage): Promise<unknown> {
       settled = true;
       reject(error);
     };
+    // Content-Length 已经超限时不必等客户端把整个 5MB+ 传完。
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+      fail(new HttpError(413, `请求体超过 ${MAX_BODY_BYTES} 字节上限。`));
+      req.resume();
+      return;
+    }
     req.on('data', (chunk: Buffer) => {
       if (settled) return;
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
-        fail(new Error('请求体太大。'));
-        req.destroy();
+        // 不 destroy：先把剩余字节丢掉，让 413 能正常写回客户端；内存里只保留
+        // 已收到的前 5MB，后续 chunk 不再入数组。
+        chunks.length = 0;
+        fail(new HttpError(413, `请求体超过 ${MAX_BODY_BYTES} 字节上限。`));
+        req.resume();
         return;
       }
       chunks.push(chunk);
@@ -703,7 +720,7 @@ function readBody(req: http.IncomingMessage): Promise<unknown> {
       try {
         resolve(raw ? JSON.parse(raw) : {});
       } catch {
-        reject(new Error('请求体不是合法 JSON。'));
+        reject(new HttpError(400, '请求体不是合法 JSON。'));
       }
     });
     req.on('error', (error) => fail(error instanceof Error ? error : new Error(String(error))));
@@ -1054,6 +1071,9 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'GET' && p === '/api/usage') {
+    // 兜底：模型调用刚跨过 80% 时通常 recordUsage 已提醒；页面主动刷新用量时再补一次，
+    // 仍由 SQLite 的“当天已提醒”保证每天只发一条。
+    maybeWarnBudget();
     json(res, 200, usageStore.snapshot(dailyBudgetCny()));
     return;
   }
@@ -1665,8 +1685,12 @@ const server = http.createServer((req, res) => {
       }
       serveStatic(res, url.pathname);
     } catch (error) {
-      if (!res.headersSent) json(res, 500, { error: error instanceof Error ? error.message : String(error) });
-      else res.end();
+      if (!res.headersSent) {
+        const status = error instanceof HttpError ? error.status : 500;
+        json(res, status, { error: error instanceof Error ? error.message : String(error) });
+      } else {
+        res.end();
+      }
     }
   })();
 });

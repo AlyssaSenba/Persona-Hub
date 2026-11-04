@@ -35,7 +35,25 @@ export class UsageStore {
         created_at text not null
       );
       create index if not exists usage_log_created on usage_log(created_at);
+      create table if not exists budget_warn_log(
+        day text primary key,
+        warned_at text not null
+      );
     `);
+  }
+
+  /** 这一天是否已经发过 80% 预算提醒；跨重启保留，保证“每天只一次”。 */
+  hasBudgetWarning(day: string): boolean {
+    const row = this.memory.connection
+      .prepare('select 1 as hit from budget_warn_log where day = ?')
+      .get(day);
+    return Boolean(row);
+  }
+
+  markBudgetWarning(day: string, at = new Date()): void {
+    this.memory.connection
+      .prepare('insert or ignore into budget_warn_log(day, warned_at) values (?, ?)')
+      .run(day, at.toISOString());
   }
 
   record(input: {

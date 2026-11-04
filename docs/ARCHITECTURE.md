@@ -176,7 +176,7 @@ out/                       构建产物（git 忽略）
 
 - 只监听 `127.0.0.1`；未做鉴权，**不要用反向代理 / 端口转发暴露到局域网或公网**。
 - 校验 `Host`（仅 127.0.0.1/localhost）；带 `Origin` 的 API 请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`；`/api/events` 只回具体 Origin，不再用 `Access-Control-Allow-Origin: *`。
-- 静态文件托管用 `path.relative` 校验，拒绝 `..`/绝对路径；畸形 `%` 返回 400；请求体按字节上限 5 MB，并用 `Buffer.concat` 统一解码 UTF-8。
+- 静态文件托管用 `path.relative` 校验，拒绝 `..`/绝对路径；畸形 `%` 返回 400；请求体按字节上限 5 MB（`Content-Length` 或累计字节超限都返回 413），并用 `Buffer.concat` 统一解码 UTF-8；非法 JSON 返回 400。
 - 设置/聊天/偏好/主动消息/定时消息/调度状态用临时文件 + `rename` 原子写；JSON 解析失败会改名 `.corrupt-<时间戳>` 保留，不再静默覆盖。
 - API Key 不落盘（`.env` 除外，已 gitignore）；`config/` 在 `.gitignore` 中。
 - 前端 CSP 在 `src/renderer/index.html`，仅允许同源和 `localhost` 连接。
@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（39 条：定时/重复/预算/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料）和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（47 条：定时/重复/预算/5MB 413/气泡页/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料）和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -252,7 +252,7 @@ out/                       构建产物（git 忽略）
 
 - 价格：DeepSeek Flash 官方价，缓存命中 0.02/0.04、未命中 1/2、输出 4/8 元每百万 tokens（错峰/峰时）；峰时按北京时间工作日 9–12、14–18 点判断，法定节假日未单独扣除（会标估算）。
 - 记录：流式请求带 `stream_options.include_usage`，有 `usage` 用实际值；没有（或中途停止）用 `estimateUsage` 按文本估算，写 `estimated=1`；非流式直接读响应 `usage`。
-- 预算：`dailyBudgetCny` 默认 2 元，设置 → 模型可改（0 = 不限制）。每次真实模型调用前查今日费用；到 80% 时 `maybeWarnBudget` 写一条 `system` 主动消息（每天一次，重启会重置），聊天返回 SSE error，调试/记忆/磨合返回 429，本地功能不受影响。
+- 预算：`dailyBudgetCny` 默认 2 元，设置 → 模型可改（0 = 不限制）。每次真实模型调用前查今日费用；到 80% 时 `maybeWarnBudget` 写一条 `system` 主动消息，用 `budget_warn_log` 按本地日期持久化，同一天只发一次（应用重启不会重复；`GET /api/usage` 也做兜底检查）；聊天返回 SSE error，调试/记忆/磨合返回 429，本地功能不受影响。
 - API/UI：`GET /api/usage` 返回 `UsageSnapshot`；`UsageSettings` 在设置 → 模型显示今日/本月 tokens、缓存命中、调用次数、估算次数、预算/剩余；`usage_log` 在 `memory.sqlite`。
 - 验证：临时 4199 + 真实 Key，一次流式聊天记录 `input=1470/output=9`、`cost=0.003012`、`estimatedCalls=0`；插入 ¥2 fake 费用后聊天返回预算错误、剩余 0。图标为 2048×2048 透明 orb 生成的多尺寸 ICO/ICNS/PNG；旧快捷方式因 Explorer 按 exe 路径缓存仍显示旧图，改为独立 `PersonaHub.ico` 并清理图标缓存后桌面截图确认 orb；便携包约 39.7MB 已重打（含 `PersonaHub.ico`）。
 
@@ -267,12 +267,15 @@ out/                       构建产物（git 忽略）
 
 ## A15. 自动化测试（2026-11-04）
 
-- `npm test`：Node 24 `node:test` + `--experimental-strip-types`，不装 Jest/Vitest。
-- `tests/usage.test.mts`：峰时/错峰、缓存命中/未命中/输出单价、`normalizeUsage`、`estimateUsage`。
+- `npm test`：Node 24 `node:test` + `--experimental-strip-types`，不装 Jest/Vitest；`--test-isolation=none` 让测试在单进程里跑，避开元框架管道的环境限制。
+- `tests/usage.test.mts`：峰时/错峰、缓存命中/未命中/输出单价、`normalizeUsage`、`estimateUsage`、80%/100% 预算边界。
+- `tests/budget-alert.test.mts`：本地日界；79.5% 不提醒、80% 提醒；spawn 临时 sidecar 插入 ¥1.7 费用后 `/api/usage` 只发一条 `system` 提醒，同一天再查/重启 sidecar 都不重复。
 - `tests/scheduled.test.mts`：30 分钟/1 小时 30 分/明天 8 点/周五 15 点/下周二 9 点；拒绝每天/每周；取消订票不误判；无时间文本返回 null。
 - `tests/calendar.test.mts`：临时 `MemoryStore` + 假 `MemoryClient`；全天半开区间、每周 1/31→2/7/14/21/28、每月 31 日跳过 2 月、`recurrenceUntil`、定时事件本地日期。
-- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截。
+- `tests/bubble-ui.test.mts`：用 `node:vm` + 轻量假 DOM 直接跑 `src/pet/bubble.html` 的内联脚本；气泡栈顺序（专注在底部）、主题、DOM 高度→`resize_bubble`、消息 10 秒 `dismiss_bubble`、点击 `show_main`/`hide_bubble`、隐藏清空。
+- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
+- 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身已就绪，但尚未在正常桌面会话跑通，不能算已验证。**
 - CI：`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + `npm run typecheck` + `npm test`；不跑 Tauri/E2E（需要 WebView2/桌面环境）。
 
 ---
