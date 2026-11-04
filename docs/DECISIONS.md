@@ -605,10 +605,10 @@
 ## D075 气泡跟随主主题 + 快捷方式 Low 完整性图标修复
 
 - 状态：accepted（2026-10-30，已实现并装进安装版）
-- 决定：主窗口 `theme.ts` 在 `applyTheme` 后读取 `--panel-2`/`--line-strong`/`--text`，通过 Tauri `set_bubble_theme` 写入 `BubbleThemeState`；`bubble_state` 返回 `theme`，`bubble.html` 的 `applyTheme` 写背景/边框/文字。主窗口是 localhost 远程 URL，capability 增加 `remote.urls` + `allow-set-bubble-theme` 自定义权限；`set_bubble_theme`/`show_bubble` 均通过 ACL。快捷方式改用 `persona-hub.exe,0` 内嵌图标；安装脚本对 `.lnk` 执行 `icacls /setintegritylevel Medium`，解决 DSH 桌面 Low 完整性导致资源管理器只显示通用文件图标的问题，并刷新图标缓存。
+- 决定：主窗口 `theme.ts` 在 `applyTheme` 后读取 `--panel-2`/`--line-strong`/`--text`，通过 Tauri `set_bubble_theme` 写入 `BubbleThemeState`；`bubble_state` 返回 `theme`，`bubble.html` 的 `applyTheme` 写背景/边框/文字。主窗口是 localhost 远程 URL，capability 增加 `remote.urls` + `allow-set-bubble-theme` 自定义权限；`set_bubble_theme`/`show_bubble` 均通过 ACL。快捷方式先用 `persona-hub.exe,0` 内嵌图标；2026-11-04 起改为安装目录独立 `PersonaHub.ico`。安装脚本对 `.lnk` 执行 `icacls /setintegritylevel Medium`，解决 DSH 桌面 Low 完整性导致资源管理器只显示通用文件图标的问题，并刷新图标缓存。
 - 理由：用户主页面用薰衣草色，气泡仍固定棕色；气泡是独立 WebView，不共享主窗口 localStorage，必须走 Tauri 状态桥。桌面快捷方式图标消失不是图标文件缺失，而是桌面/工作区被 DSH 标成 Low，`.lnk` 继承 Low 后资源管理器图标解析失败；Medium 的临时快捷方式图标正常，验证了根因。
 - 替代：气泡直接读 `preferences.json`（WebView 文件访问/ACL 更复杂）；主窗口把 CSS 变量写进 URL query（主题变化要重载气泡）；删除桌面文件夹的 Low 标签（会破坏 DSH 沙箱约束）。
-- 后果：气泡主题在主窗口改主题后下一次轮询生效；主窗口隐藏时气泡仍用最后一次主题。`show_bubble` 对 main 开了 ACL，但目前只有诊断/未来 UI 用；桌面快捷方式图标修复依赖安装脚本的 `icacls`，手动复制/旧快捷方式仍可能显示通用图标。`pet.ico` 仍保留在安装目录，但快捷方式图标以 exe 内嵌资源为准。
+- 后果：气泡主题在主窗口改主题后下一次轮询生效；主窗口隐藏时气泡仍用最后一次主题。`show_bubble` 对 main 开了 ACL，但目前只有诊断/未来 UI 用；桌面快捷方式图标修复依赖安装脚本的 `icacls`，手动复制/旧快捷方式仍可能显示通用图标。`pet.ico` 仍保留在安装目录；2026-11-04 起快捷方式改用独立 `PersonaHub.ico`，避免 Explorer 继续使用旧 exe 图标缓存。
 
 ## D076 日历：FullCalendar v6 + chinese-days + rrule，独立 calendar 记忆模块
 
@@ -651,4 +651,4 @@
 - 状态：accepted（2026-11-04，已生成并重新安装）
 - 决定：使用用户提供的 2048×2048 透明 webp，生成 1024/256/128/32 PNG、16–256 多尺寸 ICO、ICNS、Windows Square*/StoreLogo 和 tray `pet.png`；桌宠本身仍用 `src/renderer/src/assets/pet.webp`，不把应用图标强行当桌宠。
 - 理由：用户要求把“应用图标”换成这张 orb；桌宠是独立角色资产，混用会让桌宠窗口变成一个 orb，不符合“桌宠”语义。
-- 后果：桌面快捷方式/exe/tray 用新图标；安装脚本重新运行后生效；旧 `pet.webp` 保留。
+- 后果：桌面快捷方式用独立 `PersonaHub.ico`（避开 Explorer 旧缓存）、exe 内嵌图标、托盘和主窗口用新图标；安装脚本重新运行后生效；旧 `pet.webp` 保留。

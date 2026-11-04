@@ -192,7 +192,7 @@ out/                       构建产物（git 忽略）
 
 开机自启：设置里/托盘勾选后写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Persona Hub` 值（带 `--autostart`）；登录启动时主窗口隐藏、只显示桌宠。已用 release 验证注册值和 `--autostart` 隐藏主窗口。
 
-安装版：运行 `scripts/install-windows.ps1` 后，桌面/开始菜单快捷方式目标应为 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；从快捷方式启动不出现终端，关闭主窗口仍在托盘。桌面在本机被 DSH 标成 Low 完整性，新建 `.lnk` 会继承 Low，资源管理器只显示通用文件图标；安装脚本对快捷方式执行 `icacls /setintegritylevel Medium`，图标改用 exe 内嵌资源，并用 `ie4uinit -show` 刷新图标缓存。
+安装版：运行 `scripts/install-windows.ps1` 后，桌面/开始菜单快捷方式目标应为 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；从快捷方式启动不出现终端，关闭主窗口仍在托盘。桌面在本机被 DSH 标成 Low 完整性，新建 `.lnk` 会继承 Low，资源管理器只显示通用文件图标；安装脚本对快捷方式执行 `icacls /setintegritylevel Medium`，图标改用安装目录下独立的 `PersonaHub.ico`（exe 仍内嵌同一图标；独立路径可避开 Explorer 对旧 exe 图标的路径缓存），并用 `ie4uinit -show` 刷新图标缓存；必要时 `ie4uinit -ClearIconCache`。
 
 安装版数据：安装脚本首次把仓库 `.env`/`config` 复制到 `data`（已有不覆盖）；安装版只读 `data\.env`。单实例：第二次启动只唤起已有主窗口，不会起第二个 sidecar。已用 `/api/settings`（`demoMode=false`、`hasApiKey=true`）和真实 DeepSeek 流式请求验证。sidecar 的 `node.exe` 用 `CREATE_NO_WINDOW` 启动，启动时不应出现控制台窗口。
 
@@ -254,7 +254,7 @@ out/                       构建产物（git 忽略）
 - 记录：流式请求带 `stream_options.include_usage`，有 `usage` 用实际值；没有（或中途停止）用 `estimateUsage` 按文本估算，写 `estimated=1`；非流式直接读响应 `usage`。
 - 预算：`dailyBudgetCny` 默认 2 元，设置 → 模型可改（0 = 不限制）。每次真实模型调用前查今日费用；聊天返回 SSE error，调试/记忆/磨合返回 429，本地功能不受影响。
 - API/UI：`GET /api/usage` 返回 `UsageSnapshot`；`UsageSettings` 在设置 → 模型显示今日/本月 tokens、缓存命中、调用次数、估算次数、预算/剩余；`usage_log` 在 `memory.sqlite`。
-- 验证：临时 4199 + 真实 Key，一次流式聊天记录 `input=1470/output=9`、`cost=0.003012`、`estimatedCalls=0`；插入 ¥2 fake 费用后聊天返回预算错误、剩余 0。图标为 2048×2048 透明 orb 生成的多尺寸 ICO/ICNS/PNG；便携包 39.6MB 已重打。
+- 验证：临时 4199 + 真实 Key，一次流式聊天记录 `input=1470/output=9`、`cost=0.003012`、`estimatedCalls=0`；插入 ¥2 fake 费用后聊天返回预算错误、剩余 0。图标为 2048×2048 透明 orb 生成的多尺寸 ICO/ICNS/PNG；旧快捷方式因 Explorer 按 exe 路径缓存仍显示旧图，改为独立 `PersonaHub.ico` 并清理图标缓存后桌面截图确认 orb；便携包约 39.7MB 已重打（含 `PersonaHub.ico`）。
 
 ---
 
