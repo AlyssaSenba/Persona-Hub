@@ -642,5 +642,6 @@
   - 本地 API 只接受本机 Host、允许的 Origin 和 `application/json` POST；`/api/events` 按 Origin 回显，不再 `*`；请求体按字节限 5MB 并用 `Buffer.concat` 解码。
   - 设置/聊天/偏好/主动消息/定时消息/调度状态改为 tmp+fsync+rename 原子写；坏 JSON 隔离为 `.corrupt-*`；聊天历史读取失败时禁止写回并重试；记忆删除先删文件；memory worker 兜底 catch；`memoryEnabled` 关闭时模块事件不入 outbox。
   - 任务 dueAt、日历 occurrence 用本地日期；定时消息支持“周五/下周二”，拒绝“每天/每周”；重复日程改本地日期展开并移除 `rrule` 依赖；倒计时停机最多记到计划值，超 5 分钟记 abandoned；IME 组合输入的回车不发送。
+  - sidecar 增加 2 秒看门狗和 1/2/4/8/16 秒退避重启（最多 5 次）；重启成功后更新 `ApiBase`、主窗口导航到新随机端口、桌宠/气泡重载；连续失败或首次启动失败弹原生 MessageBox 并写 `data\logs\startup.log`，不再只有 panic/日志。
 - 理由：桌面 Low 完整性、Tauri ACL、本地 API CSRF、非原子 JSON、UTC `slice` 和 UTC RRULE 都是“看起来能用、边界才炸”的问题；这些修复让边界行为可预测，并避免静默丢数据。
 - 后果：POST 必须带 `application/json`（curl 也要加）；旧日历事件的 `rrule` 列不再参与展开；Node 运行要求提升到 24；Tauri 需要重新构建/安装后 ACL 修复才生效；桌面/工作区的 Low 标签仍需手工 `icacls` 恢复，应用安装脚本只处理自己的快捷方式。

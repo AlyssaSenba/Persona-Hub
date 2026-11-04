@@ -11,7 +11,8 @@
 - **数据**：设置/聊天/preferences/proactive/scheduled/scheduler-state 原子写（tmp+fsync+rename）；坏 JSON 改名 `.corrupt-*`；聊天历史读取失败时禁止写回并每 3 秒重试；记忆删除先删 Markdown 再删索引；memory worker 全 tick try/catch；`memoryEnabled` 关闭时模块事件不入 outbox。
 - **时间/输入**：任务 dueAt、日历 occurrence 用本地日期（不再 `slice(0,10)` UTC 串）；定时消息支持“周五/下周二”，拒绝“每天/每周”，取消/查看命令整句锚定；重复日程改为本地日期展开（删除 `rrule` 依赖）；倒计时停机只记到计划值，超 5 分钟记 abandoned；聊天/任务/天气搜索的 IME 回车不再误发送。
 - **桌面壳/安装**：sidecar 健康检查比对 PID；写 `PERSONA_DATA_DIR`；主窗口最小化不压气泡；桌宠/气泡关闭只隐藏 + 托盘“显示桌宠”；自启只在首次运行 enable，勾选读真实注册表状态；sidecar 日志追加/5MB 重建；安装脚本识别两种 cargo 输出、路径哨兵、删除重试、`icacls` 失败告警。
-- **验证**：`npm run typecheck` 通过；`npm run build` 通过；`npm run tauri build -- --no-bundle` 通过（2026-11-04 15:23 release）；`scripts/install-windows.ps1 -Launch` 通过；临时 4199 实例验证 Host 403、text/plain 415、evil Origin 403、Tauri Origin/SSE CORS 200、部分保存 `demoMode` 保持 true；定时解析/本地重复/倒计时 clamp 临时脚本通过；安装版 3194 端口 `/api/health`、`/api/settings`、本地时间 SSE 正常。
+- **sidecar 崩溃恢复**：2 秒看门狗 + 1/2/4/8/16 秒退避（最多 5 次）；成功后更新 `ApiBase`、主窗口导航到新端口、桌宠/气泡 reload；连续失败弹原生 MessageBox 并写 `data\logs\startup.log`；首次启动失败也弹框退出。
+- **验证**：`npm run typecheck` 通过；`npm run build` 通过；`npm run tauri build -- --no-bundle` 通过（2026-11-04 16:03 release，含看门狗）；`scripts/install-windows.ps1 -Launch` 通过；临时 4199 实例验证 Host 403、text/plain 415、evil Origin 403、Tauri Origin/SSE CORS 200、部分保存 `demoMode` 保持 true；定时解析/本地重复/倒计时 clamp 临时脚本通过；安装版 `/api/health`、`/api/settings`、本地时间 SSE 正常。**sidecar 崩溃恢复实测**：杀掉 sidecar 后 7 秒内新 PID/端口被拉起，`startup.log` 写入 `sidecar restarted at http://127.0.0.1:7532 (attempt 1)`；带 CDP 复测主窗口 URL 从 `http://127.0.0.1:12221/` 自动导航到 `http://127.0.0.1:3836/`。**启动失败实测**：临时改名 `app\app\node.exe` 后启动，出现“Persona Hub”错误对话框并写入 `本地服务启动失败：系统找不到指定的文件。`；恢复 node.exe 后正常启动。
 
 ## 1. 已完成
 
