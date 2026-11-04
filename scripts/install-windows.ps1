@@ -8,7 +8,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $localRoot = Join-Path $env:LOCALAPPDATA 'PersonaHub'
 $install = Join-Path $localRoot 'app'
 $resources = Join-Path $root 'src-tauri\resources\app'
-$icon = Join-Path $root 'src-tauri\icons\pet.ico'
+$icon = Join-Path $root 'src-tauri\icons\icon.ico'
 $data = Join-Path $localRoot 'data'
 
 # Accept either cargo output location: the workspace-external build dir or the
@@ -69,6 +69,10 @@ New-Item -ItemType Directory -Force -Path $install | Out-Null
 Copy-Item $releaseExe (Join-Path $install 'persona-hub.exe')
 Copy-Item $resources (Join-Path $install 'app') -Recurse
 Copy-Item $icon (Join-Path $install 'pet.ico')
+# Separate icon file with a path Explorer has not cached. Windows caches the
+# old exe/icon by path; using a fresh file makes the new orb show immediately.
+$shortcutIcon = Join-Path $install 'PersonaHub.ico'
+Copy-Item $icon $shortcutIcon
 
 # First install only: carry the repository .env/settings into app data.
 New-Item -ItemType Directory -Force -Path $data | Out-Null
@@ -100,9 +104,9 @@ foreach ($link in $links) {
     $shortcut = $shell.CreateShortcut($link)
     $shortcut.TargetPath = (Join-Path $install 'persona-hub.exe')
     $shortcut.WorkingDirectory = $install
-    # Use the exe's embedded icon rather than pet.ico, which Explorer may treat
-    # as an unknown file after a Low-integrity workspace touched it.
-    $shortcut.IconLocation = "$(Join-Path $install 'persona-hub.exe'),0"
+    # Use the dedicated PersonaHub.ico copy; Explorer's icon cache is keyed by
+    # path, and the old exe path may keep the previous icon for a long time.
+    $shortcut.IconLocation = "$shortcutIcon,0"
     $shortcut.Description = 'Persona Hub - local AI companion'
     $shortcut.Save()
     # The DSH sandbox can leave the Desktop at Low integrity, which makes
