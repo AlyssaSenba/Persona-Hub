@@ -40,6 +40,7 @@ import type {
   TaskCreateInput,
   TaskUpdateInput,
   ThemeSettings,
+  UsageSnapshot,
   WeatherPlace,
   WeatherReport,
 } from '@shared/types';
@@ -100,6 +101,7 @@ function emit(event: ChatEvent): void {
 export function createWebLab(): LabApi {
   return {
     getSettings: () => request<PublicSettings>('/api/settings'),
+    getUsage: () => request<UsageSnapshot>('/api/usage'),
     saveSettings: (input: SettingsSaveInput) =>
       request<PublicSettings>('/api/settings', { method: 'POST', body: JSON.stringify(input) }),
     clearApiKey: () => request<PublicSettings>('/api/clear-key', { method: 'POST' }),
