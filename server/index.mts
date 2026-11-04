@@ -62,6 +62,8 @@ import { FocusStore } from './focus-store.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
+import { UsageStore } from './usage-store.ts';
+import { estimateUsage, normalizeUsage } from './usage.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -88,7 +90,19 @@ const proactiveStore = new ProactiveStore(path.join(DATA_DIR, 'proactive.json'))
 const scheduledStore = new ScheduledStore(path.join(DATA_DIR, 'scheduled.json'));
 const learningStore = new LearningStore(LEARNING_DIR);
 const memoryStore = new MemoryStore(DATA_DIR);
+const usageStore = new UsageStore(memoryStore);
 const memoryEnabled = (): boolean => loadSettings().memoryEnabled;
+const dailyBudgetCny = (): number => loadSettings().dailyBudgetCny;
+const budgetBlocked = (): boolean => {
+  const budget = dailyBudgetCny();
+  return budget > 0 && usageStore.todayCostCny() >= budget;
+};
+function budgetError(): Error {
+  const budget = dailyBudgetCny();
+  return new Error(
+    `今天的模型预算已用完（¥${usageStore.todayCostCny().toFixed(3)} / ¥${budget.toFixed(2)}）。可在设置 → 模型里调高每日预算，或明天再用；本地功能不受影响。`,
+  );
+}
 const demoMemoryClient = new MemoryClient(memoryStore, demoModule, memoryEnabled);
 const focusMemoryClient = new MemoryClient(memoryStore, focusModule, memoryEnabled);
 const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule, memoryEnabled);
@@ -125,6 +139,7 @@ const DEFAULT_SETTINGS: LabSettings = {
   memoryEnabled: true,
   r18Enabled: false,
   r18ConfirmedAt: '',
+  dailyBudgetCny: 2,
   activePatchIds: [],
 };
 
@@ -171,6 +186,12 @@ function clampText(value: unknown, maxLength: number): string {
   return String(value ?? '')
     .trim()
     .slice(0, maxLength);
+}
+
+function normalizeBudget(value: unknown): number {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return DEFAULT_SETTINGS.dailyBudgetCny;
+  return Math.min(100, Math.max(0, Math.round(number * 100) / 100));
 }
 
 let apiKey: string | null = null;
@@ -278,6 +299,7 @@ function loadSettings(): LabSettings {
     memoryEnabled: raw.memoryEnabled === undefined ? true : Boolean(raw.memoryEnabled),
     r18ConfirmedAt: clampText(raw.r18ConfirmedAt, 40),
     r18Enabled: Boolean(raw.r18Enabled) && Boolean(clampText(raw.r18ConfirmedAt, 40)),
+    dailyBudgetCny: normalizeBudget(raw.dailyBudgetCny),
     activePatchIds: Array.isArray(raw.activePatchIds) ? raw.activePatchIds : [],
   };
 }
@@ -308,6 +330,7 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
     r18Enabled:
       Boolean(input.r18Enabled ?? current.r18Enabled) &&
       Boolean(input.r18ConfirmedAt ?? current.r18ConfirmedAt),
+    dailyBudgetCny: normalizeBudget(input.dailyBudgetCny ?? current.dailyBudgetCny),
     activePatchIds: current.activePatchIds,
   };
   if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
@@ -506,6 +529,7 @@ async function streamDeepSeek(
   messages: Array<{ role: string; content: string }>,
   signal: AbortSignal,
   onChunk: (text: string) => void,
+  kind = 'chat',
 ): Promise<void> {
   const response = await fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
@@ -514,6 +538,7 @@ async function streamDeepSeek(
       model: 'deepseek-flash',
       messages,
       stream: true,
+      stream_options: { include_usage: true },
       max_tokens: 1200,
       temperature: 0.7,
       thinking: { type: 'disabled' },
@@ -529,32 +554,69 @@ async function streamDeepSeek(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() ?? '';
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
-      const data = trimmed.slice(5).trim();
-      if (!data || data === '[DONE]') continue;
-      try {
-        const parsed = JSON.parse(data) as { choices?: Array<{ delta?: { content?: string } }> };
-        const delta = parsed.choices?.[0]?.delta?.content;
-        if (delta) onChunk(delta);
-      } catch {
-        // ignore malformed SSE line
+  let usageRaw: unknown = null;
+  let output = '';
+  let recorded = false;
+  const recordUsage = (): void => {
+    if (recorded) return;
+    recorded = true;
+    const normalized = normalizeUsage(usageRaw);
+    const usage = normalized ?? estimateUsage(messages, output);
+    try {
+      usageStore.record({
+        kind,
+        model: 'deepseek-flash',
+        usage,
+        estimated: !normalized,
+      });
+    } catch (error) {
+      // 记账失败不能反过来打断聊天。
+      console.error('[usage] record failed:', error);
+    }
+  };
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(data) as {
+            choices?: Array<{ delta?: { content?: string } }>;
+            usage?: unknown;
+          };
+          if (parsed.usage) usageRaw = parsed.usage;
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (delta) {
+            output += delta;
+            onChunk(delta);
+          }
+        } catch {
+          // ignore malformed SSE line
+        }
       }
     }
+  } finally {
+    // 用户中途停止时也记一笔（没有 usage 就按已生成文本估算），避免“取消了就不花钱”。
+    recordUsage();
   }
 }
 
 async function completeDeepSeek(
   key: string,
   messages: Array<{ role: string; content: string }>,
-  options: { maxTokens?: number; jsonMode?: boolean; temperature?: number } = {},
+  options: {
+    maxTokens?: number;
+    jsonMode?: boolean;
+    temperature?: number;
+    usageKind?: string;
+  } = {},
 ): Promise<string> {
   const response = await fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
@@ -573,8 +635,23 @@ async function completeDeepSeek(
     const text = await response.text();
     throw new Error(response.status === 401 ? 'API Key 无效。' : `DeepSeek 请求失败（${response.status}）：${text.slice(0, 300)}`);
   }
-  const payload = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return payload.choices?.[0]?.message?.content?.trim() ?? '';
+  const payload = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+    usage?: unknown;
+  };
+  const content = payload.choices?.[0]?.message?.content?.trim() ?? '';
+  const normalized = normalizeUsage(payload.usage);
+  try {
+    usageStore.record({
+      kind: options.usageKind ?? 'other',
+      model: 'deepseek-flash',
+      usage: normalized ?? estimateUsage(messages, content),
+      estimated: !normalized,
+    });
+  } catch (error) {
+    console.error('[usage] record failed:', error);
+  }
+  return content;
 }
 
 const MAX_BODY_BYTES = 5_000_000;
@@ -761,7 +838,14 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
         ...toHistory(input.history),
         { role: 'user', content: input.text },
       ];
-      await streamDeepSeek(key, messages, controller.signal, (text) => sse(res, { type: 'chunk', text }));
+      if (budgetBlocked()) throw budgetError();
+      await streamDeepSeek(
+        key,
+        messages,
+        controller.signal,
+        (text) => sse(res, { type: 'chunk', text }),
+        'chat',
+      );
     }
     sse(res, { type: 'done' });
   } catch (error) {
@@ -846,6 +930,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
 
   if (method === 'GET' && p === '/api/settings') {
     json(res, 200, publicSettings(loadSettings()));
+    return;
+  }
+  if (method === 'GET' && p === '/api/usage') {
+    json(res, 200, usageStore.snapshot(dailyBudgetCny()));
     return;
   }
   if (method === 'POST' && p === '/api/settings') {
@@ -963,6 +1051,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       json(res, 400, { error: '需要真实 API Key；演示模式不能整理经验。' });
       return;
     }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
+      return;
+    }
     const result = await consolidateLearning({
       store: learningStore,
       personaText: getPersonaText().text,
@@ -974,7 +1066,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
             { role: 'system', content: '你是严格的经验复盘器。只输出 JSON。' },
             { role: 'user', content: prompt },
           ],
-          { jsonMode: true, maxTokens: 1000, temperature: 0.3 },
+          { jsonMode: true, maxTokens: 1000, temperature: 0.3, usageKind: 'learning.consolidate' },
         ),
     });
     json(res, 200, result);
@@ -996,6 +1088,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const key = resolveApiKey().key;
     if (!key || settings.demoMode) {
       json(res, 200, { alternative: demoReply(userText), demo: true });
+      return;
+    }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
       return;
     }
     const experienceLines = learningStore
@@ -1024,7 +1120,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         ...toHistory(input.history ?? []),
         { role: 'user', content: userText },
       ],
-      { maxTokens: 450, temperature: 0.9 },
+      { maxTokens: 450, temperature: 0.9, usageKind: 'learning.compare' },
     );
     if (!alternative.trim()) {
       json(res, 502, { error: '没有生成出对比回复。' });
@@ -1214,6 +1310,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       json(res, 400, { error: '需要真实 API Key 才能整理记忆。' });
       return;
     }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
+      return;
+    }
     if (extractingMemory) {
       json(res, 409, { error: '正在整理记忆，稍后再试。' });
       return;
@@ -1268,7 +1368,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
             }),
           },
         ],
-        { jsonMode: true, maxTokens: 1200, temperature: 0.2 },
+        { jsonMode: true, maxTokens: 1200, temperature: 0.2, usageKind: 'memory.extract' },
       );
       const parsed = parseMemoryExtraction(raw, safeMessages, existing, settings);
       const added = parsed
@@ -1307,6 +1407,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       json(res, 200, demoProposal(input.instruction));
       return;
     }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
+      return;
+    }
     const raw = await completeDeepSeek(
       key,
       [
@@ -1322,7 +1426,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         },
         { role: 'user', content: input.instruction },
       ],
-      { jsonMode: true, maxTokens: 900, temperature: 0.4 },
+      { jsonMode: true, maxTokens: 900, temperature: 0.4, usageKind: 'debug.propose' },
     );
     json(res, 200, parseProposal(raw, input.instruction));
     return;
@@ -1351,6 +1455,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       });
       return;
     }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
+      return;
+    }
     const result = { samples: [] as Array<{ input: string; before: string; after: string }> };
     for (const sample of samples) {
       const before = await completeDeepSeek(
@@ -1359,7 +1467,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
           { role: 'system', content: buildSystemPrompt(persona, settings, active) },
           { role: 'user', content: sample },
         ],
-        { maxTokens: 220, temperature: 0.6 },
+        { maxTokens: 220, temperature: 0.6, usageKind: 'debug.preview' },
       );
       const after = await completeDeepSeek(
         key,
@@ -1370,7 +1478,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
           },
           { role: 'user', content: sample },
         ],
-        { maxTokens: 220, temperature: 0.6 },
+        { maxTokens: 220, temperature: 0.6, usageKind: 'debug.preview' },
       );
       result.samples.push({ input: sample, before, after });
     }

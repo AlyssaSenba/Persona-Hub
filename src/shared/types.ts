@@ -73,12 +73,32 @@ export interface LabSettings {
   r18Enabled: boolean;
   /** 18+ 确认时间；空字符串表示未确认。 */
   r18ConfirmedAt: string;
+  /** 每日模型预算（元）；0 表示不限制。只统计 DeepSeek 调用，不拦本地功能。 */
+  dailyBudgetCny: number;
   activePatchIds: string[];
 }
 
 export interface PublicSettings extends LabSettings {
   hasApiKey: boolean;
   keySource?: 'env' | 'memory' | 'none';
+}
+
+export interface UsageTotals {
+  calls: number;
+  estimatedCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheHitTokens: number;
+  cacheMissTokens: number;
+  costCny: number;
+}
+
+export interface UsageSnapshot {
+  today: UsageTotals;
+  month: UsageTotals;
+  budgetCny: number;
+  remainingCny: number;
+  serverNow: string;
 }
 
 export interface SettingsSaveInput extends LabSettings {
@@ -610,6 +630,7 @@ export interface MemoryUpdateInput {
 export interface LabApi {
   getSettings(): Promise<PublicSettings>;
   saveSettings(input: SettingsSaveInput): Promise<PublicSettings>;
+  getUsage(): Promise<UsageSnapshot>;
   clearApiKey(): Promise<PublicSettings>;
   getPersona(): Promise<{ text: string; path: string }>;
   sendChat(input: ChatSendInput): Promise<{ started: boolean }>;

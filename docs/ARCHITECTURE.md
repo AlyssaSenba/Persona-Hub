@@ -125,6 +125,7 @@ out/                       构建产物（git 忽略）
 - 聊天记录：`chat.json`（普通 user/assistant 消息，最多 200 条，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。它只是“刷新后还在”，不是长期记忆。
 - 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。
 - 专注/日程/日历状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历状态。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
+- 用量：`usage_log` 记录每次 DeepSeek 调用的 `kind/model/input_tokens/output_tokens/cache_hit_tokens/cache_miss_tokens/cost_cny/estimated/created_at`；与 `memory.sqlite` 同库，删库会一起丢。今日/本月统计按本机本地日界。
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
@@ -246,6 +247,14 @@ out/                       构建产物（git 忽略）
 - **桌面壳/安装**：sidecar 健康检查比对 PID；写 `PERSONA_DATA_DIR`；主窗口最小化不压气泡；桌宠/气泡关闭只隐藏；托盘“显示桌宠”；自启不每次强制 enable；安装脚本识别两种 cargo 输出、删除重试、路径哨兵、`icacls` 失败告警。
 - **sidecar 崩溃恢复**：后台 2 秒看门狗检测到 child 退出后，按 1/2/4/8/16 秒退避重启（最多 5 次）；成功后更新 `ApiBase`、主窗口 `navigate` 到新随机端口、桌宠/气泡 `reload` 重新订阅；5 次失败弹原生 MessageBox 并写 `data\logs\startup.log`。首次启动失败同样弹框后退出，不再只有 panic/日志。
 - **验证**：`npm run typecheck`、`npm run build`、`npm run tauri build -- --no-bundle`、`scripts/install-windows.ps1 -Launch` 通过；临时 4199 实例验证 Host 403、text/plain 415、evil Origin 403、Tauri Origin/SSE CORS 200、`demoMode` 部分保存保持 true；定时解析、本地重复展开、倒计时 clamp 均有临时脚本通过；安装版 `/api/health` 与 `/api/settings` 正常。**看门狗实测**：手动杀 sidecar 后 7 秒内新端口被拉起，主窗口 CDP URL 从 12221 自动导航到 3836；`startup.log` 记录 `sidecar restarted ... (attempt 1)`。**启动失败实测**：临时改名 `node.exe` 后启动出现“Persona Hub”错误 MessageBox，`startup.log` 记录 `本地服务启动失败：系统找不到指定的文件。`；恢复后正常。
+
+## A13. 用量与预算（2026-11-04）
+
+- 价格：DeepSeek Flash 官方价，缓存命中 0.02/0.04、未命中 1/2、输出 4/8 元每百万 tokens（错峰/峰时）；峰时按北京时间工作日 9–12、14–18 点判断，法定节假日未单独扣除（会标估算）。
+- 记录：流式请求带 `stream_options.include_usage`，有 `usage` 用实际值；没有（或中途停止）用 `estimateUsage` 按文本估算，写 `estimated=1`；非流式直接读响应 `usage`。
+- 预算：`dailyBudgetCny` 默认 2 元，设置 → 模型可改（0 = 不限制）。每次真实模型调用前查今日费用；聊天返回 SSE error，调试/记忆/磨合返回 429，本地功能不受影响。
+- API/UI：`GET /api/usage` 返回 `UsageSnapshot`；`UsageSettings` 在设置 → 模型显示今日/本月 tokens、缓存命中、调用次数、估算次数、预算/剩余；`usage_log` 在 `memory.sqlite`。
+- 验证：临时 4199 + 真实 Key，一次流式聊天记录 `input=1470/output=9`、`cost=0.003012`、`estimatedCalls=0`；插入 ¥2 fake 费用后聊天返回预算错误、剩余 0。图标为 2048×2048 透明 orb 生成的多尺寸 ICO/ICNS/PNG；便携包 39.6MB 已重打。
 
 ---
 

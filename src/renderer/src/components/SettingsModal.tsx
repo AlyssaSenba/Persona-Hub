@@ -6,6 +6,7 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { LearningSettings } from './LearningSettings';
 import { MemorySettings } from './MemorySettings';
 import { WeatherSettings } from './WeatherSettings';
+import { UsageSettings } from './UsageSettings';
 
 interface Props {
   settings: PublicSettings;
@@ -313,11 +314,30 @@ export function SettingsModal(props: Props) {
                   />
                   <span>演示模式（不调用真实模型）</span>
                 </label>
+                <label className="field">
+                  <span>每日模型预算（元，0 = 不限制）</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={form.dailyBudgetCny}
+                    onChange={(event) =>
+                      props.onFormChange({
+                        dailyBudgetCny: Math.max(
+                          0,
+                          Math.min(100, Number(event.target.value) || 0),
+                        ),
+                      })
+                    }
+                  />
+                </label>
                 <p className="hint">
                   {settings.keySource === 'env'
                     ? '当前使用 .env 里的 DEEPSEEK_API_KEY；改完 .env 下一次请求立即生效，不需要重启。'
                     : '没有 Key 也能看界面；要真实调性格，关掉演示模式并填入 Key，或把它写进 .env。'}
                 </p>
+                <UsageSettings />
               </section>
             ) : null}
 

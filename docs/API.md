@@ -19,6 +19,7 @@
 | 方法 | 路径 | `LabApi` 方法 | 请求 | 响应 |
 |---|---|---|---|---|
 | GET | `/api/settings` | `getSettings` | — | `PublicSettings` |
+| GET | `/api/usage` | `getUsage` | — | `UsageSnapshot`（今日/本月 tokens、估算费用、预算/剩余） |
 | GET | `/api/health` | — | — | `{ ok: true, pid }`（sidecar 就绪探测；无鉴权） |
 | POST | `/api/settings` | `saveSettings` | `SettingsSaveInput`（可含 `apiKey`） | `PublicSettings` |
 | POST | `/api/clear-key` | `clearApiKey` | — | `PublicSettings` |
@@ -87,7 +88,9 @@
 - `/api/preferences` 的 `theme` 字段保存亮/暗+主色；`POST /api/appearance` 只改主题、不重置城市/饭点。安装版 sidecar 端口每次随机，因此主题不能只靠 localStorage；启动时 Rust 会把 `theme` 注入 `window.__PERSONA_THEME__`，首屏直接用保存的主题。
 - 天气城市只由用户在设置里手动搜索选择；服务端不读 IP 或系统定位。未选城市时不请求天气。
 - `/api/weather/search` 对“海南陵水”这种省份+地名会先拆出“陵水”搜索；单次失败自动重试一次；成功结果写入 `data/cache/places.json`，同一地名下次直接命中缓存。
-- 演示模式（`demoMode` 为真或未配置 Key）由本地关键词回复，不访问网络。
+- 预算：每次真实 DeepSeek 调用前检查今日估算费用；达到 `dailyBudgetCny` 时聊天返回 SSE `error`（“今天的模型预算已用完…”），调试/记忆/磨合接口返回 429；本地时间、天气、专注、日程、日历、设置不受影响。用量写入 `usage_log`；流式接口没有 `usage` 时按文本估算并标记 `estimatedCalls`。
+- 价格按 DeepSeek Flash 官方峰谷价估算（缓存命中 0.02/0.04、未命中 1/2、输出 4/8 元每百万 tokens）；峰时为北京时间工作日 9–12、14–18 点，法定节假日未单独扣除，可能差一档。
+- 演示模式（`demoMode` 为真或未配置 Key）由本地关键词回复，不访问网络，也不计入用量。
 - 否则调用 DeepSeek `chat/completions`（`deepseek-flash`，`stream: true`，`thinking: disabled`，`max_tokens: 1200`，`temperature: 0.7`）。
 - 历史只取最近 20 条，过滤空消息、`proactive` 主动消息和以 `[错误]` 开头的消息；每条截断 4000 字。
 - 取消：`POST /api/cancel` 或客户端断开连接，都会中止上游请求，随后发送 `done`。
@@ -120,11 +123,22 @@ interface LabSettings {
   memoryEnabled: boolean;      // 记忆总开关；关闭后不抽取/不检索/不注入
   r18Enabled: boolean;         // R18 模式；默认 false，必须有 r18ConfirmedAt
   r18ConfirmedAt: string;      // 18+ 确认时间；空字符串表示未确认
+  dailyBudgetCny: number;      // 每日模型预算（元）；0 = 不限制
   activePatchIds: string[];
 }
 interface PublicSettings extends LabSettings {
   hasApiKey: boolean;
   keySource: 'env' | 'memory' | 'none';
+}
+interface UsageTotals {
+  calls: number; estimatedCalls: number;
+  inputTokens: number; outputTokens: number;
+  cacheHitTokens: number; cacheMissTokens: number;
+  costCny: number;
+}
+interface UsageSnapshot {
+  today: UsageTotals; month: UsageTotals;
+  budgetCny: number; remainingCny: number; serverNow: string;
 }
 // 运行时允许部分字段（缺省沿用当前值）；类型保持完整，避免前端表单到处可选。
 interface SettingsSaveInput extends LabSettings { apiKey?: string }
@@ -611,7 +625,7 @@ Agent 工具使用 JSON Schema；后端用 Zod 再校验。示例：
 | `RATE_LIMIT` | 限流 | 稍后再试 | 是 |
 | `NETWORK` | 网络失败 | 检查网络/代理 | 是 |
 | `TIMEOUT` | 超时 | 重试/简化请求 | 是 |
-| `BUDGET_EXCEEDED` | 超过每日上限 | 提高上限或明天再试；本地功能可用（**规划项，当前未实现计费**） | 否 |
+| `BUDGET_EXCEEDED` | 超过每日上限 | 提高上限或明天再试；本地功能可用（当前由 `/api/usage` + `dailyBudgetCny` 实现，聊天走 SSE error，其余接口 429） | 否 |
 | `VALIDATION` | 参数不合法 | 这是程序问题；记录日志 | 否 |
 | `TOOL_DENIED` | 工具被拒绝 | 用户拒绝/权限不足 | 否 |
 | `CONFIRM_REQUIRED` | 需要确认 | 弹确认框 | 是（确认后） |

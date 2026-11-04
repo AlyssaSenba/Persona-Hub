@@ -44,6 +44,7 @@ const DEFAULT_FORM: LabSettings = {
   memoryEnabled: true,
   r18Enabled: false,
   r18ConfirmedAt: '',
+  dailyBudgetCny: 2,
   activePatchIds: [],
 };
 
