@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -14,7 +14,9 @@ use tauri_plugin_autostart::ManagerExt;
 
 struct Sidecar(Mutex<Option<Child>>);
 struct AutostartItem(CheckMenuItem<tauri::Wry>);
-struct ApiBase(String);
+/// 主窗口/桌宠通过 API base 找本地 sidecar；sidecar 重启后端口会变，所以用 Mutex 可更新。
+struct ApiBase(Mutex<String>);
+static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 
 struct BubbleData {
     text: String,
@@ -68,7 +70,40 @@ const BUBBLE_EDGE_MARGIN: i32 = 12;
 
 #[tauri::command]
 fn api_base(state: tauri::State<'_, ApiBase>) -> String {
-    state.0.clone()
+    state
+        .0
+        .lock()
+        .map(|value| value.clone())
+        .unwrap_or_default()
+}
+
+fn show_error_dialog(message: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+        let text: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+        let title: Vec<u16> = "Persona Hub".encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: both strings are NUL-terminated and live for the duration of the call.
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        eprintln!("Persona Hub: {message}");
+    }
+}
+
+fn append_log(data_dir: &Path, message: &str) {
+    let logs = data_dir.join("logs");
+    let _ = std::fs::create_dir_all(&logs);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("startup.log"))
+    {
+        let _ = writeln!(file, "{message}");
+    }
 }
 
 fn main_window_visible(app: &tauri::AppHandle) -> bool {
@@ -309,7 +344,10 @@ fn wait_for_health(port: u16, child: &mut Child, timeout: Duration) -> bool {
 }
 
 /// 启动打包进 resources 的 Node sidecar；数据目录由 Tauri 传入，源文件不被修改。
-fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn std::error::Error>> {
+fn spawn_sidecar(
+    app: &tauri::AppHandle,
+    data_dir: &Path,
+) -> Result<(Child, String), Box<dyn std::error::Error>> {
     let app_dir = app.path().resource_dir()?.join("app");
     let persona = data_dir.join("persona.md");
     if !persona.exists() {
@@ -370,8 +408,98 @@ fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn st
         return Err("sidecar did not start within 20s; see data/logs/sidecar.log".into());
     }
 
+    Ok((child, format!("http://127.0.0.1:{port}")))
+}
+
+fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn std::error::Error>> {
+    let (child, url) = spawn_sidecar(app.handle(), data_dir)?;
     app.manage(Sidecar(Mutex::new(Some(child))));
-    Ok(format!("http://127.0.0.1:{port}"))
+    Ok(url)
+}
+
+/// sidecar 崩溃后重新拉起：更新 ApiBase、主窗口导航到新端口、桌宠/气泡重载以重新订阅。
+fn restart_sidecar(
+    app: &tauri::AppHandle,
+    data_dir: &Path,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let (child, url) = spawn_sidecar(app, data_dir)?;
+    if let Some(sidecar) = app.try_state::<Sidecar>() {
+        if let Ok(mut slot) = sidecar.0.lock() {
+            *slot = Some(child);
+        }
+    }
+    if let Some(api) = app.try_state::<ApiBase>() {
+        if let Ok(mut value) = api.0.lock() {
+            *value = url.clone();
+        }
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        if let Ok(parsed) = url.parse::<tauri::Url>() {
+            let _ = main.navigate(parsed);
+        }
+    }
+    // 桌宠的 EventSource 只认启动时拿到的 api_base；重载后重新 invoke。
+    if let Some(pet) = app.get_webview_window("pet") {
+        let _ = pet.reload();
+    }
+    if let Some(bubble) = app.get_webview_window("bubble") {
+        let _ = bubble.reload();
+    }
+    Ok(url)
+}
+
+fn watch_sidecar(app: tauri::AppHandle, data_dir: PathBuf) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            if SHUTTING_DOWN.load(Ordering::SeqCst) {
+                return;
+            }
+            let exited = app
+                .try_state::<Sidecar>()
+                .and_then(|state| {
+                    state
+                        .0
+                        .lock()
+                        .ok()
+                        .map(|mut slot| matches!(slot.as_mut().map(|child| child.try_wait()), Some(Ok(Some(_)))))
+                })
+                .unwrap_or(false);
+            if !exited {
+                continue;
+            }
+            append_log(&data_dir, "sidecar exited; restarting");
+            let mut delay = 1u64;
+            let mut restarted = false;
+            for attempt in 1..=5 {
+                if SHUTTING_DOWN.load(Ordering::SeqCst) {
+                    return;
+                }
+                match restart_sidecar(&app, &data_dir) {
+                    Ok(url) => {
+                        append_log(&data_dir, &format!("sidecar restarted at {url} (attempt {attempt})"));
+                        restarted = true;
+                        break;
+                    }
+                    Err(error) => {
+                        append_log(
+                            &data_dir,
+                            &format!("sidecar restart attempt {attempt} failed: {error}"),
+                        );
+                        std::thread::sleep(Duration::from_secs(delay));
+                        delay = (delay * 2).min(16);
+                    }
+                }
+            }
+            if !restarted {
+                append_log(&data_dir, "sidecar restart failed after 5 attempts");
+                show_error_dialog(
+                    "本地服务多次重启失败。请退出 Persona Hub 后重新打开；详情见 data\\logs\\startup.log 和 sidecar.log。",
+                );
+                return;
+            }
+        }
+    });
 }
 
 #[tauri::command]
@@ -532,15 +660,28 @@ pub fn run() {
                 let _ = app.autolaunch().enable();
                 true
             };
-            let background = std::env::args().any(|arg| arg == "--autostart");
+            let background = std::env::args_os().any(|arg| arg == std::ffi::OsStr::new("--autostart"));
 
             let url = if cfg!(debug_assertions) {
                 "http://127.0.0.1:4173".to_string()
             } else {
-                start_sidecar(app, &data_dir)?
+                match start_sidecar(app, &data_dir) {
+                    Ok(url) => url,
+                    Err(error) => {
+                        let message = format!(
+                            "本地服务启动失败：{error}\n\n请查看 {} 和 sidecar.log。",
+                            data_dir.join("logs").join("startup.log").display()
+                        );
+                        append_log(&data_dir, &message);
+                        show_error_dialog(&message);
+                        std::process::exit(1);
+                    }
+                }
             };
-            let url: tauri::Url = url.parse()?;
-            app.manage(ApiBase(url.to_string().trim_end_matches('/').to_string()));
+            let start_url: tauri::Url = url.parse()?;
+            app.manage(ApiBase(Mutex::new(
+                start_url.to_string().trim_end_matches('/').to_string(),
+            )));
 
             let theme_script = std::fs::read_to_string(
                 data_dir.join("config").join("preferences.json"),
@@ -565,7 +706,7 @@ pub fn run() {
             .unwrap_or_default();
 
             let main_icon = Image::from_bytes(include_bytes!("../icons/pet.png"))?;
-            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
+            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(start_url.clone()))
                 .title("Persona Hub")
                 .icon(main_icon)?
                 .inner_size(1100.0, 760.0)
@@ -659,12 +800,17 @@ pub fn run() {
                 eprintln!("tray setup failed: {error}");
             }
 
+            if !cfg!(debug_assertions) {
+                watch_sidecar(app.handle().clone(), data_dir.clone());
+            }
+
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             if let RunEvent::Exit = event {
+                SHUTTING_DOWN.store(true, Ordering::SeqCst);
                 if let Some(sidecar) = app_handle.try_state::<Sidecar>() {
                     if let Ok(mut child) = sidecar.0.lock() {
                         if let Some(mut child) = child.take() {
