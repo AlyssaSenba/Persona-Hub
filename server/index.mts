@@ -63,7 +63,7 @@ import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { UsageStore } from './usage-store.ts';
-import { estimateUsage, normalizeUsage } from './usage.ts';
+import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -93,10 +93,8 @@ const memoryStore = new MemoryStore(DATA_DIR);
 const usageStore = new UsageStore(memoryStore);
 const memoryEnabled = (): boolean => loadSettings().memoryEnabled;
 const dailyBudgetCny = (): number => loadSettings().dailyBudgetCny;
-const budgetBlocked = (): boolean => {
-  const budget = dailyBudgetCny();
-  return budget > 0 && usageStore.todayCostCny() >= budget;
-};
+const budgetBlocked = (): boolean =>
+  budgetState(usageStore.todayCostCny(), dailyBudgetCny()).blocked;
 function budgetError(): Error {
   const budget = dailyBudgetCny();
   return new Error(
@@ -109,14 +107,15 @@ function maybeWarnBudget(): void {
   const budget = dailyBudgetCny();
   if (budget <= 0) return;
   const cost = usageStore.todayCostCny();
-  if (cost < budget * 0.8) return;
+  const state = budgetState(cost, budget);
+  if (!state.warn) return;
   const day = new Date().toDateString();
   if (budgetWarnedDay === day) return;
   budgetWarnedDay = day;
   try {
     proactiveStore.append(
       'system',
-      `今天的模型预算已用 ${Math.round((cost / budget) * 100)}%（¥${cost.toFixed(2)} / ¥${budget.toFixed(2)}）。还能继续用，接近上限时会停止模型调用。`,
+      `今天的模型预算已用 ${Math.round(state.percent)}%（¥${cost.toFixed(2)} / ¥${budget.toFixed(2)}）。还能继续用，接近上限时会停止模型调用。`,
     );
   } catch {
     // 提醒失败不影响调用。

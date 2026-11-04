@@ -29,6 +29,32 @@ export function isPeak(now = new Date()): boolean {
   return (hour >= 9 && hour < 12) || (hour >= 14 && hour < 18);
 }
 
+export interface BudgetState {
+  /** 今日费用占预算的百分比；预算为 0 时为 0。 */
+  percent: number;
+  /** 是否到 80%，应该发一次提醒。 */
+  warn: boolean;
+  /** 是否到 100%，应该停止模型调用。 */
+  blocked: boolean;
+  remaining: number;
+}
+
+/** 预算是“本地日界内的估算费用”规则，抽出来方便测试 80%/100% 边界。 */
+export function budgetState(costCny: number, budgetCny: number): BudgetState {
+  const cost = Number.isFinite(costCny) && costCny > 0 ? costCny : 0;
+  const budget = Number.isFinite(budgetCny) && budgetCny > 0 ? budgetCny : 0;
+  if (budget <= 0) {
+    return { percent: 0, warn: false, blocked: false, remaining: 0 };
+  }
+  const ratio = cost / budget;
+  return {
+    percent: ratio * 100,
+    warn: ratio >= 0.8,
+    blocked: ratio >= 1,
+    remaining: Math.max(0, budget - cost),
+  };
+}
+
 export function priceFor(now = new Date()): {
   hit: number;
   miss: number;

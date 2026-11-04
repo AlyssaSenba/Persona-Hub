@@ -660,9 +660,9 @@
 - 理由：系统通知需要额外权限/平台分支，且用户明确要桌宠通知；单个气泡会覆盖前一条，专注计时又需要常驻，所以用“一个窗口、多个气泡”的栈最稳；数据备份/导出/清空是用户真实数据的安全底线。
 - 后果：气泡最多 1 条专注 + 2 条消息，长文本按 160px 裁切；主窗口恢复后专注气泡自动收起；备份不含 Key，恢复需手工；`/api/open-data` 会打开资源管理器。桌宠页面每秒请求一次本地 `/api/focus`，开销可忽略；sidecar 重启时桌宠页会 reload。
 
-## D082 自动化测试（35 条）
+## D082 自动化测试（39 条）
 
 - 状态：accepted（2026-11-04）
-- 决定：用 Node 24 自带 `node:test` + `--experimental-strip-types`，不引入 Jest/Vitest；`npm test` 跑 35 条：22 条单元（定时/峰谷价/usage 归一化）+ 5 条日历（全天半开区间/每周/每月 31 日/截止日/本地日期）+ 8 条 HTTP 集成（Host/Origin/Content-Type/路径穿越/导出无 Key/备份无 `.env`/预算拦截）。
+- 决定：用 Node 24 自带 `node:test` + `--experimental-strip-types`，不引入 Jest/Vitest；`npm test` 跑 39 条：26 条单元（定时/峰谷价/usage 归一化/80%/100% 预算）+ 5 条日历（全天半开区间/每周/每月 31 日/截止日/本地日期）+ 8 条 HTTP 集成（Host/Origin/Content-Type/路径穿越/导出无 Key/备份无 `.env`/预算拦截）。
 - 理由：最近几轮修的都是日期/时区/预算/API 边界问题，手动点一次正常、换输入就坏；测试应长期留在仓库，而不是每次临时开 4199 实例。
-- 后果：HTTP 测试 spawn 临时 sidecar，使用临时 `PERSONA_DATA_DIR` 和假 key，不读真实聊天/记忆/Key、不调模型；测试文件也进 `tsc --noEmit`。以后改定时/重复/预算/安全边界先跑 `npm test`。
+- 后果：HTTP 测试 spawn 临时 sidecar，使用临时 `PERSONA_DATA_DIR` 和假 key，不读真实聊天/记忆/Key、不调模型；测试文件也进 `tsc --noEmit`。`.github/workflows/test.yml` 在 push/PR 跑 `npm ci`/typecheck/test；不跑 Tauri E2E。以后改定时/重复/预算/安全边界先跑 `npm test`。
