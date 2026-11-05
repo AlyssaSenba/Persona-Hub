@@ -540,9 +540,9 @@ export function LanguageRoom({ onNotice }: Props) {
             <div className="lang-card-top">
               <span className={`lang-badge is-${current.state}`}>
                 {activeGroup
-                  ? activeGroup.label
+                  ? `${activeGroup.label} · ${STATE_LABEL[current.state]}`
                   : current.groupNo
-                    ? groupLabel(current.groupNo)
+                    ? `${groupLabel(current.groupNo)} · ${STATE_LABEL[current.state]}`
                     : STATE_LABEL[current.state]}
               </span>
               <span className="muted">
