@@ -821,6 +821,89 @@ test('行动账本：完成/改期/删除任务与改/删单次日程都在确�
   );
 });
 
+test('外语：设置、队列、复习、导入与删除', async () => {
+  async function post(pathname: string, body: unknown) {
+    return fetch(`http://127.0.0.1:${port}${pathname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+  async function get<T>(pathname: string): Promise<T> {
+    return (await (await fetch(`http://127.0.0.1:${port}${pathname}`)).json()) as T;
+  }
+
+  const initial = await get<{
+    settings: { configured: boolean; deck: string };
+    decks: Array<{ id: string }>;
+    stats: { newCount: number };
+  }>('/api/language');
+  assert.equal(initial.settings.configured, false);
+  assert.equal(initial.decks.length, 2);
+  assert.equal(initial.stats.newCount, 20);
+
+  const saved = await post('/api/language/settings', {
+    deck: 'daily',
+    dailyNew: 3,
+    dailyReview: 5,
+    showPhonetic: true,
+    configured: true,
+  });
+  assert.equal(saved.status, 200);
+  const savedBody = (await saved.json()) as {
+    settings: { configured: boolean; deck: string };
+    stats: { newCount: number };
+  };
+  assert.equal(savedBody.settings.configured, true);
+  assert.equal(savedBody.settings.deck, 'daily');
+  assert.equal(savedBody.stats.newCount, 32);
+
+  const queue = await get<{ cards: Array<{ id: string; state: string }> }>('/api/language/queue');
+  assert.equal(queue.cards.length, 3);
+  assert.equal(queue.cards[0].state, 'new');
+  const cardId = queue.cards[0].id;
+
+  const review = await post('/api/language/review', { cardId, rating: 3 });
+  assert.equal(review.status, 200);
+  const reviewBody = (await review.json()) as {
+    card: { state: string };
+    stats: { todayNew: number; learnedCount: number };
+  };
+  assert.equal(reviewBody.card.state, 'review');
+  assert.equal(reviewBody.stats.todayNew, 1);
+  assert.equal(reviewBody.stats.learnedCount, 1);
+
+  const badRating = await post('/api/language/review', { cardId, rating: 9 });
+  assert.equal(badRating.status, 400);
+
+  const added = await post('/api/language/add', { lemma: 'hello', meaning: '你好' });
+  assert.equal(added.status, 200);
+  const duplicate = await post('/api/language/add', { lemma: 'hello', meaning: '你好' });
+  assert.equal(duplicate.status, 400);
+
+  const imported = await post('/api/language/import', {
+    words: [
+      { lemma: 'Hello', meaning: '喂' },
+      { lemma: 'world', meaning: '世界' },
+    ],
+  });
+  assert.equal(imported.status, 200);
+  const importedBody = (await imported.json()) as { added: number; skipped: number };
+  assert.equal(importedBody.added, 1);
+  assert.equal(importedBody.skipped, 1);
+
+  const found = await get<{ cards: Array<{ id: string; lemma: string }> }>(
+    '/api/language/cards?query=hello',
+  );
+  const hello = found.cards.find((item) => item.lemma === 'hello');
+  assert.ok(hello);
+
+  const removed = await post('/api/language/delete', { id: hello.id });
+  assert.equal(removed.status, 200);
+  const after = await get<{ cards: unknown[] }>('/api/language/cards?query=hello');
+  assert.equal(after.cards.length, 0);
+});
+
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {
   // 先关掉演示模式，否则聊天走本地演示、不会检查真实预算。
   const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {

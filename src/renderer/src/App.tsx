@@ -22,11 +22,12 @@ import { CompareModal } from './components/CompareModal';
 import { FocusRoom } from './components/FocusRoom';
 import { CalendarRoom } from './components/CalendarRoom';
 import { NotesRoom } from './components/NotesRoom';
+import { LanguageRoom } from './components/LanguageRoom';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { ActionPanel } from './components/ActionPanel';
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
-type View = 'chat' | 'focus' | 'schedule' | 'notes';
+type View = 'chat' | 'focus' | 'language' | 'schedule' | 'notes';
 
 /** 开发预览：?onboarding=1 / ?onboarding=preview 只强制显示，不写状态；关掉/刷新恢复。 */
 const ONBOARDING_PREVIEW = (() => {
@@ -485,6 +486,12 @@ export default function App() {
     if (text === '开始专注') {
       setView('focus');
       setNotice('打开专注。');
+      return true;
+    }
+
+    if (text === '背单词' || text === '英语') {
+      setView('language');
+      setNotice('打开英语练习。');
       return true;
     }
 
@@ -973,7 +980,7 @@ export default function App() {
       <aside className="sidebar">
         <div>
           <div className="brand">Persona Hub</div>
-          <div className="brand-sub">聊天 · 专注 · 日程 · 随记</div>
+          <div className="brand-sub">聊天 · 专注 · 英语 · 日程 · 随记</div>
         </div>
 
         <nav className="room-nav" aria-label="房间">
@@ -994,6 +1001,15 @@ export default function App() {
           >
             <span>专注</span>
             <small>计时</small>
+          </button>
+          <button
+            type="button"
+            className={view === 'language' ? 'active' : ''}
+            onClick={() => setView('language')}
+            aria-current={view === 'language' ? 'page' : undefined}
+          >
+            <span>英语</span>
+            <small>词汇</small>
           </button>
           <button
             type="button"
@@ -1074,18 +1090,22 @@ export default function App() {
                 ? `${settings?.aiName || '未命名'} · 对话`
                 : view === 'focus'
                   ? '专注'
-                  : view === 'notes'
-                    ? '随记'
-                    : '日程'}
+                  : view === 'language'
+                    ? '英语练习'
+                    : view === 'notes'
+                      ? '随记'
+                      : '日程'}
             </h1>
             <p>
               {view === 'chat'
-                ? '聊天是主页面；专注和日程是同一个他的房间。'
+                ? '聊天是主页面；专注、英语和日程是同一个他的房间。'
                 : view === 'focus'
                   ? '计时、绑定任务；结束后只提醒，不替你完成任务。'
-                  : view === 'notes'
-                    ? '只属于你的本子；写完再决定要不要让 AI 看见。'
-                    : '日历、任务和到点提醒；聊天里不能静默建日程。'}
+                  : view === 'language'
+                    ? '先复习到期的词，再补新词；聊天里会知道你今天的进度。'
+                    : view === 'notes'
+                      ? '只属于你的本子；写完再决定要不要让 AI 看见。'
+                      : '日历、任务和到点提醒；聊天里不能静默建日程。'}
             </p>
           </div>
           <div className="topbar-right">
@@ -1273,6 +1293,8 @@ export default function App() {
           <NotesRoom onNotice={setNotice} />
         ) : view === 'focus' ? (
           <FocusRoom onNotice={setNotice} />
+        ) : view === 'language' ? (
+          <LanguageRoom onNotice={setNotice} />
         ) : (
           <CalendarRoom onNotice={setNotice} />
         )}

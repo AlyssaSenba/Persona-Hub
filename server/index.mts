@@ -37,6 +37,9 @@ import {
   type MemoryContextInput,
   type TaskCreateInput,
   type TaskUpdateInput,
+  type LanguageAddInput,
+  type LanguageRating,
+  type LanguageSettings,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
@@ -76,6 +79,7 @@ import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
 import { NoteStore } from './note-store.ts';
+import { LanguageStore } from './language-store.ts';
 import { notePromptLines } from './notes.ts';
 import { ActionStore } from './action-store.ts';
 import {
@@ -160,6 +164,7 @@ const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const cycleStore = new CycleStore(memoryStore);
 const noteStore = new NoteStore(memoryStore);
+const languageStore = new LanguageStore(memoryStore, CONFIG_DIR);
 const actionStore = new ActionStore(memoryStore);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
@@ -1172,6 +1177,10 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
     calendar: calendarStore.list(rangeStart, rangeEnd),
     cycle: cycleSnapshot(),
     notes: noteSnapshot(),
+    language: {
+      settings: languageStore.settings(),
+      cards: languageStore.listCards(),
+    },
     actions: actionSnapshot(100),
     learning: learningStore.snapshot(),
     usage: usageStore.snapshot(dailyBudgetCny()),
@@ -1323,6 +1332,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
         ...calendarStore.summaryLines(),
         ...scheduleStore.summaryLines(),
         ...focusStore.summaryLines(),
+        ...languageStore.summaryLines(),
         ...cyclePromptLines(settings, cycleStore.list()),
       ];
       // 只从 visible() 里挑；隐藏随记连候选都不参与。
@@ -1945,6 +1955,79 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     try {
       noteStore.remove(id);
       json(res, 200, noteSnapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/language') {
+    json(res, 200, languageStore.snapshot());
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/settings') {
+    const input = (await readBody(req)) as LanguageSettings;
+    try {
+      languageStore.saveSettings({ ...input, configured: true });
+      json(res, 200, languageStore.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/queue') {
+    const now = new Date();
+    json(res, 200, {
+      cards: languageStore.queue(now),
+      stats: languageStore.stats(now),
+      serverNow: now.toISOString(),
+    });
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/review') {
+    const input = (await readBody(req)) as { cardId?: unknown; rating?: unknown };
+    try {
+      const rating = Number(input.rating) as LanguageRating;
+      json(res, 200, languageStore.review(String(input.cardId ?? ''), rating));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/add') {
+    const input = (await readBody(req)) as LanguageAddInput;
+    try {
+      languageStore.addWord(input);
+      json(res, 200, languageStore.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/import') {
+    const input = (await readBody(req)) as { words?: unknown };
+    try {
+      const result = languageStore.importWords(input.words);
+      json(res, 200, { ...result, snapshot: languageStore.snapshot() });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/cards') {
+    const query = url.searchParams.get('query') ?? '';
+    json(res, 200, { cards: languageStore.listCards(query), serverNow: new Date().toISOString() });
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/delete') {
+    const input = (await readBody(req)) as { id?: unknown };
+    const id = String(input.id ?? '');
+    if (!id) {
+      json(res, 400, { error: '缺少词卡 id。' });
+      return;
+    }
+    try {
+      languageStore.removeCard(id);
+      json(res, 200, languageStore.snapshot());
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }

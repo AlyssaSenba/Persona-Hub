@@ -28,6 +28,15 @@ import type {
   FocusSnapshot,
   FocusStartInput,
   LabApi,
+  LanguageAddInput,
+  LanguageCardsResponse,
+  LanguageImportInput,
+  LanguageImportResult,
+  LanguageQueue,
+  LanguageRating,
+  LanguageReviewResult,
+  LanguageSettings,
+  LanguageSnapshot,
   LearningConsolidateResult,
   LearningSnapshot,
   MemoryContextInput,
@@ -351,6 +360,37 @@ export function createWebLab(): LabApi {
       request<FocusFinishResult>('/api/focus/finish', {
         method: 'POST',
         body: JSON.stringify(input),
+      }),
+    getLanguage: () => request<LanguageSnapshot>('/api/language'),
+    saveLanguageSettings: (input: LanguageSettings) =>
+      request<LanguageSnapshot>('/api/language/settings', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getLanguageQueue: () => request<LanguageQueue>('/api/language/queue'),
+    reviewLanguageCard: (input: { cardId: string; rating: LanguageRating }) =>
+      request<LanguageReviewResult>('/api/language/review', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    addLanguageWord: (input: LanguageAddInput) =>
+      request<LanguageSnapshot>('/api/language/add', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    importLanguageWords: (input: LanguageImportInput) =>
+      request<LanguageImportResult>('/api/language/import', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getLanguageCards: (query = '') =>
+      request<LanguageCardsResponse>(
+        `/api/language/cards${query ? `?query=${encodeURIComponent(query)}` : ''}`,
+      ),
+    deleteLanguageCard: (id: string) =>
+      request<LanguageSnapshot>('/api/language/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
       }),
     getSchedule: () => request<ScheduleSnapshot>('/api/schedule'),
     createTask: (input: TaskCreateInput) =>

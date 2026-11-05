@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（99 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（111 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/英语词汇（FSRS/词库/导入）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -280,7 +280,9 @@ out/                       构建产物（git 忽略）
 - `tests/onboarding.test.mts`：`onboardingVersion` 归一化（0–99）；空设置从 0 开始、已有设置的老用户迁移为 1；只有 0 或强制才显示，版本升到 2 也不会强制重看。
 - `tests/actions.test.mts`：`normalizeToolCall` 的任务/日程/记忆参数、日期时间规范化、记忆关闭/R18 关闭/敏感内容拒绝、未知工具/非法 JSON；完成/改期/删除/改日程的唯一匹配、简称匹配、找不到/重名/已完成、重复日程 3 种 scope 的 payload 与预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败、全天保留天数、旧值→新值预览；工具定义按记忆开关增删；账本行不回声记忆正文。
 - `tests/action-store.test.mts`：行动账本提议/列表/确认/取消/失败留痕；新 kind（完成/改期/删除/改日程）的提议/确认/回读；重复处理拒绝；最多保留 200 条。
-- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、首次引导（新数据从 0 开始、完成置 1、重置回 0 且保留其他设置）、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）、行动账本（确认后建任务/记忆、取消不执行、重复确认拒绝；确认后改期写 `dueAt`、完成写 `status=done`、提议后任务被完成则 400 failed、改单次日程写新时间、删除任务/日程后消失、取消删除不删、重复日程缺 scope 400、仅这一次只改一期、此后所有截断系列）。
+- `tests/language-srs.test.mts`：FSRS-5 新卡（忘记 10 分钟、模糊/正确 ≥1 天）、复习（正确拉长间隔、忘记降级 + lapse）、可提取性随时间下降/评分越差难度越高、间隔上下限与未来时间不漏算负天。
+- `tests/language-store.test.mts`：默认设置与保存后灌词表、到期/新词队列与每日上限、复习写入状态与今日计数、导入去重（忽略大小写）/缺字段跳过、删除词卡保留历史、连续天数与正确率（按本地日）、提示词摘要只在配置后出现。
+- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、首次引导（新数据从 0 开始、完成置 1、重置回 0 且保留其他设置）、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）、行动账本（确认后建任务/记忆、取消不执行、重复确认拒绝；确认后改期写 `dueAt`、完成写 `status=done`、提议后任务被完成则 400 failed、改单次日程写新时间、删除任务/日程后消失、取消删除不删、重复日程缺 scope 400、仅这一次只改一期、此后所有截断系列）、英语（设置/队列/复习/非法评分/加词重复/导入去重/搜索/删除）。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
 - 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身已就绪，但尚未在正常桌面会话跑通，不能算已验证。**
 - CI：`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + `npm run typecheck` + `npm test`；不跑 Tauri/E2E（需要 WebView2/桌面环境）。
@@ -396,6 +398,19 @@ out/                       构建产物（git 忽略）
 - 提示词：`calendarStore.summaryLines/contextLine` 给今天的事件加“（每天/每周/每月）”标记，模型才知道该问范围；能力边界和【行动账本】段要求“没说清就先问，不要默认拆系列”。
 - 验证：`tests/actions.test.mts` 13 条（新增重复日程 3 种 scope 的 payload/预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败；删除 3 种 scope）；HTTP 集成补“仅这一次改时间只影响 12/02、此后所有从 12/09 截断、整个系列按位移改时间且 12/03 锚点不变、缺 scope 400”；`npm test` 99 条全过，typecheck/build 通过。
 - 边界：不做“自定义重复规则/跳过某次”的新语法；`occurrenceDate` 只精确到天，同一天多次需要 eventId/时间（会失败卡）；不改经期虚拟事件和任务投影。
+
+## A26. 英语词汇练习（外语首版，2026-11-05）
+
+- 目标：先做一个能每天用的最小闭环——词表 → 到期队列 → 三档评分 → FSRS 排下一次 → 统计；不做阅读/写作/听力/口语，也不做日语入口。
+- 数据：`memory.sqlite` 的 `language_cards`（单卡即一个单词；FSRS 状态 `state/stability/difficulty/due_at/reps/lapses/last_review_at` + 音标/释义/例句/tags/source）和 `language_reviews`（每次评分、复习前状态、elapsed/scheduled days、时间）。**PRD 规划里的 `words`/`cards` 两表拆分为多卡一词，首版用一张 `language_cards`（一词一卡）**；`language_goals`/`word_packs` 先由 `config/language.json` 与内置词表代替。`(language, lower(lemma))` 唯一索引做去重（不区分大小写）。
+- 词表：`server/language-decks.ts` 内置“英语四级 20 词 / 日常高频 12 词”小样；完整雅思/四级/JLPT 词表走导入（`POST /api/language/import`，每行 `单词, 释义, 音标, 例句`，最多 2000 条，重复/缺释义跳过）。不内置大词库，也不做离线词典（D024/D025）。
+- 调度：`server/language-srs.ts` 用 FSRS-5 默认参数（19 个权重）计算 `S/D/R`，目标保持率 90%；**新卡/重学的“忘记”固定 10 分钟后再出现**，模糊/正确按 FSRS 间隔（≥1 天，≤36500 天）。`now` 由服务端传入，前端传不了时间，改系统时间不会刷分；复习历史以数据库为准。
+- 每日上限：`dailyNew`（0–50）和 `dailyReview`（0–200）分别按“今天新卡复习数/今天复习卡数”计算剩余额度；队列先到期复习卡（按 due 升序），再补新词。
+- 统计：待复习/新词/已学/今日学习/连续天数（按本地日期，今天没复习时从昨天算）/最近 30 天正确率（评分≥2 算正确）/总复习次数。
+- 提示词：`languageStore.summaryLines()` 注入“英语：今天复习了 X 个；还有 Y 个到期；连续 Z 天”，未配置且没有词卡时不注入，避免每轮播报空词库；不做主动提醒。
+- UI：左侧“英语”房间（`LanguageRoom`）——首次进入是“先设一下”（词表/每日上限/保存并开始），之后是复习卡（单词、音标、显示答案、忘记/模糊/正确）；右栏设置、加词、按行导入、词库搜索与删除；统计条在顶部。
+- 验证：`tests/language-srs.test.mts` 4 条 + `tests/language-store.test.mts` 7 条 + HTTP 集成 1 条；`npm test` 111 条全过、typecheck/build 通过；headless Edge + CDP 实测“英语 → 保存并开始 → 显示答案 → 正确”后队列从 1/8 前进到 2/8、新词 20→19、连续 1 天、正确率 100%，截图确认房间布局/卡片/右栏可读。
+- 边界：一词一卡；不接记忆层（不生成记忆卡片、不进 `memory_events`，只在提示词里给今日进度）；不覆盖日语/阅读/写作/聊天纠错；删除词卡保留 `language_reviews`（统计不清零，卡删了也算历史）。下一版再把这些补上（见 STATUS 第 4 节）。
 
 ---
 
