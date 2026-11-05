@@ -149,7 +149,7 @@ interface MemoryContextPack {
 
 - 已做：namespace 字段、M0 迁移、`memory_events` outbox、worker、manifest、`MemoryClient`、demo 模块、`contextPack`、设置页“验证模块接入”；专注/日程/日历三个真实模块（`focus.completed`/`task.completed`/`calendar.event.*` + `contextPack.moduleState`）。
 - 已验证：demo 事件 → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；global/core、global/profile、rooms/focus、private/counseling 不串房；M0 SQLite 自动补 7 列；安装版已重装且已有卡片保留；专注/任务/日历完成或重要 → candidate；calendar contextPack 可见、chat 不可见。
-- 未做：外语/咨询/技能/游戏模块、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺；日程导入/条件任务、日历拖拽/单次例外/CSV 仍待做。
+- 未做：外语/咨询/技能/游戏模块、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺；日程导入/条件任务仍待做。日历拖拽/单次例外/CSV 已做（2026-11-05）。
 
 ## 12. 接下来（按优先级）
 

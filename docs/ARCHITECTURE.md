@@ -124,7 +124,7 @@ out/                       构建产物（git 忽略）
 - 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；二选一时还有 `alternativeReply` + `preference`；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 已排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
 - 聊天记录：`chat.json`（普通 user/assistant 消息，最多 200 条，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。它只是“刷新后还在”，不是长期记忆。
 - 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。
-- 专注/日程/日历/经期/随记/行动状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`cycle_periods`、`notes`、`action_log`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历/经期/随记/行动记录。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
+- 专注/日程/日历/经期/随记/行动状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历/经期/随记/行动记录。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
 - 用量：`usage_log` 记录每次 DeepSeek 调用的 `kind/model/input_tokens/output_tokens/cache_hit_tokens/cache_miss_tokens/cost_cny/estimated/created_at`；与 `memory.sqlite` 同库，删库会一起丢。今日/本月统计按本机本地日界。
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（84 条：定时/重复/预算/5MB 413/气泡页/经期中位数与历史/随记/首次引导/行动账本/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（88 条：定时/重复/预算/5MB 413/气泡页/经期中位数与历史/随记/首次引导/行动账本/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -230,13 +230,13 @@ out/                       构建产物（git 忽略）
 
 - 技术：FullCalendar v6.1.22 React（MIT 标准版，React 19 peer 兼容）+ `chinese-days`；重复展开在服务端用**本地日期**算法，不再依赖 `rrule`（避免本地 00:30 的每周/每月事件被 UTC 序列化错一天）。v7 的 hashed CSS/class-name props 会迫使主题重写，不采用。
 - 视图：月/周/日/列表；月视图单月网格、周一开头；三档密度；右侧当天详情/编辑；分类固定 5 类、颜色可改。
-- 数据：`calendar_events`（start/end/all_day/category/status/important/recurrence/rrule/recurrence_until/remind_start/remind_before）、`calendar_categories`、`calendar_reminder_log`。`rrule` 列保留给旧数据/导出，展开由 `recurrence + recurrence_until + start_at` 在本地时间做，最多 500 条/次；一期只支持整条系列，单次例外留二期。
+- 数据：`calendar_events`（start/end/all_day/category/status/important/recurrence/rrule/recurrence_until/remind_start/remind_before）、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`（单次例外：master_id + 原始 occurrence_start，override/cancel）。`rrule` 列保留给旧数据/导出，展开由 `recurrence + recurrence_until + start_at` 在本地时间做，最多 500 条/次；支持“仅此次/此后所有/全部”。
 - 全天事件用日期半开区间过滤（不用中午 12:00 的毫秒），避免前一天的全天事件漏进今天的窗口/摘要。
 - 中国日历：前端 `dayCellContent` 用 `chinese-days` 注入农历/节气/节假日/休班/大节；过滤逐日民俗噪声。
 - 任务：`tasks` 按 `dueAt` 投影成只读日历条目，任务 CRUD 仍走 `/api/schedule/*`；右侧可编辑任务。
 - 提醒：20 秒 tick 扫描未来 2 天，开始 + 提前 N 分钟，10 分钟补发窗口，写 `reminder` 主动消息；全天按 09:00。
 - 记忆：新增 `calendar` manifest；完成/重要/纪念日写 `calendar.event.completed`/`calendar.event.important`，worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
-- 边界：拖拽/缩放、单次例外/此后所有、CSV、系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
+- 边界：拖拽/缩放、单次例外/此后所有、CSV 已做；系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
 
 ## A12. 2026-11-04 修复与验证
 
@@ -271,7 +271,7 @@ out/                       构建产物（git 忽略）
 - `tests/usage.test.mts`：峰时/错峰、缓存命中/未命中/输出单价、`normalizeUsage`、`estimateUsage`、80%/100% 预算边界。
 - `tests/budget-alert.test.mts`：本地日界；79.5% 不提醒、80% 提醒；spawn 临时 sidecar 插入 ¥1.7 费用后 `/api/usage` 只发一条 `system` 提醒，同一天再查/重启 sidecar 都不重复。
 - `tests/scheduled.test.mts`：30 分钟/1 小时 30 分/明天 8 点/周五 15 点/下周二 9 点；拒绝每天/每周；取消订票不误判；无时间文本返回 null。
-- `tests/calendar.test.mts`：临时 `MemoryStore` + 假 `MemoryClient`；全天半开区间、每周 1/31→2/7/14/21/28、每月 31 日跳过 2 月、`recurrenceUntil`、定时事件本地日期。
+- `tests/calendar.test.mts`：临时 `MemoryStore` + 假 `MemoryClient`；全天半开区间、每周 1/31→2/7/14/21/28、每月 31 日跳过 2 月、`recurrenceUntil`、定时事件本地日期；单次例外只改/删一次、此后所有截断+新系列、有未来例外时拒绝拆分、全部删除。
 - `tests/bubble-ui.test.mts`：用 `node:vm` + 轻量假 DOM 直接跑 `src/pet/bubble.html` 的内联脚本；气泡栈顺序（专注在底部）、主题、DOM 高度→`resize_bubble`、消息 10 秒 `dismiss_bubble`、点击 `show_main`/`hide_bubble`、隐藏清空。
 - `tests/cycle.test.mts`：性别默认（女开/男隐藏/其他可见但关）；中位数（最近 3–6 次、偶数取平均）；样本不足回退设置；异常间隔（>60 天）过滤；经期第几天、跨过旧预测；日历实际/预计与重叠去重、结束日缺失按中位数；预计前 2 天与经期每日关心；提示词摘要边界（不做诊断/不避孕）。
 - `tests/cycle-store.test.mts`：临时 `MemoryStore`；补录/倒序/最近一次开始日；重复开始日、结束日早于开始日、超 15 天、非法日期拒绝；修改开始日/结束日/备注与清空结束日；单条删除、全部清空、`seedLegacy` 只在空表时迁移一次。
@@ -337,8 +337,18 @@ out/                       构建产物（git 忽略）
 - 执行：`executeAction` 用现有 `ScheduleStore` / `CalendarStore` / `MemoryStore`，成功后 `markConfirmed`；失败 `markFailed`。`save_memory` 写 `global/profile` 的 semantic 卡片（normal 为 active，sensitive/r18 按 `addCard` 规则落到 candidate），不绕过记忆开关。
 - 提示词：`buildSystemPrompt` 新增 `actionLines`，只注入最近已确认的行动；能力边界改成“可以提议，但用户确认后才写入；确认前不要说已经做了”。`save_memory` 的账本行不回声正文，避免敏感内容反复进上下文。
 - UI：`ActionPanel` 在聊天流末尾，有新提议时只滚动聊天容器把确认卡滚进视野；`最近行动` 折叠显示最近 3 条确认/取消/失败。确认后 toast 显示结果；下一轮提示词带账本摘要，AI 才能引用。
-- 验证：`tests/actions.test.mts` 5 条 + `tests/action-store.test.mts` 3 条 + HTTP 集成 1 条；`npm test` 84 条全过。**真实 DeepSeek 流式工具调用实测**：临时 data 目录 + 真实 Key，“帮我建一个任务：明天下午 3 点写周报”→ 只收到 `tool_proposal`（create_task，到期 15:00），无正文；确认后 `/api/schedule` 出现任务。headless Edge + CDP 验证确认/取消卡片与账本列表；临时 Key 目录用完删除。
+- 验证：`tests/actions.test.mts` 5 条 + `tests/action-store.test.mts` 3 条 + HTTP 集成 1 条；当时 `npm test` 84 条全过。**真实 DeepSeek 流式工具调用实测**：临时 data 目录 + 真实 Key，“帮我建一个任务：明天下午 3 点写周报”→ 只收到 `tool_proposal`（create_task，到期 15:00），无正文；确认后 `/api/schedule` 出现任务。headless Edge + CDP 验证确认/取消卡片与账本列表；临时 Key 目录用完删除。
 - 边界：不做自动执行、不做多步/循环工具、不允许改/删已有任务日程、不做日历/任务的更新工具；工具参数错误只记失败卡，不会重试模型。
+
+## A21. 日历二期（2026-11-05）
+
+- 拖拽/缩放：FullCalendar `editable`；`eventDrop`/`eventResize` 先 `revert()`，再按快照里的 occurrence 算新时间；任务/经期不允许拖（任务不在 snapshot 里，经期 `source=cycle` 会被拦下并提示去设置改）。
+- 作用范围：`CalendarEventUpdateInput.scope` / `CalendarEventDeleteInput.scope` = `occurrence|following|all`，配 `occurrenceStart`（原始 occurrence 键；例外事件从 id 的 `masterId@key` 取）。`CalendarScopeDialog` 让用户选“仅此次/此后所有/全部”；非重复事件直接改/删。
+- 例外表：`calendar_event_exceptions(master_id, occurrence_start unique, kind=override|cancel, 各字段)`；展开时按原始 key 查，override 替换时间/标题/分类/状态/提醒，cancel 跳过这一次。单次例外在日历上加 `is-exception` 虚线。
+- “全部”移动/缩放：把这次 occurrence 的位移/时长变化换算到主事件（`shiftMasterRange`），不把系列锚点改到这次日期，避免更早 occurrences 消失。“此后所有”：旧系列 `recurrence_until` 截到前一天，新建一条从这次开始的系列；如果后面还有单次例外，拒绝拆分并提示先处理例外。
+- 删除：仅此次 = 写 cancel 例外；此后所有 = 截断旧系列并清掉截断点后的例外/提醒；全部 = 删主事件+例外+提醒。
+- CSV 导入：前端解析（支持引号、CRLF、中文/英文表头）→ 可编辑预览（标题/开始/结束/全天/分类，最多 200 行）→ 逐条 `POST /api/calendar/create`，失败计数提示；不改服务端存储格式。
+- 验证：`tests/calendar.test.mts` 新增 4 条（单次改/删、此后所有、拒绝拆分/全部删）；`npm test` 88 条；headless Edge + CDP 验证“点 occurrence 显示本次日期 → 保存弹范围 → 仅此次只改一条”和“CSV 预览 → 导入 2 条”。拖拽的实际鼠标手势在 headless 下未触发（FullCalendar 事件已带 `fc-event-draggable/fc-event-resizable`），以服务端 scope 测试和表单范围流程为准，真实桌面版仍需人工拖一次。
 
 ---
 

@@ -55,7 +55,7 @@
 | GET | `/api/calendar?start=&end=` | `getCalendar` | ISO 时间范围 | `CalendarSnapshot` |
 | POST | `/api/calendar/create` | `createCalendarEvent` | `CalendarEventInput` | `CalendarEvent` |
 | POST | `/api/calendar/update` | `updateCalendarEvent` | `CalendarEventUpdateInput` | `CalendarEvent` |
-| POST | `/api/calendar/delete` | `deleteCalendarEvent` | `{ id }` | `{ ok: true }` |
+| POST | `/api/calendar/delete` | `deleteCalendarEvent` | `CalendarEventDeleteInput` | `{ ok: true }` |
 | POST | `/api/calendar/categories` | `saveCalendarCategories` | `{ categories }` | `CalendarCategory[]` |
 | GET | `/api/cycle` | `getCycle` | — | `CycleSnapshot`（经期历史 + 预测状态） |
 | POST | `/api/cycle/create` | `createCyclePeriod` | `CyclePeriodInput` | `CycleSnapshot` |
@@ -413,6 +413,7 @@ interface CalendarEvent {
   recurrenceUntil: string | null;
   remindStart: boolean; remindBefore: number;
   source: 'manual' | 'task' | 'cycle'; taskId?: string;
+  isException?: boolean;                // 单次例外（只影响这一次）
   createdAt: string; updatedAt: string;
 }
 
@@ -431,6 +432,13 @@ interface CalendarEventInput {
 
 interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
   id: string; status?: CalendarStatus;
+  scope?: 'occurrence' | 'following' | 'all';   // 默认 all
+  occurrenceStart?: string;                     // occurrence/following 必填：原始 occurrence 键
+}
+interface CalendarEventDeleteInput {
+  id: string;
+  scope?: 'occurrence' | 'following' | 'all';
+  occurrenceStart?: string;
 }
 
 // 经期历史：一次经期一条记录；开始日必填，结束日可后补。
@@ -563,16 +571,16 @@ interface NoteSnapshot {
   - `GET /api/schedule`：返回最多 500 条，open 在前、按到期时间升序；`serverNow` 供前端计算逾期。
   - 提醒：15 秒 tick 取最近 30 分钟内到点、`remind=1`、未提醒的 open 任务，最多 3 条，写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
 - 记忆事件：`focus.completed`、`task.completed` 由 `server/memory-worker.ts` 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 的 candidate；`contextPack.moduleState` 返回当天专注/待办摘要。
-- 聊天提示词：`buildSystemPrompt` 新增【今天的状态（只作背景）】，明确 AI 不能替用户建任务、开始/结束计时，也不能说“已经帮你安排了”。
+- 聊天提示词：`buildSystemPrompt` 的【今天的状态（只作背景）】只读展示；AI 可以通过确认卡建任务/日程/记忆，但不会自动执行（见 A11.4），确认前不能说“已经帮你安排了”。
 
 ## A11. 日历接口
 
 - 技术：FullCalendar v6.1.22 React（月/周/日/列表）+ `chinese-days`（农历/节气/节假日）+ 服务端本地日期重复展开（不再用 `rrule` 的 UTC 序列化）。v7 因 hashed CSS / render hook 改名不采用。
-- 存储：`calendar_events`、`calendar_categories`、`calendar_reminder_log` 与 `memory_events` 同在 `memory.sqlite`；事件/分类 + 事件 outbox 同事务。
-- `GET /api/calendar?start=&end=`：按范围展开重复事件，返回 `CalendarSnapshot`（events/categories/serverNow）。定时事件为 ISO，全天事件为 `YYYY-MM-DD`；`occurrenceStart/End` 是本次实例，`masterId` 指回系列。启用经期且有历史记录时，会在 `events` 里追加 `source: "cycle"` 的虚拟事件（历史记录“经期”+ 未来“预计经期”，`category: "health"`，只读，不写 `calendar_events`）；见 A11.1。
+- 存储：`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions` 与 `memory_events` 同在 `memory.sqlite`；事件/分类 + 事件 outbox 同事务。
+- `GET /api/calendar?start=&end=`：按范围展开重复事件，返回 `CalendarSnapshot`（events/categories/serverNow）。定时事件为 ISO，全天事件为 `YYYY-MM-DD`；`occurrenceStart/End` 是本次实例，`masterId` 指回系列；单次例外带 `isException: true`（时间/标题等可能已被改）。启用经期且有历史记录时，会在 `events` 里追加 `source: "cycle"` 的虚拟事件（历史记录“经期”+ 未来“预计经期”，`category: "health"`，只读，不写 `calendar_events`）；见 A11.1。
 - `POST /api/calendar/create`：标题必填；定时事件用 ISO/本地可解析时间，全天用日期；`category` 必须是 5 类之一；`recurrence` 为 `none|daily|weekly|monthly`，`recurrenceUntil` 为结束日期；`remindStart` 默认 true，`remindBefore` 默认 10。分类为纪念日或 `important=true` 时写 `calendar.event.important`。
-- `POST /api/calendar/update`：部分更新；`status=done` 写 `calendar.event.completed`，`important` 从 false→true 写 `calendar.event.important`；改开始/重复规则会更新 `recurrence`/`recurrenceUntil`（`rrule` 列保留旧值/导出，不参与展开）。一期只支持整条系列，不支持单次例外。
-- `POST /api/calendar/delete`：删主事件和提醒日志；已生成记忆卡片不删。
+- `POST /api/calendar/update`：部分更新；`status=done` 写 `calendar.event.completed`，`important` 从 false→true 写 `calendar.event.important`；改开始/重复规则会更新 `recurrence`/`recurrenceUntil`（`rrule` 列保留旧值/导出，不参与展开）。`scope=occurrence` 写单次例外（需 `occurrenceStart`），`scope=following` 截断旧系列并从这次新建，`scope=all`（默认）改整条系列；单次例外只改自己。
+- `POST /api/calendar/delete`：`scope=all` 删主事件+例外+提醒日志；`occurrence` 写取消例外；`following` 截断旧系列并清掉截断点后的例外/提醒。已生成记忆卡片不删。
 - `POST /api/calendar/categories`：只允许改 5 个固定分类的 label/color；颜色为 `#rrggbb`。
 - 重复展开：服务端按 `recurrence` + `start_at` + `recurrence_until` 在**本地日历时间**展开，最多 500 条/次；全天事件按日期半开区间过滤，`focus/task` 事件不受影响。旧数据的 `rrule` 列不参与展开。
 - 提醒：20 秒 tick 扫描未来 2 天；事件开始和提前 N 分钟各一条，10 分钟补发窗口；全天事件按当天 09:00 计算；写 `reminder` 主动消息。只在应用/sidecar 运行时发生。
@@ -619,6 +627,15 @@ interface NoteSnapshot {
 - 参数规范化：任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；`save_memory` 检查 `memoryEnabled`、R18 与敏感内容；非法 JSON/未知工具写 `failed` 记录，不执行。
 - 账本上限 200 条；提示词只注入最近 5 条 `confirmed`（`save_memory` 只写“保存了一条记忆”，不回声正文）。
 - 导出：`version=4` 含 `actions`。
+
+## A11.5 日历二期：拖拽/单次例外/CSV
+
+- 拖拽/缩放：FullCalendar `editable`；`eventDrop`/`eventResize` 先恢复 UI，再按 `scope` 调 `/api/calendar/update`。任务/经期只读（经期由设置生成）。
+- 作用范围：`CalendarScopeDialog` 选“仅此次 / 此后所有 / 全部”；非重复事件直接执行。“全部”移动/缩放会把位移换算到主事件，不丢更早的 occurrences。
+- 例外：`calendar_event_exceptions`（master_id + 原始 occurrence_start 唯一；override/cancel）；展开时 override 替换时间/字段、cancel 跳过。`isException: true` 的 occurrence 在 UI 用虚线标记。
+- 限制：“此后所有”遇到后面有单次例外会 400（先处理例外）；不做“仅此次”之外的更复杂规则。
+- CSV 导入：纯前端解析 + 可编辑预览（最多 200 行），确认后逐条 `POST /api/calendar/create`；没有新增批量接口。
+- 验证：`tests/calendar.test.mts` 新增 4 条；`npm test` 88 条；CDP 验证单次例外与 CSV 预览/导入。
 
 ---
 

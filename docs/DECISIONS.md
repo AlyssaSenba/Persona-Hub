@@ -708,3 +708,10 @@
 - 决定：只提供 3 个工具——`create_task`、`create_calendar_event`、`save_memory`（记忆关闭时不提供）。`/api/chat` 带 DeepSeek `tools` + `tool_choice:auto`；模型返回的 tool call 只规范化成 `action_log` 的 `proposed` 记录，并通过 SSE `tool_proposal` 发到前端确认卡；用户点“确认”才由 `executeAction` 调现有 `ScheduleStore`/`CalendarStore`/`MemoryStore` 写入，“取消”只改状态。参数不合法/未知工具写 `failed` 记录，不执行。行动账本 `action_log` 记录 kind/status/preview/payload/result/error，最多 200 条；提示词只注入最近 5 条已确认行动，`save_memory` 不回声正文。
 - 理由：用户要求“AI 不能偷偷做”，也要求它真的能建任务/日程/记忆。确认卡 + 账本既让动作可见、可撤销（取消），又让“我做了 X”可核对。只做单轮工具、不把 tool 结果回传模型，避免多步 agent、循环调用和不可控成本；流式工具调用保留正常聊天的流式体验。记忆写入直接进卡片而非收件箱，因为用户已确认原文；sensitive/R18 仍按 `addCard` 和 R18 开关处理。
 - 后果：AI 不能在确认前说“已经建好了”；一次最多处理 3 个 tool call；工具结果不会在同一轮继续让模型总结，下一轮靠账本摘要。行动账本不存聊天原文（只存预览和参数），导出 JSON 升到 `version=4` 含 `actions`；删 `memory.sqlite` 会同时丢账本。DeepSeek 不接受 tools 或请求失败时会退回流式普通聊天，不会因工具拖垮聊天。
+
+## D089 日历二期：单次例外表、作用范围、CSV 前端预览
+
+- 状态：accepted（2026-11-05）
+- 决定：重复日程的“仅此次”用独立 `calendar_event_exceptions(master_id, occurrence_start unique, kind=override|cancel, ...)` 存，不改主事件；展开时按**原始 occurrence 键**匹配，override 替换时间/字段，cancel 跳过。`scope=following` 把旧系列 `recurrence_until` 截到前一天、新建一条从这次开始的系列；如果后面已有单次例外就拒绝并提示先处理，避免拆分后例外错位。`scope=all` 的拖拽/缩放按“这次 occurrence 的位移/时长变化”换算到主事件，不把系列锚点改到这次日期。CSV 只在前端解析成可编辑预览，确认后逐条调 `/api/calendar/create`，不引入新依赖或批量接口。
+- 理由：用户要求“仅此次/此后所有/全部”且不能改坏整条系列；独立例外表比在 JSON 里塞例外更容易去重、删除和展开。拒绝带未来例外的拆分是显式的数据保护，不静默丢例外。CSV 预览在前端可以先改错再导入，服务端复用现有校验。
+- 后果：例外/提醒/事件都在 `memory.sqlite`，删库一起丢；单次例外在日历上以虚线标记，异常时可在表单里再改。CSV 导入不是原子事务，失败行会提示数量；最多 200 行。FullCalendar 在 headless 环境无法可靠触发鼠标拖拽，本轮以服务端 scope 测试和表单范围流程验证，拖拽手势仍建议在真实桌面版手工确认一次。

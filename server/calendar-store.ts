@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type {
   CalendarCategory,
+  CalendarEditScope,
   CalendarEvent,
+  CalendarEventDeleteInput,
   CalendarEventInput,
   CalendarEventUpdateInput,
   CalendarRecurrence,
@@ -28,6 +30,26 @@ interface CalendarRow {
   remind_before: number;
   source: string;
   task_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 单次例外：override = 这次改成另一份内容/时间；cancel = 这次不出现。 */
+interface ExceptionRow {
+  id: string;
+  master_id: string;
+  occurrence_start: string;
+  kind: string;
+  title: string | null;
+  notes: string | null;
+  start_at: string | null;
+  end_at: string | null;
+  all_day: number | null;
+  category: string | null;
+  status: string | null;
+  important: number | null;
+  remind_start: number | null;
+  remind_before: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -170,6 +192,26 @@ export class CalendarStore {
         created_at text not null,
         primary key(event_id, occurrence_start, kind)
       );
+      create table if not exists calendar_event_exceptions(
+        id text primary key,
+        master_id text not null,
+        occurrence_start text not null,
+        kind text not null,
+        title text,
+        notes text,
+        start_at text,
+        end_at text,
+        all_day integer,
+        category text,
+        status text,
+        important integer,
+        remind_start integer,
+        remind_before integer,
+        created_at text not null,
+        updated_at text not null
+      );
+      create unique index if not exists calendar_exceptions_key
+        on calendar_event_exceptions(master_id, occurrence_start);
     `);
     this.seedCategories();
   }
@@ -259,12 +301,33 @@ export class CalendarStore {
     return `${rowId}@${occurrenceStart}`;
   }
 
+  private exceptionMap(): Map<string, ExceptionRow> {
+    const rows = this.memory.connection
+      .prepare('select * from calendar_event_exceptions')
+      .all() as unknown as ExceptionRow[];
+    return new Map(rows.map((row) => [`${row.master_id}|${row.occurrence_start}`, row]));
+  }
+
+  private exceptionFor(masterId: string, occurrenceStart: string): ExceptionRow | null {
+    const row = this.memory.connection
+      .prepare(
+        'select * from calendar_event_exceptions where master_id = ? and occurrence_start = ?',
+      )
+      .get(masterId, occurrenceStart) as unknown as ExceptionRow | undefined;
+    return row ?? null;
+  }
+
   /**
    * 重复展开在本地日历时间上做，不经过 rrule 的 UTC 序列化。
    * 否则本地 00:30 的每周/每月事件会被 RRule 当成前一天的 UTC 时刻，
    * 复发日整体错一天（本机 +08:00 实测：周日 00:30 的每周事件会落到周一）。
    */
-  private expandRow(row: CalendarRow, rangeStart: Date, rangeEnd: Date): CalendarEvent[] {
+  private expandRow(
+    row: CalendarRow,
+    rangeStart: Date,
+    rangeEnd: Date,
+    exceptions: Map<string, ExceptionRow> = new Map(),
+  ): CalendarEvent[] {
     const allDay = Boolean(row.all_day);
     const durationDays = allDay
       ? Math.max(1, dayDiff(row.start_at.slice(0, 10), row.end_at.slice(0, 10)))
@@ -277,23 +340,43 @@ export class CalendarStore {
     const rangeEndDay = new Date(`${dateOnly(rangeEnd)}T00:00:00`).getTime();
 
     const push = (occurrenceStart: Date): void => {
+      // 原始 occurrence 键（例外表按这个键匹配，不随 override 改时间而变）。
       const startValue = allDay ? dateOnly(occurrenceStart) : occurrenceStart.toISOString();
       const endValue = allDay
         ? addDays(startValue, durationDays)
         : new Date(occurrenceStart.getTime() + durationMs).toISOString();
-      if (allDay) {
-        const startDay = new Date(`${startValue}T00:00:00`).getTime();
-        const endDay = new Date(`${endValue}T00:00:00`).getTime();
+      const exception = exceptions.get(`${row.id}|${startValue}`);
+      if (exception?.kind === 'cancel') return;
+      const override = exception?.kind === 'override' ? exception : null;
+      const eventAllDay = override ? Boolean(override.all_day) : allDay;
+      const eventStart = override?.start_at || startValue;
+      const eventEnd = override?.end_at || endValue;
+      if (eventAllDay) {
+        const startDay = new Date(`${eventStart.slice(0, 10)}T00:00:00`).getTime();
+        const endDay = new Date(`${eventEnd.slice(0, 10)}T00:00:00`).getTime();
         // 全天事件按“日期半开区间”比较，不能用中午 12:00 的毫秒；
         // 否则前一天的全天事件会漏进今天的窗口。
         if (endDay <= rangeStartDay || startDay >= rangeEndDay) return;
-      } else if (Date.parse(endValue) <= rangeStart.getTime() || Date.parse(startValue) >= rangeEnd.getTime()) {
+      } else if (Date.parse(eventEnd) <= rangeStart.getTime() || Date.parse(eventStart) >= rangeEnd.getTime()) {
         return;
       }
       const event = this.rowToEvent(row);
       event.id = this.occurrenceId(row.id, startValue);
-      event.occurrenceStart = startValue;
-      event.occurrenceEnd = endValue;
+      event.occurrenceStart = eventStart;
+      event.occurrenceEnd = eventEnd;
+      if (override) {
+        event.isException = true;
+        event.startAt = eventStart;
+        event.endAt = eventEnd;
+        event.allDay = eventAllDay;
+        event.title = override.title || event.title;
+        event.notes = override.notes ?? event.notes;
+        event.category = override.category || event.category;
+        event.status = normalizeStatus(override.status, event.status);
+        event.important = Boolean(override.important);
+        event.remindStart = Boolean(override.remind_start);
+        event.remindBefore = Math.max(0, Math.min(10080, Number(override.remind_before) || 0));
+      }
       events.push(event);
     };
 
@@ -356,8 +439,9 @@ export class CalendarStore {
     const rows = this.memory.connection
       .prepare('select * from calendar_events order by start_at asc limit 1000')
       .all() as unknown as CalendarRow[];
+    const exceptions = this.exceptionMap();
     const events = rows
-      .flatMap((row) => this.expandRow(row, safeStart, safeEnd))
+      .flatMap((row) => this.expandRow(row, safeStart, safeEnd, exceptions))
       .sort((a, b) => a.occurrenceStart.localeCompare(b.occurrenceStart));
     this.pruneReminderLog();
     return {
@@ -434,9 +518,281 @@ export class CalendarStore {
     return this.rowToEvent(row);
   }
 
+  private masterDuration(row: CalendarRow): { ms: number; days: number } {
+    const allDay = Boolean(row.all_day);
+    return {
+      ms: allDay ? 0 : Math.max(60000, Date.parse(row.end_at) - Date.parse(row.start_at)),
+      days: allDay ? Math.max(1, dayDiff(row.start_at.slice(0, 10), row.end_at.slice(0, 10))) : 0,
+    };
+  }
+
+  private upsertException(
+    row: CalendarRow,
+    occurrenceStart: string,
+    kind: 'override' | 'cancel',
+    fields: {
+      title?: string;
+      notes?: string;
+      startAt?: string;
+      endAt?: string;
+      allDay?: boolean;
+      category?: string;
+      status?: CalendarStatus;
+      important?: boolean;
+      remindStart?: boolean;
+      remindBefore?: number;
+    } = {},
+  ): ExceptionRow {
+    const existing = this.exceptionFor(row.id, occurrenceStart);
+    const now = new Date().toISOString();
+    if (existing) {
+      this.memory.connection
+        .prepare(
+          `update calendar_event_exceptions
+           set kind = ?, title = ?, notes = ?, start_at = ?, end_at = ?, all_day = ?,
+               category = ?, status = ?, important = ?, remind_start = ?, remind_before = ?,
+               updated_at = ?
+           where id = ?`,
+        )
+        .run(
+          kind,
+          fields.title ?? null,
+          fields.notes ?? null,
+          fields.startAt ?? null,
+          fields.endAt ?? null,
+          fields.allDay === undefined ? null : fields.allDay ? 1 : 0,
+          fields.category ?? null,
+          fields.status ?? null,
+          fields.important === undefined ? null : fields.important ? 1 : 0,
+          fields.remindStart === undefined ? null : fields.remindStart ? 1 : 0,
+          fields.remindBefore ?? null,
+          now,
+          existing.id,
+        );
+      return this.exceptionFor(row.id, occurrenceStart)!;
+    }
+    const id = randomUUID();
+    this.memory.connection
+      .prepare(
+        `insert into calendar_event_exceptions(
+          id, master_id, occurrence_start, kind, title, notes, start_at, end_at, all_day,
+          category, status, important, remind_start, remind_before, created_at, updated_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        row.id,
+        occurrenceStart,
+        kind,
+        fields.title ?? null,
+        fields.notes ?? null,
+        fields.startAt ?? null,
+        fields.endAt ?? null,
+        fields.allDay === undefined ? null : fields.allDay ? 1 : 0,
+        fields.category ?? null,
+        fields.status ?? null,
+        fields.important === undefined ? null : fields.important ? 1 : 0,
+        fields.remindStart === undefined ? null : fields.remindStart ? 1 : 0,
+        fields.remindBefore ?? null,
+        now,
+        now,
+      );
+    return this.exceptionFor(row.id, occurrenceStart)!;
+  }
+
+  private deleteExceptions(masterId: string, fromKey?: string): void {
+    if (fromKey === undefined) {
+      this.memory.connection
+        .prepare('delete from calendar_event_exceptions where master_id = ?')
+        .run(masterId);
+      return;
+    }
+    this.memory.connection
+      .prepare(
+        'delete from calendar_event_exceptions where master_id = ? and occurrence_start >= ?',
+      )
+      .run(masterId, fromKey);
+  }
+
+  private futureExceptionCount(masterId: string, fromKey: string): number {
+    const row = this.memory.connection
+      .prepare(
+        'select count(*) as count from calendar_event_exceptions where master_id = ? and occurrence_start >= ?',
+      )
+      .get(masterId, fromKey) as { count?: number };
+    return Number(row.count) || 0;
+  }
+
+  /** 只改这一次：写一条 override 例外，不改主事件。 */
+  private updateOccurrence(row: CalendarRow, input: CalendarEventUpdateInput): CalendarEvent {
+    const occurrenceStart = String(input.occurrenceStart ?? '').trim();
+    if (!occurrenceStart) throw new Error('缺少这次重复的开始时间。');
+    const current = this.rowToEvent(row);
+    const existing = this.exceptionFor(row.id, occurrenceStart);
+    const base = existing?.kind === 'override' ? existing : null;
+    const allDay = input.allDay ?? (base?.all_day != null ? Boolean(base.all_day) : current.allDay);
+    const title =
+      input.title !== undefined
+        ? String(input.title).trim().slice(0, 120)
+        : base?.title || current.title;
+    if (!title) throw new Error('日程标题不能为空。');
+    const fallbackStart = base?.start_at || occurrenceStart;
+    const startAt = input.startAt !== undefined
+      ? normalizeStart(input.startAt) || fallbackStart
+      : fallbackStart;
+    const duration = this.masterDuration(row);
+    const fallbackEnd =
+      base?.end_at ||
+      (allDay
+        ? addDays(startAt.slice(0, 10), duration.days)
+        : new Date(Date.parse(startAt) + duration.ms).toISOString());
+    const endAt = input.endAt !== undefined
+      ? normalizeEnd(input.endAt, startAt, allDay)
+      : normalizeEnd(fallbackEnd, startAt, allDay);
+    const category =
+      input.category !== undefined && this.categoryExists(String(input.category))
+        ? String(input.category)
+        : base?.category || current.category;
+    const status = normalizeStatus(input.status, normalizeStatus(base?.status, current.status));
+    const important = input.important ?? Boolean(base?.important ?? current.important);
+    const remindStart =
+      input.remindStart ?? (base?.remind_start != null ? Boolean(base.remind_start) : current.remindStart);
+    const remindBefore = Math.max(
+      0,
+      Math.min(
+        10080,
+        Math.floor(
+          Number(
+            input.remindBefore ??
+              (base?.remind_before != null ? base.remind_before : current.remindBefore),
+          ) || 0,
+        ),
+      ),
+    );
+    this.upsertException(row, occurrenceStart, 'override', {
+      title,
+      notes: input.notes === undefined ? base?.notes ?? current.notes : String(input.notes).trim().slice(0, 2000),
+      startAt,
+      endAt,
+      allDay,
+      category,
+      status,
+      important,
+      remindStart,
+      remindBefore,
+    });
+    return {
+      ...current,
+      id: this.occurrenceId(row.id, occurrenceStart),
+      title,
+      notes: input.notes === undefined ? base?.notes ?? current.notes : String(input.notes).trim().slice(0, 2000),
+      startAt,
+      endAt,
+      occurrenceStart: startAt,
+      occurrenceEnd: endAt,
+      allDay,
+      category,
+      status,
+      important,
+      remindStart,
+      remindBefore,
+      isException: true,
+    };
+  }
+
+  /** 此后所有：把旧系列截断到这次之前，再新建一条从这次开始的系列。 */
+  private updateFollowing(row: CalendarRow, input: CalendarEventUpdateInput): CalendarEvent {
+    const occurrenceStart = String(input.occurrenceStart ?? '').trim();
+    if (!occurrenceStart) throw new Error('缺少这次重复的开始时间。');
+    const splitDate = isDateOnly(occurrenceStart)
+      ? occurrenceStart
+      : dateOnly(new Date(occurrenceStart));
+    const currentStart = isDateOnly(row.start_at)
+      ? row.start_at.slice(0, 10)
+      : dateOnly(new Date(row.start_at));
+    if (splitDate <= currentStart) {
+      // 从第一次开始改 = 改整条系列。
+      return this.update({ ...input, scope: 'all', occurrenceStart: undefined });
+    }
+    if (this.futureExceptionCount(row.id, occurrenceStart) > 0) {
+      throw new Error('这段重复后面还有单次例外；先删掉例外，再改“此后所有”。');
+    }
+    const current = this.rowToEvent(row);
+    const allDay = input.allDay ?? current.allDay;
+    const title = input.title === undefined ? current.title : String(input.title).trim().slice(0, 120);
+    if (!title) throw new Error('日程标题不能为空。');
+    const startAt = input.startAt === undefined ? occurrenceStart : normalizeStart(input.startAt);
+    if (!startAt) throw new Error('日程开始时间无效。');
+    const duration = this.masterDuration(row);
+    const fallbackEnd = allDay
+      ? addDays(startAt.slice(0, 10), duration.days)
+      : new Date(Date.parse(startAt) + duration.ms).toISOString();
+    const endAt = input.endAt === undefined
+      ? normalizeEnd(fallbackEnd, startAt, allDay)
+      : normalizeEnd(input.endAt, startAt, allDay);
+    const category =
+      input.category !== undefined && this.categoryExists(String(input.category))
+        ? String(input.category)
+        : current.category;
+    const recurrence = input.recurrence === undefined ? current.recurrence : normalizeRecurrence(input.recurrence);
+    const recurrenceUntil =
+      input.recurrenceUntil === undefined
+        ? current.recurrenceUntil
+        : input.recurrenceUntil && isDateOnly(input.recurrenceUntil)
+          ? input.recurrenceUntil
+          : null;
+    const status = normalizeStatus(input.status, current.status);
+    const important = input.important ?? current.important;
+    const remindStart = input.remindStart ?? current.remindStart;
+    const remindBefore = Math.max(
+      0,
+      Math.min(10080, Math.floor(Number(input.remindBefore ?? current.remindBefore) || 0)),
+    );
+    const now = new Date().toISOString();
+    const newId = randomUUID();
+    this.memory.transaction(() => {
+      this.memory.connection
+        .prepare('update calendar_events set recurrence_until = ?, updated_at = ? where id = ?')
+        .run(addDays(splitDate, -1), now, row.id);
+      this.memory.connection
+        .prepare(
+          `insert into calendar_events(
+            id, title, notes, start_at, end_at, all_day, category, status, important,
+            recurrence, rrule, recurrence_until, remind_start, remind_before, source, task_id,
+            created_at, updated_at
+          ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, ?, ?, ?, 'manual', null, ?, ?)`,
+        )
+        .run(
+          newId,
+          title,
+          input.notes === undefined ? current.notes : String(input.notes).trim().slice(0, 2000),
+          startAt,
+          endAt,
+          allDay ? 1 : 0,
+          category,
+          status,
+          important ? 1 : 0,
+          recurrence,
+          recurrenceUntil,
+          remindStart ? 1 : 0,
+          remindBefore,
+          now,
+          now,
+        );
+    });
+    const inserted = this.getRow(newId);
+    if (!inserted) throw new Error('日程写入失败。');
+    return this.rowToEvent(inserted);
+  }
+
   update(input: CalendarEventUpdateInput): CalendarEvent {
     const row = this.getRow(String(input.id ?? ''));
     if (!row) throw new Error('找不到这个日程。');
+    const scope: CalendarEditScope = input.scope ?? 'all';
+    if (scope !== 'all' && normalizeRecurrence(row.recurrence) !== 'none') {
+      if (scope === 'occurrence') return this.updateOccurrence(row, input);
+      return this.updateFollowing(row, input);
+    }
     const current = this.rowToEvent(row);
     const title =
       input.title === undefined ? current.title : String(input.title).trim().slice(0, 120);
@@ -507,6 +863,10 @@ export class CalendarStore {
           now,
           row.id,
         );
+      // 改开始时间/全天/重复规则后，旧例外的时间键对不上，清掉避免“幽灵例外”。
+      if (startAt !== current.startAt || allDay !== current.allDay || recurrence !== current.recurrence) {
+        this.deleteExceptions(row.id);
+      }
       if (becameDone) {
         this.client.ingest({
           id: `calendar.event.completed:${row.id}:${now}`,
@@ -535,11 +895,45 @@ export class CalendarStore {
     return this.rowToEvent(updated);
   }
 
-  remove(id: string): void {
-    this.memory.connection
-      .prepare('delete from calendar_reminder_log where event_id = ?')
-      .run(id);
-    this.memory.connection.prepare('delete from calendar_events where id = ?').run(id);
+  remove(input: CalendarEventDeleteInput): void {
+    const row = this.getRow(String(input.id ?? ''));
+    if (!row) return;
+    const scope: CalendarEditScope = input.scope ?? 'all';
+    const recurrence = normalizeRecurrence(row.recurrence);
+    const occurrenceStart = String(input.occurrenceStart ?? '').trim();
+    if (scope === 'occurrence' && recurrence !== 'none' && occurrenceStart) {
+      this.upsertException(row, occurrenceStart, 'cancel');
+      return;
+    }
+    if (scope === 'following' && recurrence !== 'none' && occurrenceStart) {
+      const splitDate = isDateOnly(occurrenceStart)
+        ? occurrenceStart
+        : dateOnly(new Date(occurrenceStart));
+      const currentStart = isDateOnly(row.start_at)
+        ? row.start_at.slice(0, 10)
+        : dateOnly(new Date(row.start_at));
+      if (splitDate > currentStart) {
+        this.memory.transaction(() => {
+          this.memory.connection
+            .prepare('update calendar_events set recurrence_until = ?, updated_at = ? where id = ?')
+            .run(addDays(splitDate, -1), new Date().toISOString(), row.id);
+          this.deleteExceptions(row.id, occurrenceStart);
+          this.memory.connection
+            .prepare('delete from calendar_reminder_log where event_id = ?')
+            .run(row.id);
+        });
+        return;
+      }
+    }
+    this.memory.transaction(() => {
+      this.memory.connection
+        .prepare('delete from calendar_event_exceptions where master_id = ?')
+        .run(row.id);
+      this.memory.connection
+        .prepare('delete from calendar_reminder_log where event_id = ?')
+        .run(row.id);
+      this.memory.connection.prepare('delete from calendar_events where id = ?').run(row.id);
+    });
   }
 
   private reminderBase(event: CalendarEvent): Date {

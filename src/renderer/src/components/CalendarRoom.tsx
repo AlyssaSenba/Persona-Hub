@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import FullCalendar from '@fullcalendar/react';
+import type { EventDropArg } from '@fullcalendar/core';
+import type { EventResizeDoneArg } from '@fullcalendar/interaction';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
@@ -8,12 +10,15 @@ import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
 import { getDayDetail, getLunarDate, getLunarFestivals, getSolarTerms } from 'chinese-days';
 import type {
   CalendarCategory,
+  CalendarEditScope,
   CalendarEvent,
   CalendarEventInput,
   CalendarRecurrence,
   CalendarSnapshot,
   ScheduleTask,
 } from '@shared/types';
+import { CalendarScopeDialog } from './CalendarScopeDialog';
+import { CalendarImportModal } from './CalendarImportModal';
 import { ScheduleRoom } from './ScheduleRoom';
 
 interface Props {
@@ -128,6 +133,38 @@ function addMinutesInput(value: string, minutes: number): string {
   return `${ymd(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+function dayDiffInput(a: string, b: string): number {
+  const start = new Date(`${a.slice(0, 10)}T12:00:00`).getTime();
+  const end = new Date(`${b.slice(0, 10)}T12:00:00`).getTime();
+  return Math.round((end - start) / 86400000);
+}
+
+/**
+ * “全部”作用范围：把这次 occurrence 的位移/时长变化换算到主事件，
+ * 保留系列锚点，而不是把主事件开始日改成这次 occurrence 的日期。
+ */
+function shiftMasterRange(
+  event: CalendarEvent,
+  startAt: string,
+  endAt: string,
+  allDay: boolean,
+): { startAt: string; endAt: string } {
+  if (allDay) {
+    const startDelta = dayDiffInput(event.occurrenceStart, startAt);
+    const endDelta = dayDiffInput(event.occurrenceEnd, endAt);
+    return {
+      startAt: addDaysInput(event.startAt, startDelta),
+      endAt: addDaysInput(event.endAt, endDelta),
+    };
+  }
+  const startDelta = Date.parse(startAt) - Date.parse(event.occurrenceStart);
+  const endDelta = Date.parse(endAt) - Date.parse(event.occurrenceEnd);
+  return {
+    startAt: new Date(Date.parse(event.startAt) + startDelta).toISOString(),
+    endAt: new Date(Date.parse(event.endAt) + endDelta).toISOString(),
+  };
+}
+
 function localIso(value: string): string {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : '';
@@ -234,8 +271,9 @@ function formFromEvent(event: CalendarEvent): EventForm {
     title: event.title,
     notes: event.notes,
     allDay: event.allDay,
-    start: event.allDay ? event.startAt.slice(0, 10) : dateTimeInput(event.startAt),
-    end: event.allDay ? event.endAt.slice(0, 10) : dateTimeInput(event.endAt),
+    // 用这次 occurrence 的日期/时间，而不是主事件；否则点 2/14 会显示 1/31。
+    start: event.allDay ? event.occurrenceStart.slice(0, 10) : dateTimeInput(event.occurrenceStart),
+    end: event.allDay ? event.occurrenceEnd.slice(0, 10) : dateTimeInput(event.occurrenceEnd),
     category: event.category,
     important: event.important,
     recurrence: event.recurrence,
@@ -257,9 +295,15 @@ export function CalendarRoom({ onNotice }: Props) {
   const [taskForm, setTaskForm] = useState<TaskForm | null>(null);
   const [taskEditing, setTaskEditing] = useState<ScheduleTask | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scopePrompt, setScopePrompt] = useState<{
+    title: string;
+    description: string;
+    action: (scope: CalendarEditScope) => Promise<void>;
+  } | null>(null);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [categoryDraft, setCategoryDraft] = useState<CalendarCategory[]>([]);
   const [taskListOpen, setTaskListOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const calendarRef = useRef<FullCalendar | null>(null);
   const rangeRef = useRef(monthRange());
 
@@ -310,6 +354,7 @@ export function CalendarRoom({ onNotice }: Props) {
           event.source === 'cycle' ? 'cal-cycle-event' : '',
           event.status === 'done' ? 'is-done' : '',
           event.important ? 'is-important' : '',
+          event.isException ? 'is-exception' : '',
         ].filter(Boolean),
         extendedProps: {
           kind: event.source === 'cycle' ? 'cycle' : 'calendar',
@@ -319,6 +364,8 @@ export function CalendarRoom({ onNotice }: Props) {
           important: event.important,
           status: event.status,
           source: event.source,
+          recurrence: event.recurrence,
+          isException: event.isException === true,
         },
       };
     });
@@ -363,6 +410,55 @@ export function CalendarRoom({ onNotice }: Props) {
     const range = currentRange();
     rangeRef.current = range;
     await load(range.start, range.end);
+  }
+
+  /** 例外事件的 id 里保存的是原始 occurrence 键；改时间后 occurrenceStart 会变。 */
+  function occurrenceKey(event: CalendarEvent): string {
+    const prefix = `${event.masterId}@`;
+    return event.id.startsWith(prefix) ? event.id.slice(prefix.length) : event.occurrenceStart;
+  }
+
+  async function runWithBusy(run: () => Promise<void>, reload = true): Promise<void> {
+    setBusy(true);
+    try {
+      await run();
+      if (reload) await afterMutation();
+    } catch (reason) {
+      onNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function askScope(
+    title: string,
+    description: string,
+    action: (scope: CalendarEditScope) => Promise<void>,
+  ): void {
+    setScopePrompt({ title, description, action });
+  }
+
+  async function chooseScope(scope: CalendarEditScope): Promise<void> {
+    const prompt = scopePrompt;
+    if (!prompt) return;
+    await runWithBusy(async () => {
+      await prompt.action(scope);
+      setScopePrompt(null);
+    });
+  }
+
+  function updateEvent(
+    event: CalendarEvent,
+    input: Partial<CalendarEventInput>,
+    scope: CalendarEditScope,
+  ): Promise<CalendarEvent> {
+    return window.lab.updateCalendarEvent({
+      id: event.masterId,
+      ...input,
+      // 单次例外只改它自己；其他情况按用户选择的范围。
+      scope: event.isException ? 'occurrence' : scope,
+      occurrenceStart: event.isException || scope !== 'all' ? occurrenceKey(event) : undefined,
+    });
   }
 
   function openCreate(date: string, allDay = true): void {
@@ -452,40 +548,49 @@ export function CalendarRoom({ onNotice }: Props) {
       onNotice('先写一个日程标题。');
       return;
     }
-    setBusy(true);
-    try {
-      const startAt = form.allDay ? dateInput(form.start) : localIso(form.start);
-      const endAt = form.allDay
-        ? dateInput(form.end) || addDaysInput(form.start, 1)
-        : localIso(form.end) || localIso(addMinutesInput(form.start, 60));
-      // 全天结束日期为空时 dateInput('') 返回 ''，上面的 || 才会真正生效。
-      const input: CalendarEventInput = {
-        title: form.title.trim(),
-        notes: form.notes.trim(),
-        startAt,
-        endAt,
-        allDay: form.allDay,
-        category: form.category,
-        important: form.important,
-        recurrence: form.recurrence,
-        recurrenceUntil: form.recurrence === 'none' ? null : form.recurrenceUntil || null,
-        remindStart: form.remindStart,
-        remindBefore: form.remindBefore,
-      };
-      if (editing) {
-        await window.lab.updateCalendarEvent({ id: editing.masterId, ...input });
-        onNotice('日程已更新。');
-      } else {
+    const startAt = form.allDay ? dateInput(form.start) : localIso(form.start);
+    const endAt = form.allDay
+      ? dateInput(form.end) || addDaysInput(form.start, 1)
+      : localIso(form.end) || localIso(addMinutesInput(form.start, 60));
+    // 全天结束日期为空时 dateInput('') 返回 ''，上面的 || 才会真正生效。
+    const input: CalendarEventInput = {
+      title: form.title.trim(),
+      notes: form.notes.trim(),
+      startAt,
+      endAt,
+      allDay: form.allDay,
+      category: form.category,
+      important: form.important,
+      recurrence: form.recurrence,
+      recurrenceUntil: form.recurrence === 'none' ? null : form.recurrenceUntil || null,
+      remindStart: form.remindStart,
+      remindBefore: form.remindBefore,
+    };
+
+    if (!editing) {
+      await runWithBusy(async () => {
         await window.lab.createCalendarEvent(input);
         onNotice('日程已添加。');
-      }
-      closeForm();
-      await afterMutation();
-    } catch (reason) {
-      onNotice(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
+        closeForm();
+      });
+      return;
     }
+
+    const event = editing;
+    const doUpdate = async (scope: CalendarEditScope): Promise<void> => {
+      const scoped =
+        event.recurrence !== 'none' && !event.isException && scope === 'all'
+          ? { ...input, ...shiftMasterRange(event, startAt, endAt, form.allDay) }
+          : input;
+      await updateEvent(event, scoped, scope);
+      onNotice(scope === 'occurrence' ? '这一次已更新。' : '日程已更新。');
+      closeForm();
+    };
+    if (event.recurrence !== 'none' && !event.isException) {
+      askScope('修改重复日程', '这次改动应用到哪一段？', doUpdate);
+      return;
+    }
+    await runWithBusy(() => doUpdate(event.isException ? 'occurrence' : 'all'));
   }
 
   async function patchEvent(
@@ -518,18 +623,70 @@ export function CalendarRoom({ onNotice }: Props) {
   }
 
   async function removeEvent(event: CalendarEvent): Promise<void> {
-    if (!window.confirm(`删除「${event.title}」？`)) return;
-    setBusy(true);
-    try {
-      await window.lab.deleteCalendarEvent(event.masterId);
+    const doRemove = async (scope: CalendarEditScope): Promise<void> => {
+      await window.lab.deleteCalendarEvent({
+        id: event.masterId,
+        scope: event.isException ? 'occurrence' : scope,
+        occurrenceStart:
+          event.isException || scope !== 'all' ? occurrenceKey(event) : undefined,
+      });
+      onNotice(
+        scope === 'occurrence'
+          ? '这一次已删除。'
+          : scope === 'following'
+            ? '此后所有已删除。'
+            : '日程已删除。',
+      );
       closeForm();
-      onNotice('日程已删除。');
-      await afterMutation();
-    } catch (reason) {
-      onNotice(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
+    };
+    if (event.recurrence !== 'none' && !event.isException) {
+      askScope('删除重复日程', '删除哪一段？', doRemove);
+      return;
     }
+    if (!window.confirm(`删除「${event.title}」？`)) return;
+    await runWithBusy(() => doRemove(event.isException ? 'occurrence' : 'all'));
+  }
+
+  async function handleMove(
+    info: EventDropArg | EventResizeDoneArg,
+    kind: 'drop' | 'resize',
+  ): Promise<void> {
+    // 先撤销 FullCalendar 的乐观更新；真正的数据以服务端刷新为准。
+    info.revert();
+    const current = snapshot?.events.find((event) => event.id === info.event.id);
+    if (!current) return;
+    if (current.source !== 'manual') {
+      onNotice('自动生成的经期日期不能直接拖动；到“设置 → 关于你 → 经期”改。');
+      return;
+    }
+    const allDay = info.event.allDay;
+    const start = info.event.start;
+    if (!start) return;
+    const end = info.event.end ?? new Date(start.getTime() + (allDay ? 86400000 : 3600000));
+    const startAt = allDay ? ymd(start) : start.toISOString();
+    const endAt = allDay ? ymd(end) : end.toISOString();
+    const scopedInput = (scope: CalendarEditScope): Partial<CalendarEventInput> => {
+      if (scope !== 'all' || current.recurrence === 'none') {
+        return { startAt, endAt, allDay };
+      }
+      return { ...shiftMasterRange(current, startAt, endAt, allDay), allDay };
+    };
+    const doUpdate = async (scope: CalendarEditScope): Promise<void> => {
+      await updateEvent(current, scopedInput(scope), scope);
+      onNotice(
+        (kind === 'drop' ? '时间已调整' : '时长已调整') +
+          (scope === 'occurrence' ? '（仅此次）。' : '。'),
+      );
+    };
+    if (current.isException || current.recurrence === 'none') {
+      await runWithBusy(() => doUpdate(current.isException ? 'occurrence' : 'all'));
+      return;
+    }
+    askScope(
+      kind === 'drop' ? '移动重复日程' : '调整重复日程',
+      '这次调整应用到哪一段？',
+      doUpdate,
+    );
   }
 
   async function toggleTask(task: ScheduleTask): Promise<void> {
@@ -601,6 +758,21 @@ export function CalendarRoom({ onNotice }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function importEvents(events: CalendarEventInput[]): Promise<void> {
+    let ok = 0;
+    let failed = 0;
+    for (const input of events) {
+      try {
+        await window.lab.createCalendarEvent(input);
+        ok += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    onNotice(failed ? `导入 ${ok} 条，${failed} 条失败。` : `已导入 ${ok} 条日程。`);
+    await afterMutation();
   }
 
   const selectedEvents = (snapshot?.events ?? []).filter((event) =>
@@ -685,6 +857,9 @@ export function CalendarRoom({ onNotice }: Props) {
           <button type="button" className="cal-tool" onClick={resetCatDraft}>
             分类
           </button>
+          <button type="button" className="cal-tool" onClick={() => setImportOpen(true)}>
+            导入
+          </button>
           <button type="button" className="cal-tool" onClick={() => setTaskListOpen(true)}>
             任务
           </button>
@@ -709,6 +884,9 @@ export function CalendarRoom({ onNotice }: Props) {
             moreLinkClick="popover"
             moreLinkContent={(arg) => `+${arg.num}`}
             events={fcEvents}
+            editable
+            eventDrop={(info) => void handleMove(info, 'drop')}
+            eventResize={(info) => void handleMove(info, 'resize')}
             dateClick={(info) => {
               setSelectedDate(info.dateStr.slice(0, 10));
               openCreate(info.dateStr, info.allDay);
@@ -798,12 +976,14 @@ export function CalendarRoom({ onNotice }: Props) {
                 kind?: string;
                 status?: string;
                 important?: boolean;
+                isException?: boolean;
               };
               return [
                 'cal-event',
                 props.kind === 'task' ? 'cal-task-event' : '',
                 props.status === 'done' ? 'is-done' : '',
                 props.important ? 'is-important' : '',
+                props.isException ? 'is-exception' : '',
               ].filter(Boolean);
             }}
           />
@@ -818,6 +998,11 @@ export function CalendarRoom({ onNotice }: Props) {
                   返回
                 </button>
               </header>
+              {editing?.isException ? (
+                <p className="hint">这是单次例外；保存只改这一次，不影响后面的重复。</p>
+              ) : editing && editing.recurrence !== 'none' ? (
+                <p className="hint">这是重复日程；保存/删除时会让你选“仅此次 / 此后所有 / 全部”。</p>
+              ) : null}
               <label className="field">
                 <span>标题</span>
                 <input
@@ -1278,6 +1463,26 @@ export function CalendarRoom({ onNotice }: Props) {
             </footer>
           </div>
         </div>
+      ) : null}
+
+      {importOpen ? (
+        <CalendarImportModal
+          categories={categories}
+          onImport={importEvents}
+          onClose={() => setImportOpen(false)}
+        />
+      ) : null}
+
+      {scopePrompt ? (
+        <CalendarScopeDialog
+          title={scopePrompt.title}
+          description={scopePrompt.description}
+          busy={busy}
+          onChoose={(scope) => void chooseScope(scope)}
+          onCancel={() => {
+            if (!busy) setScopePrompt(null);
+          }}
+        />
       ) : null}
     </div>
   );

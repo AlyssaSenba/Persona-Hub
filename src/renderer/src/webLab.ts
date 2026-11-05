@@ -4,6 +4,7 @@ import type {
   ActionSnapshot,
   CalendarCategory,
   CalendarEvent,
+  CalendarEventDeleteInput,
   CalendarEventInput,
   CalendarEventUpdateInput,
   CalendarSnapshot,
@@ -381,10 +382,10 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
-    deleteCalendarEvent: (id: string) =>
+    deleteCalendarEvent: (input: CalendarEventDeleteInput) =>
       request<{ ok: boolean }>('/api/calendar/delete', {
         method: 'POST',
-        body: JSON.stringify({ id }),
+        body: JSON.stringify(input),
       }),
     saveCalendarCategories: (categories: CalendarCategory[]) =>
       request<CalendarCategory[]>('/api/calendar/categories', {
