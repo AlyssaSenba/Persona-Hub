@@ -648,7 +648,11 @@ interface NoteSnapshot {
 
 - `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false`）；`decks` 固定三套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，内置 MIT 词表）；GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
 - `POST /api/language/settings`：body `LanguageSettings`（`deck` 只能是 `cet4|daily|ielts`；服务端强制 `configured=true`）；返回最新 `LanguageSnapshot`。切换词表只补该词表，不删旧词；各词表进度独立保存。
-- `GET /api/language/queue` → `{ cards, stats, serverNow }`：只取**当前词表**的卡；先取到期复习卡（`state != 'new' and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），再取新词（上限 = `dailyNew - 今日新词数`）。
+- `GET /api/language/queue?mode=due|extra|review` → `{ cards, stats, serverNow }`：只取**当前词表**的卡。
+  - `due`（默认）：先取到期复习卡（`state != 'new' and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），再取新词（`order by random()`，上限 = `dailyNew - 今日新词数`）。
+  - `extra`（加练）：新词不受今日上限，按 `dailyNew` 再抽一组；到期的仍按剩余复习额度。
+  - `review`（复习往期）：随机抽 `reps > 0` 的已学卡，上限 `dailyReview`（为 0 时按 20），不混入新词。
+- 新词顺序是 `order by random()`，不是按字母/创建顺序；每次点“重新取一组”会重新抽。
 - `POST /api/language/review`：`{ cardId, rating }`，`rating` 只能是 `1 忘记 / 2 模糊 / 3 正确`。服务端用 FSRS-5 计算下一次（忘记固定 +10 分钟），写 `language_reviews`，返回 `{ card, stats, scheduledDays }`；非法评分/未知卡 400。**时间由服务端决定，请求里没有时间字段。**
 - `POST /api/language/add`：`{ lemma, meaning, phonetic?, example?, tags? }`；重复（忽略大小写）或空字段 400；返回最新 `LanguageSnapshot`。
 - `POST /api/language/import`：`{ words: LanguageAddInput[] }`；最多 2000 条，重复（忽略大小写）/缺字段跳过；返回 `{ added, skipped, snapshot }`。

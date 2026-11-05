@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（114 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/英语词汇（FSRS/词库/导入/雅思词表与切表）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（115 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/英语词汇（FSRS/词库/导入/雅思词表与切表）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -405,11 +405,11 @@ out/                       构建产物（git 忽略）
 - 数据：`memory.sqlite` 的 `language_cards`（单卡即一个单词；`deck` 标明所属词表；FSRS 状态 `state/stability/difficulty/due_at/reps/lapses/last_review_at` + 音标/释义/例句/tags/source）和 `language_reviews`（每次评分、复习前状态、elapsed/scheduled days、时间）。**PRD 规划里的 `words`/`cards` 两表拆分为多卡一词，首版用一张 `language_cards`（一词一卡）**；`language_goals`/`word_packs` 先由 `config/language.json` 与内置词表代替。唯一索引是 `(language, deck, lower(lemma))`：同一词可以在不同词表各有一张卡、各自记进度；旧库启动时自动补 `deck` 列并按 tags 归回词表。
 - 词表：`server/language-decks.ts` 内置三套——英语四级 20 词、日常高频 12 词（手写小样）、**雅思 1,625 词**（`server/decks/ielts.json`，来自 MIT 的 `hefengxian/ielts-vocabulary`，见 `THIRD_PARTY_NOTICES.md`；只保留词条/词性/中文释义/例句，不含音频）。更大的 JLPT/托福等仍走导入（`POST /api/language/import`，每行 `单词, 释义, 音标, 例句`，最多 2000 条，重复/缺释义跳过）。不做离线词典（D024/D025/D096）。
 - 调度：`server/language-srs.ts` 用 FSRS-5 默认参数（19 个权重）计算 `S/D/R`，目标保持率 90%；**新卡/重学的“忘记”固定 10 分钟后再出现**，模糊/正确按 FSRS 间隔（≥1 天，≤36500 天）。`now` 由服务端传入，前端传不了时间，改系统时间不会刷分；复习历史以数据库为准。
-- 每日上限：`dailyNew`（0–50）和 `dailyReview`（0–200）分别按“今天新卡复习数/今天复习卡数”计算剩余额度；队列先到期复习卡（按 due 升序），再补新词。**队列、待复习/新词/今日计数都只看当前词表**（`deck`），切表不混排、也不丢各表进度。
+- 每日上限与队列模式：`dailyNew`（0–50）和 `dailyReview`（0–200）分别按“今天新卡复习数/今天复习卡数”计算剩余额度。`GET /api/language/queue?mode=` 有三种：`due`（默认：到期复习卡按 due 升序 + 补新词）、`extra`（加练：新词不受今日上限，每次按 `dailyNew` 抽一组；到期的仍按剩余额度）、`review`（随机抽已学过的词，`reps > 0`，上限 `dailyReview`）。**新词用 `order by random()` 随机抽取**，不按字母顺序，也不每天固定同一批；队列、待复习/新词/今日计数都只看当前词表（`deck`），切表不混排、也不丢各表进度。
 - 统计：待复习/新词/已学/今日学习/连续天数（按本地日期，今天没复习时从昨天算）/最近 30 天正确率（评分≥2 算正确）/总复习次数。其中待复习/新词/已学/今日计数按当前词表；连续天数、正确率、总复习次数是全局历史（删卡后仍保留）。
 - 提示词：`languageStore.summaryLines()` 注入“英语：今天复习了 X 个；还有 Y 个到期；连续 Z 天”，**没配置时一律不注入**（即使已有词卡），避免把“还没设过”说成进度；不做主动提醒。
 - UI：左侧“英语”房间（`LanguageRoom`）——首次进入是“先设一下”（词表/每日上限/保存并开始），之后是复习卡（单词、音标、显示答案、忘记/模糊/正确）；右栏设置（切换词表会保留各自进度）、加词、按行导入、词库搜索与删除（列表最多渲染 200 条）；统计条在顶部。**布局**：`.lang-side-block` 不参与 flex 收缩，右栏整体滚动；面板 `clip-path` + 滚动条内缩，避免滑块顶出圆角；≤980px 整页滚动（`grid-auto-rows: max-content`），≤700px 顶栏换行，≤620px 词卡字号降到 26px。
-- 验证：`tests/language-srs.test.mts` 4 条 + `tests/language-store.test.mts` 10 条（含雅思 1,625 词、切表隔离、旧库无 `deck` 列迁移）+ HTTP 集成 1 条；`npm test` 114 条全过、typecheck/build 通过；headless Edge + CDP 实测“英语 → 保存并开始 → 显示答案 → 正确”后队列从 1/8 前进到 2/8、新词 20→19、连续 1 天、正确率 100%，截图确认房间布局/卡片/右栏可读；另在 520×700 / 1280×900 复核侧栏：块不再被压扁、词库列表正常、滚动条被圆角裁住。
+- 验证：`tests/language-srs.test.mts` 4 条 + `tests/language-store.test.mts` 11 条（含雅思 1,625 词、切表隔离、旧库无 `deck` 列迁移、加练/复习往期）+ HTTP 集成 1 条；`npm test` 115 条全过、typecheck/build 通过；headless Edge + CDP 实测“英语 → 保存并开始 → 显示答案 → 正确”后队列从 1/8 前进到 2/8、新词 20→19、连续 1 天、正确率 100%，截图确认房间布局/卡片/右栏可读；另在 520×700 / 1280×900 复核侧栏：块不再被压扁、词库列表正常、滚动条被圆角裁住；再实测“每日上限用完后 → 再来一组新词 → 复习往期”三个队列模式都能换到卡。
 - 边界：一词一卡；雅思词表是 1,625 词的 MIT 主题词表，不是官方 IELTS 词表、也没有音频；不接记忆层（不生成记忆卡片、不进 `memory_events`，只在提示词里给今日进度）；不覆盖日语/阅读/写作/聊天纠错；删除词卡保留 `language_reviews`（全局统计不清零）。下一版再把这些补上（见 STATUS 第 4 节）。
 
 ---

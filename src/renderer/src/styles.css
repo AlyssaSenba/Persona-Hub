@@ -3799,6 +3799,23 @@ button.small {
   gap: 12px;
 }
 
+.lang-head-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.lang-head button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.lang-done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .lang-head h2 {
   margin: 0 0 3px;
   font-size: 15px;
@@ -4143,10 +4160,5 @@ button.small {
 
   .lang-lemma {
     font-size: 26px;
-  }
-
-  .lang-head button {
-    flex-shrink: 0;
-    white-space: nowrap;
   }
 }

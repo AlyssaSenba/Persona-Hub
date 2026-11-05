@@ -215,6 +215,34 @@ test('连续天数与正确率：按本地日期算，忘记不计入正确', ()
   }
 });
 
+test('加练与复习往期：extra 能超过今日新词上限，review 只拉已学过的词', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'cet4', dailyNew: 2, dailyReview: 5 }));
+    const first = f.store.queue();
+    assert.equal(first.length, 2);
+    for (const card of first) f.store.review(card.id, 3);
+
+    // 今天的新词上限已经用完，也没有到期的词。
+    assert.equal(f.store.queue().length, 0);
+
+    const extra = f.store.queue(new Date(), 'extra');
+    assert.equal(extra.length, 2);
+    assert.ok(extra.every((card) => card.state === 'new'));
+    assert.ok(extra.every((card) => !first.some((item) => item.id === card.id)));
+
+    const review = f.store.queue(new Date(), 'review');
+    assert.equal(review.length, 2);
+    assert.ok(review.every((card) => card.reps > 0 && card.state !== 'new'));
+    assert.deepEqual(
+      review.map((card) => card.id).sort(),
+      first.map((card) => card.id).sort(),
+    );
+  } finally {
+    f.close();
+  }
+});
+
 test('旧库迁移：没有 deck 列也能启动，并按 tags 归回词表', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-legacy-'));
   const configDir = path.join(dir, 'config');

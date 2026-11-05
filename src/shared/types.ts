@@ -570,6 +570,8 @@ export type LanguageDeckId = 'cet4' | 'daily' | 'ielts';
 export type LanguageCardState = 'new' | 'learning' | 'review' | 'relearning';
 /** 1 忘记 / 2 模糊 / 3 正确。 */
 export type LanguageRating = 1 | 2 | 3;
+/** due 正常队列；extra 加练（新词可超过今日上限）；review 复习已学过的词。 */
+export type LanguageQueueMode = 'due' | 'extra' | 'review';
 
 export interface LanguageSettings {
   language: LanguageId;
@@ -964,7 +966,7 @@ export interface LabApi {
   finishFocus(input: FocusFinishInput): Promise<FocusFinishResult>;
   getLanguage(): Promise<LanguageSnapshot>;
   saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;
-  getLanguageQueue(): Promise<LanguageQueue>;
+  getLanguageQueue(mode?: LanguageQueueMode): Promise<LanguageQueue>;
   reviewLanguageCard(input: {
     cardId: string;
     rating: LanguageRating;

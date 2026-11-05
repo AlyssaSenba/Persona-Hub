@@ -367,7 +367,8 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
-    getLanguageQueue: () => request<LanguageQueue>('/api/language/queue'),
+    getLanguageQueue: (mode = 'due') =>
+      request<LanguageQueue>(`/api/language/queue?mode=${mode}`),
     reviewLanguageCard: (input: { cardId: string; rating: LanguageRating }) =>
       request<LanguageReviewResult>('/api/language/review', {
         method: 'POST',

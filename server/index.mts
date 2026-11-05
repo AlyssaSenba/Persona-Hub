@@ -38,6 +38,7 @@ import {
   type TaskCreateInput,
   type TaskUpdateInput,
   type LanguageAddInput,
+  type LanguageQueueMode,
   type LanguageRating,
   type LanguageSettings,
   type LabSettings,
@@ -1976,8 +1977,11 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (method === 'GET' && p === '/api/language/queue') {
     const now = new Date();
+    const rawMode = url.searchParams.get('mode') ?? 'due';
+    const mode: LanguageQueueMode =
+      rawMode === 'extra' || rawMode === 'review' ? rawMode : 'due';
     json(res, 200, {
-      cards: languageStore.queue(now),
+      cards: languageStore.queue(now, mode),
       stats: languageStore.stats(now),
       serverNow: now.toISOString(),
     });

@@ -764,3 +764,10 @@
 - 决定：把 MIT 许可的 [hefengxian/ielts-vocabulary](https://github.com/hefengxian/ielts-vocabulary)（Copyright (c) 2023 Frank）的 `vocabulary.txt` 转成 `server/decks/ielts.json` 随应用内置：1,625 个词条、11 个主题分类，保留词条/词性/中文释义/例句，**不含音频/图片**；署名和 MIT 原文放 `THIRD_PARTY_NOTICES.md`（受 README 链接）。同时给 `language_cards` 加 `deck` 列，唯一索引改为 `(language, deck, lower(lemma))`；队列、待复习/新词/今日计数、词库列表都只看当前词表，连续天数/正确率/总复习次数保持全局；旧库启动时补列并按 tags 迁回词表。UI 的“词表”下拉显示三套：四级 20 / 日常 12 / 雅思 1,625。
 - 理由：用户明确要求先导入 IELTS 词库；1,625 个主题词比几十词小样可用，且 MIT 允许随应用分发（保留署名即可）。按词表隔离是因为雅思和四级有重叠词，如果继续全局去重，切到雅思会少词；如果全局混排，用户选词表就没意义。各表独立进度、切回不丢，符合“每天背哪本”的直觉。只保留文本、不打包音频，控制体积与版权面。
 - 后果：雅思不是官方 IELTS 词表（源项目也声明非官方），释义/例句可能有错，用户可删卡或导入自己的词表；没有音标/音频（音标列留空，UI 只在有音标时显示）；词表切换不会删除旧词表卡片，`countCards()` 是全部词表的卡，统计按当前词表；`/api/language/cards` 只返回当前词表，导出 JSON 仍导出全部。`npm test` 114 条（+1 雅思灌入、+1 切表隔离、+1 旧库 `deck` 列迁移，HTTP 外语断言改为按词表统计）；旧库迁移必须先补列再建索引（第一版顺序写反，安装后 sidecar 启动报 `SQL logic error`，已修复并补测试）。
+
+## D097 英语队列：新词随机抽、加练可超上限、随时复习往期
+
+- 状态：accepted（2026-11-06）
+- 决定：`GET /api/language/queue` 增加 `mode=due|extra|review`。新词改成 `order by random()` 随机抽（不再按 `created_at` 字母序）；`extra` 加练按 `dailyNew` 再抽一组、不占今日新词额度；`review` 随机抽 `reps > 0` 的已学卡（上限 `dailyReview`，为 0 时按 20），不混新词。UI 顶部常驻“复习往期 / 重新取一组”，完成卡在 due/extra 模式下给“再来一组新词 + 复习往期”，review 模式下给“再来一组复习 + 背新词”；拿不到卡时用 toast 说明原因（没学过的词 / 新词学完 / 暂时没到期）。
+- 理由：用户实测每日上限用完后“再来一组”没有任何反馈（点不动）；雅思词表按字母排序，每天新词都从 abbreviation 开始，很枯燥。把“每日上限”做成**软上限**：默认 due 队列仍守上限，但用户明确点“再来一组新词”时可以超，符合“我想多背”的意图；同时提供“复习往期”，让背过的词不必等 FSRS 到期也能主动练。复习往期仍走同一套 `review` 接口，FSRS 会按当前可提取性排下一次，不会把间隔乱跳。
+- 后果：`todayNew` 可能超过 `dailyNew`（加练时），统计如实显示；`review` 模式会占用当天 `todayReviewed` 额度，可能减少之后 due 队列的复习数；复习往期会重排这些词的 due（提前复习、R 接近 1，FSRS 会温和延长而不是缩短）。随机顺序不保证“每个分类均匀”，需要分类控制时再引入按 tag 分桶。`npm test` 115 条（+1 加练/复习往期用例，HTTP 外语补 `mode=review/extra` 断言）。
