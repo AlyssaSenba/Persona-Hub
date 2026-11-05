@@ -4,6 +4,7 @@ import { demoModule } from './modules/demo.ts';
 import { focusModule } from './modules/focus.ts';
 import { scheduleModule } from './modules/schedule.ts';
 import { calendarModule } from './modules/calendar.ts';
+import { languageModule } from './modules/language.ts';
 import { FOCUS_CARD_MIN_SEC } from './focus-store.ts';
 
 function payloadOf(event: MemoryEvent): Record<string, unknown> {
@@ -16,7 +17,7 @@ function minutesOf(seconds: unknown): number {
   return Math.max(1, Math.round((Number(seconds) || 0) / 60));
 }
 
-function processEvent(store: MemoryStore, event: MemoryEvent): void {
+export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void {
   if (event.module === demoModule.id && event.kind === 'demo.note') {
     const payload = (event.payload ?? {}) as { text?: unknown };
     store.addCard({
@@ -158,6 +159,49 @@ function processEvent(store: MemoryStore, event: MemoryEvent): void {
     return;
   }
 
+  if (event.module === languageModule.id && event.kind === 'language.reviewed') {
+    const payload = payloadOf(event);
+    const deckName = String(payload.deckName ?? '').trim();
+    const deck = String(payload.deck ?? '').trim();
+    const day = String(payload.day ?? '').replace(/[^0-9]/g, '');
+    const reviewed = Number(payload.reviewed) || 0;
+    const newWords = Number(payload.newWords) || 0;
+    const streak = Number(payload.streak) || 0;
+    if (!deckName || !day) return;
+    const text = `英语（${deckName}）：今天复习了 ${reviewed} 个词${
+      newWords ? `、新学 ${newWords} 个` : ''
+    }，连续 ${streak} 天。`;
+    // 同词表同一天只保留一张汇总卡，后续事件更新它的计数而不是堆新卡。
+    const tag = `lang-${day}-${deck.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6)}`.slice(0, 20);
+    const existing = store
+      .listCards()
+      .find((card) => card.module === languageModule.id && card.tags.includes(tag));
+    if (existing) {
+      store.updateCard(existing.id, 'edit', { text });
+      return;
+    }
+    store.addCard({
+      namespace: languageModule.namespace,
+      module: languageModule.id,
+      room: languageModule.rooms[0],
+      sharePolicy: languageModule.defaultShare,
+      origin: event.id,
+      layer: 'semantic',
+      kind: 'habit',
+      text,
+      subject: 'user',
+      tags: ['language', tag],
+      context: '来自英语词汇模块的每日复习汇总',
+      confidence: 0.9,
+      sourceRefs: [event.id],
+      visibility: 'visible',
+      sensitivity: 'normal',
+      r18: false,
+      status: 'candidate',
+    });
+    return;
+  }
+
   throw new Error(`没有注册的事件处理器：${event.module}/${event.kind}`);
 }
 
@@ -176,7 +220,7 @@ export function startMemoryWorker(
       const events = store.pendingEvents(10);
       for (const event of events) {
         try {
-          processEvent(store, event);
+          processMemoryEvent(store, event);
           store.markEventDone(event.id);
         } catch (error) {
           store.markEventFailed(

@@ -30,7 +30,11 @@ import type {
   LabApi,
   LanguageAddInput,
   LanguageCardsResponse,
+  LanguageDeck,
+  LanguageDeckCreateInput,
+  LanguageDeckId,
   LanguageImportInput,
+  LanguageImportPreview,
   LanguageImportResult,
   LanguageGroupsResponse,
   LanguageQueue,
@@ -385,6 +389,16 @@ export function createWebLab(): LabApi {
       }),
     importLanguageWords: (input: LanguageImportInput) =>
       request<LanguageImportResult>('/api/language/import', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    previewLanguageImport: (input: { text: string; deck?: LanguageDeckId }) =>
+      request<LanguageImportPreview>('/api/language/import/preview', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    createLanguageDeck: (input: LanguageDeckCreateInput) =>
+      request<{ deck: LanguageDeck; snapshot: LanguageSnapshot }>('/api/language/decks', {
         method: 'POST',
         body: JSON.stringify(input),
       }),

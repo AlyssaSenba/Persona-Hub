@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import type { LanguageSettings } from '../src/shared/types.ts';
+import type { LanguageSettings, MemoryEvent } from '../src/shared/types.ts';
 import { LanguageStore } from '../server/language-store.ts';
+import { processMemoryEvent } from '../server/memory-worker.ts';
 import { MemoryStore } from '../server/memory.ts';
 
 interface Fixture {
@@ -330,6 +331,94 @@ test('旧库迁移：没有 deck 列也能启动，并按 tags 归回词表', ()
     assert.equal(groups.length, 1);
     assert.equal(groups[0].label, '第一组');
     assert.equal(groups[0].total, 1);
+  } finally {
+    memory.connection.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('导入预览：表头/重复/缺释义/制表符；自定义词表可建、可导入、可切换', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'cet4', dailyNew: 2 }));
+    // 用空的自定义词表预览，避免四级内置词（run/walk）干扰重复判断。
+    const previewDeck = f.store.createDeck({ name: '预览测试' });
+    const preview = f.store.previewImport(
+      'word,meaning\nabandon,放弃\nabandon,抛弃\n,空\nrun,跑,/rʌn/\nwalk\t走\t/wɔːk/\twalk to school',
+      previewDeck.id,
+    );
+    assert.equal(preview.summary.total, 5);
+    assert.equal(preview.summary.ok, 3);
+    assert.equal(preview.summary.duplicate, 1);
+    assert.equal(preview.summary.invalid, 1);
+    assert.equal(preview.deck, previewDeck.id);
+    assert.equal(preview.deckName, '预览测试');
+    const run = preview.rows.find((row) => row.lemma === 'run');
+    assert.ok(run && run.status === 'ok' && run.phonetic === '/rʌn/');
+    const walk = preview.rows.find((row) => row.lemma === 'walk');
+    assert.ok(walk && walk.status === 'ok' && walk.example === 'walk to school');
+
+    const deck = f.store.createDeck({ name: '我的雅思' });
+    assert.equal(deck.builtin, false);
+    assert.equal(deck.count, 0);
+    assert.ok(f.store.decks().some((item) => item.id === deck.id && item.name === '我的雅思'));
+    assert.throws(() => f.store.createDeck({ name: '我的雅思' }), /已经有叫/);
+
+    const customPreview = f.store.previewImport('alpha,阿尔法\nbeta,贝塔', deck.id);
+    assert.equal(customPreview.summary.ok, 2);
+    assert.equal(customPreview.deckName, '我的雅思');
+    const imported = f.store.importWords({ text: 'alpha,阿尔法\nbeta,贝塔', deck: deck.id });
+    assert.equal(imported.added, 2);
+    assert.equal(imported.skipped, 0);
+    assert.equal(f.store.decks().find((item) => item.id === deck.id)?.count, 2);
+    // 再导一次：预览是重复，导入会跳过。
+    assert.equal(f.store.previewImport('alpha,阿尔法\nbeta,贝塔', deck.id).summary.duplicate, 2);
+    assert.equal(f.store.importWords({ text: 'alpha,阿尔法\nbeta,贝塔', deck: deck.id }).added, 0);
+
+    // 切到自定义词表后，队列和统计只看它。
+    f.store.saveSettings(configured({ deck: deck.id, dailyNew: 2 }));
+    assert.equal(f.store.settings().deck, deck.id);
+    assert.equal(f.store.stats().newCount, 2);
+    assert.equal(f.store.queue().length, 2);
+  } finally {
+    f.close();
+  }
+});
+
+test('英语复习写记忆：同日同词表只保留一张汇总卡，计数更新', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-memory-'));
+  const memory = new MemoryStore(dir);
+  try {
+    const event = (id: string, reviewed: number): MemoryEvent => ({
+      id,
+      module: 'language',
+      kind: 'language.reviewed',
+      namespace: 'rooms/language',
+      occurredAt: '2026-11-06T10:00:00.000Z',
+      payload: {
+        deck: 'ielts',
+        deckName: '雅思',
+        day: '2026-11-06',
+        reviewed,
+        newWords: 1,
+        streak: 2,
+      },
+      status: 'pending',
+      attempts: 0,
+      createdAt: '2026-11-06T10:00:00.000Z',
+    });
+    processMemoryEvent(memory, event('e1', 1));
+    let cards = memory.listCards().filter((card) => card.module === 'language');
+    assert.equal(cards.length, 1);
+    assert.match(cards[0].text, /英语（雅思）：今天复习了 1 个词、新学 1 个，连续 2 天。/);
+    assert.equal(cards[0].namespace, 'rooms/language');
+    assert.equal(cards[0].status, 'candidate');
+
+    processMemoryEvent(memory, event('e2', 3));
+    cards = memory.listCards().filter((card) => card.module === 'language');
+    assert.equal(cards.length, 1);
+    assert.match(cards[0].text, /今天复习了 3 个词/);
+    assert.doesNotMatch(cards[0].text, /abandon|释义/);
   } finally {
     memory.connection.close();
     fs.rmSync(dir, { recursive: true, force: true });

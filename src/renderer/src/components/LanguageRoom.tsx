@@ -4,6 +4,7 @@ import type {
   LanguageCardState,
   LanguageDeckId,
   LanguageGroup,
+  LanguageImportPreview,
   LanguageQueueMode,
   LanguageRating,
   LanguageSettings,
@@ -57,30 +58,7 @@ function groupLabel(number: number): string {
   return `第${number}组`;
 }
 
-/** 今天：把 CSV/TSV 解析成词条；列顺序 lemma, meaning, phonetic, example。 */
-function parseImport(text: string): Array<{ lemma: string; meaning: string; phonetic?: string; example?: string }> {
-  const rows = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const words: Array<{ lemma: string; meaning: string; phonetic?: string; example?: string }> = [];
-  for (const [index, row] of rows.entries()) {
-    const cells = row.split(/\t|,/).map((cell) => cell.trim());
-    const lemma = cells[0] ?? '';
-    const meaning = cells[1] ?? '';
-    if (!lemma || !meaning) continue;
-    if (index === 0 && /^(lemma|word|单词)$/i.test(lemma) && /^(meaning|释义)$/i.test(meaning)) {
-      continue;
-    }
-    words.push({
-      lemma,
-      meaning,
-      ...(cells[2] ? { phonetic: cells[2] } : {}),
-      ...(cells[3] ? { example: cells[3] } : {}),
-    });
-  }
-  return words;
-}
+/** 今天：把 CSV/TSV 解析交给服务端做预览；这里只保留文件读取。 */
 
 export function LanguageRoom({ onNotice }: Props) {
   const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
@@ -103,6 +81,9 @@ export function LanguageRoom({ onNotice }: Props) {
   const [phonetic, setPhonetic] = useState('');
   const [example, setExample] = useState('');
   const [importText, setImportText] = useState('');
+  const [importDeck, setImportDeck] = useState('');
+  const [importPreview, setImportPreview] = useState<LanguageImportPreview | null>(null);
+  const [newDeckName, setNewDeckName] = useState('');
 
   const current = queue[index] ?? null;
 
@@ -197,6 +178,7 @@ export function LanguageRoom({ onNotice }: Props) {
       const next = await window.lab.saveLanguageSettings({ ...form, configured });
       setSnapshot(next);
       setForm(next.settings);
+      setImportDeck('');
       await loadQueue();
       await refreshCards();
       onNotice(configured ? '英语设置已保存，开始背今天的词。' : '设置已保存。');
@@ -227,6 +209,7 @@ export function LanguageRoom({ onNotice }: Props) {
       setGroups([]);
       setGroupsOpen(false);
       setActiveGroup(null);
+      setImportDeck('');
       await loadQueue();
       await refreshCards();
       onNotice(
@@ -290,24 +273,85 @@ export function LanguageRoom({ onNotice }: Props) {
     }
   }
 
-  async function importWords(): Promise<void> {
-    const words = parseImport(importText);
-    if (!words.length) {
-      setError('没有解析出词条；每行写「单词, 释义」即可。');
+  async function previewImport(): Promise<void> {
+    if (!importText.trim()) {
+      setError('先粘贴词表，或选择一个 CSV/TXT 文件。');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      const result = await window.lab.importLanguageWords({ words });
-      setSnapshot(result.snapshot);
-      setImportText('');
-      await refreshCards();
-      onNotice(`导入 ${result.added} 个，跳过 ${result.skipped} 个（重复或缺少释义）。`);
+      const preview = await window.lab.previewLanguageImport({
+        text: importText,
+        deck: importDeck || snapshot?.settings.deck,
+      });
+      setImportPreview(preview);
     } catch (reason) {
       setError(errorText(reason));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function confirmImport(): Promise<void> {
+    if (!importPreview) return;
+    if (!importPreview.summary.ok) {
+      setError('没有可导入的行。');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.lab.importLanguageWords({
+        text: importText,
+        deck: importPreview.deck,
+      });
+      const next = await window.lab.getLanguage();
+      setSnapshot(next);
+      setForm(next.settings);
+      const deckName = next.decks.find((deck) => deck.id === importPreview.deck)?.name ??
+        importPreview.deckName;
+      setImportPreview(null);
+      setImportText('');
+      await refreshCards();
+      if (next.settings.deck === importPreview.deck) await loadQueue();
+      onNotice(`已导入 ${result.added} 条到「${deckName}」，跳过 ${result.skipped} 条。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createDeck(): Promise<void> {
+    const name = newDeckName.trim();
+    if (!name) {
+      setError('先给词表起个名字。');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.lab.createLanguageDeck({ name });
+      setSnapshot(result.snapshot);
+      setImportDeck(result.deck.id);
+      setImportPreview(null);
+      setNewDeckName('');
+      onNotice(`已创建「${result.deck.name}」，导入目标已切到它；在词表下拉里可以切换过去。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadImportFile(file?: File): Promise<void> {
+    if (!file) return;
+    try {
+      setImportText(await file.text());
+      setImportPreview(null);
+    } catch (reason) {
+      setError(errorText(reason));
     }
   }
 
@@ -716,18 +760,101 @@ export function LanguageRoom({ onNotice }: Props) {
         </div>
 
         <div className="lang-side-block">
+          <h3>新建词表</h3>
+          <p className="muted lang-hint">
+            给要导入的词单独建一本；建好后在词表下拉里切换过去。
+          </p>
+          <div className="lang-inline">
+            <input
+              value={newDeckName}
+              maxLength={40}
+              placeholder="例如：雅思 807"
+              onChange={(event) => setNewDeckName(event.target.value)}
+            />
+            <button type="button" className="ghost small" onClick={() => void createDeck()} disabled={busy}>
+              新建
+            </button>
+          </div>
+        </div>
+
+        <div className="lang-side-block">
           <h3>导入词表</h3>
-          <p className="muted lang-hint">每行一条：单词, 释义, 音标（可选）, 例句（可选）。</p>
+          <p className="muted lang-hint">
+            支持粘贴或 CSV/TXT（逗号/制表符分隔）：单词, 释义, 音标（可选）, 例句（可选）。Excel 可先复制成制表符文本。
+          </p>
+          <label className="field">
+            <span>导入到</span>
+            <select
+              value={importDeck || form?.deck || snapshot?.settings.deck || 'cet4'}
+              disabled={busy}
+              onChange={(event) => {
+                setImportDeck(event.target.value);
+                setImportPreview(null);
+              }}
+            >
+              {(snapshot?.decks ?? []).map((deck) => (
+                <option key={deck.id} value={deck.id}>
+                  {deck.name}（{deck.count}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="lang-inline">
+            <input
+              type="file"
+              accept=".csv,.txt,.tsv,text/csv,text/plain"
+              onChange={(event) => void loadImportFile(event.target.files?.[0])}
+            />
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => void previewImport()}
+              disabled={busy || !importText.trim()}
+            >
+              预览
+            </button>
+          </div>
           <textarea
             className="lang-import"
             rows={4}
             value={importText}
             placeholder={'abandon, 放弃；抛弃, /əˈbændən/\ntakeout, 外卖'}
-            onChange={(event) => setImportText(event.target.value)}
+            onChange={(event) => {
+              setImportText(event.target.value);
+              setImportPreview(null);
+            }}
           />
-          <button type="button" className="ghost small" onClick={() => void importWords()} disabled={busy}>
-            导入
-          </button>
+          {importPreview ? (
+            <div className="lang-preview">
+              <p className="muted">
+                共 {importPreview.summary.total} 行：可导入 {importPreview.summary.ok}，重复{' '}
+                {importPreview.summary.duplicate}，无效 {importPreview.summary.invalid}（目标：
+                {importPreview.deckName}）
+              </p>
+              <ul className="lang-preview-list">
+                {importPreview.rows.slice(0, 200).map((row) => (
+                  <li key={row.line} className={`is-${row.status}`}>
+                    <span className="lang-preview-word">{row.lemma || '—'}</span>
+                    <span className="lang-preview-meaning">{row.meaning || '—'}</span>
+                    <span className="lang-preview-status">
+                      {row.status === 'ok' ? '可导入' : row.reason ?? row.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {importPreview.rows.length > 200 ? (
+                <p className="muted lang-hint">预览只显示前 200 行，导入会处理全部。</p>
+              ) : null}
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void confirmImport()}
+                disabled={busy || !importPreview.summary.ok}
+              >
+                确认导入 {importPreview.summary.ok} 条
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div className="lang-side-block lang-cards-block">

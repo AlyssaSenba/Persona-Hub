@@ -74,6 +74,7 @@ import { demoModule } from './modules/demo.ts';
 import { focusModule } from './modules/focus.ts';
 import { scheduleModule } from './modules/schedule.ts';
 import { calendarModule } from './modules/calendar.ts';
+import { languageModule } from './modules/language.ts';
 import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore } from './focus-store.ts';
 import { ScheduleStore } from './schedule-store.ts';
@@ -161,11 +162,23 @@ const demoMemoryClient = new MemoryClient(memoryStore, demoModule, memoryEnabled
 const focusMemoryClient = new MemoryClient(memoryStore, focusModule, memoryEnabled);
 const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule, memoryEnabled);
 const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule, memoryEnabled);
+const languageMemoryClient = new MemoryClient(memoryStore, languageModule, memoryEnabled);
 const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const cycleStore = new CycleStore(memoryStore);
 const noteStore = new NoteStore(memoryStore);
-const languageStore = new LanguageStore(memoryStore, CONFIG_DIR);
+const languageStore = new LanguageStore(memoryStore, CONFIG_DIR, (summary) => {
+  try {
+    languageMemoryClient.ingest({
+      id: `language.reviewed:${randomUUID()}`,
+      kind: 'language.reviewed',
+      occurredAt: new Date().toISOString(),
+      payload: summary,
+    });
+  } catch (error) {
+    console.error('[language-memory] ingest failed:', error);
+  }
+});
 const actionStore = new ActionStore(memoryStore);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
@@ -175,6 +188,7 @@ memoryStore.registerModule(demoModule);
 memoryStore.registerModule(focusModule);
 memoryStore.registerModule(scheduleModule);
 memoryStore.registerModule(calendarModule);
+memoryStore.registerModule(languageModule);
 memoryStore.registerModuleState('focus', () => focusStore.contextLine());
 memoryStore.registerModuleState('schedule', () => scheduleStore.contextLine());
 memoryStore.registerModuleState('calendar', () => calendarStore.contextLine());
@@ -2015,10 +2029,36 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/language/import') {
-    const input = (await readBody(req)) as { words?: unknown };
+    const input = (await readBody(req)) as { words?: unknown; text?: unknown; deck?: unknown };
     try {
-      const result = languageStore.importWords(input.words);
+      const result = languageStore.importWords(input);
       json(res, 200, { ...result, snapshot: languageStore.snapshot() });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+
+  if (method === 'POST' && p === '/api/language/import/preview') {
+    const input = (await readBody(req)) as { text?: unknown; deck?: unknown };
+    try {
+      const text = String(input.text ?? '');
+      if (!text.trim()) {
+        json(res, 400, { error: '没有可预览的内容。' });
+        return;
+      }
+      json(res, 200, languageStore.previewImport(text, input.deck ? String(input.deck) : undefined));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+
+  if (method === 'POST' && p === '/api/language/decks') {
+    const input = (await readBody(req)) as { name?: unknown; description?: unknown };
+    try {
+      const deck = languageStore.createDeck(input);
+      json(res, 200, { deck, snapshot: languageStore.snapshot() });
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }

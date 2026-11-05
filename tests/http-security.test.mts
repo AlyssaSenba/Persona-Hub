@@ -919,6 +919,47 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   assert.equal(importedBody.added, 1);
   assert.equal(importedBody.skipped, 1);
 
+  const deckResponse = await post('/api/language/decks', { name: 'HTTP 词表' });
+  assert.equal(deckResponse.status, 200);
+  const deckBody = (await deckResponse.json()) as {
+    deck: { id: string; name: string; builtin: boolean };
+    snapshot: { decks: Array<{ id: string; name: string; count: number }> };
+  };
+  assert.equal(deckBody.deck.name, 'HTTP 词表');
+  assert.equal(deckBody.deck.builtin, false);
+  assert.ok(deckBody.snapshot.decks.some((deck) => deck.id === deckBody.deck.id));
+
+  const previewResponse = await post('/api/language/import/preview', {
+    text: 'alpha,阿尔法\nbeta,贝塔\nbeta,重复',
+    deck: deckBody.deck.id,
+  });
+  assert.equal(previewResponse.status, 200);
+  const previewBody = (await previewResponse.json()) as {
+    deck: string;
+    summary: { total: number; ok: number; duplicate: number; invalid: number };
+  };
+  assert.equal(previewBody.deck, deckBody.deck.id);
+  assert.equal(previewBody.summary.total, 3);
+  assert.equal(previewBody.summary.ok, 2);
+  assert.equal(previewBody.summary.duplicate, 1);
+
+  const textImport = await post('/api/language/import', {
+    text: 'alpha,阿尔法\nbeta,贝塔\nbeta,重复',
+    deck: deckBody.deck.id,
+  });
+  assert.equal(textImport.status, 200);
+  const textImportBody = (await textImport.json()) as {
+    added: number;
+    skipped: number;
+    snapshot: { decks: Array<{ id: string; count: number }> };
+  };
+  assert.equal(textImportBody.added, 2);
+  assert.equal(textImportBody.skipped, 1);
+  assert.equal(
+    textImportBody.snapshot.decks.find((deck) => deck.id === deckBody.deck.id)?.count,
+    2,
+  );
+
   const found = await get<{ cards: Array<{ id: string; lemma: string }> }>(
     '/api/language/cards?query=hello',
   );
