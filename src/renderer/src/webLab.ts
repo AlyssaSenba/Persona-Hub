@@ -10,6 +10,9 @@ import type {
   ChatHistorySaveInput,
   CompareReplyInput,
   CompareReplyResult,
+  CyclePeriodInput,
+  CyclePeriodUpdateInput,
+  CycleSnapshot,
   DebugApplyInput,
   DebugPreviewInput,
   DebugProposeInput,
@@ -382,6 +385,27 @@ export function createWebLab(): LabApi {
       request<CalendarCategory[]>('/api/calendar/categories', {
         method: 'POST',
         body: JSON.stringify({ categories }),
+      }),
+    getCycle: () => request<CycleSnapshot>('/api/cycle'),
+    createCyclePeriod: (input: CyclePeriodInput) =>
+      request<CycleSnapshot>('/api/cycle/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateCyclePeriod: (input: CyclePeriodUpdateInput) =>
+      request<CycleSnapshot>('/api/cycle/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteCyclePeriod: (id: string) =>
+      request<CycleSnapshot>('/api/cycle/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    clearCyclePeriods: () =>
+      request<CycleSnapshot>('/api/cycle/clear', {
+        method: 'POST',
+        body: '{}',
       }),
   };
 }

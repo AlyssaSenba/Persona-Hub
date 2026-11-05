@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AppPreferences, LabSettings, WeatherReport } from '../src/shared/types.ts';
+import type { AppPreferences, CyclePeriod, LabSettings, WeatherReport } from '../src/shared/types.ts';
 import { loadPreferences } from './preferences.ts';
 import { ensureWeather, readWeatherCache } from './weather.ts';
 import type { ProactiveStore } from './proactive.ts';
@@ -13,6 +13,8 @@ interface SchedulerOptions {
   configDir: string;
   store: ProactiveStore;
   getSettings: () => LabSettings;
+  /** 经期历史；提醒用最近 3–6 次中位数算预计日。 */
+  getPeriods: () => CyclePeriod[];
 }
 
 function pad(value: number): string {
@@ -96,7 +98,7 @@ export function startScheduler(options: SchedulerOptions): () => void {
 
       // 经期提醒/关心只在 8:00–22:00 发，避免半夜吵醒；每个 key 每个本地日只发一次。
       if (minutes >= 8 * 60 && minutes <= 22 * 60) {
-        for (const reminder of cycleReminders(settings, now)) {
+        for (const reminder of cycleReminders(settings, options.getPeriods(), now)) {
           if (done(reminder.key, date)) continue;
           store.append('cycle', reminder.text);
           mark(reminder.key, date);

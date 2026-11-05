@@ -726,7 +726,9 @@ export function CalendarRoom({ onNotice }: Props) {
                 return;
               }
               if (props.kind === 'cycle') {
-                onNotice('这是根据经期设置自动生成的日期；到“设置 → 关于你 → 经期”修改。');
+                onNotice(
+                  '这是根据经期历史（实际）和中位数预测（预计）自动生成的日期；到“设置 → 关于你 → 经期”补录、修改或删除记录。',
+                );
                 return;
               }
               // 先按这次 occurrence 的 id 找；找不到再退回系列第一条。

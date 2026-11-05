@@ -18,6 +18,9 @@ import {
   type CalendarCategory,
   type CalendarEventInput,
   type CalendarEventUpdateInput,
+  type CyclePeriodInput,
+  type CyclePeriodUpdateInput,
+  type CycleSnapshot,
   type FocusFinishInput,
   type FocusStartInput,
   type MemoryExtractInput,
@@ -61,6 +64,7 @@ import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore } from './focus-store.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
+import { CycleStore } from './cycle-store.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { UsageStore } from './usage-store.ts';
 import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
@@ -69,6 +73,7 @@ import {
   cycleCalendarEvents,
   cyclePromptLines,
   cycleReminders,
+  cycleState,
   isDateKey,
 } from './cycle.ts';
 
@@ -130,6 +135,7 @@ const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule, memor
 const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule, memoryEnabled);
 const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
+const cycleStore = new CycleStore(memoryStore);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
@@ -236,6 +242,10 @@ function normalizePeriodDate(value: unknown): string {
   const text = String(value ?? '').trim();
   return isDateKey(text) ? text : '';
 }
+
+// 旧版只存“最近一次开始日”；启动时（仅当 cycle_periods 为空）迁移成第一条历史记录。
+// 放在所有 normalize 依赖的常量之后，避免模块初始化时访问到 TDZ 里的 const。
+cycleStore.seedLegacy(loadSettings().periodLastStart);
 
 let apiKey: string | null = null;
 let extractingMemory = false;
@@ -422,11 +432,40 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
   return next;
 }
 
+/** 经期历史（cycle_periods）是唯一真相源；settings 里的旧字段只做迁移与兼容展示。 */
+function currentPeriodLastStart(settings: LabSettings): string {
+  return cycleStore.latestStart() || settings.periodLastStart;
+}
+
+/** 历史增删改后，把旧字段同步成“最近一次开始日”，避免旧版本/导出里出现过期日期。 */
+function persistLegacyPeriodStart(): void {
+  const settings = loadSettings();
+  const latest = cycleStore.latestStart();
+  if (settings.periodLastStart === latest) return;
+  writeJson(SETTINGS_FILE, { ...settings, periodLastStart: latest });
+}
+
+function cycleSnapshot(): CycleSnapshot {
+  const now = new Date();
+  const settings = loadSettings();
+  const periods = cycleStore.list();
+  return {
+    periods,
+    state: cycleState(settings, periods, now),
+    serverNow: now.toISOString(),
+  };
+}
+
 function publicSettings(
   settings: LabSettings,
 ): LabSettings & { hasApiKey: boolean; keySource: 'env' | 'memory' | 'none' } {
   const resolved = resolveApiKey();
-  return { ...settings, hasApiKey: Boolean(resolved.key), keySource: resolved.source };
+  return {
+    ...settings,
+    periodLastStart: currentPeriodLastStart(settings),
+    hasApiKey: Boolean(resolved.key),
+    keySource: resolved.source,
+  };
 }
 
 function getPersonaText(): { text: string; path: string } {
@@ -846,7 +885,7 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
   const rangeStart = new Date(now.getFullYear() - 10, 0, 1).toISOString();
   const rangeEnd = new Date(now.getFullYear() + 10, 0, 1).toISOString();
   const bundle = {
-    version: 1,
+    version: 2,
     exportedAt: createdAt,
     settings: publicSettings(loadSettings()),
     preferences: loadPreferences(CONFIG_DIR),
@@ -855,6 +894,7 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
     memory: memoryStore.snapshot(),
     schedule: scheduleStore.snapshot(),
     calendar: calendarStore.list(rangeStart, rangeEnd),
+    cycle: cycleSnapshot(),
     learning: learningStore.snapshot(),
     usage: usageStore.snapshot(dailyBudgetCny()),
   };
@@ -1005,7 +1045,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
         ...calendarStore.summaryLines(),
         ...scheduleStore.summaryLines(),
         ...focusStore.summaryLines(),
-        ...cyclePromptLines(settings),
+        ...cyclePromptLines(settings, cycleStore.list()),
       ];
       const messages = [
         {
@@ -1471,8 +1511,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const start = url.searchParams.get('start') ?? new Date(now - 45 * 86400000).toISOString();
     const end = url.searchParams.get('end') ?? new Date(now + 45 * 86400000).toISOString();
     const snapshot = calendarStore.list(start, end);
-    // 经期是虚拟日程：只按设置生成，不写 calendar_events，避免和用户手动事件混在一起。
-    snapshot.events.push(...cycleCalendarEvents(loadSettings(), start, end));
+    // 经期是虚拟日程：按历次历史记录 + 中位数预测生成，不写 calendar_events。
+    snapshot.events.push(...cycleCalendarEvents(loadSettings(), cycleStore.list(), start, end));
     snapshot.events.sort((a, b) => a.occurrenceStart.localeCompare(b.occurrenceStart));
     json(res, 200, snapshot);
     return;
@@ -1509,6 +1549,54 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   if (method === 'POST' && p === '/api/calendar/categories') {
     const input = (await readBody(req)) as { categories?: CalendarCategory[] };
     json(res, 200, calendarStore.saveCategories(Array.isArray(input.categories) ? input.categories : []));
+    return;
+  }
+  if (method === 'GET' && p === '/api/cycle') {
+    json(res, 200, cycleSnapshot());
+    return;
+  }
+  if (method === 'POST' && p === '/api/cycle/create') {
+    const input = (await readBody(req)) as CyclePeriodInput;
+    try {
+      cycleStore.add(input);
+      persistLegacyPeriodStart();
+      json(res, 200, cycleSnapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/cycle/update') {
+    const input = (await readBody(req)) as CyclePeriodUpdateInput;
+    try {
+      cycleStore.update(input);
+      persistLegacyPeriodStart();
+      json(res, 200, cycleSnapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/cycle/delete') {
+    const input = (await readBody(req)) as { id?: unknown };
+    const id = String(input.id ?? '');
+    if (!id) {
+      json(res, 400, { error: '缺少经期记录 id。' });
+      return;
+    }
+    try {
+      cycleStore.remove(id);
+      persistLegacyPeriodStart();
+      json(res, 200, cycleSnapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/cycle/clear') {
+    cycleStore.clear();
+    persistLegacyPeriodStart();
+    json(res, 200, cycleSnapshot());
     return;
   }
   if (method === 'POST' && p === '/api/memory/extract') {
@@ -1790,7 +1878,13 @@ server.listen(PORT, '127.0.0.1', () => {
   }
 });
 
-startScheduler({ dataDir: DATA_DIR, configDir: CONFIG_DIR, store: proactiveStore, getSettings: loadSettings });
+startScheduler({
+  dataDir: DATA_DIR,
+  configDir: CONFIG_DIR,
+  store: proactiveStore,
+  getSettings: loadSettings,
+  getPeriods: () => cycleStore.list(),
+});
 startNetworkMonitor({ configDir: CONFIG_DIR, store: proactiveStore });
 startScheduledMessages({ store: scheduledStore, proactive: proactiveStore });
 learningStore.prune();

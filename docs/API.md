@@ -57,6 +57,11 @@
 | POST | `/api/calendar/update` | `updateCalendarEvent` | `CalendarEventUpdateInput` | `CalendarEvent` |
 | POST | `/api/calendar/delete` | `deleteCalendarEvent` | `{ id }` | `{ ok: true }` |
 | POST | `/api/calendar/categories` | `saveCalendarCategories` | `{ categories }` | `CalendarCategory[]` |
+| GET | `/api/cycle` | `getCycle` | — | `CycleSnapshot`（经期历史 + 预测状态） |
+| POST | `/api/cycle/create` | `createCyclePeriod` | `CyclePeriodInput` | `CycleSnapshot` |
+| POST | `/api/cycle/update` | `updateCyclePeriod` | `CyclePeriodUpdateInput` | `CycleSnapshot` |
+| POST | `/api/cycle/delete` | `deleteCyclePeriod` | `{ id }` | `CycleSnapshot` |
+| POST | `/api/cycle/clear` | `clearCyclePeriods` | — | `CycleSnapshot` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（默认最近 20 条，`?limit=1..100`） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -130,9 +135,9 @@ interface LabSettings {
   dailyBudgetCny: number;      // 每日模型预算（元）；0 = 不限制
   periodEnabled: boolean | null;        // null = 跟随性别默认（女开，其他关）；男性隐藏
   periodReminderEnabled: boolean | null; // null = 跟随性别默认
-  periodCycleDays: number;              // 21–45，默认 28
-  periodLengthDays: number;             // 1–10，默认 5
-  periodLastStart: string;              // YYYY-MM-DD；空字符串 = 待设定
+  periodCycleDays: number;              // 兜底周期 21–45，默认 28；历史够 3 次后改用中位数
+  periodLengthDays: number;             // 兜底经期 1–10，默认 5
+  periodLastStart: string;              // 旧字段：GET 时返回历史里的最近一次开始日；不驱动预测
   activePatchIds: string[];
 }
 interface PublicSettings extends LabSettings {
@@ -167,7 +172,7 @@ interface PersonaPatch extends PersonaPatchProposal {
 
 interface ProactiveMessage {
   id: string;
-  kind: 'weather' | 'meal' | 'network' | 'reminder' | 'system';
+  kind: 'weather' | 'meal' | 'network' | 'reminder' | 'system' | 'cycle';
   text: string;
   createdAt: string;
 }
@@ -383,7 +388,7 @@ interface CalendarEvent {
   recurrence: CalendarRecurrence; rrule: string | null;  // 旧字段，不参与展开
   recurrenceUntil: string | null;
   remindStart: boolean; remindBefore: number;
-  source: 'manual' | 'task'; taskId?: string;
+  source: 'manual' | 'task' | 'cycle'; taskId?: string;
   createdAt: string; updatedAt: string;
 }
 
@@ -402,6 +407,39 @@ interface CalendarEventInput {
 
 interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
   id: string; status?: CalendarStatus;
+}
+
+// 经期历史：一次经期一条记录；开始日必填，结束日可后补。
+interface CyclePeriod {
+  id: string;
+  startDate: string;                    // YYYY-MM-DD
+  endDate: string;                      // 经期最后一天（含当天）；空字符串 = 未记录
+  note: string;                         // 截断 200 字
+  source: 'manual' | 'legacy';          // legacy = 从旧版 periodLastStart 迁移
+  createdAt: string; updatedAt: string;
+}
+interface CyclePeriodInput { startDate: string; endDate?: string; note?: string }
+interface CyclePeriodUpdateInput {
+  id: string; startDate?: string;
+  endDate?: string | null;              // null / 空字符串 = 清空结束日
+  note?: string;
+}
+interface CycleState {
+  visible: boolean; enabled: boolean; reminders: boolean;
+  cycleDays: number; periodDays: number;        // 兜底值
+  today: string;
+  lastStart: string | null; nextStart: string | null;
+  daysUntilNext: number | null;
+  currentDay: number | null;                    // 今天经期第几天；不在经期 null
+  predictedStarts: string[];                    // 从 nextStart 起 12 个
+  medianCycleDays: number; medianPeriodDays: number;
+  cycleSampleCount: number;                     // 有效周期间隔样本数
+  predictionSource: 'history' | 'settings';     // 不足 3 次记录时为 settings
+}
+interface CycleSnapshot {
+  periods: CyclePeriod[];               // 按开始日倒序（最新在前）
+  state: CycleState;
+  serverNow: string;
 }
 ```
 
@@ -448,7 +486,7 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
 ### A8.1 备份 / 导出
 
 - `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache**。返回 `{ path, createdAt, files }`。
-- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`；返回 `{ path, createdAt, bytes }`。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=2`）；返回 `{ path, createdAt, bytes }`。
 - `POST /api/open-data`：Windows `explorer.exe`，Linux `xdg-open`，macOS `open`；返回 `{ ok: true }`。
 - 备份/导出都是本地文件，不经过网络；恢复没有自动按钮，需退出 app 后手工放回。
 
@@ -491,7 +529,7 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
 
 - 技术：FullCalendar v6.1.22 React（月/周/日/列表）+ `chinese-days`（农历/节气/节假日）+ 服务端本地日期重复展开（不再用 `rrule` 的 UTC 序列化）。v7 因 hashed CSS / render hook 改名不采用。
 - 存储：`calendar_events`、`calendar_categories`、`calendar_reminder_log` 与 `memory_events` 同在 `memory.sqlite`；事件/分类 + 事件 outbox 同事务。
-- `GET /api/calendar?start=&end=`：按范围展开重复事件，返回 `CalendarSnapshot`（events/categories/serverNow）。定时事件为 ISO，全天事件为 `YYYY-MM-DD`；`occurrenceStart/End` 是本次实例，`masterId` 指回系列。启用经期且填了最近一次开始日时，会在 `events` 里追加 `source: "cycle"` 的虚拟事件（实际“经期”+ 未来“预计经期”，`category: "health"`，只读，不写 `calendar_events`）。
+- `GET /api/calendar?start=&end=`：按范围展开重复事件，返回 `CalendarSnapshot`（events/categories/serverNow）。定时事件为 ISO，全天事件为 `YYYY-MM-DD`；`occurrenceStart/End` 是本次实例，`masterId` 指回系列。启用经期且有历史记录时，会在 `events` 里追加 `source: "cycle"` 的虚拟事件（历史记录“经期”+ 未来“预计经期”，`category: "health"`，只读，不写 `calendar_events`）；见 A11.1。
 - `POST /api/calendar/create`：标题必填；定时事件用 ISO/本地可解析时间，全天用日期；`category` 必须是 5 类之一；`recurrence` 为 `none|daily|weekly|monthly`，`recurrenceUntil` 为结束日期；`remindStart` 默认 true，`remindBefore` 默认 10。分类为纪念日或 `important=true` 时写 `calendar.event.important`。
 - `POST /api/calendar/update`：部分更新；`status=done` 写 `calendar.event.completed`，`important` 从 false→true 写 `calendar.event.important`；改开始/重复规则会更新 `recurrence`/`recurrenceUntil`（`rrule` 列保留旧值/导出，不参与展开）。一期只支持整条系列，不支持单次例外。
 - `POST /api/calendar/delete`：删主事件和提醒日志；已生成记忆卡片不删。
@@ -500,6 +538,18 @@ interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
 - 提醒：20 秒 tick 扫描未来 2 天；事件开始和提前 N 分钟各一条，10 分钟补发窗口；全天事件按当天 09:00 计算；写 `reminder` 主动消息。只在应用/sidecar 运行时发生。
 - 记忆：`calendar.event.completed` / `calendar.event.important` 由 worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
 - 任务投影：前端把 `tasks` 的 `dueAt` 映射成只读日历条目，任务完成/编辑仍走 `/api/schedule/*`；后端不把任务写入 `calendar_events`。
+
+## A11.1 经期历史与中位数预测接口
+
+- 存储：`cycle_periods`（`id`、`start_date` 唯一、`end_date` 可空、`note`、`source=manual|legacy`、时间戳）在 `memory.sqlite`，由 `server/cycle-store.ts` 管理；与记忆索引共用连接。旧版 `periodLastStart` 只在 `cycle_periods` 为空时迁移成一条 `legacy` 记录。
+- `GET /api/cycle` → `CycleSnapshot`：`periods` 按开始日倒序；`state` 是 `CycleState`（下次预计、今天第几天、中位数、样本数、预测来源）。
+- `POST /api/cycle/create`：`startDate` 必填（YYYY-MM-DD，2000–2100）；`endDate` 可留空，填了必须 ≥ 开始日且单次 ≤ 15 天；同一天只能有一条记录（400）；`note` 截断 200 字。返回最新的 `CycleSnapshot`。
+- `POST /api/cycle/update`：`id` 必填；只传要改的字段；`endDate=null` 或空字符串表示清空结束日；改开始日同样校验唯一性。返回 `CycleSnapshot`。
+- `POST /api/cycle/delete`：删除单条；`POST /api/cycle/clear` 清空全部。两者都会把设置的 `periodLastStart` 同步成剩余记录里的最近一次（空则清掉），避免重启后旧日期又被迁移回来。
+- 预测：`cycleStats` 取相邻开始日间隔（15–60 天，最多最近 6 个）和经期长度（有结束日的记录，最多最近 6 个）的中位数；周期间隔不足 2 个（少于 3 次记录）时回退 `periodCycleDays`，并在 `predictionSource` 里标 `settings`。`cycleState` 从最后一次记录按中位数逐周期推进到不早于今天。
+- 日历：每条历史记录生成只读“经期”事件（结束日缺失时按中位数显示）；从 `state.nextStart` 往后生成“预计经期”，与历史窗口重叠的预计自动跳过。`source: "cycle"`，不写 `calendar_events`。
+- 提醒与提示词：`scheduler.ts` 用同一份中位数预测，预计前 2 天 + 经期每天一条（8:00–22:00，按 key 每日去重）；提示词只注入一句摘要（共记录 N 次 / 最近 M 次中位数 / 预计下次 / 今天第几天）+ 边界（不诊断、不推荐药物、不作为避孕依据）。不建记忆卡。
+- 导出：`GET /api/export` 的 JSON `version=2`，新增 `cycle: CycleSnapshot`；备份靠复制 `memory.sqlite`。
 
 ---
 

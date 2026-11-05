@@ -3,6 +3,7 @@ import type { LabSettings, PersonaPatch, PublicSettings } from '@shared/types';
 import { familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
 import type { ThemeSettings } from '../theme';
 import { AppearanceSettings } from './AppearanceSettings';
+import { CycleSettings } from './CycleSettings';
 import { LearningSettings } from './LearningSettings';
 import { MemorySettings } from './MemorySettings';
 import { WeatherSettings } from './WeatherSettings';
@@ -55,15 +56,6 @@ const NAV: Array<{ id: SettingsSection; label: string; hint: string }> = [
 export function SettingsModal(props: Props) {
   const { settings, form, apiKeyInput, saving, personaPath, patches } = props;
   const [active, setActive] = useState<SettingsSection>(props.initialSection ?? 'persona');
-  const periodAutoOn = form.userGender === 'female';
-  const periodEnabled = form.periodEnabled ?? periodAutoOn;
-  const periodReminder = form.periodReminderEnabled ?? periodAutoOn;
-  const today = (() => {
-    const date = new Date();
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
-      date.getDate(),
-    ).padStart(2, '0')}`;
-  })();
   useEffect(() => {
     // 设置已经打开时，再触发“记忆”等入口要能切页，而不是被首次挂载值锁死。
     if (props.initialSection) setActive(props.initialSection);
@@ -331,112 +323,7 @@ export function SettingsModal(props: Props) {
                   只用于调整称呼、语气和分寸，不会当话题反复提。聊天里说“叫我某某”会立刻生效；要长期保留，回这里保存一次。
                 </p>
                 {form.userGender !== 'male' ? (
-                  <div className="period-block">
-                    <div className="period-head">
-                      <h4>经期</h4>
-                      <span className="period-tag">可选</span>
-                    </div>
-                    <label className="check-row">
-                      <input
-                        type="checkbox"
-                        checked={periodEnabled}
-                        onChange={(event) =>
-                          props.onFormChange({ periodEnabled: event.target.checked })
-                        }
-                      />
-                      <span>启用经期记录与提醒</span>
-                    </label>
-                    <div className="field-grid">
-                      <label className="field">
-                        <span>周期长度（天）</span>
-                        <input
-                          type="number"
-                          min={21}
-                          max={45}
-                          value={form.periodCycleDays}
-                          onChange={(event) =>
-                            props.onFormChange({
-                              periodCycleDays: Math.max(
-                                21,
-                                Math.min(45, Number(event.target.value) || 28),
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="field">
-                        <span>经期持续（天）</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          value={form.periodLengthDays}
-                          onChange={(event) =>
-                            props.onFormChange({
-                              periodLengthDays: Math.max(
-                                1,
-                                Math.min(10, Number(event.target.value) || 5),
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="field field-wide">
-                        <span>最近一次开始日</span>
-                        <input
-                          type="date"
-                          value={form.periodLastStart}
-                          max={today}
-                          onChange={(event) =>
-                            props.onFormChange({ periodLastStart: event.target.value })
-                          }
-                        />
-                      </label>
-                    </div>
-                    <div className="inline-row period-actions">
-                      <button
-                        type="button"
-                        className="ghost small"
-                        onClick={() =>
-                          props.onFormChange({ periodEnabled: true, periodLastStart: today })
-                        }
-                      >
-                        今天来了
-                      </button>
-                      {form.periodLastStart ? (
-                        <span className="muted">上次记录：{form.periodLastStart}</span>
-                      ) : (
-                        <span className="muted">待设定；留空时不会预测</span>
-                      )}
-                      <button
-                        type="button"
-                        className="ghost small"
-                        onClick={() =>
-                          props.onFormChange({
-                            periodEnabled: false,
-                            periodReminderEnabled: false,
-                            periodLastStart: '',
-                          })
-                        }
-                      >
-                        清除经期记录
-                      </button>
-                    </div>
-                    <label className="check-row">
-                      <input
-                        type="checkbox"
-                        checked={periodReminder}
-                        disabled={!periodEnabled}
-                        onChange={(event) =>
-                          props.onFormChange({ periodReminderEnabled: event.target.checked })
-                        }
-                      />
-                      <span>提醒与经期关心（预计前 2 天 + 经期每天一次）</span>
-                    </label>
-                    <p className="hint">
-                      预计日期按最近一次开始日 + 周期长度推算，可能前后差几天；仅供参考，不是诊断，也不能作为避孕依据。经期信息会用于主动关心和日历显示。
-                    </p>
-                  </div>
+                  <CycleSettings form={form} onFormChange={props.onFormChange} />
                 ) : null}
               </section>
             ) : null}

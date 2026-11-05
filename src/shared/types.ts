@@ -611,6 +611,73 @@ export interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
   status?: CalendarStatus;
 }
 
+export type CyclePredictionSource = 'history' | 'settings';
+
+/** 一次真实的经期记录；开始日必填，结束日可以后补。 */
+export interface CyclePeriod {
+  id: string;
+  /** YYYY-MM-DD */
+  startDate: string;
+  /** 经期最后一天（含当天）；空字符串表示还没记录结束日。 */
+  endDate: string;
+  note: string;
+  /** manual = 用户补录/修改；legacy = 从旧版“最近一次开始日”迁移。 */
+  source: 'manual' | 'legacy';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CyclePeriodInput {
+  startDate: string;
+  endDate?: string;
+  note?: string;
+}
+
+export interface CyclePeriodUpdateInput {
+  id: string;
+  startDate?: string;
+  /** null 表示清空结束日，改回“未记录”。 */
+  endDate?: string | null;
+  note?: string;
+}
+
+export interface CycleSettings {
+  /** 男性隐藏入口；女/其他可见。 */
+  visible: boolean;
+  enabled: boolean;
+  reminders: boolean;
+  /** 历史样本不足时的兜底周期。 */
+  cycleDays: number;
+  /** 历史样本不足时的兜底经期长度。 */
+  periodDays: number;
+}
+
+export interface CycleState extends CycleSettings {
+  today: string;
+  /** 最后一次记录的经期开始日；没有记录时为 null。 */
+  lastStart: string | null;
+  /** 下一次预计开始日；没有记录时为 null。 */
+  nextStart: string | null;
+  daysUntilNext: number | null;
+  /** 今天在经期内的第几天（1 开始）；不在经期为 null。 */
+  currentDay: number | null;
+  predictedStarts: string[];
+  /** 预测实际采用的周期长度（最近 3–6 次中位数，或设置兜底）。 */
+  medianCycleDays: number;
+  /** 预测实际采用的经期长度（最近记录中位数，或设置兜底）。 */
+  medianPeriodDays: number;
+  /** 有效周期间隔样本数；不足 2 个时用设置兜底。 */
+  cycleSampleCount: number;
+  predictionSource: CyclePredictionSource;
+}
+
+export interface CycleSnapshot {
+  /** 按开始日倒序（最新在前）。 */
+  periods: CyclePeriod[];
+  state: CycleState;
+  serverNow: string;
+}
+
 export interface TaskCreateInput {
   title: string;
   notes?: string;
@@ -712,6 +779,11 @@ export interface LabApi {
   updateCalendarEvent(input: CalendarEventUpdateInput): Promise<CalendarEvent>;
   deleteCalendarEvent(id: string): Promise<{ ok: boolean }>;
   saveCalendarCategories(categories: CalendarCategory[]): Promise<CalendarCategory[]>;
+  getCycle(): Promise<CycleSnapshot>;
+  createCyclePeriod(input: CyclePeriodInput): Promise<CycleSnapshot>;
+  updateCyclePeriod(input: CyclePeriodUpdateInput): Promise<CycleSnapshot>;
+  deleteCyclePeriod(id: string): Promise<CycleSnapshot>;
+  clearCyclePeriods(): Promise<CycleSnapshot>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;

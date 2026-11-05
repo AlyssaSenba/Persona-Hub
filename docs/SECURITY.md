@@ -229,7 +229,7 @@
 - 模块记忆：模块只通过 `MemoryClient` 访问；`memory_events` 只存事件元数据/摘要，不存咨询原文；`contextPack` 默认只读 global core/profile + 本房间，跨房间只给聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。事件 90 天清理。
 - R18/敏感写入：R18 关闭时，整理接口剔除含露骨性内容的最近消息，`looksSexual()` 兜底丢弃性卡片；非露骨亲密用 `looksIntimate()` 标 `sensitive`。`sensitive/private/r18` 一律 `sharePolicy=private`，普通检索只有 `sensitivity='normal' AND r18=0` 才会命中。
 - 专注/日程/日历：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log` 在 `memory.sqlite`，本地明文、不加密、gitignore；任务/日程标题、备注、地点会截断并压平空白后进入聊天提示词的【今天的状态】。当前只有本机手动输入，仍按“半可信”处理；以后做文件/图片/CSV 导入时必须先预览确认、把外部文本当不可信内容，不能直接拼进 system prompt。提醒只在应用/sidecar 运行时发出，不写系统通知历史；日历目前没有私密锁。
-- 经期：周期/经期天数/最近一次开始日存在 `config/web-settings.json`，本地明文、不单独加密（用户 2026-11-04 明确选择）；启用时摘要进 system prompt，男性隐藏、其他默认关；可清除。主动提醒/关心走 `proactive.json` 和气泡，只在 8:00–22:00 发；不做诊断、不推荐药物、不作为避孕依据。共用系统账户时，能读数据目录的人仍能看到这些字段。
+- 经期：历次记录（开始日/结束日/备注）存在 `memory.sqlite` 的 `cycle_periods`，旧的“最近一次开始日”等设置仍在 `config/web-settings.json`；本地明文、不单独加密（用户 2026-11-04 明确选择）。启用时摘要进 system prompt（共记录几次、中位数、预计下次、今天第几天），男性隐藏、其他默认关；可单条删除或清空。主动提醒/关心走 `proactive.json` 和气泡，只在 8:00–22:00 发；不做诊断、不推荐药物、不作为避孕依据。共用系统账户时，能读数据目录的人仍能看到这些字段；导出 JSON（version=2）含 `cycle`，备份包含 `memory.sqlite`。
 
 ## 13. 安全验收清单
 

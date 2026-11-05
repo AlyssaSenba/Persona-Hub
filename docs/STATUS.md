@@ -1,24 +1,25 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-05（最新：经期最小版已安装 + 日历重复新建入口清理；下一步经期历史/中位数预测）
+> 更新时间：2026-11-05（最新：经期历史 + 中位数预测已实现并安装；下一步随记最小闭环）
 > 分支：`main`（本次改动为本地提交，尚未 push）
-> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；记忆 M0/M1 + 专注/日程/日历 + 经期最小版已装进安装版
+> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；记忆 M0/M1 + 专注/日程/日历 + 经期历史/中位数预测（安装版 2026-11-05 14:32 已更新）
 
 ## 0.1 2026-11-05 交接
 
-- **当前完成**：经期最小版（性别默认、关于你 → 经期、日历虚拟事件、预计前 2 天 + 经期每日关心）已实现并安装；日历右侧/工具栏两个重复“+ 新建”入口已清理，现在只保留底部“+ 在 X月X日 新建”，右侧“+ 任务”保留；前端重新构建/安装/启动。
-- **验证**：`npm run typecheck` 通过；`npm test` **53 条全过**；`npm run build`、`npm run tauri build -- --no-bundle`、`scripts/install-windows.ps1` 均通过；安装版 `/api/health`、`/api/settings` 正常，app 当前在运行。
+- **当前完成**：经期历史 + 中位数预测——新增 `cycle_periods` 表（一次经期一条记录，开始日必填、结束日可后补、可写备注），设置 → 关于你 → 经期可补录 / 修改 / 删除 / 清空；预测改用最近 3–6 个周期间隔和经期长度的中位数（不足 3 次记录回退设置的默认值），日历区分历史实际与未来预计，预计窗口与历史记录重叠时自动跳过。旧版 `periodLastStart` 在启动时自动迁移成一条 `legacy` 记录；`GET /api/settings` 的 `periodLastStart` 改为跟随历史里的最近一次开始日。前端、sidecar、安装版已一起更新。
+- **验证**：`npm run typecheck` 通过；`npm test` **61 条全过**（新增 6 条经期/中位数 + 4 条 `cycle_periods` 存储测试，HTTP 集成改为走 `/api/cycle/*`）；`npm run build` 通过；`npm run tauri build -- --no-bundle` 通过（14:32 release）；`scripts/install-windows.ps1 -Launch` 通过，安装版已启动。**安装版实测**：`/api/health` 正常；`/api/cycle` 把旧的 `periodLastStart=2026-10-30` 自动迁移成 1 条 `legacy` 记录；`/api/calendar` 返回 `2026-10-30–11-04 经期` + `11-27/12-25 预计经期`；用 headless Edge + CDP 打开安装版设置 → 关于你，确认经期历史 UI（启用/默认值/已记录 1 次/预计摘要/补录表单/迁移标记/修改/删除）渲染正常，无报错。
 - **接下来建议顺序**：
-  1. **经期历史 + 中位数预测**：加历次开始/结束记录，预测改用最近 3–6 次中位数，日历区分历史实际/未来预计，支持补录/修改/删除；解决现在只存“最近一次”会被覆盖的问题。
-  2. **随记“被看见/不被看见”最小闭环**：入口、编辑器、隐藏不进 prompt/检索/记忆、删除联动。
-  3. **日历二期**：拖拽/缩放、单次重复例外、CSV 导入。
-  4. **首次引导 3 步**：重新查看必须重启后才触发；R18 18+ 确认已有，不重复做。
-  5. **工具调用/行动账本**：AI 经确认建任务/日程/记忆。
+  1. **随记“被看见/不被看见”最小闭环**：入口、编辑器、隐藏不进 prompt/检索/记忆、删除联动。
+  2. **日历二期**：拖拽/缩放、单次重复例外、CSV 导入。
+  3. **首次引导 3 步**：重新查看必须重启后才触发；R18 18+ 确认已有，不重复做。
+  4. **工具调用/行动账本**：AI 经确认建任务/日程/记忆。
+  5. 重打 `PersonaHub-portable.zip`（安装版已更新，便携包仍是 18:18 的 39.7MB 版本）。
 - **必要备注**：
   - 真实 Tauri 气泡 E2E 脚本 `scripts/e2e-bubble.ps1` 已有，但本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`，**尚未跑通**；不能算已验证。代码路径已确认：主窗口最小化/隐藏到托盘时 `show_bubble` 放行，正常可见/获得焦点时不弹，只进聊天记录；托盘退出或桌宠隐藏时不弹。
-  - 安装版 exe 仍是 2026-11-05 00:29 构建；01:33 重新安装的是更新后的前端资源；便携包仍是 18:18 的 39.7MB 版本，未重打。
-  - 本地 `main` 领先 `origin/main` 107 个提交，未 push；`初步要求.txt` 仍是唯一未提交用户文件，不要覆盖/提交。
-  - 经期只存最近一次开始日，没有历次历史；这是下一步要补的第一项。
+  - 安装版 exe 已更新为 2026-11-05 14:32 构建并安装；便携包仍是 18:18 的 39.7MB 版本，未重打。
+  - 本地 `main` 领先 `origin/main` 109 个提交，未 push；`初步要求.txt` 仍是唯一未提交用户文件，不要覆盖/提交。
+  - 经期历史存在 `memory.sqlite` 的 `cycle_periods` 表（本地明文，不单独加密）；删 `memory.sqlite` 会同时丢记忆索引和经期历史。
+
 
 ## 0. 2026-11-04 审计修复
 
@@ -31,7 +32,7 @@
 - **用量/预算**：`usage_log`（tokens/缓存/估算费用）+ `GET /api/usage` + 设置 → 模型用量面板；`dailyBudgetCny` 默认 ¥2、可改、0=不限；到 80% 发一条桌宠提醒，到顶后聊天 SSE error、调试/记忆/磨合 429，本地功能不受影响；流式 usage 缺失时按文本估算并标 `estimatedCalls`。
 - **桌宠通知/气泡栈**：`BubbleData.items` + `column-reverse`，专注计时固定在底部，消息向上叠；普通消息最多 2 条、10 秒单条消失；`pet.html` 每秒 `GET /api/focus`，主窗口最小化/关闭时显示计时气泡，恢复后隐藏；最小化判断用 Win32 `IsIconic`；窗口最大 460，避免穿模。
 - **数据主权**：设置 → 文件可立即备份（`data/backups/manual-*`，不含 `.env`/Key/日志）、导出 JSON（`data/exports/*.json`，不含 Key）、打开数据目录、清空聊天记录（只清 `chat.json`，不动记忆/任务/日历）。
-- **自动化测试**：`tests/` + `npm test`，当前 53 条通过——28 条单元（定时解析/峰谷价/usage 归一化/80%/100% 预算/提醒日期）+ 5 条日历重复/全天半开区间 + 11 条 HTTP 集成（Host/Origin/Content-Type/5MB+ 413/路径穿越/导出不含 Key/备份不含 `.env`/预算拦截/80% 每天一次/经期设置+日历）+ 4 条气泡页 DOM + 5 条经期。临时 `PERSONA_DATA_DIR`，不碰真实数据、不调模型；`.github/workflows/test.yml` 在 push/PR 跑 typecheck+test。
+- **自动化测试**：`tests/` + `npm test`，当前 61 条通过——29 条单元（定时解析/峰谷价/usage 归一化/80%/100% 预算/提醒日期）+ 5 条日历重复/全天半开区间 + 11 条 HTTP 集成（Host/Origin/Content-Type/5MB+ 413/路径穿越/导出不含 Key/备份不含 `.env`/预算拦截/80% 每天一次/经期历史+日历）+ 4 条气泡页 DOM + 9 条经期中位数/历史 + 4 条 `cycle_periods` 存储。临时 `PERSONA_DATA_DIR`，不碰真实数据、不调模型；`.github/workflows/test.yml` 在 push/PR 跑 typecheck+test。
 - **图标**：2026-11-04 换成紫色发光 orb；`icons/icon.png` 1024、`icon.ico`/`pet.ico` 16–256、`icon.icns`、Square*/StoreLogo、tray `pet.png` 全部由同一张 2048×2048 透明 webp 生成；桌面快捷方式使用安装目录独立 `PersonaHub.ico`（exe 也内嵌同一图标），避免 Explorer 对旧 exe 图标的路径缓存。
 - **验证**：`npm run typecheck` 通过；`npm run build` 通过；`npm run tauri build -- --no-bundle` 通过（2026-11-04 18:14 release，含看门狗/气泡栈/数据主权）；`scripts/install-windows.ps1 -Launch` 通过；临时 4199 实例验证 Host 403、text/plain 415、evil Origin 403、Tauri Origin/SSE CORS 200、部分保存 `demoMode` 保持 true；定时解析/本地重复/倒计时 clamp 临时脚本通过；安装版 `/api/health`、`/api/settings`、本地时间 SSE 正常。**sidecar 崩溃恢复实测**：杀掉 sidecar 后 7 秒内新 PID/端口被拉起，`startup.log` 写入 `sidecar restarted at http://127.0.0.1:7532 (attempt 1)`；带 CDP 复测主窗口 URL 从 `http://127.0.0.1:12221/` 自动导航到 `http://127.0.0.1:3836/`。**启动失败实测**：临时改名 `app\app\node.exe` 后启动，出现“Persona Hub”错误对话框并写入 `本地服务启动失败：系统找不到指定的文件。`；恢复 node.exe 后正常启动。**用量/预算实测**：临时 4199 实例 + 真实 Key，一次流式聊天记录 `input=1470/output=9` tokens、`cost=0.003012`、`estimatedCalls=0`（说明 `stream_options.include_usage` 生效）；插入一条 ¥2 的 fake 费用后，聊天返回“今天的模型预算已用完（¥2.003 / ¥2.00）”错误，`/api/usage` 剩余 0。**图标/便携包**：新 exe 的 `ExtractAssociatedIcon` 是紫色 orb；旧桌面快捷方式因 Explorer 按 exe 路径缓存图标仍显示旧图，已把 `IconLocation` 改为独立 `PersonaHub.ico` 并执行 `ie4uinit -ClearIconCache`，桌面截图确认已变 orb。`PersonaHub-portable.zip` 重新打包为 2026-11-04 版本（约 39.7MB，含 `PersonaHub.ico`）。**桌宠气泡栈实测**：主窗口关闭时专注气泡 `240×58`、可见；`show_bubble` 两条消息后窗口 `240×187`，消息在专注气泡上方；最小化主窗口后专注气泡出现（`IsIconic` 修复）。**数据主权实测**：安装版 `/api/backup` 生成 `data/backups/manual-*`（config/memory/learning/persona/chat/proactive/scheduled/memory.sqlite*，不含 `.env`），`/api/export` 生成约 19.5KB JSON。**自动化测试**：`npm test` 53 条全过（28 单元 + 5 日历 + 11 HTTP + 4 气泡页 + 5 经期），`npm run typecheck` 通过。
 
@@ -350,29 +351,39 @@
 - 验证（2026-11-01 17:12，安装版真实 DeepSeek）：`我累得快死了` → “嗯，辛苦了。先别撑着……想闭眼休息十分钟，还是想让我陪你聊会儿？”；`现在已经是第二天了` → “按我这边的时间，还是 11 月 1 日，星期日，17:14。你说的‘第二天’是从哪儿算的？”。不再附和“过了零点/你睡”。
 - 备注：模型仍可能偶发不遵守；这次是系统提示词 + 本地时间直答两层兜底。若再现“白天催睡”，记下本地时间、原话和回复再回归。
 
-### 2.18 自动化测试与 CI（2026-11-04，当前交接）
+### 2.18 自动化测试与 CI（2026-11-04，2026-11-05 更新）
 
-- **当前完成**：`tests/` + `npm test` 53 条全过，约 6 秒；`npm run typecheck` 通过；`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + typecheck + test。
-- **覆盖**：28 条单元（定时解析、峰谷价、usage 归一化、80%/100% 预算、80% 提醒日期/文案）+ 5 条日历（全天半开区间、每周/每月重复、截止日、本地日期）+ 11 条 HTTP 集成（Host/Origin/Content-Type、5MB+ 413、路径穿越、导出无 Key、备份无 `.env`、预算拦截、80% 只提醒一次/重启不重复、经期设置+日历虚拟事件）+ 4 条气泡页（渲染顺序、主题、量高、10 秒消失、点击、隐藏清空）+ 5 条经期（性别默认、经期天数、跨旧预测、日历事件、提醒/提示词）。
+- **当前完成**：`tests/` + `npm test` 61 条全过，约 7 秒；`npm run typecheck` 通过；`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + typecheck + test。
+- **覆盖**：29 条单元（定时解析、峰谷价、usage 归一化、80%/100% 预算、80% 提醒日期/文案）+ 5 条日历（全天半开区间、每周/每月重复、截止日、本地日期）+ 11 条 HTTP 集成（Host/Origin/Content-Type、5MB+ 413、路径穿越、导出无 Key、备份无 `.env`、预算拦截、80% 只提醒一次/重启不重复、经期历史/中位数/日历虚拟事件/增删改）+ 4 条气泡页（渲染顺序、主题、量高、10 秒消失、点击、隐藏清空）+ 11 条经期（性别默认、中位数样本与回退、异常间隔过滤、经期天数、跨旧预测、日历实际/预计/去重、提醒、提示词）+ 4 条 `cycle_periods` 存储（补录/倒序/最近一次、重复与非法日期、修改/清空结束日、删除/清空/legacy 迁移）。
 - **隔离**：临时 `PERSONA_DATA_DIR`、临时 SQLite、假 key；不读真实聊天/记忆/Key，不调模型。`--test-isolation=none` 让 Node 测试单进程运行，避开沙箱对子进程管道的限制。
-- **已补**：5MB 请求体从原来的 500 改为 413（`Content-Length` 预检 + 累计字节；非法 JSON 改 400）；80% 提醒用 `budget_warn_log` 按本地日期持久化，同一天/重启后只发一条，`GET /api/usage` 兜底；Rust `BubbleData` 抽出纯状态方法并加 7 条 `cargo test`；`bubble.html` 加 4 条 DOM 测试；新增 Windows 真实 E2E 脚本 `scripts/e2e-bubble.ps1`（临时 `PERSONA_HUB_HOME`，不碰真实 data）。**E2E 脚本尚未跑通**：本机 DSH 沙箱里 WebView2 报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），需要在正常桌面会话再验证，不能算已验证。**经期最小版已实现**（见 2.19）。
-- **当前安装版**：2026-11-05 00:29 构建的 exe，01:33 重新安装前端资源（经期最小版 + 日历按钮清理）；安装版 `/api/health` 与 `/api/settings` 已验证，period 字段默认 `female/null/28/5/''`。便携包仍是 18:18 的 39.7MB 版本，尚未重打。
+- **已补**：5MB 请求体从原来的 500 改为 413（`Content-Length` 预检 + 累计字节；非法 JSON 改 400）；80% 提醒用 `budget_warn_log` 按本地日期持久化，同一天/重启后只发一条，`GET /api/usage` 兜底；Rust `BubbleData` 抽出纯状态方法并加 7 条 `cargo test`；`bubble.html` 加 4 条 DOM 测试；新增 Windows 真实 E2E 脚本 `scripts/e2e-bubble.ps1`（临时 `PERSONA_HUB_HOME`，不碰真实 data）。**E2E 脚本尚未跑通**：本机 DSH 沙箱里 WebView2 报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），需要在正常桌面会话再验证，不能算已验证。**经期历史 + 中位数预测已实现**（见 2.20）。
+- **当前安装版**：2026-11-05 14:32 构建并安装（含经期历史/中位数预测）；安装版 `/api/health` 正常，`/api/cycle` 已把旧的 `periodLastStart` 迁移成一条 `legacy` 记录，`/api/settings` 的 period 字段仍是 `female/null/28/5`。便携包仍是 18:18 的 39.7MB 版本，尚未重打。
 - **接下来建议顺序**：
-  1. 经期历史 + 中位数预测（见 0.1 / 2.19）。
-  2. 随记“被看见/不被看见”最小闭环（入口、可见性、隐藏不泄漏）。
-  3. 日历二期：拖拽/缩放、单次重复例外、CSV 导入。
-  4. 首次引导 3 步：**“重新查看首次引导”必须做成重启后才触发**，不能从设置退回去就触发；R18 的 18+ 确认已有，不要重复做第二个 18+ 弹窗。
-  5. 工具调用/行动账本（AI 经确认建任务/日程/记忆）。
+  1. 随记“被看见/不被看见”最小闭环（入口、可见性、隐藏不泄漏）。
+  2. 日历二期：拖拽/缩放、单次重复例外、CSV 导入。
+  3. 首次引导 3 步：**“重新查看首次引导”必须做成重启后才触发**，不能从设置退回去就触发；R18 的 18+ 确认已有，不要重复做第二个 18+ 弹窗。
+  4. 工具调用/行动账本（AI 经确认建任务/日程/记忆）。
+  5. 重打 Tauri 安装包和便携包。
 - **备注**：CI 还没在 GitHub 上实际跑过（未 push）；本地 `main` 已 ahead 100+，未 push；`初步要求.txt` 是唯一未提交用户文件。
 
 ### 2.19 经期模块最小版（2026-11-04，2026-11-05 已安装）
 
 - **规则已定**：女默认开、显示；男默认关、入口隐藏；不填/无性别默认关、入口保留。切换性别只改显示/生效，不删数据；不做单独加密；经期信息放在“关于你 → 经期”，不建独立记忆卡。
-- **设置**：周期 28 天、经期 5 天、最近一次留空“待设定”；女性提醒默认开，预计前 2 天一次 + 经期每天一条关心；可在设置关闭/清除。
+- **设置**：默认周期 28 天、默认经期 5 天；女性提醒默认开，预计前 2 天一次 + 经期每天一条关心；可在设置关闭/清除。
 - **实现**：`server/cycle.ts` 负责日期/预测/日历/提醒/提示词；`GET /api/calendar` 追加只读 `source: "cycle"` 虚拟事件；`scheduler.ts` 8:00–22:00 按 key 每日去重；`cyclePromptLines` 注入“可关心但不诊断/不推荐药物/不避孕”的边界。
-- **UI**：设置 → 关于你 → 经期（启用、周期、经期天数、最近一次、“今天来了”、清除、提醒）；日历中实际/预计经期用 health 色只读展示，点击提示去设置修改。
-- **验证**：`tests/cycle.test.mts` 5 条 + HTTP 集成 1 条；`npm test` 53 条全过，`npm run typecheck` 通过；`npm run build` 和 `npm run tauri build -- --no-bundle` 通过，`scripts/install-windows.ps1` 已重装。安装版 `/api/health`、`/api/settings` 已验证；设置里 `periodEnabled=null`（女性按默认开）、`periodLastStart=""`，填日期后日历会出虚拟经期。
-- **已知限制**：只存最近一次开始日，没有历次历史；预测用单次周期，未做中位数/置信度/不规律判断；下一步补 `cycle_periods` 历史记录和最近 3–6 次中位数预测。经期提醒只在 8:00–22:00 且 app 运行时发，不补发。
+- **UI**：设置 → 关于你 → 经期（启用、默认周期/经期天数、历史记录、“今天来了”、清除、提醒）；日历中实际/预计经期用 health 色只读展示，点击提示去设置修改。
+- **验证**：`tests/cycle.test.mts` + HTTP 集成；`npm test` 全过，`npm run typecheck` 通过；`npm run build` 和 `npm run tauri build -- --no-bundle` 通过，`scripts/install-windows.ps1` 已重装。安装版 `/api/health`、`/api/settings` 已验证；设置里 `periodEnabled=null`（女性按默认开）。
+- **已知限制**：提醒只在 8:00–22:00 且 app 运行时发，不补发；历史记录/中位数预测由 2.20 补上。
+
+### 2.20 经期历史 + 中位数预测（2026-11-05）
+
+- **数据**：`memory.sqlite` 新增 `cycle_periods`（`id`、`start_date` 唯一、`end_date` 可空、`note`、`source=manual|legacy`、时间戳），由 `server/cycle-store.ts` 管理；补录/修改/删除/清空即时写库，不走设置保存。
+- **迁移**：启动时若 `cycle_periods` 为空且旧设置 `periodLastStart` 有日期，写入一条 `legacy` 记录；之后 `periodLastStart` 只作为旧字段跟随历史里的最近一次（`GET /api/settings` 派生返回），不再驱动预测。
+- **预测**：`cycleStats` 取相邻开始日间隔（15–60 天，最多最近 6 个）和经期长度（有结束日的记录，最多最近 6 个）的中位数；周期间隔不足 2 个（少于 3 次记录）时回退设置的默认周期。`cycleState` 从最后一次记录推进，跨过旧预测时按中位数逐周期推进，不把预测停在过去。
+- **日历**：每条历史记录生成只读“经期”全天事件（结束日缺失时按中位数显示）；从 `nextStart` 往后生成“预计经期”，与历史窗口重叠的预计自动跳过。
+- **提醒/提示词**：提醒改用中位数预测的下一次；提示词带“共记录 N 次 / 最近 M 次中位数 X 天 / 经期约 Y 天 / 预计下次”，边界不变（不诊断/不推荐药物/不避孕）。
+- **API**：`GET /api/cycle`、`POST /api/cycle/create|update|delete|clear`，统一返回 `CycleSnapshot`（periods 倒序 + state + serverNow）。导出 JSON 增加 `cycle`（version=2），备份仍靠复制 `memory.sqlite`。
+- **验证**：`npm run typecheck` 通过；`npm test` 61 条全过；`npm run build`、`npm run tauri build -- --no-bundle`（14:32）通过；`scripts/install-windows.ps1 -Launch` 安装并启动。安装版 `/api/cycle` 迁移旧记录成功、`/api/calendar` 返回历史“经期”和“预计经期”；headless Edge + CDP 打开设置 → 关于你，经期历史 UI 渲染正常、无前端报错。
 
 ## 3. 注意与备注
 
@@ -395,15 +406,15 @@
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（39.7MB，含新图标/气泡栈/数据功能，解压后运行 `persona-hub.exe`）；网络恢复后可再跑 `npm run tauri build`。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **107 个提交**（2026-11-05 经期/日历按钮后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **109 个提交**（2026-11-05 经期历史/中位数后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注、日程、日历三个真实模块；demo 按钮只用于验证契约。
-- **专注/日程/日历状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历状态。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有 Windows 系统通知（桌面提醒走桌宠气泡）；日历没有拖拽/单次重复例外/CSV，日程没有导入/条件任务。
-- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-04 版本（约 39.7MB，含新图标/日历/ACL/用量预算/看门狗）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；2026-11-05 00:29 重建 exe 并安装经期最小版，01:33 又安装前端资源（经期 + 日历重复新建入口清理）。当前安装版在运行，`/api/health` 正常。
+- **专注/日程/日历状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`cycle_periods` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引、专注/任务/日历状态和经期历史。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有 Windows 系统通知（桌面提醒走桌宠气泡）；日历没有拖拽/单次重复例外/CSV，日程没有导入/条件任务。
+- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-04 版本（约 39.7MB，含新图标/日历/ACL/用量预算/看门狗）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；2026-11-05 00:29 重建 exe 并安装经期最小版，01:33 又安装前端资源（经期 + 日历重复新建入口清理）；14:32 又构建并安装经期历史/中位数预测版。当前安装版在运行，`/api/health` 正常。**经期历史**：新版本启动时会自动建 `cycle_periods` 表，并把旧的 `periodLastStart=2026-10-30` 迁移成一条 `legacy` 记录；已有设置/Key/记忆卡片不受影响，下一次预计从 2026-11-27 起。
 - **首次引导（未实现，已记需求）**：计划做 3 步资料设置 + 模块“待设定”；R18 的 18+ 确认已经在设置 → 记忆里，不要重复做第二个 18+ 弹窗。设置里的“重新查看首次引导”必须做成**重启后才触发**，不能从设置退回去就触发。用 `onboardingVersion` 存状态，重置只改这个字段，不删聊天/记忆/Key。
-- **测试与安装版**：`npm test` 53 条通过、约 6–9 秒；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。安装版 exe 是 2026-11-05 00:29 构建，01:33 重新安装前端资源（经期 + 日历按钮清理）；便携包仍是 18:18 的 39.7MB 版本。
-- **数据备份/导出**：设置 → 文件“立即备份”写到 `data/backups/manual-*`，**不含 `.env`/Key/日志**；“导出 JSON”写到 `data/exports/persona-export-*.json`，不含 Key；清空聊天只清 `chat.json`，不动记忆/任务/日历。恢复需退出 app 后手工放回，避免运行中半覆盖 SQLite。
+- **测试与安装版**：`npm test` 61 条通过、约 7–10 秒；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。安装版已更新为 2026-11-05 14:32 构建（含经期历史 + 中位数预测）；便携包仍是 18:18 的 39.7MB 版本。
+- **数据备份/导出**：设置 → 文件“立即备份”写到 `data/backups/manual-*`，**不含 `.env`/Key/日志**；“导出 JSON”写到 `data/exports/persona-export-*.json`（version=2，含 `cycle` 经期历史），不含 Key；清空聊天只清 `chat.json`，不动记忆/任务/日历/经期。恢复需退出 app 后手工放回，避免运行中半覆盖 SQLite。
 - **工作区协作**：当前唯一未提交的用户文件是 `初步要求.txt`，不要提交/覆盖；`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
-- **能力边界**：聊天/人设/磨合/记忆 M0/M1/专注/日程/日历 v1 已做；外语、咨询、技能、游戏未做；日历拖拽/重复单次例外/CSV/Windows 系统通知、日程导入/条件任务、专注番茄循环/免打扰也未做。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
+- **能力边界**：聊天/人设/磨合/记忆 M0/M1/专注/日程/日历 v1/经期历史+中位数预测已做；外语、咨询、技能、游戏未做；日历拖拽/重复单次例外/CSV/Windows 系统通知、日程导入/条件任务、专注番茄循环/免打扰也未做。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。
