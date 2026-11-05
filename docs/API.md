@@ -537,7 +537,7 @@ interface NoteSnapshot {
 ### A8.1 备份 / 导出
 
 - `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache**。返回 `{ path, createdAt, files }`。
-- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=4`）；返回 `{ path, createdAt, bytes }`。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、英语设置与词卡（`language`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=4`）；返回 `{ path, createdAt, bytes }`。
 - `POST /api/open-data`：Windows `explorer.exe`，Linux `xdg-open`，macOS `open`；返回 `{ ok: true }`。
 - 备份/导出都是本地文件，不经过网络；恢复没有自动按钮，需退出 app 后手工放回。
 
@@ -600,7 +600,7 @@ interface NoteSnapshot {
 - 预测：`cycleStats` 取相邻开始日间隔（15–60 天，最多最近 6 个）和经期长度（有结束日的记录，最多最近 6 个）的中位数；周期间隔不足 2 个（少于 3 次记录）时回退 `periodCycleDays`，并在 `predictionSource` 里标 `settings`。`cycleState` 从最后一次记录按中位数逐周期推进到不早于今天。
 - 日历：每条历史记录生成只读“经期”事件（结束日缺失时按中位数显示）；从 `state.nextStart` 往后生成“预计经期”，与历史窗口重叠的预计自动跳过。`source: "cycle"`，不写 `calendar_events`。
 - 提醒与提示词：`scheduler.ts` 用同一份中位数预测，预计前 2 天 + 经期每天一条（8:00–22:00，按 key 每日去重）；提示词只注入一句摘要（共记录 N 次 / 最近 M 次中位数 / 预计下次 / 今天第几天）+ 边界（不诊断、不推荐药物、不作为避孕依据）。不建记忆卡。
-- 导出：`GET /api/export` 的 JSON `version=4`，含 `cycle: CycleSnapshot`、`notes: NoteSnapshot` 与 `actions: ActionSnapshot`；备份靠复制 `memory.sqlite`。
+- 导出：`GET /api/export` 的 JSON `version=4`，含 `cycle: CycleSnapshot`、`notes: NoteSnapshot`、`language: { settings, cards }` 与 `actions: ActionSnapshot`；备份靠复制 `memory.sqlite`。
 
 ## A11.2 随记接口
 
@@ -610,7 +610,7 @@ interface NoteSnapshot {
 - `POST /api/notes/update`：`id` 必填；可改 `text` / `visible`；改正文会重新判断敏感；返回最新 `NoteSnapshot`。
 - `POST /api/notes/delete`：硬删除，不保留软删除副本、索引或记忆卡片。
 - 注入：只从 `visible=1` 里按查询词面相关性挑最多 3 条（用户问“随记/日记/笔记”时给最近 3 条），放进【随记（用户允许你看见的，只在相关时用）】；没有相关性就不注入。`sensitive=1` 的行会标“不要主动提”。
-- 导出：`GET /api/export` 的 `version=4` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）与 `actions`。
+- 导出：`GET /api/export` 的 `version=4` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）、`language`（设置与词卡）与 `actions`。
 
 ## A11.3 首次引导状态
 
