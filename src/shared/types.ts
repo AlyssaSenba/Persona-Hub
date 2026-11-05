@@ -596,6 +596,8 @@ export interface LanguageCard {
   id: string;
   language: LanguageId;
   deck: LanguageDeckId;
+  /** 0 表示还没分组。 */
+  groupNo: number;
   lemma: string;
   phonetic: string;
   meaning: string;
@@ -635,6 +637,23 @@ export interface LanguageSnapshot {
 export interface LanguageQueue {
   cards: LanguageCard[];
   stats: LanguageStats;
+  serverNow: string;
+}
+
+/** 一组是当时一起发下来的一批新词（默认等于 dailyNew），用于“复习往期”按组复习。 */
+export interface LanguageGroup {
+  number: number;
+  /** 第 1 组 → 第一组。 */
+  label: string;
+  deck: LanguageDeckId;
+  total: number;
+  learned: number;
+  /** 组里现在到期的张数（只统计已学过的）。 */
+  due: number;
+}
+
+export interface LanguageGroupsResponse {
+  groups: LanguageGroup[];
   serverNow: string;
 }
 
@@ -966,7 +985,8 @@ export interface LabApi {
   finishFocus(input: FocusFinishInput): Promise<FocusFinishResult>;
   getLanguage(): Promise<LanguageSnapshot>;
   saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;
-  getLanguageQueue(mode?: LanguageQueueMode): Promise<LanguageQueue>;
+  getLanguageQueue(mode?: LanguageQueueMode, group?: number): Promise<LanguageQueue>;
+  getLanguageGroups(): Promise<LanguageGroupsResponse>;
   reviewLanguageCard(input: {
     cardId: string;
     rating: LanguageRating;

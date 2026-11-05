@@ -1,6 +1,6 @@
 # ARCHITECTURE — AI伙伴
 
-> 本文分两部分：**第一部分是当前已实现的 P0.5 人设调试器 + 记忆 M0/M1 内核（以源码为准）**；**第二部分是 P1 及以后的规划设计（记忆已部分实现，其余尚未实现）**。桌面壳已选用 Tauri 2（见 [DECISIONS](DECISIONS.md) D051），发布版内置 Node sidecar（D052）。
+> 本文分两部分：**第一部分是当前有实现的 P0.5 人设调试器 + 记忆 M0/M1 内核（以源码为准）**；**第二部分是 P1 及以后的规划设计（记忆有部分实现，其余尚未实现）**。桌面壳有选用 Tauri 2（见 [DECISIONS](DECISIONS.md) D051），发布版内置 Node sidecar（D052）。
 
 # 第一部分：当前实现（P0.5 人设调试器）
 
@@ -117,11 +117,11 @@ out/                       构建产物（git 忽略）
 
 ## A4. 运行时数据与密钥
 
-- 设置：`config/web-settings.json`（开发版）或 `%LOCALAPPDATA%\PersonaHub\data\config\web-settings.json`（发布版）（称呼、关系、安全词、演示模式、调试版本反馈开关 `feedbackEnabled`、已启用 patch id、**用户资料**：`userGender` / `nationality` / `userNotes`、**家人称呼**：`familyRole` / `familyAddress`）。**不含 API Key。**
+- 设置：`config/web-settings.json`（开发版）或 `%LOCALAPPDATA%\PersonaHub\data\config\web-settings.json`（发布版）（称呼、关系、安全词、演示模式、调试版本反馈开关 `feedbackEnabled`、有启用 patch id、**用户资料**：`userGender` / `nationality` / `userNotes`、**家人称呼**：`familyRole` / `familyAddress`）。**不含 API Key。**
 - 家人称呼：只在 `relationship === 'family'` 时进提示词；选项按用户性别筛选（女/男各一组，`none` 与 `unspecified` 给全部），与性别不匹配的值回落为 `unspecified`；`familyAddress` 截断 12 字。
 - 用户资料：`userGender` 为 `unspecified | male | female | none`（`none` = 无性别），`nationality` 截断 40 字，`userNotes` 截断 500 字；旧设置文件缺字段时由 `loadSettings` 补默认值，读 JSON 时会去掉 BOM（否则整份设置会静默回落到默认值）。
 - patch：`config/persona-patches/<uuid>.json`，一个 patch 一个文件；停用 = 从 `activePatchIds` 移除，文件保留；重新启用 = 把 id 加回（`POST /api/debug/activate`）。
-- 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；二选一时还有 `alternativeReply` + `preference`；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 已排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
+- 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；二选一时还有 `alternativeReply` + `preference`；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 有排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
 - 聊天记录：`chat.json`（普通 user/assistant 消息，最多 200 条，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。它只是“刷新后还在”，不是长期记忆。
 - 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。
 - 专注/日程/日历/经期/随记/行动状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历/经期/随记/行动记录。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
@@ -135,17 +135,17 @@ out/                       构建产物（git 忽略）
 ## A5. 聊天流程
 
 1. UI 调用 `window.lab.sendChat`，`POST /api/chat`，响应为 SSE。
-2. 服务端用 `persona.md` + 设置（含用户资料）+ 已启用 patch 组装系统提示词（`buildSystemPrompt`），拼上最近 20 条历史（过滤 `[错误]` 开头的消息）。提示词含【当前时间】：本机日期、星期、时:分、时区和时段；每轮重建，但只作为背景，不主动报时、不推断用户行为。用户问“现在几点/今天几号/星期几”时在 `/api/chat` 先本地直答，不走模型；提示词末尾再放【时间校准（优先于聊天内容）】，避免模型从“第二天/熬夜”推断时间。11–19 点额外写“现在是白天/傍晚，不要命令睡吧/去睡/晚安/关灯”；用户说累/困时先问“想闭眼休息十分钟，还是想聊会儿”，不替用户决定作息。如果设置了城市并取到天气，还含【当前天气】（现在/今天/未来几小时）；没有数据时明确写“没有可用数据、不要编造”。资料段只列已填项，并附“不是记忆、没填不要猜、对话中改了就以最新说法为准”的规则。
+2. 服务端用 `persona.md` + 设置（含用户资料）+ 有启用 patch 组装系统提示词（`buildSystemPrompt`），拼上最近 20 条历史（过滤 `[错误]` 开头的消息）。提示词含【当前时间】：本机日期、星期、时:分、时区和时段；每轮重建，但只作为背景，不主动报时、不推断用户行为。用户问“现在几点/今天几号/星期几”时在 `/api/chat` 先本地直答，不走模型；提示词末尾再放【时间校准（优先于聊天内容）】，避免模型从“第二天/熬夜”推断时间。11–19 点额外写“现在是白天/傍晚，不要命令睡吧/去睡/晚安/关灯”；用户说累/困时先问“想闭眼休息十分钟，还是想聊会儿”，不替用户决定作息。如果设置了城市并取到天气，还含【当前天气】（现在/今天/未来几小时）；没有数据时明确写“没有可用数据、不要编造”。资料段只列有填项，并附“不是记忆、没填不要猜、对话中改了就以最新说法为准”的规则。
 3. 演示模式或未配置 Key：本地 `demoReply` 逐字符块推送；否则 `streamDeepSeek` 转发 DeepSeek 流。
 4. 事件 `chunk` / `done` / `error` 逐条推给 UI；`POST /api/cancel` 通过 `AbortController` 中止；客户端断开也会中止。
 5. 对话中修改资料只影响本会话（提示词每轮重建）；持久化要回设置页保存——P0.5 没有工具调用，模型无法写设置。
 6. 只有用户把选择权交出来时（正则匹配“挑个话题”“接下来聊什么”等），才随机注入一条【本轮倾向】（想法/日常/小事/假设）；普通应答不注入，避免每轮硬开话题。预览接口从不注入，保证前后对比一致。
 7. 提示词只用 `persona.md` 的正文；`## 18. 版本` 段（变更记录）不注入，避免模型复述内部机制。
-8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用已经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
-9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。反馈按钮由设置里的“调试版本”开关 `feedbackEnabled` 控制，默认关闭；关闭只隐藏入口，已生效经验仍保留。点“不像”提交后会调 `POST /api/learning/compare` 生成另一版，匿名 A/B；选完把 `alternativeReply` + `preference` 一起写入 moments。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
+8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用有经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
+9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。反馈按钮由设置里的“调试版本”开关 `feedbackEnabled` 控制，默认关闭；关闭只隐藏入口，有生效经验仍保留。点“不像”提交后会调 `POST /api/learning/compare` 生成另一版，匿名 A/B；选完把 `alternativeReply` + `preference` 一起写入 moments。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
 10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；历史读取失败时**禁止写回**并每 3 秒重试，避免空数组覆盖 `chat.json`；成功后流式结束 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。
 11. 记忆：每 8 条普通消息或手动“整理记忆”调用 `POST /api/memory/extract`；normal 高置信自动生效，core/sensitive/r18/推断/低置信进 `memory/cards/` 的 candidate，用户收下才注入。聊天时 `memoryStore.promptLines(input.text, settings)` 取 core + FTS5 top 3–6 条，追加到系统提示词末尾；sensitive/r18/candidate/archived/hidden 不进普通检索。R18 关闭时不生成/不提/不写/不检索。
-12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片；专注、日程、日历已接真实 manifest/事件。
+12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片；专注、日程、日历有接真实 manifest/事件。
 13. 模块状态：每轮聊天把日历摘要（今天日程）、日程摘要（今天待办/逾期）和专注摘要（今日/本周/进行中）拼进系统提示词的【今天的状态（只作背景）】，明确 AI 不能替用户建/改日程、任务或开始/结束计时。该状态不受 `memoryEnabled` 影响，也不写成记忆卡片。
 
 ## A6. 人设调试（patch）流程
@@ -155,7 +155,7 @@ out/                       构建产物（git 忽略）
 - 预览：`POST /api/debug/preview`，对至多 4 条样例分别用“当前”和“当前 + 新 patch”各生成一次，返回前后对比；不写盘。
 - 应用：`POST /api/debug/apply` 写 patch 文件并加入 `activePatchIds`，下一轮聊天生效。
 - 回滚：`POST /api/debug/revert` 从 `activePatchIds` 移除，文件保留。
-- 重新启用：`POST /api/debug/activate` 把 id 加回；设置页列出已停用的 patch，可一键恢复，避免“回滚即永久丢失”。
+- 重新启用：`POST /api/debug/activate` 把 id 加回；设置页列出有停用的 patch，可一键恢复，避免“回滚即永久丢失”。
 - 提案提示词（`server/persona.ts`）要求 patch 只调语气、称呼、情绪、主动性等，不得改安全 / 内容 / 危机 / 能力边界；这是提示词层面的约束，服务端没有字段白名单校验。
 
 ## A7. 天气、饭点、网络与主动消息
@@ -167,7 +167,7 @@ out/                       构建产物（git 忽略）
 - 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口和桌宠；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。
 - 网络：sidecar 每 30 秒 `HEAD https://www.baidu.com/`，连续 2 次失败才算断；只在断/恢复时写 `network` 消息，启动初始状态不播报；设置里可关。
 - 定时消息：用户说“30 分钟后提醒我喝水 / 明早 8 点叫我 / 1 小时 30 分钟后提醒我开会 / 3 天后提醒我 / 周五下午 3 点”时，服务端解析相对/绝对时间，存 `data/scheduled.json`（最多 8 条，10 秒–7 天），5 秒 tick 到点写 `reminder` 主动消息；应用重启后 15 分钟内到点的会补发（前缀“（补发）”），超过 15 分钟的丢弃。取消/查看命令整句锚定（“明天9点提醒我取消订票”是新建提醒，不是取消全部）；“每天/每周/每月”暂不支持，会明确拒绝而不是只排一次。时间解析失败或没给时间时先问，不调模型、不空口答应。
-- 桌宠气泡栈：独立 `bubble` 窗口，位于桌宠上方。Rust 的 `BubbleData.items` 保存 `[专注, 消息1, 消息2]`；`bubble.html` 用 `flex-direction: column-reverse`，专注固定在底部，新消息不断向上叠。普通消息最多 2 条（旧的自动让位），每条 CSS 最高 160；专注计时由 `pet.html` 每秒 `GET /api/focus` 后调 `show_focus_bubble`，主窗口最小化/关闭时显示，恢复主窗口时隐藏。专注项带结构化 `meta`（kind/status/elapsedSec/plannedSec/taskTitle/todaySec/todaySessions），渲染成独立卡片：状态、大号剩余或已专注时间、任务、进度、今日累计；暂停变琥珀色；卡片不响应点击，不会触发“打开主窗口”。普通消息才可点击。`show_bubble` 追加消息，`dismiss_bubble` 单条 10 秒后移除，`hide_focus_bubble` 移除计时；页面量 `#bubbles` 实际高度后加 2px 调 `resize_bubble`，Rust 用新高度把窗口底边固定在桌宠上方，最大 460，避免重叠/穿模。最小化判断用 Win32 `IsIconic`（Tauri `is_minimized` 在最小化窗口上不够可靠）。主窗口可见/获得焦点时气泡收起；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。气泡主题：主窗口 `theme.ts` 把计算出的 `--panel-2`/`--line-strong`/`--text` 通过 Tauri `set_bubble_theme` 写进 `BubbleThemeState`；`bubble_state` 返回 `items/theme`，`bubble.html` 的 `applyTheme` 给普通消息写背景/边框/文字；专注卡只取 `accent` 做进度/状态色，保持自己的深色卡片外观。主窗口是 localhost 远程 URL，capability 需要 `remote.urls` + 自定义 `allow-set-bubble-theme`/`allow-persona-commands` 权限，否则 IPC 会被 ACL 拒绝。
+- 桌宠气泡栈：独立 `bubble` 窗口，位于桌宠上方。Rust 的 `BubbleData.items` 保存 `[专注, 消息1, 消息2]`；`bubble.html` 用 `flex-direction: column-reverse`，专注固定在底部，新消息不断向上叠。普通消息最多 2 条（旧的自动让位），每条 CSS 最高 160；专注计时由 `pet.html` 每秒 `GET /api/focus` 后调 `show_focus_bubble`，主窗口最小化/关闭时显示，恢复主窗口时隐藏。专注项带结构化 `meta`（kind/status/elapsedSec/plannedSec/taskTitle/todaySec/todaySessions），渲染成独立卡片：状态、大号剩余或有专注时间、任务、进度、今日累计；暂停变琥珀色；卡片不响应点击，不会触发“打开主窗口”。普通消息才可点击。`show_bubble` 追加消息，`dismiss_bubble` 单条 10 秒后移除，`hide_focus_bubble` 移除计时；页面量 `#bubbles` 实际高度后加 2px 调 `resize_bubble`，Rust 用新高度把窗口底边固定在桌宠上方，最大 460，避免重叠/穿模。最小化判断用 Win32 `IsIconic`（Tauri `is_minimized` 在最小化窗口上不够可靠）。主窗口可见/获得焦点时气泡收起；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。气泡主题：主窗口 `theme.ts` 把计算出的 `--panel-2`/`--line-strong`/`--text` 通过 Tauri `set_bubble_theme` 写进 `BubbleThemeState`；`bubble_state` 返回 `items/theme`，`bubble.html` 的 `applyTheme` 给普通消息写背景/边框/文字；专注卡只取 `accent` 做进度/状态色，保持自己的深色卡片外观。主窗口是 localhost 远程 URL，capability 需要 `remote.urls` + 自定义 `allow-set-bubble-theme`/`allow-persona-commands` 权限，否则 IPC 会被 ACL 拒绝。
 - 桌宠拖动：宠物图用 CSS `background-image` 而不是 `<img>`；`dragstart` / `selectstart` / `dragover` / `drop` 全部 preventDefault；`pointerdown` 捕获指针，移动超过 6px 才调 `start_dragging`。这样 WebView2 不会把宠物当成图片/文件拖给百度网盘/微信，也不会出现禁止符或拖不动。
 - 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` 打开专注房间，`记忆` 打开设置 → 记忆，都不发模型。
 - 触发只在 app/sidecar 运行时发生；托盘退出后不播报。
@@ -178,35 +178,35 @@ out/                       构建产物（git 忽略）
 - 校验 `Host`（仅 127.0.0.1/localhost）；带 `Origin` 的 API 请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`；`/api/events` 只回具体 Origin，不再用 `Access-Control-Allow-Origin: *`。
 - 静态文件托管用 `path.relative` 校验，拒绝 `..`/绝对路径；畸形 `%` 返回 400；请求体按字节上限 5 MB（`Content-Length` 或累计字节超限都返回 413），并用 `Buffer.concat` 统一解码 UTF-8；非法 JSON 返回 400。
 - 设置/聊天/偏好/主动消息/定时消息/调度状态用临时文件 + `rename` 原子写；JSON 解析失败会改名 `.corrupt-<时间戳>` 保留，不再静默覆盖。
-- API Key 不落盘（`.env` 除外，已 gitignore）；`config/` 在 `.gitignore` 中。
+- API Key 不落盘（`.env` 除外，有 gitignore）；`config/` 在 `.gitignore` 中。
 - 前端 CSP 在 `src/renderer/index.html`，仅允许同源和 `localhost` 连接。
 - 完整的安全设计（路径守卫、prompt injection、工具确认）属规划，见 [SECURITY](SECURITY.md)。
 
 ## A9. 验证方式
 
-已有 `npm test`（115 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/英语词汇（FSRS/词库/导入/雅思词表与切表）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+有有 `npm test`（115 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/英语词汇（FSRS/词库/导入/雅思词表与切表）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
-桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
+桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。有用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
-桌宠/托盘：开发版和发布版都应出现 200×200 透明桌宠和托盘图标；关闭主窗口只隐藏，点桌宠恢复主窗口，拖动可换位置（均已验证）。2026-11-04 起 `capabilities/default.json` 显式放行 `show_main/api_base/resize_bubble/hide_bubble/bubble_state`；之前 Tauri 只允许 `show_bubble`/`set_bubble_theme`，其余 IPC 会被 ACL 拒绝。桌宠/气泡被 Alt+F4 关闭时也只隐藏，托盘“显示桌宠”可恢复。桌宠默认放在右下角上方（1296,500），避免点击时命中 Windows 通知。时间提示词：临时脚本调用 `buildSystemPrompt`，确认含【当前时间】和真实本地时间。
+桌宠/托盘：开发版和发布版都应出现 200×200 透明桌宠和托盘图标；关闭主窗口只隐藏，点桌宠恢复主窗口，拖动可换位置（均有验证）。2026-11-04 起 `capabilities/default.json` 显式放行 `show_main/api_base/resize_bubble/hide_bubble/bubble_state`；之前 Tauri 只允许 `show_bubble`/`set_bubble_theme`，其余 IPC 会被 ACL 拒绝。桌宠/气泡被 Alt+F4 关闭时也只隐藏，托盘“显示桌宠”可恢复。桌宠默认放在右下角上方（1296,500），避免点击时命中 Windows 通知。时间提示词：临时脚本调用 `buildSystemPrompt`，确认含【当前时间】和真实本地时间。
 
-开机自启：设置里/托盘勾选后写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Persona Hub` 值（带 `--autostart`）；登录启动时主窗口隐藏、只显示桌宠。已用 release 验证注册值和 `--autostart` 隐藏主窗口。
+开机自启：设置里/托盘勾选后写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Persona Hub` 值（带 `--autostart`）；登录启动时主窗口隐藏、只显示桌宠。有用 release 验证注册值和 `--autostart` 隐藏主窗口。
 
 安装版：运行 `scripts/install-windows.ps1` 后，桌面/开始菜单快捷方式目标应为 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；从快捷方式启动不出现终端，关闭主窗口仍在托盘。桌面在本机被 DSH 标成 Low 完整性，新建 `.lnk` 会继承 Low，资源管理器只显示通用文件图标；安装脚本对快捷方式执行 `icacls /setintegritylevel Medium`，图标改用安装目录下独立的 `PersonaHub.ico`（exe 仍内嵌同一图标；独立路径可避开 Explorer 对旧 exe 图标的路径缓存），并用 `ie4uinit -show` 刷新图标缓存；必要时 `ie4uinit -ClearIconCache`。
 
-安装版数据：安装脚本首次把仓库 `.env`/`config` 复制到 `data`（已有不覆盖）；安装版只读 `data\.env`。单实例：第二次启动只唤起已有主窗口，不会起第二个 sidecar。已用 `/api/settings`（`demoMode=false`、`hasApiKey=true`）和真实 DeepSeek 流式请求验证。sidecar 的 `node.exe` 用 `CREATE_NO_WINDOW` 启动，启动时不应出现控制台窗口。
+安装版数据：安装脚本首次把仓库 `.env`/`config` 复制到 `data`（有有不覆盖）；安装版只读 `data\.env`。单实例：第二次启动只唤起有有主窗口，不会起第二个 sidecar。有用 `/api/settings`（`demoMode=false`、`hasApiKey=true`）和真实 DeepSeek 流式请求验证。sidecar 的 `node.exe` 用 `CREATE_NO_WINDOW` 启动，启动时不应出现控制台窗口。
 
 天气/提醒：`/api/weather/search?q=北京` 返回地点，保存后 `/api/weather?force=1` 返回真实 current/today；聊天问“现在天气”会按注入数据回答。把午饭时间设成当前分钟后，scheduler 在 20 秒内写 `proactive`，`/api/proactive` 能读到。设置页“天气与提醒”显示“未选择（不会自动定位）”。
 
-主动消息闭环：临时探测服务器模拟断网，连续 2 次失败后出现“网断了”，恢复后出现“网恢复了”；桌宠气泡在 1280×720 下位于桌宠上方，主窗口可见时气泡保持隐藏；点气泡能打开主窗口；把桌宠移到屏幕外，窗口被夹到至少一半可见。快捷词“天气”在已设城市时返回真实天气；2026-10-30 起“开始专注”打开专注房间、“记忆”打开设置 → 记忆，不再只留一条用户消息。2026-10-29 复核修正：气泡不再用 `scrollHeight + 4`（窗口高度会反过来把元素撑高，每条消息 +2px，最后顶到 220），改为量气泡自身高度；一行文字固定 54、无外阴影、窗口额外 2px 防裁下边框；`resize_bubble` 用新高度算位置，避免下边框压到桌宠后面；`show_bubble` 主窗口可见时先收气泡，主窗口 Focused 也收；启动时 `/api/events` 重放的旧消息不再冒泡。
+主动消息闭环：临时探测服务器模拟断网，连续 2 次失败后出现“网断了”，恢复后出现“网恢复了”；桌宠气泡在 1280×720 下位于桌宠上方，主窗口可见时气泡保持隐藏；点气泡能打开主窗口；把桌宠移到屏幕外，窗口被夹到至少一半可见。快捷词“天气”在有设城市时返回真实天气；2026-10-30 起“开始专注”打开专注房间、“记忆”打开设置 → 记忆，不再只留一条用户消息。2026-10-29 复核修正：气泡不再用 `scrollHeight + 4`（窗口高度会反过来把元素撑高，每条消息 +2px，最后顶到 220），改为量气泡自身高度；一行文字固定 54、无外阴影、窗口额外 2px 防裁下边框；`resize_bubble` 用新高度算位置，避免下边框压到桌宠后面；`show_bubble` 主窗口可见时先收气泡，主窗口 Focused 也收；启动时 `/api/events` 重放的旧消息不再冒泡。
 
 定时消息（2026-10-29 临时 43117 实例验证）：`POST /api/chat` 发“10 秒后提醒我测试定时”，SSE 立即返回“好，10 秒后（19:56），我会让应用提醒你：测试定时…”，`data/scheduled.json` 写入一条，5 秒 tick 在到点后写入 `proactive`（`kind: reminder`、`text: 到点了，测试定时。`），随后 `scheduled.json` 清空；临时 store 验证了 8 条上限、取消、15 分钟补发窗口和过期丢弃。解析器覆盖 `30min后`、`30分钟后`、`半小时后`、`一个半小时后`、`1小时30分钟后`、`明早8点`、`今晚9点半`、`下午3点`、`8:30`、`明天晚上8点`；无“提醒/叫我/发消息”的时间句不拦截。
 
 设置/主题：无头 Edge 打开设置，左侧 10 个模块（人设/关于你/模型/天气与提醒/外观/patch/磨合/记忆/调试/文件），右侧只显示当前详情；切“亮色 + 雾蓝”后 `data-theme=light`、`data-accent=ocean`，body 背景由 accent 9% 混出浅蓝灰、文字为深蓝灰，localStorage 写入 `{"mode":"light","accent":"ocean"}`，刷新后保持；主色会混入背景/面板/边框/正文，不只是按钮。安装版 `POST /api/appearance` 写 `preferences.theme`；随机端口重启后 Rust 注入 `window.__PERSONA_THEME__`，首屏仍保持保存的主题。
 
-学习/磨合（2026-10-29）：临时 4211 实例验证 `POST /api/feedback` 写入 3 条、`GET /api/learning` 返回 `momentsCount=3`；`/api/learning/update` 的 activate/retire/delete 往返通过；`consolidate` 无 Key 返回 400；敏感词“我不想活了”返回 `skipped=true` 且不落盘；`buildSystemPrompt` 末尾注入 `【磨合经验】`；无头 Edge 截图确认“磨合”页候选/生效列表和聊天消息的“像/一般/不像”面板；真实 DeepSeek 整理调用产出 1 条候选（`source: judge`，`status: candidate`），未自动生效。`learning/` 已在 `.gitignore`。
+学习/磨合（2026-10-29）：临时 4211 实例验证 `POST /api/feedback` 写入 3 条、`GET /api/learning` 返回 `momentsCount=3`；`/api/learning/update` 的 activate/retire/delete 往返通过；`consolidate` 无 Key 返回 400；敏感词“我不想活了”返回 `skipped=true` 且不落盘；`buildSystemPrompt` 末尾注入 `【磨合经验】`；无头 Edge 截图确认“磨合”页候选/生效列表和聊天消息的“像/一般/不像”面板；真实 DeepSeek 整理调用产出 1 条候选（`source: judge`，`status: candidate`），未自动生效。`learning/` 有在 `.gitignore`。
 
-聊天记录（2026-10-29）：临时 4212 实例 `POST /api/chat/history` 提交乱序 4 条（含 proactive 和 `[错误]`），`GET` 返回 2 条且按 `createdAt` 升序；无头 Edge 发送“新消息”后 reload，历史仍在（“first/second/新消息”按时间排序）。`chat.json` 已在 `.gitignore`。
+聊天记录（2026-10-29）：临时 4212 实例 `POST /api/chat/history` 提交乱序 4 条（含 proactive 和 `[错误]`），`GET` 返回 2 条且按 `createdAt` 升序；无头 Edge 发送“新消息”后 reload，历史仍在（“first/second/新消息”按时间排序）。`chat.json` 有在 `.gitignore`。
 
 二选一（2026-10-30）：4173 真实 Key 调 `/api/learning/compare` 返回另一版（“累就先把手里的事放一放…”）；临时 4214 演示模式用无头 Edge 走通“不像 → 选原因 → 提交 → A/B 弹窗 → 选 A”，`moments.jsonl` 写入 `alternativeReply` + `preference`；`buildConsolidationPrompt` 含原版/新版/用户选。
 
@@ -236,7 +236,7 @@ out/                       构建产物（git 忽略）
 - 任务：`tasks` 按 `dueAt` 投影成只读日历条目，任务 CRUD 仍走 `/api/schedule/*`；右侧可编辑任务。
 - 提醒：20 秒 tick 扫描未来 2 天，开始 + 提前 N 分钟，10 分钟补发窗口，写 `reminder` 主动消息；全天按 09:00。
 - 记忆：新增 `calendar` manifest；完成/重要/纪念日写 `calendar.event.completed`/`calendar.event.important`，worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
-- 边界：拖拽/缩放、单次例外/此后所有、CSV 已做；系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
+- 边界：拖拽/缩放、单次例外/此后所有、CSV 有做；系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
 
 ## A12. 2026-11-04 修复与验证
 
@@ -254,7 +254,7 @@ out/                       构建产物（git 忽略）
 - 记录：流式请求带 `stream_options.include_usage`，有 `usage` 用实际值；没有（或中途停止）用 `estimateUsage` 按文本估算，写 `estimated=1`；非流式直接读响应 `usage`。
 - 预算：`dailyBudgetCny` 默认 2 元，设置 → 模型可改（0 = 不限制）。每次真实模型调用前查今日费用；到 80% 时 `maybeWarnBudget` 写一条 `system` 主动消息，用 `budget_warn_log` 按本地日期持久化，同一天只发一次（应用重启不会重复；`GET /api/usage` 也做兜底检查）；聊天返回 SSE error，调试/记忆/磨合返回 429，本地功能不受影响。
 - API/UI：`GET /api/usage` 返回 `UsageSnapshot`；`UsageSettings` 在设置 → 模型显示今日/本月 tokens、缓存命中、调用次数、估算次数、预算/剩余；`usage_log` 在 `memory.sqlite`。
-- 验证：临时 4199 + 真实 Key，一次流式聊天记录 `input=1470/output=9`、`cost=0.003012`、`estimatedCalls=0`；插入 ¥2 fake 费用后聊天返回预算错误、剩余 0。图标为 2048×2048 透明 orb 生成的多尺寸 ICO/ICNS/PNG；旧快捷方式因 Explorer 按 exe 路径缓存仍显示旧图，改为独立 `PersonaHub.ico` 并清理图标缓存后桌面截图确认 orb；便携包约 39.7MB 已重打（含 `PersonaHub.ico`）。
+- 验证：临时 4199 + 真实 Key，一次流式聊天记录 `input=1470/output=9`、`cost=0.003012`、`estimatedCalls=0`；插入 ¥2 fake 费用后聊天返回预算错误、剩余 0。图标为 2048×2048 透明 orb 生成的多尺寸 ICO/ICNS/PNG；旧快捷方式因 Explorer 按 exe 路径缓存仍显示旧图，改为独立 `PersonaHub.ico` 并清理图标缓存后桌面截图确认 orb；便携包约 39.7MB 有重打（含 `PersonaHub.ico`）。
 
 ## A14. 数据主权（2026-11-04）
 
@@ -277,14 +277,14 @@ out/                       构建产物（git 忽略）
 - `tests/cycle-store.test.mts`：临时 `MemoryStore`；补录/倒序/最近一次开始日；重复开始日、结束日早于开始日、超 15 天、非法日期拒绝；修改开始日/结束日/备注与清空结束日；单条删除、全部清空、`seedLegacy` 只在空表时迁移一次。
 - `tests/notes.test.mts`：敏感识别；隐藏随记即使查询完全匹配也不进候选；词面相关性挑选与 3 条上限；问“随记/日记”时给最近 3 条可见；提示词行日期/截断/敏感标记。
 - `tests/note-store.test.mts`：默认被看见、列表倒序、`visible()` 只返回可见；切换可见性即时生效；改正文重新判断敏感；硬删除；空文本/超长/未知 id 拒绝。
-- `tests/onboarding.test.mts`：`onboardingVersion` 归一化（0–99）；空设置从 0 开始、已有设置的老用户迁移为 1；只有 0 或强制才显示，版本升到 2 也不会强制重看。
-- `tests/actions.test.mts`：`normalizeToolCall` 的任务/日程/记忆参数、日期时间规范化、记忆关闭/R18 关闭/敏感内容拒绝、未知工具/非法 JSON；完成/改期/删除/改日程的唯一匹配、简称匹配、找不到/重名/已完成、重复日程 3 种 scope 的 payload 与预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败、全天保留天数、旧值→新值预览；工具定义按记忆开关增删；账本行不回声记忆正文。
+- `tests/onboarding.test.mts`：`onboardingVersion` 归一化（0–99）；空设置从 0 开始、有有设置的老用户迁移为 1；只有 0 或强制才显示，版本升到 2 也不会强制重看。
+- `tests/actions.test.mts`：`normalizeToolCall` 的任务/日程/记忆参数、日期时间规范化、记忆关闭/R18 关闭/敏感内容拒绝、未知工具/非法 JSON；完成/改期/删除/改日程的唯一匹配、简称匹配、找不到/重名/有完成、重复日程 3 种 scope 的 payload 与预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败、全天保留天数、旧值→新值预览；工具定义按记忆开关增删；账本行不回声记忆正文。
 - `tests/action-store.test.mts`：行动账本提议/列表/确认/取消/失败留痕；新 kind（完成/改期/删除/改日程）的提议/确认/回读；重复处理拒绝；最多保留 200 条。
 - `tests/language-srs.test.mts`：FSRS-5 新卡（忘记 10 分钟、模糊/正确 ≥1 天）、复习（正确拉长间隔、忘记降级 + lapse）、可提取性随时间下降/评分越差难度越高、间隔上下限与未来时间不漏算负天。
 - `tests/language-store.test.mts`：默认设置与保存后灌词表、到期/新词队列与每日上限、复习写入状态与今日计数、导入去重（忽略大小写）/缺字段跳过、删除词卡保留历史、连续天数与正确率（按本地日）、提示词摘要只在配置后出现、雅思 1,625 词可直接开始、切表后队列/统计只看当前词表。
 - `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、首次引导（新数据从 0 开始、完成置 1、重置回 0 且保留其他设置）、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）、行动账本（确认后建任务/记忆、取消不执行、重复确认拒绝；确认后改期写 `dueAt`、完成写 `status=done`、提议后任务被完成则 400 failed、改单次日程写新时间、删除任务/日程后消失、取消删除不删、重复日程缺 scope 400、仅这一次只改一期、此后所有截断系列）、英语（设置/队列/复习/非法评分/加词重复/导入去重/搜索/删除）。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
-- 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身已就绪，但尚未在正常桌面会话跑通，不能算已验证。**
+- 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身有就绪，但尚未在正常桌面会话跑通，不能算有验证。**
 - CI：`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + `npm run typecheck` + `npm test`；不跑 Tauri/E2E（需要 WebView2/桌面环境）。
 
 ## A16. 经期模块最小版（2026-11-04）
@@ -302,7 +302,7 @@ out/                       构建产物（git 忽略）
 - 日历：每条历史记录生成“经期”事件（结束日缺失时按中位数显示，note 说明）；从 `state.nextStart` 起生成“预计经期”，与历史窗口重叠的自动跳过，避免同一天既实际又预计。
 - API：`/api/cycle` + `/api/cycle/create|update|delete|clear`，统一返回 `CycleSnapshot`；导出 JSON `version=4` 含 `cycle`、`notes` 与 `actions`。
 - UI：`CycleSettings.tsx`（设置 → 关于你 → 经期）负责补录（开始日/结束日/备注）、修改、删除、清空、“今天来了”和预测摘要；历史记录即时写库，启用/默认周期/提醒仍走设置保存。
-- 验证：`tests/cycle.test.mts` 9 条 + `tests/cycle-store.test.mts` 4 条 + HTTP 集成 1 条；当时 `npm test` 61 条通过，`npm run typecheck`、`npm run build`、`npm run tauri build -- --no-bundle` 通过，`scripts/install-windows.ps1 -Launch` 已安装并启动。安装版旧 `periodLastStart=2026-10-30` 自动迁移成 1 条 `legacy` 记录，日历返回 `2026-10-30–11-04 经期` + `11-27/12-25 预计经期`；headless Edge + CDP 打开安装版设置 → 关于你，经期历史 UI 渲染正常、无报错。
+- 验证：`tests/cycle.test.mts` 9 条 + `tests/cycle-store.test.mts` 4 条 + HTTP 集成 1 条；当时 `npm test` 61 条通过，`npm run typecheck`、`npm run build`、`npm run tauri build -- --no-bundle` 通过，`scripts/install-windows.ps1 -Launch` 有安装并启动。安装版旧 `periodLastStart=2026-10-30` 自动迁移成 1 条 `legacy` 记录，日历返回 `2026-10-30–11-04 经期` + `11-27/12-25 预计经期`；headless Edge + CDP 打开安装版设置 → 关于你，经期历史 UI 渲染正常、无报错。
 
 ## A18. 随记与“被看见”（2026-11-05）
 
@@ -319,7 +319,7 @@ out/                       构建产物（git 忽略）
 
 ## A19. 首次引导（2026-11-05）
 
-- 状态：`data/config/web-settings.json` 的 `onboardingVersion`（0 = 未完成/被重置，1 = 已完成）。**不比较版本上限**：以后引导加内容把版本升到 2，也不会让老用户被迫重看；只有 0 或显式强制才显示。
+- 状态：`data/config/web-settings.json` 的 `onboardingVersion`（0 = 未完成/被重置，1 = 有完成）。**不比较版本上限**：以后引导加内容把版本升到 2，也不会让老用户被迫重看；只有 0 或显式强制才显示。
 - 启动判断：`server/onboarding.ts` 的 `migrateOnboardingVersion` 对没有该字段的旧 settings 迁移为 1（避免更新后老用户被强制引导）；空 settings（全新安装/临时目录）为 0。前端只在首次加载设置时判断一次，之后不再因为设置变化触发。
 - 3 步：① 你的名字/昵称/称呼偏好 → ② AI 名字/昵称 + 人设确认（男 · 成熟冷静 · 高智 · 外冷内热 · 年龄感 21–27，来自 `persona.md`；不重复做人设大改）→ ③ 关系（家人可再选称呼）+ 选填“关于你”。不做第二个 18+ 弹窗（R18 的 18+ 确认仍在设置 → 记忆）；默认演示模式，完成后提示去设置 → 模型填 Key。
 - 完成：走 `POST /api/settings` 写入字段并把 `onboardingVersion` 置 1；跳过只置 1，不改其他字段。
@@ -337,10 +337,10 @@ out/                       构建产物（git 忽略）
 - 确认：模型只生成 `action_log` 的 `proposed` 记录，SSE 发 `tool_proposal`；前端 `ActionPanel` 显示确认卡（创建任务/日程/记住这件事），“确认”才执行，“取消”只改状态。`POST /api/actions/confirm|cancel`，重复处理返回 400。
 - 账本：`server/action-store.ts` 在 `memory.sqlite` 建 `action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)`；状态 `proposed|confirmed|cancelled|failed`，最多保留 200 条。`GET /api/actions?limit=` 给前端/账本可见性；导出 JSON `version=4` 含 `actions`。
 - 执行：`executeAction` 用现有 `ScheduleStore` / `CalendarStore` / `MemoryStore`，成功后 `markConfirmed`；失败 `markFailed`。`save_memory` 写 `global/profile` 的 semantic 卡片（normal 为 active，sensitive/r18 按 `addCard` 规则落到 candidate），不绕过记忆开关。
-- 提示词：`buildSystemPrompt` 新增 `actionLines`，只注入最近已确认的行动；能力边界改成“可以提议，但用户确认后才写入；确认前不要说已经做了”。`save_memory` 的账本行不回声正文，避免敏感内容反复进上下文。
+- 提示词：`buildSystemPrompt` 新增 `actionLines`，只注入最近有确认的行动；能力边界改成“可以提议，但用户确认后才写入；确认前不要说有经做了”。`save_memory` 的账本行不回声正文，避免敏感内容反复进上下文。
 - UI：`ActionPanel` 在聊天流末尾，有新提议时只滚动聊天容器把确认卡滚进视野；`最近行动` 折叠显示最近 3 条确认/取消/失败。确认后 toast 显示结果；下一轮提示词带账本摘要，AI 才能引用。
 - 验证：`tests/actions.test.mts` 5 条 + `tests/action-store.test.mts` 3 条 + HTTP 集成 1 条；当时 `npm test` 84 条全过。**真实 DeepSeek 流式工具调用实测**：临时 data 目录 + 真实 Key，“帮我建一个任务：明天下午 3 点写周报”→ 只收到 `tool_proposal`（create_task，到期 15:00），无正文；确认后 `/api/schedule` 出现任务。headless Edge + CDP 验证确认/取消卡片与账本列表；临时 Key 目录用完删除。
-- 边界：不做自动执行、不做多步/循环工具、不做删除工具（A24 已补删除，走前端两次确认）；工具参数错误只记失败卡，不会重试模型。（A23 已补完成/改期/改单次日程。）
+- 边界：不做自动执行、不做多步/循环工具、不做删除工具（A24 有补删除，走前端两次确认）；工具参数错误只记失败卡，不会重试模型。（A23 有补完成/改期/改单次日程。）
 
 ## A21. 日历二期（2026-11-05）
 
@@ -351,48 +351,48 @@ out/                       构建产物（git 忽略）
 - 删除：仅此次 = 写 cancel 例外；此后所有 = 截断旧系列并清掉截断点后的例外/提醒；全部 = 删主事件+例外+提醒。
 - CSV 导入：前端解析（支持引号、CRLF、中文/英文表头）→ 可编辑预览（标题/开始/结束/全天/分类，最多 200 行）→ 逐条 `POST /api/calendar/create`，失败计数提示；不改服务端存储格式。
 - 侧栏布局：开始/结束/重复到、任务日期/时间用 `field-wide` 整行，避免原生 `date/datetime-local` 的最小内在宽度顶出 1fr 轨道；分类/重要/重复仍两列。右侧栏 `clip-path: inset(0 round 16px)` + 滚动条滑轨 `margin:14px 0` 把滑块收回圆角内；textarea `resize:none`，滚动条角落透明。
-- 验证：`tests/calendar.test.mts` 新增 4 条（单次改/删、此后所有、拒绝拆分/全部删）；`npm test` 88 条；headless Edge + CDP 验证“点 occurrence 显示本次日期 → 保存弹范围 → 仅此次只改一条”和“CSV 预览 → 导入 2 条”。拖拽的实际鼠标手势在 headless 下未触发（FullCalendar 事件已带 `fc-event-draggable/fc-event-resizable`），以服务端 scope 测试和表单范围流程为准，真实桌面版仍需人工拖一次。
+- 验证：`tests/calendar.test.mts` 新增 4 条（单次改/删、此后所有、拒绝拆分/全部删）；`npm test` 88 条；headless Edge + CDP 验证“点 occurrence 显示本次日期 → 保存弹范围 → 仅此次只改一条”和“CSV 预览 → 导入 2 条”。拖拽的实际鼠标手势在 headless 下未触发（FullCalendar 事件有带 `fc-event-draggable/fc-event-resizable`），以服务端 scope 测试和表单范围流程为准，真实桌面版仍需人工拖一次。
 
 ## A22. 桌宠专注卡片（2026-11-05）
 
 - 目标：原来的“专注 24:44”和普通消息共用同一行文字气泡，看起来不像专注页。现在给专注项单独做卡片，普通消息样式/点击不变。
 - 数据：`pet.html` 每秒 `GET /api/focus`，`show_focus_bubble` 除 `text` 外传 `meta`（`kind/status/elapsedSec/plannedSec/taskTitle/todaySec/todaySessions`）；Rust `FocusMeta`（camelCase serde）挂在 `BubbleItem.meta`，随 `bubble_state` 下发。`set_focus` 原地更新 text/meta，不改变它在栈底的位置。
-- 卡片：`bubble.html` 的 `renderFocus` 只渲染状态点 + “专注中/已暂停”、倒计时/正计时小标签、大号剩余（倒计时）或已专注（正计时）时间、任务名（空则“自由专注”）、进度条（倒计时按 elapsed/planned；正计时用静态短进度线）、今日段数/分钟（有记录才显示）。暂停变琥珀色、暂停动画；无按钮。卡片不使用外阴影，避免透明窗口四角出现被裁切的暗块；只用内高光和 accent 描边。
+- 卡片：`bubble.html` 的 `renderFocus` 只渲染状态点 + “专注中/有暂停”、倒计时/正计时小标签、大号剩余（倒计时）或有专注（正计时）时间、任务名（空则“自由专注”）、进度条（倒计时按 elapsed/planned；正计时用静态短进度线）、今日段数/分钟（有记录才显示）。暂停变琥珀色、暂停动画；无按钮。卡片不使用外阴影，避免透明窗口四角出现被裁切的暗块；只用内高光和 accent 描边。
 - 交互：专注卡点击被忽略，不会打开主窗口；普通消息仍点击打开并收起气泡。10 秒自动消失只作用于 message，专注卡常驻。
 - 主题：普通消息继续套用户气泡主题；专注卡跟随主题的 `background/border/color`（`--bubble-surface/--bubble-border/--bubble-text`），accent 只负责状态点、进度和描边，因此切亮/暗主题、换主色时整张卡都会变，不会停留在固定紫色。
 - 验证：`tests/bubble-ui.test.mts` 增加专注卡结构/暂停/不响应点击；`cargo test` 8 条（含 `FocusMeta` 保留）；`npm test` 89 条。静态 240×156 预览确认卡片居中、无溢出；stub 雾蓝暗色/琥珀亮色+暂停态确认底色、文字和 accent 都跟随主题。真实 Tauri 气泡窗口仍需在桌面版看一次字号/高度/换主题。
 
 ## A23. 工具集扩展：完成/改期/改单次日程（2026-11-05）
 
-- 目标：AI 在用户确认后能**完成或改期已有任务、修改已有单次日程**；仍然只提议、不自动执行、不做多步 agent。（删除在 A24 补上，走两次确认。）
+- 目标：AI 在用户确认后能**完成或改期有有任务、修改有有单次日程**；仍然只提议、不自动执行、不做多步 agent。（删除在 A24 补上，走两次确认。）
 - 工具（`server/actions.ts` 的 `chatToolDefinitions`，顺序固定）：
-  - `complete_task`：`taskId` 或 `title`；只接受 `status=open` 的任务，已完成/已取消返回失败卡。
+  - `complete_task`：`taskId` 或 `title`；只接受 `status=open` 的任务，有完成/有取消返回失败卡。
   - `reschedule_task`：`taskId`/`title` + 必填 `dueAt`（新到期时间，只有日期按本地 09:00）；只改 `dueAt`，不动标题/备注；新时间与原来相同直接拒绝。
-  - `update_calendar_event`：`eventId` 或现有 `title` 定位，`newTitle`/`startAt`/`endAt`/`notes` 至少改一项；只改开始时间时保持原时长；全天日程用 `YYYY-MM-DD` 并保留天数，定时日程拒绝只给日期；重复日程明确拒绝，提示到日历里改（仅此次/此后所有/全部）。（A25 已支持 `scope`，本条为当时的边界。）
-- 定位：`normalizeToolCall(name, args, settings, context?)` 新增可选第 4 参 `ActionContext`，仍是纯函数。`server/index.mts` 在收到 tool call 时用 `actionContext()` 取快照：`scheduleStore.snapshot().tasks`（含已完成，用于区分“找不到”和“已经完成”）+ `calendarStore.list(now±90d).events`（展开后的 occurrence，排除 cancelled 和 cycle 虚拟事件）。标题比较先做“去空白/引号 + 忽略大小写”的完全匹配，再退一步做包含匹配；**0 条或多条一律返回失败卡**，不猜是哪一条。
+  - `update_calendar_event`：`eventId` 或现有 `title` 定位，`newTitle`/`startAt`/`endAt`/`notes` 至少改一项；只改开始时间时保持原时长；全天日程用 `YYYY-MM-DD` 并保留天数，定时日程拒绝只给日期；重复日程明确拒绝，提示到日历里改（仅此次/此后所有/全部）。（A25 有支持 `scope`，本条为当时的边界。）
+- 定位：`normalizeToolCall(name, args, settings, context?)` 新增可选第 4 参 `ActionContext`，仍是纯函数。`server/index.mts` 在收到 tool call 时用 `actionContext()` 取快照：`scheduleStore.snapshot().tasks`（含有完成，用于区分“找不到”和“有经完成”）+ `calendarStore.list(now±90d).events`（展开后的 occurrence，排除 cancelled 和 cycle 虚拟事件）。标题比较先做“去空白/引号 + 忽略大小写”的完全匹配，再退一步做包含匹配；**0 条或多条一律返回失败卡**，不猜是哪一条。
 - 预览与参数：`preview` 写清旧值 → 新值（如“改期「周报」：11/06 15:00 → 11/07 15:00”“修改日程「看牙」：11/06 15:00 → 11/07 16:00”）；`payload` 存解析后的 id、旧值和新值，确认卡和审计都能看到改了什么。
-- 执行：`executeAction` 在确认时**重新校验**——任务不存在/已不是 open、日程不存在/已变成重复日程都会 `markFailed`，不会用旧参数写入。任务走 `ScheduleStore.update`，日程走 `CalendarStore.update`（新增只读 `CalendarStore.get(id)` 取原始行，`scope` 固定 `all`）；成功 `markConfirmed`，`result` 带 id/标题/时间。
-- 账本与提示词：`action_log` 的 kind 增加三种；`actionLedgerLine` 直接用 preview，所以“完成任务/改期/改日程”都会出现在已确认摘要里。能力边界和【行动账本】段改成“可以提议完成/改期/改单次日程”，并提醒标题不唯一时让用户说得更具体。
+- 执行：`executeAction` 在确认时**重新校验**——任务不存在/有不是 open、日程不存在/有变成重复日程都会 `markFailed`，不会用旧参数写入。任务走 `ScheduleStore.update`，日程走 `CalendarStore.update`（新增只读 `CalendarStore.get(id)` 取原始行，`scope` 固定 `all`）；成功 `markConfirmed`，`result` 带 id/标题/时间。
+- 账本与提示词：`action_log` 的 kind 增加三种；`actionLedgerLine` 直接用 preview，所以“完成任务/改期/改日程”都会出现在有确认摘要里。能力边界和【行动账本】段改成“可以提议完成/改期/改单次日程”，并提醒标题不唯一时让用户说得更具体。
 - UI：`ActionPanel` 增加“完成任务 / 任务改期 / 修改日程”标签，确认按钮按类型显示“确认完成 / 确认改期 / 确认修改”；失败卡继续显示服务端原因。
-- 验证：`tests/actions.test.mts` 从 5 条增到 9 条（唯一匹配/简称匹配/找不到/重名/已完成、改期预览与非法时间、重复日程拒绝、全天保留天数、工具定义顺序）；`tests/action-store.test.mts` 4 条（新 kind 提议/确认/回读）；HTTP 集成 +1 条（改期写入 `dueAt`、完成写入 `status=done`、确认前任务被完成则 400 failed、改单次日程写入新时间、重复日程确认 400）；`npm test` 95 条全过，`npm run typecheck` / `npm run build` 通过。
-- 边界：没有 `delete_task` / `delete_calendar_event`（A24 已补，走二次确认）；重复日程的“仅此次/此后所有”工具在 A25 补上；不做多步或工具结果回传模型；标题定位在同名多义时只能请用户补时间，不会自己挑。
+- 验证：`tests/actions.test.mts` 从 5 条增到 9 条（唯一匹配/简称匹配/找不到/重名/有完成、改期预览与非法时间、重复日程拒绝、全天保留天数、工具定义顺序）；`tests/action-store.test.mts` 4 条（新 kind 提议/确认/回读）；HTTP 集成 +1 条（改期写入 `dueAt`、完成写入 `status=done`、确认前任务被完成则 400 failed、改单次日程写入新时间、重复日程确认 400）；`npm test` 95 条全过，`npm run typecheck` / `npm run build` 通过。
+- 边界：没有 `delete_task` / `delete_calendar_event`（A24 有补，走二次确认）；重复日程的“仅此次/此后所有”工具在 A25 补上；不做多步或工具结果回传模型；标题定位在同名多义时只能请用户补时间，不会自己挑。
 
 ## A24. 删除工具：两次确认 + 单次日程限制（2026-11-05）
 
 - 目标：AI 能在用户明确要求时**删除任务/日程**，但删除不可撤销，必须比新建/修改多一道确认。仍然只提议、确认后执行。
-- 工具：`delete_task { taskId?, title? }`、`delete_calendar_event { eventId?, title? }`。定位复用 A23 的 `ActionContext` 与 `matchByTitle`（0 条/多条 → 失败卡）；`delete_task` 允许删已完成/已取消任务（清理用），`delete_calendar_event` 只删 `recurrence=none` 的日程，重复日程直接拒绝并提示到日历里删。
+- 工具：`delete_task { taskId?, title? }`、`delete_calendar_event { eventId?, title? }`。定位复用 A23 的 `ActionContext` 与 `matchByTitle`（0 条/多条 → 失败卡）；`delete_task` 允许删有完成/有取消任务（清理用），`delete_calendar_event` 只删 `recurrence=none` 的日程，重复日程直接拒绝并提示到日历里删。
 - 预览：`删除任务「X」（原定 11/06 15:00）` / `删除日程「X」：11/06 15:00`；payload 存 id + 标题 + 时间，账本审计能看到删的是哪一条。
 - 二次确认（前端，不改 API）：`ActionPanel` 对 `delete_task` / `delete_calendar_event` 先点一次“删除”只进入 `confirmId` 武装态，卡片显示“再确认一次：删除后不能恢复。”，再点“确定删除”才调用 `/api/actions/confirm`；“先不删”退回第一步，整条行动仍是 proposed。删除类按钮用 `danger` 样式，普通按钮仍是主色。
 - 执行：`executeAction` 重新取任务/日程，不存在 → `markFailed`；日程变成重复 → 拒绝；存在则 `ScheduleStore.remove` / `CalendarStore.remove({ id })`，`result` 带 `deleted: true`。
-- 提示词：能力边界加入“删除任务或日程（删除会二次确认）”，并明确“只在用户明确要删时提议、不要替用户判断这条没用、确认前不要说已经删了”。
-- 验证：`tests/actions.test.mts` 增加 2 条（删除任务唯一匹配/已完成可删/找不到/重名；删除日程单次/重复拒绝/找不到）；`tests/action-store.test.mts` 覆盖新 kind；HTTP 集成在原有行动测试里补“确认后任务/日程消失、取消不删、重复日程确认 400”；`npm test` 97 条全过，typecheck/build 通过。
-- 边界：不做批量删除、不做“删掉所有已完成的”；重复日程删除的 scope 在 A25 补上；删除没有回收站，账本只留记录。
+- 提示词：能力边界加入“删除任务或日程（删除会二次确认）”，并明确“只在用户明确要删时提议、不要替用户判断这条没用、确认前不要说有经删了”。
+- 验证：`tests/actions.test.mts` 增加 2 条（删除任务唯一匹配/有完成可删/找不到/重名；删除日程单次/重复拒绝/找不到）；`tests/action-store.test.mts` 覆盖新 kind；HTTP 集成在原有行动测试里补“确认后任务/日程消失、取消不删、重复日程确认 400”；`npm test` 97 条全过，typecheck/build 通过。
+- 边界：不做批量删除、不做“删掉所有有完成的”；重复日程删除的 scope 在 A25 补上；删除没有回收站，账本只留记录。
 
 ## A25. 重复日程的工具编辑/删除：显式 scope + occurrence 选择（2026-11-05）
 
 - 目标：AI 也能改/删重复日程，但绝不默认拆系列——`scope` 必须由模型显式给出（`occurrence` 仅这一次 / `following` 此后所有 / `all` 整个系列），缺失或非法直接失败卡。
 - 定位：`findCalendarEvent` 先按标题在**主事件**上做唯一匹配（避免同一系列几十个 occurrence 被当成“重名”），再在候选 occurrence 里选一次：`occurrenceStart`（内部键）> `occurrenceDate`（模型可传的日期）> 下一次（没有未来 occurrence 时取窗口内最后一次）。`occurrenceKeyOf(event)` 从 `id` 的 `masterId@key` 取原始键，改过时间的例外也不会错位。
-- 参数：`update_calendar_event` / `delete_calendar_event` 新增 `scope` 与 `occurrenceDate`（schema 已写清中文含义）。`payload` 存 `scope`、`occurrenceStart`（仅 scope≠all）、旧/新值；`scope=all` 不存 occurrenceStart（执行时按整条系列处理）。
+- 参数：`update_calendar_event` / `delete_calendar_event` 新增 `scope` 与 `occurrenceDate`（schema 有写清中文含义）。`payload` 存 `scope`、`occurrenceStart`（仅 scope≠all）、旧/新值；`scope=all` 不存 occurrenceStart（执行时按整条系列处理）。
 - 语义：`occurrence` 写 override（只改这一次，可单独改/删）；`following` 截断旧系列并从这次起新建（有未来单次例外时沿用日历里的“拒绝拆分”规则）；`all` 改主事件，开始时间按“这次 occurrence 的位移”换算到主事件（`shiftMasterStart/End`），**保留系列锚点**，不会把系列起始日改到被选中的那一天。选中的这一期本身是单次例外时，`scope=all` 直接拒绝（例外的时间不能当系列锚点），请到日历里改或先处理例外。
 - 执行：`executeAction` 读 payload 的 `scope`；重复日程缺 scope 或 scope 非法 → `failed`（旧账本/旧提议不会被误当成“整个系列”）。非重复日程一律按 `all` 处理，忽略 scope。结果带 `scope`，账本可核对。
 - 提示词：`calendarStore.summaryLines/contextLine` 给今天的事件加“（每天/每周/每月）”标记，模型才知道该问范围；能力边界和【行动账本】段要求“没说清就先问，不要默认拆系列”。
@@ -402,19 +402,19 @@ out/                       构建产物（git 忽略）
 ## A26. 英语词汇练习（外语首版，2026-11-05）
 
 - 目标：先做一个能每天用的最小闭环——词表 → 到期队列 → 三档评分 → FSRS 排下一次 → 统计；不做阅读/写作/听力/口语，也不做日语入口。
-- 数据：`memory.sqlite` 的 `language_cards`（单卡即一个单词；`deck` 标明所属词表；FSRS 状态 `state/stability/difficulty/due_at/reps/lapses/last_review_at` + 音标/释义/例句/tags/source）和 `language_reviews`（每次评分、复习前状态、elapsed/scheduled days、时间）。**PRD 规划里的 `words`/`cards` 两表拆分为多卡一词，首版用一张 `language_cards`（一词一卡）**；`language_goals`/`word_packs` 先由 `config/language.json` 与内置词表代替。唯一索引是 `(language, deck, lower(lemma))`：同一词可以在不同词表各有一张卡、各自记进度；旧库启动时自动补 `deck` 列并按 tags 归回词表。
+- 数据：`memory.sqlite` 的 `language_cards`（单卡即一个单词；`deck` 标明所属词表；`group_no` 是发新词时写死的组号，0 表示还没分组；FSRS 状态 `state/stability/difficulty/due_at/reps/lapses/last_review_at` + 音标/释义/例句/tags/source）和 `language_reviews`（每次评分、复习前状态、elapsed/scheduled days、时间）。**PRD 规划里的 `words`/`cards` 两表拆分为多卡一词，首版用一张 `language_cards`（一词一卡）**；`language_goals`/`word_packs` 先由 `config/language.json` 与内置词表代替。唯一索引是 `(language, deck, lower(lemma))`：同一词可以在不同词表各有一张卡、各自记进度；旧库启动时自动补 `deck`/`group_no` 列，按 tags 归回词表，并把有学过的词按首次复习时间每 `dailyNew` 个补成组。
 - 词表：`server/language-decks.ts` 内置三套——英语四级 20 词、日常高频 12 词（手写小样）、**雅思 1,625 词**（`server/decks/ielts.json`，来自 MIT 的 `hefengxian/ielts-vocabulary`，见 `THIRD_PARTY_NOTICES.md`；只保留词条/词性/中文释义/例句，不含音频）。更大的 JLPT/托福等仍走导入（`POST /api/language/import`，每行 `单词, 释义, 音标, 例句`，最多 2000 条，重复/缺释义跳过）。不做离线词典（D024/D025/D096）。
 - 调度：`server/language-srs.ts` 用 FSRS-5 默认参数（19 个权重）计算 `S/D/R`，目标保持率 90%；**新卡/重学的“忘记”固定 10 分钟后再出现**，模糊/正确按 FSRS 间隔（≥1 天，≤36500 天）。`now` 由服务端传入，前端传不了时间，改系统时间不会刷分；复习历史以数据库为准。
-- 每日上限与队列模式：`dailyNew`（0–50）和 `dailyReview`（0–200）分别按“今天新卡复习数/今天复习卡数”计算剩余额度。`GET /api/language/queue?mode=` 有三种：`due`（默认：到期复习卡按 due 升序 + 补新词）、`extra`（加练：新词不受今日上限，每次按 `dailyNew` 抽一组；到期的仍按剩余额度）、`review`（随机抽已学过的词，`reps > 0`，上限 `dailyReview`）。**新词用 `order by random()` 随机抽取**，不按字母顺序，也不每天固定同一批；队列、待复习/新词/今日计数都只看当前词表（`deck`），切表不混排、也不丢各表进度。
-- 统计：待复习/新词/已学/今日学习/连续天数（按本地日期，今天没复习时从昨天算）/最近 30 天正确率（评分≥2 算正确）/总复习次数。其中待复习/新词/已学/今日计数按当前词表；连续天数、正确率、总复习次数是全局历史（删卡后仍保留）。
-- 提示词：`languageStore.summaryLines()` 注入“英语：今天复习了 X 个；还有 Y 个到期；连续 Z 天”，**没配置时一律不注入**（即使已有词卡），避免把“还没设过”说成进度；不做主动提醒。
-- UI：左侧“英语”房间（`LanguageRoom`）——首次进入是“先设一下”（词表/每日上限/保存并开始），之后是复习卡（单词、音标、显示答案、忘记/模糊/正确）；右栏设置（切换词表会保留各自进度）、加词、按行导入、词库搜索与删除（列表最多渲染 200 条）；统计条在顶部。**布局**：`.lang-side-block` 不参与 flex 收缩，右栏整体滚动；面板 `clip-path` + 滚动条内缩，避免滑块顶出圆角；≤980px 整页滚动（`grid-auto-rows: max-content`），≤700px 顶栏换行，≤620px 词卡字号降到 26px。
-- 验证：`tests/language-srs.test.mts` 4 条 + `tests/language-store.test.mts` 11 条（含雅思 1,625 词、切表隔离、旧库无 `deck` 列迁移、加练/复习往期）+ HTTP 集成 1 条；`npm test` 115 条全过、typecheck/build 通过；headless Edge + CDP 实测“英语 → 保存并开始 → 显示答案 → 正确”后队列从 1/8 前进到 2/8、新词 20→19、连续 1 天、正确率 100%，截图确认房间布局/卡片/右栏可读；另在 520×700 / 1280×900 复核侧栏：块不再被压扁、词库列表正常、滚动条被圆角裁住；再实测“每日上限用完后 → 再来一组新词 → 复习往期”三个队列模式都能换到卡。
+- 每日上限与队列模式：`dailyNew`（0–50）和 `dailyReview`（0–200）分别按“今天新卡复习数/今天复习卡数”计算剩余额度。`GET /api/language/queue?mode=` 有三种：`due`（默认：到期复习卡按 due 升序 + 补新词）、`extra`（加练：新词不受今日上限，每次按 `dailyNew` 抽新的一组；到期的仍按剩余额度）、`review`（复习往期：不带 group 时随机抽有学过的词，`reps > 0`，上限 `dailyReview`；带 `group=N` 时取整组，包括组里还没学的新词）。**新词用 `order by random()` 随机抽取**，发下来的一批写同一个 `group_no`（第一组/第二组…，默认大小 = `dailyNew`）；`due` 模式会先续完最近一组没学完的，不会另开组。队列、待复习/新词/今日计数都只看当前词表（`deck`），切表不混排、也不丢各表进度。
+- 统计：待复习/新词/有学/今日学习/连续天数（按本地日期，今天没复习时从昨天算）/最近 30 天正确率（评分≥2 算正确）/总复习次数。其中待复习/新词/有学/今日计数按当前词表；连续天数、正确率、总复习次数是全局历史（删卡后仍保留）。
+- 提示词：`languageStore.summaryLines()` 注入“英语：今天复习了 X 个；还有 Y 个到期；连续 Z 天”，**没配置时一律不注入**（即使有有词卡），避免把“还没设过”说成进度；不做主动提醒。
+- UI：左侧“英语”房间（`LanguageRoom`）——首次进入是“先设一下”（词表/每日上限/保存并开始），之后是复习卡（单词、音标、显示答案、忘记/模糊/正确）；右栏设置（切换词表会保留各自进度）、加词、按行导入、词库搜索与删除（列表最多渲染 200 条）；统计条在顶部。**复习往期**：顶部按钮打开组列表（第一组、第二组…，显示 `total/learned/due`），点一组进入整组复习，也可以随机复习全部往期；卡片左上角标“第一组 · 新词/复习”。**布局**：`.lang-side-block` 不参与 flex 收缩，右栏整体滚动；面板 `clip-path` + 滚动条内缩，避免滑块顶出圆角；≤980px 整页滚动（`grid-auto-rows: max-content`），≤700px 顶栏换行，≤620px 词卡字号降到 26px。
+- 验证：`tests/language-srs.test.mts` 4 条 + `tests/language-store.test.mts` 12 条（含雅思 1,625 词、切表隔离、旧库 `deck/group_no` 迁移、加练/复习往期、按组分发与续组）+ HTTP 集成 1 条（含 groups 与按组复习）；`npm test` 116 条全过、typecheck/build 通过；headless Edge + CDP 实测“英语 → 保存并开始 → 显示答案 → 正确”后队列从 1/8 前进到 2/8、新词 20→19、连续 1 天、正确率 100%，截图确认房间布局/卡片/右栏可读；另在 520×700 / 1280×900 复核侧栏：块不再被压扁、词库列表正常、滚动条被圆角裁住；再实测“每日上限用完后 → 再来一组新词 → 复习往期”三个队列模式都能换到卡；最后实测“学 2/4 → 复习往期列表显示第一组 4 词·有学 2/4 → 点组进入整组复习 → 第一组复习完成”。
 - 边界：一词一卡；雅思词表是 1,625 词的 MIT 主题词表，不是官方 IELTS 词表、也没有音频；不接记忆层（不生成记忆卡片、不进 `memory_events`，只在提示词里给今日进度）；不覆盖日语/阅读/写作/聊天纠错；删除词卡保留 `language_reviews`（全局统计不清零）。下一版再把这些补上（见 STATUS 第 4 节）。
 
 ---
 
-# 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 已实现，其余待做）
+# 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
 
 > 以下为完整 app 的目标设计。技术选型除 React + TypeScript、Markdown + SQLite、DeepSeek、Tauri 2 外**均未锁定**；SQLite 驱动（原生 / WASM / `node:sqlite`）、UI 库、校验库等在搭 P1 骨架时先做最小验证再定。目录与模块名只是目标结构。
 
@@ -581,7 +581,7 @@ memory/
 - 召回信号：FTS5 关键词、标签、实体、时间衰减、重要性、置顶。
 - 排序：`score = 关键词相关 + 0.3*重要性 + 0.2*新近度 - 敏感惩罚`。
 - 取 top-k（默认 6–10 条），每条截断；总预算 1–3k tokens。
-- 敏感记忆：默认不检索；咨询房间内且已解锁才检索。
+- 敏感记忆：默认不检索；咨询房间内且有解锁才检索。
 - 引用：回复中可带“你上次说……”，不伪造来源。
 
 ### 6.4 矛盾/更新
@@ -685,7 +685,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 ### 7.7 流式/取消/重生成
 
 - 后端用 `fetch` + SSE 解析；逐块推送给 UI（当前 P0.5 即用 SSE）。
-- 取消：AbortController；保存已生成部分为“已停止”。
+- 取消：AbortController；保存有生成部分为“有停止”。
 - 重生成：删除上一条 assistant 消息（软删除），不重复写记忆；记忆提取以最终消息为准。
 - 编辑用户消息：截断后续分支；旧分支归档（可选）。
 
@@ -736,7 +736,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 
 - 所有房间写 `events`：`kind`（focus.completed/task.completed/review.done/counseling.session）、`room`、`payload`、`importance`、`occurred_at`。
 - 每日首次打开/进入房间：生成/读取 `daily_briefs`（当天摘要）。
-- 简报内容：今天已完成、待办、专注时长、到期复习、昨天未完成、一句轻提醒。
+- 简报内容：今天有完成、待办、专注时长、到期复习、昨天未完成、一句轻提醒。
 - 不把简报写成“命令”；AI 可自然引用，不机械播报。
 - 敏感事件（咨询）默认不进普通简报；咨询房间内可见。
 
@@ -850,7 +850,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 - 当前运行方式：浏览器版 + Tauri 2 发布版；发布版内置 Node sidecar（`resources/app`），数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - 安装版：`scripts/install-windows.ps1` 把 exe + `app/` 复制到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面/开始菜单快捷方式；快捷方式直接启动 exe，不依赖终端。
 - 打包规则：`npm run build:app` 把 `persona.md`、`server/`、`src/shared/`、`out/renderer`、Node 运行时**复制**到 `src-tauri/resources/app`（git 忽略），不改仓库源文件；`persona.md` 首次运行再复制到 data 供直接编辑。
-- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-05 重打，约 39.8MB，解压可运行，含经期历史）；`--no-bundle` 的 exe + `app/` 资源已验证。
+- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。有生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-05 重打，约 39.8MB，解压可运行，含经期历史）；`--no-bundle` 的 exe + `app/` 资源有验证。
 - 桌宠：Tauri 透明置顶窗口（初版图标），点它打开主窗口，拖动换位置；关闭主窗口隐藏到托盘，托盘菜单显示/退出。
 - 开机自启：发布版首次运行默认开启，托盘可勾选/取消；登录只启动桌宠/托盘。
 - 单实例：`tauri-plugin-single-instance`；第二次启动只唤起主窗口，避免两个 sidecar/端口。
@@ -858,15 +858,15 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 - 后续：系统通知；正式分发前处理代码签名。
 - 目标平台：Windows 与 Linux。通知、自启、凭据存储（Windows 凭据管理器 / libsecret）按平台分别实现。
 
-## 17. 已知风险与应对
+## 17. 有知风险与应对
 
 | 风险 | 影响 | 应对 |
 |---|---|---|
 | DeepSeek 思考 + 工具 `reasoning_content` | 400/对话中断 | 工具回合关思考；或自定义适配器回传 |
 | AI SDK 兼容性 | 工具调用失败 | 自定义 `DeepSeekClient`；最小验证 |
 | SQLite 驱动选型 | 安装/打包失败 | 先验证 `node:sqlite` / WASM / 原生；避免要求编译工具链 |
-| 桌面壳兼容 | 本地启动崩溃（见 D047） | 最小 Tauri 壳已验证开窗；Windows 工作区低完整性时把构建输出放工作区外 |
-| sidecar 生命周期 | 退出残留、端口占用 | 随机端口；父进程 PID 看门狗 + Tauri 退出时杀子进程（已验证强杀父进程后 sidecar 5 秒内退出） |
+| 桌面壳兼容 | 本地启动崩溃（见 D047） | 最小 Tauri 壳有验证开窗；Windows 工作区低完整性时把构建输出放工作区外 |
+| sidecar 生命周期 | 退出残留、端口占用 | 随机端口；父进程 PID 看门狗 + Tauri 退出时杀子进程（有验证强杀父进程后 sidecar 5 秒内退出） |
 | 图片解析错误 | 课表错位 | 预览确认；可编辑；不直接入库 |
 | Prompt injection | 越权/数据泄露 | 外部内容隔离；工具白名单；确认 |
 | 通知不达 | 漏提醒 | 托盘/自启；启动补发；任务列表兜底 |

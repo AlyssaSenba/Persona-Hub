@@ -1980,11 +1980,18 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const rawMode = url.searchParams.get('mode') ?? 'due';
     const mode: LanguageQueueMode =
       rawMode === 'extra' || rawMode === 'review' ? rawMode : 'due';
+    const rawGroup = Number(url.searchParams.get('group'));
+    const group = Number.isFinite(rawGroup) && rawGroup > 0 ? rawGroup : undefined;
     json(res, 200, {
-      cards: languageStore.queue(now, mode),
+      cards: languageStore.queue(now, mode, group),
       stats: languageStore.stats(now),
       serverNow: now.toISOString(),
     });
+    return;
+  }
+
+  if (method === 'GET' && p === '/api/language/groups') {
+    json(res, 200, { groups: languageStore.groups(), serverNow: new Date().toISOString() });
     return;
   }
   if (method === 'POST' && p === '/api/language/review') {

@@ -243,6 +243,48 @@ test('加练与复习往期：extra 能超过今日新词上限，review 只拉�
   }
 });
 
+test('分组：按当时一组发放，续组不另开，复习往期按组取', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'cet4', dailyNew: 3, dailyReview: 10 }));
+    const first = f.store.queue();
+    assert.equal(first.length, 3);
+
+    const groups = f.store.groups();
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].number, 1);
+    assert.equal(groups[0].label, '第一组');
+    assert.equal(groups[0].total, 3);
+    assert.equal(groups[0].learned, 0);
+
+    // 只复习 2 个，下一次取新词应继续这一组剩下的 1 个，而不是另开一组。
+    f.store.review(first[0].id, 3);
+    f.store.review(first[1].id, 3);
+    const rest = f.store.queue();
+    assert.equal(rest.length, 1);
+    assert.equal(rest[0].id, first[2].id);
+    assert.equal(f.store.groups().length, 1);
+    assert.equal(f.store.groups()[0].learned, 2);
+
+    // 按组复习会把整组（包括还没学的新词）都取出来。
+    const groupQueue = f.store.queue(new Date(), 'review', 1);
+    assert.equal(groupQueue.length, 3);
+
+    // 这组学完后，加练发新的一组。
+    f.store.review(first[2].id, 3);
+    const extra = f.store.queue(new Date(), 'extra');
+    assert.equal(extra.length, 3);
+    const after = f.store.groups();
+    assert.equal(after.length, 2);
+    assert.equal(after[1].label, '第二组');
+    assert.equal(after[1].total, 3);
+    // 第二组的第一张随机，但一定属于第二组。
+    assert.equal(after[1].learned, 0);
+  } finally {
+    f.close();
+  }
+});
+
 test('旧库迁移：没有 deck 列也能启动，并按 tags 归回词表', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-legacy-'));
   const configDir = path.join(dir, 'config');
@@ -269,18 +311,25 @@ test('旧库迁移：没有 deck 列也能启动，并按 tags 归回词表', ()
         created_at text not null,
         updated_at text not null
       );
-      insert into language_cards(id, lemma, meaning, tags, due_at, created_at, updated_at)
-      values ('legacy-1', 'legacy', '旧词', 'daily', '2026-11-06T00:00:00.000Z', '2026-11-06T00:00:00.000Z', '2026-11-06T00:00:00.000Z');
+      insert into language_cards(id, lemma, meaning, tags, due_at, reps, last_review_at, created_at, updated_at)
+      values ('legacy-1', 'legacy', '旧词', 'daily', '2026-11-06T00:00:00.000Z', 1, '2026-11-06T00:00:00.000Z', '2026-11-06T00:00:00.000Z', '2026-11-06T00:00:00.000Z');
     `);
-    // 旧表没有 deck 列：构造时必须先补列，再建唯一索引，否则会抛 SQL logic error。
+    // 旧表没有 deck/group_no 列：构造时必须先补列，再建唯一索引，否则会抛 SQL logic error。
     const store = new LanguageStore(memory, configDir);
     const columns = memory.connection
       .prepare('pragma table_info(language_cards)')
       .all() as unknown as Array<{ name: string }>;
     assert.ok(columns.some((column) => column.name === 'deck'));
+    assert.ok(columns.some((column) => column.name === 'group_no'));
     const migrated = store.listCards('legacy', 'daily');
     assert.equal(migrated.length, 1);
     assert.equal(migrated[0].deck, 'daily');
+    // 已学过的旧词补进第一组（分组按当前词表展示，先把词表切到 daily）。
+    store.saveSettings(configured({ deck: 'daily', dailyNew: 8 }));
+    const groups = store.groups();
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].label, '第一组');
+    assert.equal(groups[0].total, 1);
   } finally {
     memory.connection.close();
     fs.rmSync(dir, { recursive: true, force: true });

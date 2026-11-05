@@ -9,6 +9,7 @@ import type {
   LanguageRating,
   LanguageReviewResult,
   LanguageQueueMode,
+  LanguageGroup,
   LanguageSettings,
   LanguageSnapshot,
   LanguageStats,
@@ -22,6 +23,7 @@ interface CardRow {
   id: string;
   language: string;
   deck: string;
+  group_no: number;
   lemma: string;
   phonetic: string;
   meaning: string;
@@ -97,6 +99,21 @@ export function normalizeLanguageSettings(value: unknown): LanguageSettings {
   };
 }
 
+/** 1 → 第一组，11 → 第十一组。 */
+export function languageGroupLabel(number: number): string {
+  const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  if (!Number.isFinite(number) || number <= 0) return '未分组';
+  if (number < 10) return `第${digits[number]}组`;
+  if (number === 10) return '第十组';
+  if (number < 20) return `第十${digits[number - 10]}组`;
+  if (number < 100) {
+    const tens = Math.floor(number / 10);
+    const ones = number % 10;
+    return `第${digits[tens]}十${ones ? digits[ones] : ''}组`;
+  }
+  return `第${number}组`;
+}
+
 /**
  * 外语首版（英语词汇）：词库 + FSRS 复习。
  * 卡片和复习记录都在 memory.sqlite 里，和记忆/专注/日程共用连接；
@@ -114,6 +131,7 @@ export class LanguageStore {
         id text primary key,
         language text not null default 'en',
         deck text not null default '',
+        group_no integer not null default 0,
         lemma text not null,
         phonetic text not null default '',
         meaning text not null,
@@ -149,6 +167,7 @@ export class LanguageStore {
       create unique index if not exists language_cards_lemma_deck
         on language_cards(language, deck, lower(lemma));
     `);
+    this.migrateGroupColumn();
   }
 
   /** 旧版没有 deck 列：加上后按 tags 归回词表，迁移前的手动词默认算四级。 */
@@ -170,6 +189,58 @@ export class LanguageStore {
     `);
   }
 
+  /** 旧版没有 group_no 列：加上列，再把已学过的词按“当时一组”补分组。 */
+  private migrateGroupColumn(): void {
+    const columns = this.memory.connection
+      .prepare('pragma table_info(language_cards)')
+      .all() as unknown as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === 'group_no')) {
+      this.memory.connection.exec(
+        'alter table language_cards add column group_no integer not null default 0',
+      );
+    }
+    this.backfillGroups();
+  }
+
+  /** 迁移前学过的词没有分组：按首次复习时间、每 dailyNew 个一组补上。 */
+  private backfillGroups(): void {
+    const rows = this.memory.connection
+      .prepare(
+        `select c.id, c.deck, coalesce(min(r.reviewed_at), c.last_review_at, c.created_at) as first_at
+         from language_cards c
+         left join language_reviews r on r.card_id = c.id
+         where c.reps > 0 and c.group_no = 0
+         group by c.id
+         order by first_at asc, c.rowid asc`,
+      )
+      .all() as unknown as Array<{ id: string; deck: string; first_at: string }>;
+    if (!rows.length) return;
+    const size = Math.max(1, this.settings().dailyNew || 8);
+    const byDeck = new Map<string, string[]>();
+    for (const row of rows) {
+      const list = byDeck.get(row.deck) ?? [];
+      list.push(row.id);
+      byDeck.set(row.deck, list);
+    }
+    const update = this.memory.connection.prepare(
+      'update language_cards set group_no = ? where id = ?',
+    );
+    this.memory.transaction(() => {
+      for (const [deck, ids] of byDeck) {
+        const maxRow = this.memory.connection
+          .prepare('select max(group_no) as number from language_cards where deck = ?')
+          .get(deck) as { number?: number } | undefined;
+        let number = (Number(maxRow?.number) || 0) + 1;
+        for (let index = 0; index < ids.length; index += size) {
+          const chunk = ids.slice(index, index + size);
+          for (const id of chunk) update.run(number, id);
+          number += 1;
+        }
+      }
+    });
+  }
+
+
   private settingsFile(): string {
     return path.join(this.configDir, 'language.json');
   }
@@ -190,6 +261,7 @@ export class LanguageStore {
       id: row.id,
       language: 'en',
       deck: DECK_IDS.includes(row.deck as LanguageDeckId) ? (row.deck as LanguageDeckId) : 'cet4',
+      groupNo: Number(row.group_no) || 0,
       lemma: row.lemma,
       phonetic: row.phonetic ?? '',
       meaning: row.meaning,
@@ -270,13 +342,75 @@ export class LanguageStore {
     }));
   }
 
-  /** 复习队列：due 到期复习 + 新词；extra 加练新词；review 随机复习已学过的词。 */
-  queue(now = new Date(), mode: LanguageQueueMode = 'due'): LanguageCard[] {
+  /** 当前词表的分组列表；组号在发新词时写死，用于“复习往期”。 */
+  groups(now = new Date()): LanguageGroup[] {
+    const settings = this.settings();
+    const rows = this.memory.connection
+      .prepare(
+        `select group_no as number,
+                count(*) as total,
+                sum(case when reps > 0 then 1 else 0 end) as learned,
+                sum(case when state != 'new' and due_at <= ? then 1 else 0 end) as due
+         from language_cards
+         where deck = ? and group_no > 0
+         group by group_no
+         order by group_no asc`,
+      )
+      .all(now.toISOString(), settings.deck) as unknown as Array<{
+      number: number;
+      total: number;
+      learned: number;
+      due: number;
+    }>;
+    return rows.map((row) => ({
+      number: Number(row.number),
+      label: languageGroupLabel(Number(row.number)),
+      deck: settings.deck,
+      total: Number(row.total) || 0,
+      learned: Number(row.learned) || 0,
+      due: Number(row.due) || 0,
+    }));
+  }
+
+  private nextGroupNo(deck: LanguageDeckId): number {
+    const row = this.memory.connection
+      .prepare('select max(group_no) as number from language_cards where deck = ?')
+      .get(deck) as { number?: number } | undefined;
+    return (Number(row?.number) || 0) + 1;
+  }
+
+  /** 把这一批发下来的新词写进同一个组，返回带组号的行。 */
+  private assignGroup(deck: LanguageDeckId, rows: CardRow[]): { number: number; rows: CardRow[] } {
+    const number = this.nextGroupNo(deck);
+    const now = new Date().toISOString();
+    const update = this.memory.connection.prepare(
+      'update language_cards set group_no = ?, updated_at = ? where id = ?',
+    );
+    this.memory.transaction(() => {
+      for (const row of rows) update.run(number, now, row.id);
+    });
+    return { number, rows: rows.map((row) => ({ ...row, group_no: number })) };
+  }
+
+  /** 复习队列：due 到期复习 + 新词；extra 加练新词；review 按组/随机复习往期。 */
+  queue(now = new Date(), mode: LanguageQueueMode = 'due', group?: number): LanguageCard[] {
     const settings = this.settings();
     this.seedDeck(settings.deck);
     const stats = this.stats(now);
     const rows: CardRow[] = [];
+
     if (mode === 'review') {
+      const groupNo = Number(group) || 0;
+      if (groupNo > 0) {
+        rows.push(
+          ...(this.memory.connection
+            .prepare(
+              'select * from language_cards where deck = ? and group_no = ? order by random()',
+            )
+            .all(settings.deck, groupNo) as unknown as CardRow[]),
+        );
+        return rows.map((row) => this.rowToCard(row));
+      }
       const limit = Math.max(1, settings.dailyReview || 20);
       rows.push(
         ...(this.memory.connection
@@ -302,21 +436,43 @@ export class LanguageStore {
           .all(settings.deck, now.toISOString(), reviewLimit) as unknown as CardRow[]),
       );
     }
-    // 新词每次随机抽，避免每天都从 alphabet 第一条开始；加练时不受今日新词上限限制。
+
+    // 新词：due 模式先续完最近一组没学完的，否则发新的一组；extra 总是发新组。
     const newLimit =
       mode === 'extra'
         ? Math.max(1, settings.dailyNew || 8)
         : Math.max(0, settings.dailyNew - stats.todayNew);
     if (newLimit > 0) {
-      rows.push(
-        ...(this.memory.connection
+      let picked: CardRow[] = [];
+      if (mode === 'due') {
+        const latest = this.memory.connection
+          .prepare(
+            `select max(group_no) as number from language_cards
+             where deck = ? and group_no > 0 and state = 'new'`,
+          )
+          .get(settings.deck) as { number?: number } | undefined;
+        const latestNo = Number(latest?.number) || 0;
+        if (latestNo > 0) {
+          picked = this.memory.connection
+            .prepare(
+              `select * from language_cards
+               where deck = ? and group_no = ? and state = 'new'
+               order by random() limit ?`,
+            )
+            .all(settings.deck, latestNo, newLimit) as unknown as CardRow[];
+        }
+      }
+      if (!picked.length) {
+        const fresh = this.memory.connection
           .prepare(
             `select * from language_cards
-             where deck = ? and state = 'new'
+             where deck = ? and state = 'new' and group_no = 0
              order by random() limit ?`,
           )
-          .all(settings.deck, newLimit) as unknown as CardRow[]),
-      );
+          .all(settings.deck, newLimit) as unknown as CardRow[];
+        if (fresh.length) picked = this.assignGroup(settings.deck, fresh).rows;
+      }
+      rows.push(...picked);
     }
     return rows.map((row) => this.rowToCard(row));
   }
