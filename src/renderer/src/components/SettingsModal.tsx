@@ -114,6 +114,27 @@ export function SettingsModal(props: Props) {
     }
   }
 
+  async function resetOnboarding(): Promise<void> {
+    if (
+      !window.confirm(
+        '重新查看首次引导？只重置引导状态，不删聊天/记忆/Key；需要重启应用后才会显示。',
+      )
+    ) {
+      return;
+    }
+    setFileBusy(true);
+    setFileNotice('');
+    try {
+      await window.lab.resetOnboarding();
+      props.onFormChange({ onboardingVersion: 0 });
+      setFileNotice('首次引导已重置：重启应用后才会显示（不会从设置退回去就触发）。');
+    } catch (reason) {
+      setFileNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
   return (
     <div className="modal-backdrop">
       <div className="modal settings-modal" role="dialog" aria-modal="true" aria-label="设置">
@@ -517,9 +538,25 @@ export function SettingsModal(props: Props) {
                   </button>
                 </div>
                 <p className="hint">
-                  备份写到 data/backups/，不含 .env/Key 和日志；导出包含聊天、记忆卡片、任务、日程、日历和设置（不含 Key）。
+                  备份写到 data/backups/，不含 .env/Key 和日志；导出包含聊天、记忆卡片、任务、日程、日历、经期历史、随记和设置（不含 Key）。
                 </p>
                 {fileNotice ? <p className="path-line file-notice">{fileNotice}</p> : null}
+
+                <div className="onboarding-reset">
+                  <h4>首次引导</h4>
+                  <p className="hint">
+                    重新走一遍 3 步首次设置（称呼 / AI 名字 / 关系）。只重置引导状态，不删聊天、记忆或 Key；
+                    <b>重启应用后</b>下次启动才会显示，不会从设置退回去就弹。
+                  </p>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => void resetOnboarding()}
+                    disabled={fileBusy}
+                  >
+                    重新查看首次引导（重启后生效）
+                  </button>
+                </div>
               </section>
             ) : null}
           </div>

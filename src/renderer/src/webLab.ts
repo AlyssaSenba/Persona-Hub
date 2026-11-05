@@ -426,5 +426,10 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify({ id }),
       }),
+    resetOnboarding: () =>
+      request<PublicSettings>('/api/onboarding/reset', {
+        method: 'POST',
+        body: '{}',
+      }),
   };
 }

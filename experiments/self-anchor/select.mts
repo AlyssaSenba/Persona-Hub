@@ -97,6 +97,7 @@ const SETTINGS: LabSettings = {
   r18Enabled: false,
   r18ConfirmedAt: '',
   dailyBudgetCny: 2,
+  onboardingVersion: 1,
   periodEnabled: null,
   periodReminderEnabled: null,
   periodCycleDays: 28,

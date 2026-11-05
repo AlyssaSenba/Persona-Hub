@@ -3199,3 +3199,189 @@ button.small {
     max-height: 320px;
   }
 }
+
+/* 首次引导 */
+.onboarding-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow-y: auto;
+  background: color-mix(in srgb, #000 58%, transparent);
+  backdrop-filter: blur(7px);
+}
+
+.onboarding-card {
+  width: min(640px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 24px 26px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 94%, #0b0a0d);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.45);
+}
+
+.onboarding-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.onboarding-kicker {
+  color: var(--faint);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.onboarding-head h2 {
+  margin: 5px 0 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.onboarding-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+}
+
+.onboarding-dots span {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.onboarding-dots span.done {
+  border-color: rgba(var(--accent-rgb), 0.28);
+  color: var(--muted);
+}
+
+.onboarding-dots span.active {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: var(--amber-soft);
+  color: var(--accent-text);
+}
+
+.onboarding-intro {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.onboarding-preview {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border: 1px dashed rgba(var(--accent-rgb), 0.4);
+  border-radius: 10px;
+  background: var(--amber-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.onboarding-persona {
+  display: grid;
+  gap: 5px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 60%, transparent);
+}
+
+.onboarding-persona-label {
+  color: var(--faint);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
+.onboarding-persona b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.onboarding-persona .muted {
+  line-height: 1.7;
+}
+
+.onboarding-optional {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+.onboarding-optional summary {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.onboarding-optional[open] summary {
+  margin-bottom: 10px;
+  color: var(--text);
+}
+
+.onboarding-next {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.onboarding-next .hint {
+  margin: 0;
+}
+
+.onboarding-error {
+  margin: 12px 0 0;
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.onboarding-actions-right {
+  display: flex;
+  gap: 8px;
+}
+
+.onboarding-reset {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.onboarding-reset h4 {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .onboarding-card {
+    padding: 18px 18px 16px;
+  }
+
+  .onboarding-head {
+    flex-direction: column;
+  }
+}
