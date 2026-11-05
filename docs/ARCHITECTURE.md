@@ -167,7 +167,7 @@ out/                       构建产物（git 忽略）
 - 主动消息：写 `data/proactive.json`（最近 100 条），经 `/api/events` SSE 推给主窗口和桌宠；主窗口加载时 `GET /api/proactive` 补历史并标“主动”。
 - 网络：sidecar 每 30 秒 `HEAD https://www.baidu.com/`，连续 2 次失败才算断；只在断/恢复时写 `network` 消息，启动初始状态不播报；设置里可关。
 - 定时消息：用户说“30 分钟后提醒我喝水 / 明早 8 点叫我 / 1 小时 30 分钟后提醒我开会 / 3 天后提醒我 / 周五下午 3 点”时，服务端解析相对/绝对时间，存 `data/scheduled.json`（最多 8 条，10 秒–7 天），5 秒 tick 到点写 `reminder` 主动消息；应用重启后 15 分钟内到点的会补发（前缀“（补发）”），超过 15 分钟的丢弃。取消/查看命令整句锚定（“明天9点提醒我取消订票”是新建提醒，不是取消全部）；“每天/每周/每月”暂不支持，会明确拒绝而不是只排一次。时间解析失败或没给时间时先问，不调模型、不空口答应。
-- 桌宠气泡栈：独立 `bubble` 窗口，位于桌宠上方。Rust 的 `BubbleData.items` 保存 `[专注, 消息1, 消息2]`；`bubble.html` 用 `flex-direction: column-reverse`，专注固定在底部，新消息不断向上叠。普通消息最多 2 条（旧的自动让位），每条 CSS 最高 160；专注计时由 `pet.html` 每秒 `GET /api/focus` 后调 `show_focus_bubble`，主窗口最小化/关闭时显示，恢复主窗口时隐藏。`show_bubble` 追加消息，`dismiss_bubble` 单条 10 秒后移除，`hide_focus_bubble` 移除计时；页面量 `#bubbles` 实际高度后加 2px 调 `resize_bubble`，Rust 用新高度把窗口底边固定在桌宠上方，最大 460，避免重叠/穿模。最小化判断用 Win32 `IsIconic`（Tauri `is_minimized` 在最小化窗口上不够可靠）。主窗口可见/获得焦点时气泡收起；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。气泡主题：主窗口 `theme.ts` 把计算出的 `--panel-2`/`--line-strong`/`--text` 通过 Tauri `set_bubble_theme` 写进 `BubbleThemeState`；`bubble_state` 返回 `items/theme`，`bubble.html` 的 `applyTheme` 写背景/边框/文字。主窗口是 localhost 远程 URL，capability 需要 `remote.urls` + 自定义 `allow-set-bubble-theme`/`allow-persona-commands` 权限，否则 IPC 会被 ACL 拒绝。
+- 桌宠气泡栈：独立 `bubble` 窗口，位于桌宠上方。Rust 的 `BubbleData.items` 保存 `[专注, 消息1, 消息2]`；`bubble.html` 用 `flex-direction: column-reverse`，专注固定在底部，新消息不断向上叠。普通消息最多 2 条（旧的自动让位），每条 CSS 最高 160；专注计时由 `pet.html` 每秒 `GET /api/focus` 后调 `show_focus_bubble`，主窗口最小化/关闭时显示，恢复主窗口时隐藏。专注项带结构化 `meta`（kind/status/elapsedSec/plannedSec/taskTitle/todaySec/todaySessions），渲染成独立卡片：状态、大号剩余或已专注时间、任务、进度、今日累计；暂停变琥珀色；卡片不响应点击，不会触发“打开主窗口”。普通消息才可点击。`show_bubble` 追加消息，`dismiss_bubble` 单条 10 秒后移除，`hide_focus_bubble` 移除计时；页面量 `#bubbles` 实际高度后加 2px 调 `resize_bubble`，Rust 用新高度把窗口底边固定在桌宠上方，最大 460，避免重叠/穿模。最小化判断用 Win32 `IsIconic`（Tauri `is_minimized` 在最小化窗口上不够可靠）。主窗口可见/获得焦点时气泡收起；`/api/events` 重放的旧消息（超过 30 秒或早于桌宠页启动 2 秒）不再冒泡。桌宠移动时气泡跟随；拖动桌宠时保证至少一半窗口在屏幕内。气泡主题：主窗口 `theme.ts` 把计算出的 `--panel-2`/`--line-strong`/`--text` 通过 Tauri `set_bubble_theme` 写进 `BubbleThemeState`；`bubble_state` 返回 `items/theme`，`bubble.html` 的 `applyTheme` 给普通消息写背景/边框/文字；专注卡只取 `accent` 做进度/状态色，保持自己的深色卡片外观。主窗口是 localhost 远程 URL，capability 需要 `remote.urls` + 自定义 `allow-set-bubble-theme`/`allow-persona-commands` 权限，否则 IPC 会被 ACL 拒绝。
 - 桌宠拖动：宠物图用 CSS `background-image` 而不是 `<img>`；`dragstart` / `selectstart` / `dragover` / `drop` 全部 preventDefault；`pointerdown` 捕获指针，移动超过 6px 才调 `start_dragging`。这样 WebView2 不会把宠物当成图片/文件拖给百度网盘/微信，也不会出现禁止符或拖不动。
 - 快捷词：`天气` 在客户端直接 `getWeather` 并回真实数据，不调模型；`开始专注` 打开专注房间，`记忆` 打开设置 → 记忆，都不发模型。
 - 触发只在 app/sidecar 运行时发生；托盘退出后不播报。
@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（88 条：定时/重复/预算/5MB 413/气泡页/经期中位数与历史/随记/首次引导/行动账本/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（89 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -349,6 +349,15 @@ out/                       构建产物（git 忽略）
 - 删除：仅此次 = 写 cancel 例外；此后所有 = 截断旧系列并清掉截断点后的例外/提醒；全部 = 删主事件+例外+提醒。
 - CSV 导入：前端解析（支持引号、CRLF、中文/英文表头）→ 可编辑预览（标题/开始/结束/全天/分类，最多 200 行）→ 逐条 `POST /api/calendar/create`，失败计数提示；不改服务端存储格式。
 - 验证：`tests/calendar.test.mts` 新增 4 条（单次改/删、此后所有、拒绝拆分/全部删）；`npm test` 88 条；headless Edge + CDP 验证“点 occurrence 显示本次日期 → 保存弹范围 → 仅此次只改一条”和“CSV 预览 → 导入 2 条”。拖拽的实际鼠标手势在 headless 下未触发（FullCalendar 事件已带 `fc-event-draggable/fc-event-resizable`），以服务端 scope 测试和表单范围流程为准，真实桌面版仍需人工拖一次。
+
+## A22. 桌宠专注卡片（2026-11-05）
+
+- 目标：原来的“专注 24:44”和普通消息共用同一行文字气泡，看起来不像专注页。现在给专注项单独做卡片，普通消息样式/点击不变。
+- 数据：`pet.html` 每秒 `GET /api/focus`，`show_focus_bubble` 除 `text` 外传 `meta`（`kind/status/elapsedSec/plannedSec/taskTitle/todaySec/todaySessions`）；Rust `FocusMeta`（camelCase serde）挂在 `BubbleItem.meta`，随 `bubble_state` 下发。`set_focus` 原地更新 text/meta，不改变它在栈底的位置。
+- 卡片：`bubble.html` 的 `renderFocus` 只渲染状态点 + “专注中/已暂停”、倒计时/正计时小标签、大号剩余（倒计时）或已专注（正计时）时间、任务名（空则“自由专注”）、进度条（倒计时按 elapsed/planned；正计时用缓慢流动线）、今日段数/分钟（有记录才显示）。暂停变琥珀色、暂停动画；无按钮。
+- 交互：专注卡点击被忽略，不会打开主窗口；普通消息仍点击打开并收起气泡。10 秒自动消失只作用于 message，专注卡常驻。
+- 主题：普通消息继续套用户气泡主题；专注卡固定深色渐变，只取主题 `accent` 做点/进度/描边，避免换肤后变回普通气泡。
+- 验证：`tests/bubble-ui.test.mts` 增加专注卡结构/暂停/不响应点击；`cargo test` 8 条（含 `FocusMeta` 保留）；`npm test` 89 条。静态 240×156 预览确认卡片居中、无溢出。真实 Tauri 气泡窗口仍需在桌面版看一次字号/高度。
 
 ---
 

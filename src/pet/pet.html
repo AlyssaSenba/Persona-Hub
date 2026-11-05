@@ -174,6 +174,18 @@
           return `${prefix} ${clock}${task}`;
         }
 
+        function focusMeta(active, stats) {
+          return {
+            kind: active.kind,
+            status: active.status,
+            elapsedSec: Math.max(0, Math.floor(Number(active.elapsedSec) || 0)),
+            plannedSec: Math.max(0, Math.floor(Number(active.plannedSec) || 0)),
+            taskTitle: active.taskTitle || '',
+            todaySec: Math.max(0, Math.floor(Number(stats?.todaySec) || 0)),
+            todaySessions: Math.max(0, Math.floor(Number(stats?.todaySessions) || 0)),
+          };
+        }
+
         async function pollFocus() {
           if (!apiBase) return;
           try {
@@ -182,7 +194,10 @@
             const snapshot = await response.json();
             if (snapshot && snapshot.active) {
               // 主窗口可见时 Rust 会忽略；最小化/隐藏后才真正显示。
-              await invoke('show_focus_bubble', { text: focusText(snapshot.active) });
+              await invoke('show_focus_bubble', {
+                text: focusText(snapshot.active),
+                meta: focusMeta(snapshot.active, snapshot.stats),
+              });
             } else {
               await invoke('hide_focus_bubble');
             }

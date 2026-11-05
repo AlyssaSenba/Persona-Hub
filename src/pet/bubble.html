@@ -27,6 +27,7 @@
         box-sizing: border-box;
         width: 100%;
         display: flex;
+        align-items: center;
         /* 数组顺序是 [专注, 消息1, 消息2]；column-reverse 让专注固定在底部，
            新消息不断向上叠。 */
         flex-direction: column-reverse;
@@ -56,10 +57,175 @@
         white-space: pre-wrap;
       }
 
-      .bubble.focus {
-        font-variant-numeric: tabular-nums;
-        font-weight: 600;
+      /* 专注卡：独立于普通消息气泡；不响应点击，只展示专注中的关键信息。 */
+      .bubble.focus-card {
+        position: relative;
+        display: block;
+        width: calc(100% - 4px);
+        margin: 0 auto;
+        min-height: 0;
+        max-height: none;
+        padding: 12px 14px 11px;
+        border-radius: 18px;
+        border: 1px solid
+          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 32%, rgba(255, 255, 255, 0.1));
+        background:
+          radial-gradient(
+            120% 80% at 50% -10%,
+            color-mix(in srgb, var(--bubble-accent, #d8b4fe) 18%, transparent),
+            transparent 62%
+          ),
+          linear-gradient(155deg, rgba(38, 31, 49, 0.98), rgba(21, 18, 28, 0.99));
+        color: #f5efff;
+        box-shadow:
+          0 16px 38px rgba(0, 0, 0, 0.44),
+          inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        cursor: default;
+        text-align: center;
+        white-space: normal;
+        font-weight: 400;
+        -webkit-user-select: none;
+        user-select: none;
       }
+
+      .bubble.focus-card::after {
+        content: "";
+        position: absolute;
+        left: 18%;
+        right: 18%;
+        bottom: 0;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 60%, transparent),
+          transparent
+        );
+        opacity: 0.7;
+      }
+
+      .focus-top {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+      }
+
+      .focus-state {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        color: color-mix(in srgb, var(--bubble-accent, #d8b4fe) 78%, #ffffff);
+      }
+
+      .focus-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--bubble-accent, #d8b4fe);
+        box-shadow: 0 0 0 3px
+          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 20%, transparent);
+      }
+
+      .focus-mode {
+        padding: 1px 6px;
+        border: 1px solid rgba(245, 239, 255, 0.12);
+        border-radius: 999px;
+        color: rgba(245, 239, 255, 0.4);
+        font-size: 9px;
+        line-height: 1.4;
+      }
+
+      .focus-time {
+        margin: 7px 0 1px;
+        color: #f8f3ff;
+        font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+        font-size: 38px;
+        font-weight: 600;
+        line-height: 1.05;
+        letter-spacing: 0.035em;
+        font-variant-numeric: tabular-nums;
+        text-shadow: 0 0 22px
+          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 28%, transparent);
+      }
+
+      .focus-task {
+        max-width: 100%;
+        margin: 2px auto 0;
+        overflow: hidden;
+        color: rgba(245, 239, 255, 0.68);
+        font-size: 10.5px;
+        line-height: 1.5;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .focus-track {
+        height: 3px;
+        margin: 9px 2px 0;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.09);
+      }
+
+      .focus-track i {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(
+          90deg,
+          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 55%, #ffffff),
+          var(--bubble-accent, #d8b4fe)
+        );
+        box-shadow: 0 0 8px
+          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 55%, transparent);
+        transition: width 0.8s linear;
+      }
+
+      /* 正计时没有总时长，用一条静态的短进度线表示还在走。 */
+      .focus-track.is-open i {
+        width: 34%;
+      }
+
+      .focus-meta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 7px;
+        color: rgba(245, 239, 255, 0.36);
+        font-size: 9px;
+        letter-spacing: 0.02em;
+      }
+
+      .focus-meta span + span::before {
+        content: "·";
+        margin-right: 10px;
+        color: rgba(245, 239, 255, 0.2);
+      }
+
+      .bubble.focus-card.is-paused .focus-dot {
+        background: #d9b27a;
+        box-shadow: 0 0 0 3px rgba(217, 178, 122, 0.18);
+        animation: none;
+      }
+
+      .bubble.focus-card.is-paused .focus-state {
+        color: #d9b27a;
+      }
+
+      .bubble.focus-card.is-paused .focus-time {
+        color: #e7d8c2;
+        text-shadow: none;
+      }
+
+      .bubble.focus-card.is-paused .focus-track i {
+        background: linear-gradient(90deg, rgba(217, 178, 122, 0.6), #d9b27a);
+        box-shadow: none;
+      }
+
     </style>
   </head>
   <body>
@@ -83,13 +249,83 @@
           if (currentTheme.color) bubble.style.color = currentTheme.color;
         }
 
+        function el(tag, className, text) {
+          const node = document.createElement(tag);
+          if (className) node.className = className;
+          if (text !== undefined) node.textContent = text;
+          return node;
+        }
+
+        function clockText(seconds) {
+          const total = Math.max(0, Math.floor(Number(seconds) || 0));
+          const hours = Math.floor(total / 3600);
+          const minutes = Math.floor((total % 3600) / 60);
+          const secs = total % 60;
+          const pad = (value) => String(value).padStart(2, "0");
+          return hours > 0
+            ? `${hours}:${pad(minutes)}:${pad(secs)}`
+            : `${pad(minutes)}:${pad(secs)}`;
+        }
+
+        /**
+         * 专注卡不是普通消息：只展示状态、剩余/已专注时间、任务、进度和今日累计。
+         * 没有按钮，也不响应点击；普通气泡的样式/点击逻辑完全不受影响。
+         */
+        function renderFocus(card, item) {
+          card.className = "bubble focus-card";
+          const meta = item.meta && typeof item.meta === "object" ? item.meta : null;
+          if (!meta) {
+            card.appendChild(el("div", "focus-time", item.text));
+            return;
+          }
+          const planned = Math.max(0, Number(meta.plannedSec) || 0);
+          const elapsed = Math.max(0, Number(meta.elapsedSec) || 0);
+          const countdown = planned > 0;
+          const paused = meta.status === "paused";
+          if (paused) card.className += " is-paused";
+
+          const top = el("div", "focus-top");
+          const state = el("span", "focus-state");
+          state.appendChild(el("i", "focus-dot"));
+          state.appendChild(el("span", "", paused ? "已暂停" : "专注中"));
+          top.appendChild(state);
+          top.appendChild(el("span", "focus-mode", countdown ? "倒计时" : "正计时"));
+          card.appendChild(top);
+
+          const shown = countdown ? Math.max(0, planned - elapsed) : elapsed;
+          card.appendChild(el("div", "focus-time", clockText(shown)));
+          card.appendChild(
+            el("div", "focus-task", String(meta.taskTitle || "").trim() || "自由专注"),
+          );
+
+          const track = el("div", countdown ? "focus-track" : "focus-track is-open");
+          const fill = el("i");
+          if (countdown) {
+            fill.style.width = `${Math.min(100, Math.max(0, Math.round((elapsed / planned) * 100)))}%`;
+          }
+          track.appendChild(fill);
+          card.appendChild(track);
+
+          const sessions = Math.max(0, Number(meta.todaySessions) || 0);
+          const todaySec = Math.max(0, Number(meta.todaySec) || 0);
+          if (sessions > 0 || todaySec >= 60) {
+            const metaRow = el("div", "focus-meta");
+            metaRow.appendChild(el("span", "", `今天 ${sessions} 段`));
+            metaRow.appendChild(el("span", "", `${Math.round(todaySec / 60)} 分钟`));
+            card.appendChild(metaRow);
+          }
+        }
+
         function applyTheme(theme) {
           if (!theme) return;
           currentTheme = theme;
           const key = JSON.stringify(theme);
           if (key === lastTheme) return;
           lastTheme = key;
-          for (const bubble of root.querySelectorAll('.bubble')) styleBubble(bubble);
+          for (const bubble of root.querySelectorAll('.bubble')) {
+            // 专注卡有自己的配色，只跟随 accent；不要套用普通气泡主题。
+            if (!bubble.className.includes('focus-card')) styleBubble(bubble);
+          }
           if (theme.accent) {
             document.documentElement.style.setProperty('--bubble-accent', theme.accent);
           }
@@ -125,12 +361,16 @@
           root.textContent = '';
           for (const item of items) {
             const bubble = document.createElement('div');
-            bubble.className = `bubble ${item.kind === 'focus' ? 'focus' : ''}`;
+            bubble.className = `bubble ${item.kind === 'focus' ? 'focus-card' : ''}`;
             bubble.dataset.id = item.id;
-            bubble.textContent = item.text;
-            styleBubble(bubble);
+            if (item.kind === 'focus') {
+              renderFocus(bubble, item);
+            } else {
+              bubble.textContent = item.text;
+              styleBubble(bubble);
+              scheduleHide(item);
+            }
             root.appendChild(bubble);
-            scheduleHide(item);
           }
 
           // 等一帧，让 DOM 高度和字体都算完再调整窗口；窗口从底边向上长。
@@ -167,6 +407,8 @@
         root.addEventListener('click', (event) => {
           const target = event.target instanceof Element ? event.target.closest('.bubble') : null;
           if (!target) return;
+          // 专注卡只展示，不用来做“打开主窗口”的入口。
+          if (target.className.includes('focus-card')) return;
           invoke('show_main').catch(() => undefined);
           invoke('hide_bubble').catch(() => undefined);
         });
