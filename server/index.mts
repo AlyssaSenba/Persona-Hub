@@ -2015,7 +2015,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (method === 'GET' && p === '/api/language/cards') {
     const query = url.searchParams.get('query') ?? '';
-    json(res, 200, { cards: languageStore.listCards(query), serverNow: new Date().toISOString() });
+    json(res, 200, {
+      cards: languageStore.listCards(query, languageStore.settings().deck),
+      serverNow: new Date().toISOString(),
+    });
     return;
   }
   if (method === 'POST' && p === '/api/language/delete') {

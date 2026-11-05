@@ -835,11 +835,12 @@ test('外语：设置、队列、复习、导入与删除', async () => {
 
   const initial = await get<{
     settings: { configured: boolean; deck: string };
-    decks: Array<{ id: string }>;
+    decks: Array<{ id: string; count: number }>;
     stats: { newCount: number };
   }>('/api/language');
   assert.equal(initial.settings.configured, false);
-  assert.equal(initial.decks.length, 2);
+  assert.equal(initial.decks.length, 3);
+  assert.equal(initial.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
   assert.equal(initial.stats.newCount, 20);
 
   const saved = await post('/api/language/settings', {
@@ -856,7 +857,8 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   };
   assert.equal(savedBody.settings.configured, true);
   assert.equal(savedBody.settings.deck, 'daily');
-  assert.equal(savedBody.stats.newCount, 32);
+  // 统计只算当前词表（daily 12 词），不是全部词卡的 32 个。
+  assert.equal(savedBody.stats.newCount, 12);
 
   const queue = await get<{ cards: Array<{ id: string; state: string }> }>('/api/language/queue');
   assert.equal(queue.cards.length, 3);

@@ -20,6 +20,7 @@ import { scheduleReview, type SrsState } from './language-srs.ts';
 interface CardRow {
   id: string;
   language: string;
+  deck: string;
   lemma: string;
   phonetic: string;
   meaning: string;
@@ -37,7 +38,7 @@ interface CardRow {
   updated_at: string;
 }
 
-const DECK_IDS: LanguageDeckId[] = ['cet4', 'daily'];
+const DECK_IDS: LanguageDeckId[] = ['cet4', 'daily', 'ielts'];
 const STATES: LanguageCardState[] = ['new', 'learning', 'review', 'relearning'];
 const RATINGS: LanguageRating[] = [1, 2, 3];
 
@@ -111,6 +112,7 @@ export class LanguageStore {
       create table if not exists language_cards(
         id text primary key,
         language text not null default 'en',
+        deck text not null default '',
         lemma text not null,
         phonetic text not null default '',
         meaning text not null,
@@ -127,8 +129,7 @@ export class LanguageStore {
         created_at text not null,
         updated_at text not null
       );
-      create unique index if not exists language_cards_lemma
-        on language_cards(language, lower(lemma));
+      drop index if exists language_cards_lemma;
       create table if not exists language_reviews(
         id text primary key,
         card_id text not null,
@@ -140,6 +141,31 @@ export class LanguageStore {
       );
       create index if not exists language_reviews_time on language_reviews(reviewed_at);
       create index if not exists language_reviews_card on language_reviews(card_id);
+    `);
+    // 旧库没有 deck 列时必须先补列，再建带 deck 的唯一索引，否则启动直接 SQL 报错。
+    this.migrateDeckColumn();
+    this.memory.connection.exec(`
+      create unique index if not exists language_cards_lemma_deck
+        on language_cards(language, deck, lower(lemma));
+    `);
+  }
+
+  /** 旧版没有 deck 列：加上后按 tags 归回词表，迁移前的手动词默认算四级。 */
+  private migrateDeckColumn(): void {
+    const columns = this.memory.connection
+      .prepare('pragma table_info(language_cards)')
+      .all() as unknown as Array<{ name: string }>;
+    if (columns.some((column) => column.name === 'deck')) return;
+    this.memory.connection.exec("alter table language_cards add column deck text not null default ''");
+    this.memory.connection.exec(`
+      update language_cards
+      set deck = case
+        when tags like '%ielts%' then 'ielts'
+        when tags like '%daily%' then 'daily'
+        when tags like '%cet4%' then 'cet4'
+        else 'cet4'
+      end
+      where deck = ''
     `);
   }
 
@@ -162,6 +188,7 @@ export class LanguageStore {
     return {
       id: row.id,
       language: 'en',
+      deck: DECK_IDS.includes(row.deck as LanguageDeckId) ? (row.deck as LanguageDeckId) : 'cet4',
       lemma: row.lemma,
       phonetic: row.phonetic ?? '',
       meaning: row.meaning,
@@ -208,15 +235,16 @@ export class LanguageStore {
     const now = new Date().toISOString();
     const insert = this.memory.connection.prepare(
       `insert or ignore into language_cards(
-        id, language, lemma, phonetic, meaning, example, tags, source, state, due_at,
+        id, language, deck, lemma, phonetic, meaning, example, tags, source, state, due_at,
         stability, difficulty, reps, lapses, last_review_at, created_at, updated_at
-      ) values (?, 'en', ?, ?, ?, ?, ?, 'builtin', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
+      ) values (?, 'en', ?, ?, ?, ?, ?, ?, 'builtin', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
     );
     let added = 0;
     this.memory.transaction(() => {
       for (const word of deck.words) {
         const result = insert.run(
           randomUUID(),
+          deck.id,
           word.lemma,
           word.phonetic,
           word.meaning,
@@ -254,10 +282,10 @@ export class LanguageStore {
         ...(this.memory.connection
           .prepare(
             `select * from language_cards
-             where state != 'new' and due_at <= ?
+             where deck = ? and state != 'new' and due_at <= ?
              order by due_at asc, rowid asc limit ?`,
           )
-          .all(now.toISOString(), reviewLimit) as unknown as CardRow[]),
+          .all(settings.deck, now.toISOString(), reviewLimit) as unknown as CardRow[]),
       );
     }
     if (newLimit > 0) {
@@ -265,10 +293,10 @@ export class LanguageStore {
         ...(this.memory.connection
           .prepare(
             `select * from language_cards
-             where state = 'new'
+             where deck = ? and state = 'new'
              order by created_at asc, rowid asc limit ?`,
           )
-          .all(newLimit) as unknown as CardRow[]),
+          .all(settings.deck, newLimit) as unknown as CardRow[]),
       );
     }
     return rows.map((row) => this.rowToCard(row));
@@ -337,21 +365,25 @@ export class LanguageStore {
     const meaning = cleanMeaning(input?.meaning);
     if (!lemma) throw new Error('单词不能为空。');
     if (!meaning) throw new Error('释义不能为空。');
+    const deckId = this.settings().deck;
     const exists = this.memory.connection
-      .prepare('select id from language_cards where language = ? and lower(lemma) = lower(?)')
-      .get('en', lemma) as { id?: string } | undefined;
+      .prepare(
+        'select id from language_cards where language = ? and deck = ? and lower(lemma) = lower(?)',
+      )
+      .get('en', deckId, lemma) as { id?: string } | undefined;
     if (exists?.id) throw new Error(`词库里已经有「${lemma}」了。`);
     const now = new Date().toISOString();
     const id = randomUUID();
     this.memory.connection
       .prepare(
         `insert into language_cards(
-          id, language, lemma, phonetic, meaning, example, tags, source, state, due_at,
+          id, language, deck, lemma, phonetic, meaning, example, tags, source, state, due_at,
           stability, difficulty, reps, lapses, last_review_at, created_at, updated_at
-        ) values (?, 'en', ?, ?, ?, ?, ?, 'manual', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
+        ) values (?, 'en', ?, ?, ?, ?, ?, ?, 'manual', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
       )
       .run(
         id,
+        deckId,
         lemma,
         clean(input?.phonetic, 60),
         meaning,
@@ -367,11 +399,12 @@ export class LanguageStore {
   importWords(input: unknown): { added: number; skipped: number } {
     const words = Array.isArray(input) ? input : [];
     const now = new Date().toISOString();
+    const deckId = this.settings().deck;
     const insert = this.memory.connection.prepare(
       `insert or ignore into language_cards(
-        id, language, lemma, phonetic, meaning, example, tags, source, state, due_at,
+        id, language, deck, lemma, phonetic, meaning, example, tags, source, state, due_at,
         stability, difficulty, reps, lapses, last_review_at, created_at, updated_at
-      ) values (?, 'en', ?, ?, ?, ?, ?, 'import', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
+      ) values (?, 'en', ?, ?, ?, ?, ?, ?, 'import', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
     );
     let added = 0;
     let skipped = 0;
@@ -386,6 +419,7 @@ export class LanguageStore {
         }
         const result = insert.run(
           randomUUID(),
+          deckId,
           lemma,
           clean(raw.phonetic, 60),
           meaning,
@@ -402,11 +436,17 @@ export class LanguageStore {
     return { added, skipped };
   }
 
-  listCards(query = ''): LanguageCard[] {
+  listCards(query = '', deck: LanguageDeckId | 'all' = 'all'): LanguageCard[] {
     const needle = clean(query, 60).toLowerCase();
-    const rows = this.memory.connection
-      .prepare('select * from language_cards order by created_at asc, rowid asc')
-      .all() as unknown as CardRow[];
+    const rows = (
+      deck === 'all'
+        ? this.memory.connection
+            .prepare('select * from language_cards order by created_at asc, rowid asc')
+            .all()
+        : this.memory.connection
+            .prepare('select * from language_cards where deck = ? order by created_at asc, rowid asc')
+            .all(deck)
+    ) as unknown as CardRow[];
     const cards = rows.map((row) => this.rowToCard(row));
     if (!needle) return cards;
     return cards.filter(
@@ -425,24 +465,29 @@ export class LanguageStore {
   stats(now = new Date()): LanguageStats {
     const todayStart = startOfTodayIso(now);
     const iso = now.toISOString();
+    const deck = this.settings().deck;
     const due = this.memory.connection
-      .prepare("select count(*) as count from language_cards where state != 'new' and due_at <= ?")
-      .get(iso) as { count?: number };
+      .prepare(
+        "select count(*) as count from language_cards where deck = ? and state != 'new' and due_at <= ?",
+      )
+      .get(deck, iso) as { count?: number };
     const fresh = this.memory.connection
-      .prepare("select count(*) as count from language_cards where state = 'new'")
-      .get() as { count?: number };
+      .prepare("select count(*) as count from language_cards where deck = ? and state = 'new'")
+      .get(deck) as { count?: number };
     const learned = this.memory.connection
-      .prepare('select count(*) as count from language_cards where reps > 0')
-      .get() as { count?: number };
+      .prepare('select count(*) as count from language_cards where deck = ? and reps > 0')
+      .get(deck) as { count?: number };
     const today = this.memory.connection
       .prepare(
         `select
-           sum(case when state_before != 'new' then 1 else 0 end) as reviewed,
-           sum(case when state_before = 'new' then 1 else 0 end) as fresh,
+           sum(case when r.state_before != 'new' then 1 else 0 end) as reviewed,
+           sum(case when r.state_before = 'new' then 1 else 0 end) as fresh,
            count(*) as total
-         from language_reviews where reviewed_at >= ?`,
+         from language_reviews r
+         join language_cards c on c.id = r.card_id
+         where r.reviewed_at >= ? and c.deck = ?`,
       )
-      .get(todayStart) as { reviewed?: number; fresh?: number; total?: number };
+      .get(todayStart, deck) as { reviewed?: number; fresh?: number; total?: number };
     const recent = this.memory.connection
       .prepare(
         `select count(*) as total,
