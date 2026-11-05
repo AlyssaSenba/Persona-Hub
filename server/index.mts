@@ -558,6 +558,16 @@ function executeAction(action: ActionRecord): {
       result: { id: updated.id, title: updated.title, dueAt: updated.dueAt },
     };
   }
+  if (action.kind === 'delete_task') {
+    const taskId = String(action.payload.taskId ?? '');
+    const task = scheduleStore.get(taskId);
+    if (!task) throw new Error('找不到这条任务，可能已经被删掉了。');
+    scheduleStore.remove(taskId);
+    return {
+      summary: `已删除任务「${task.title}」。`,
+      result: { id: task.id, title: task.title, deleted: true },
+    };
+  }
   if (action.kind === 'create_calendar_event') {
     const event = calendarStore.create(action.payload as unknown as CalendarEventInput);
     return {
@@ -590,6 +600,19 @@ function executeAction(action: ActionRecord): {
         startAt: updated.startAt,
         endAt: updated.endAt,
       },
+    };
+  }
+  if (action.kind === 'delete_calendar_event') {
+    const eventId = String(action.payload.eventId ?? '');
+    const event = calendarStore.get(eventId);
+    if (!event) throw new Error('找不到这个日程，可能已经被删掉了。');
+    if (event.recurrence !== 'none') {
+      throw new Error('这是重复日程；第一版只删除单次日程，请到日历里删。');
+    }
+    calendarStore.remove({ id: eventId });
+    return {
+      summary: `已删除日程「${event.title}」。`,
+      result: { id: event.id, title: event.title, deleted: true },
     };
   }
   if (action.kind === 'save_memory') {

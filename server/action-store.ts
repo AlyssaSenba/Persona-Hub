@@ -19,8 +19,10 @@ const KINDS: ActionKind[] = [
   'create_task',
   'complete_task',
   'reschedule_task',
+  'delete_task',
   'create_calendar_event',
   'update_calendar_event',
+  'delete_calendar_event',
   'save_memory',
   'unknown',
 ];

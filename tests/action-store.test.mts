@@ -65,7 +65,7 @@ test('行动账本：提议、列表、确认、取消、失败留痕', () => {
   }
 });
 
-test('行动账本：完成/改期/改日程也能提议、确认并按 kind 回读', () => {
+test('行动账本：完成/改期/删除任务与改/删日程也能提议、确认并按 kind 回读', () => {
   const f = fixture();
   try {
     const done = f.store.propose({
@@ -90,9 +90,29 @@ test('行动账本：完成/改期/改日程也能提议、确认并按 kind 回
     });
     assert.equal(event.kind, 'update_calendar_event');
 
+    const deletedTask = f.store.propose({
+      kind: 'delete_task',
+      preview: '删除任务「旧任务」',
+      payload: { taskId: 't2', title: '旧任务' },
+    });
+    assert.equal(deletedTask.kind, 'delete_task');
+
+    const deletedEvent = f.store.propose({
+      kind: 'delete_calendar_event',
+      preview: '删除日程「旧日程」',
+      payload: { eventId: 'e2', title: '旧日程' },
+    });
+    assert.equal(deletedEvent.kind, 'delete_calendar_event');
+
     assert.deepEqual(
       f.store.list(10).map((action) => action.kind),
-      ['update_calendar_event', 'reschedule_task', 'complete_task'],
+      [
+        'delete_calendar_event',
+        'delete_task',
+        'update_calendar_event',
+        'reschedule_task',
+        'complete_task',
+      ],
     );
 
     const confirmed = f.store.markConfirmed(done.id, { id: 't1', status: 'done' });
