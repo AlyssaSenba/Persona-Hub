@@ -99,6 +99,10 @@ function normalizeEnd(value: string, allDay: boolean, startAt: string): string {
     date.setDate(date.getDate() + 1);
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const localDate = new Date(`${text}T00:00:00`);
+    if (Number.isFinite(localDate.getTime())) return localDate.toISOString();
+  }
   const date = new Date(text.replace(' ', 'T'));
   if (Number.isFinite(date.getTime())) return date.toISOString();
   return new Date(Date.parse(startAt) + 3600000).toISOString();

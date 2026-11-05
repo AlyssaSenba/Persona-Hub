@@ -602,6 +602,9 @@ export function CalendarRoom({ onNotice }: Props) {
       const updated = await window.lab.updateCalendarEvent({
         id: event.masterId,
         ...patch,
+        // 单次例外的完成/重要只改这一条，不要连带整条系列。
+        scope: event.isException ? 'occurrence' : 'all',
+        occurrenceStart: event.isException ? occurrenceKey(event) : undefined,
       });
       onNotice(
         patch.status === 'done'
