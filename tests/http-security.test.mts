@@ -169,47 +169,112 @@ test('导出 JSON 不含 API Key，备份不含 .env', async () => {
   assert.equal(fs.existsSync(path.join(result.path, '.env')), false);
 });
 
-test('经期设置持久化，日历返回只读的经期虚拟事件', async () => {
-  const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      userGender: 'female',
-      periodEnabled: true,
-      periodReminderEnabled: true,
-      periodCycleDays: 28,
-      periodLengthDays: 5,
-      periodLastStart: '2026-11-01',
-    }),
+test('经期历史持久化、中位数预测、日历只读虚拟事件与增删改', async () => {
+  async function post(pathname: string, body: unknown) {
+    return fetch(`http://127.0.0.1:${port}${pathname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const saved = await post('/api/settings', {
+    userGender: 'female',
+    periodEnabled: true,
+    periodReminderEnabled: true,
+    periodCycleDays: 28,
+    periodLengthDays: 5,
   });
   assert.equal(saved.status, 200);
-  const settings = (await saved.json()) as {
+  const savedSettings = (await saved.json()) as {
     periodEnabled: boolean;
-    periodLastStart: string;
+    periodReminderEnabled: boolean;
     periodCycleDays: number;
     periodLengthDays: number;
   };
-  assert.equal(settings.periodEnabled, true);
-  assert.equal(settings.periodLastStart, '2026-11-01');
-  assert.equal(settings.periodCycleDays, 28);
-  assert.equal(settings.periodLengthDays, 5);
+  assert.equal(savedSettings.periodEnabled, true);
+  assert.equal(savedSettings.periodReminderEnabled, true);
+  assert.equal(savedSettings.periodCycleDays, 28);
+  assert.equal(savedSettings.periodLengthDays, 5);
+
+  for (const [startDate, endDate] of [
+    ['2026-09-06', '2026-09-10'],
+    ['2026-10-04', '2026-10-08'],
+    ['2026-11-01', '2026-11-05'],
+  ]) {
+    const response = await post('/api/cycle/create', { startDate, endDate });
+    assert.equal(response.status, 200);
+  }
+
+  const cycleResponse = await fetch(`http://127.0.0.1:${port}/api/cycle`);
+  assert.equal(cycleResponse.status, 200);
+  const cycle = (await cycleResponse.json()) as {
+    periods: Array<{ id: string; startDate: string; endDate: string }>;
+    state: {
+      lastStart: string;
+      nextStart: string;
+      cycleSampleCount: number;
+      medianCycleDays: number;
+      predictionSource: string;
+    };
+  };
+  assert.equal(cycle.periods.length, 3);
+  // 倒序返回，最新在前。
+  assert.equal(cycle.periods[0]?.startDate, '2026-11-01');
+  assert.equal(cycle.state.lastStart, '2026-11-01');
+  assert.equal(cycle.state.nextStart, '2026-11-29');
+  assert.equal(cycle.state.cycleSampleCount, 2);
+  assert.equal(cycle.state.medianCycleDays, 28);
+  assert.equal(cycle.state.predictionSource, 'history');
+
+  // 旧字段 periodLastStart 跟随历史里的最近一次开始日。
+  const settingsAfter = (await (await fetch(`http://127.0.0.1:${port}/api/settings`)).json()) as {
+    periodLastStart: string;
+  };
+  assert.equal(settingsAfter.periodLastStart, '2026-11-01');
 
   const response = await fetch(
     `http://127.0.0.1:${port}/api/calendar?start=2026-11-01T00:00:00.000Z&end=2026-12-31T00:00:00.000Z`,
   );
   assert.equal(response.status, 200);
   const snapshot = (await response.json()) as {
-    events: Array<{ source: string; startAt: string; endAt: string; title: string }>;
+    events: Array<{ id: string; source: string; startAt: string; endAt: string; title: string }>;
   };
-  const cycle = snapshot.events.filter((event) => event.source === 'cycle');
+  const cycleEvents = snapshot.events.filter((event) => event.source === 'cycle');
   assert.deepEqual(
-    cycle.map((event) => [event.startAt, event.endAt, event.title]),
+    cycleEvents.map((event) => [event.startAt, event.endAt, event.title]),
     [
       ['2026-11-01', '2026-11-06', '经期'],
       ['2026-11-29', '2026-12-04', '预计经期'],
       ['2026-12-27', '2027-01-01', '预计经期'],
     ],
   );
+
+  const firstId = cycle.periods[2]?.id ?? '';
+  const updated = await post('/api/cycle/update', { id: firstId, endDate: '2026-09-08' });
+  assert.equal(updated.status, 200);
+  const afterUpdate = (await updated.json()) as {
+    periods: Array<{ startDate: string; endDate: string }>;
+  };
+  assert.equal(afterUpdate.periods.find((item) => item.startDate === '2026-09-06')?.endDate, '2026-09-08');
+
+  const removed = await post('/api/cycle/delete', { id: firstId });
+  assert.equal(removed.status, 200);
+  assert.equal(((await removed.json()) as { periods: unknown[] }).periods.length, 2);
+
+  const cleared = await post('/api/cycle/clear', {});
+  assert.equal(cleared.status, 200);
+  const clearedSnapshot = (await cleared.json()) as {
+    periods: unknown[];
+    state: { lastStart: string | null; nextStart: string | null };
+  };
+  assert.deepEqual(clearedSnapshot.periods, []);
+  assert.equal(clearedSnapshot.state.lastStart, null);
+  assert.equal(clearedSnapshot.state.nextStart, null);
+  const clearedSettings = (await (await fetch(`http://127.0.0.1:${port}/api/settings`)).json()) as {
+    periodLastStart: string;
+  };
+  assert.equal(clearedSettings.periodLastStart, '');
 });
 
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {

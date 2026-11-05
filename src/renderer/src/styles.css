@@ -2362,6 +2362,104 @@ button.small {
   margin: 10px 0;
 }
 
+.period-summary {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.period-add {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+
+.period-add-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.period-history {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.period-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  font-size: 11.5px;
+}
+
+.period-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.period-dates em {
+  color: var(--faint);
+  font-style: normal;
+  font-size: 10.5px;
+}
+
+.period-legacy {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--faint);
+  font-style: normal;
+  font-size: 9.5px;
+}
+
+.period-record-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.period-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.period-edit-row input {
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.period-note {
+  flex-basis: 100%;
+}
+
+.path-line.file-notice.is-error {
+  color: var(--danger);
+}
+
 .calendar-task {
   display: flex;
   align-items: center;
