@@ -1,0 +1,529 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  LanguageCard,
+  LanguageCardState,
+  LanguageDeckId,
+  LanguageRating,
+  LanguageSettings,
+  LanguageSnapshot,
+} from '@shared/types';
+
+interface Props {
+  onNotice: (text: string) => void;
+}
+
+const STATE_LABEL: Record<LanguageCardState, string> = {
+  new: '新词',
+  learning: '学习中',
+  review: '复习',
+  relearning: '重学',
+};
+
+const RATING_LABEL: Record<LanguageRating, string> = {
+  1: '忘记',
+  2: '模糊',
+  3: '正确',
+};
+
+function errorText(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+function dueLabel(card: LanguageCard): string {
+  const due = Date.parse(card.dueAt);
+  if (!Number.isFinite(due)) return '';
+  const diff = due - Date.now();
+  if (diff <= 0) return '到期';
+  const hours = diff / 3_600_000;
+  if (hours < 1) return `${Math.max(1, Math.round(diff / 60_000))} 分钟后`;
+  if (hours < 24) return `${Math.round(hours)} 小时后`;
+  return `${Math.round(hours / 24)} 天后`;
+}
+
+/** 今天：把 CSV/TSV 解析成词条；列顺序 lemma, meaning, phonetic, example。 */
+function parseImport(text: string): Array<{ lemma: string; meaning: string; phonetic?: string; example?: string }> {
+  const rows = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const words: Array<{ lemma: string; meaning: string; phonetic?: string; example?: string }> = [];
+  for (const [index, row] of rows.entries()) {
+    const cells = row.split(/\t|,/).map((cell) => cell.trim());
+    const lemma = cells[0] ?? '';
+    const meaning = cells[1] ?? '';
+    if (!lemma || !meaning) continue;
+    if (index === 0 && /^(lemma|word|单词)$/i.test(lemma) && /^(meaning|释义)$/i.test(meaning)) {
+      continue;
+    }
+    words.push({
+      lemma,
+      meaning,
+      ...(cells[2] ? { phonetic: cells[2] } : {}),
+      ...(cells[3] ? { example: cells[3] } : {}),
+    });
+  }
+  return words;
+}
+
+export function LanguageRoom({ onNotice }: Props) {
+  const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
+  const [queue, setQueue] = useState<LanguageCard[]>([]);
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [cards, setCards] = useState<LanguageCard[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+
+  const [form, setForm] = useState<LanguageSettings | null>(null);
+  const [lemma, setLemma] = useState('');
+  const [meaning, setMeaning] = useState('');
+  const [phonetic, setPhonetic] = useState('');
+  const [example, setExample] = useState('');
+  const [importText, setImportText] = useState('');
+
+  const current = queue[index] ?? null;
+
+  const refreshCards = useCallback(async () => {
+    try {
+      const result = await window.lab.getLanguageCards('');
+      setCards(result.cards);
+    } catch {
+      // 词库列表读失败不影响复习。
+    }
+  }, []);
+
+  const loadQueue = useCallback(async () => {
+    const result = await window.lab.getLanguageQueue();
+    setQueue(result.cards);
+    setIndex(0);
+    setRevealed(false);
+    setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const next = await window.lab.getLanguage();
+      setSnapshot(next);
+      setForm(next.settings);
+      await loadQueue();
+      await refreshCards();
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setLoading(false);
+    }
+  }, [loadQueue, refreshCards]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filteredCards = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return cards;
+    return cards.filter(
+      (card) =>
+        card.lemma.toLowerCase().includes(needle) || card.meaning.toLowerCase().includes(needle),
+    );
+  }, [cards, query]);
+
+  async function saveSettings(configured: boolean): Promise<void> {
+    if (!form) return;
+    setBusy(true);
+    setError('');
+    try {
+      const next = await window.lab.saveLanguageSettings({ ...form, configured });
+      setSnapshot(next);
+      setForm(next.settings);
+      await loadQueue();
+      await refreshCards();
+      onNotice(configured ? '英语设置已保存，开始背今天的词。' : '设置已保存。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rate(rating: LanguageRating): Promise<void> {
+    if (!current) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.lab.reviewLanguageCard({ cardId: current.id, rating });
+      setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
+      setQueue((previous) => {
+        const next = [...previous];
+        // 忘记：放进本轮队尾，过一会儿再考一次（不重复无限追加）。
+        if (rating === 1 && next.length < previous.length + 8) next.push(result.card);
+        return next;
+      });
+      setIndex((previous) => previous + 1);
+      setRevealed(false);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addWord(): Promise<void> {
+    if (!lemma.trim() || !meaning.trim()) {
+      setError('单词和释义都要填。');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const next = await window.lab.addLanguageWord({
+        lemma: lemma.trim(),
+        meaning: meaning.trim(),
+        phonetic: phonetic.trim(),
+        example: example.trim(),
+      });
+      setSnapshot(next);
+      setLemma('');
+      setMeaning('');
+      setPhonetic('');
+      setExample('');
+      await refreshCards();
+      onNotice('已加入词库。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importWords(): Promise<void> {
+    const words = parseImport(importText);
+    if (!words.length) {
+      setError('没有解析出词条；每行写「单词, 释义」即可。');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.lab.importLanguageWords({ words });
+      setSnapshot(result.snapshot);
+      setImportText('');
+      await refreshCards();
+      onNotice(`导入 ${result.added} 个，跳过 ${result.skipped} 个（重复或缺少释义）。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeCard(card: LanguageCard): Promise<void> {
+    if (!window.confirm(`从词库删除「${card.lemma}」？已复习的记录会保留在统计里。`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const next = await window.lab.deleteLanguageCard(card.id);
+      setSnapshot(next);
+      const remaining = queue.filter((item) => item.id !== card.id);
+      setQueue(remaining);
+      setIndex((currentIndex) => Math.min(currentIndex, remaining.length));
+      setRevealed(false);
+      await refreshCards();
+      onNotice('词卡已删除。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const stats = snapshot?.stats;
+  const configured = snapshot?.settings.configured ?? false;
+
+  return (
+    <div className="language-room">
+      <section className="lang-main" aria-label="复习">
+        <div className="lang-head">
+          <div>
+            <h2>英语练习</h2>
+            <p className="muted">词汇优先；到期的先复习，再补新词。复习结果按 FSRS 排下一次。</p>
+          </div>
+          <button type="button" className="ghost small" onClick={() => void loadQueue()} disabled={busy}>
+            重新取一组
+          </button>
+        </div>
+
+        <div className="lang-stats">
+          <div className="lang-stat">
+            <small>待复习</small>
+            <b>{stats?.dueCount ?? 0}</b>
+          </div>
+          <div className="lang-stat">
+            <small>新词</small>
+            <b>{stats?.newCount ?? 0}</b>
+          </div>
+          <div className="lang-stat">
+            <small>今天学习</small>
+            <b>{(stats?.todayReviewed ?? 0) + (stats?.todayNew ?? 0)}</b>
+          </div>
+          <div className="lang-stat">
+            <small>连续</small>
+            <b>{stats?.streakDays ?? 0} 天</b>
+          </div>
+          <div className="lang-stat">
+            <small>正确率</small>
+            <b>{Math.round((stats?.accuracy ?? 0) * 100)}%</b>
+          </div>
+        </div>
+
+        {loading ? (
+          <p className="notes-empty">正在读取词库…</p>
+        ) : !configured ? (
+          <div className="lang-setup">
+            <h3>先设一下</h3>
+            <p className="muted">
+              选一个词表，定每天的新词和复习上限；之后都能在右边改。词表是小样，完整词表可以导入。
+            </p>
+            <div className="lang-setup-row">
+              <label className="field">
+                <span>词表</span>
+                <select
+                  value={form?.deck ?? 'cet4'}
+                  onChange={(event) => {
+                    if (!form) return;
+                    setForm({ ...form, deck: event.target.value as LanguageDeckId });
+                  }}
+                >
+                  {(snapshot?.decks ?? []).map((deck) => (
+                    <option key={deck.id} value={deck.id}>
+                      {deck.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>每日新词</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={form?.dailyNew ?? 8}
+                  onChange={(event) => form && setForm({ ...form, dailyNew: Number(event.target.value) })}
+                />
+              </label>
+              <label className="field">
+                <span>每日复习</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={200}
+                  value={form?.dailyReview ?? 30}
+                  onChange={(event) =>
+                    form && setForm({ ...form, dailyReview: Number(event.target.value) })
+                  }
+                />
+              </label>
+            </div>
+            <button type="button" className="primary" onClick={() => void saveSettings(true)} disabled={busy}>
+              {busy ? '保存中…' : '保存并开始'}
+            </button>
+          </div>
+        ) : current ? (
+          <div className="lang-card">
+            <div className="lang-card-top">
+              <span className={`lang-badge is-${current.state}`}>{STATE_LABEL[current.state]}</span>
+              <span className="muted">
+                第 {index + 1} / {queue.length} 个
+              </span>
+            </div>
+            <div className="lang-lemma">{current.lemma}</div>
+            {snapshot?.settings.showPhonetic && current.phonetic ? (
+              <div className="lang-phonetic">{current.phonetic}</div>
+            ) : null}
+            {revealed ? (
+              <>
+                <div className="lang-meaning">{current.meaning}</div>
+                {current.example ? <p className="lang-example">{current.example}</p> : null}
+                <div className="lang-rating">
+                  {([1, 2, 3] as LanguageRating[]).map((rating) => (
+                    <button
+                      key={rating}
+                      type="button"
+                      className={`lang-rating-btn is-${rating}`}
+                      onClick={() => void rate(rating)}
+                      disabled={busy}
+                    >
+                      {RATING_LABEL[rating]}
+                      <small>{rating === 1 ? '10 分钟后' : rating === 2 ? '短一点' : '长一点'}</small>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <button type="button" className="primary" onClick={() => setRevealed(true)}>
+                显示答案
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="lang-done">
+            <h3>今天的这一组完成了</h3>
+            <p className="muted">
+              {stats?.dueCount
+                ? `还有 ${stats.dueCount} 个到期；可以再取一组。`
+                : '没有到期的词了；想多背可以调高每日新词。'}
+            </p>
+            <button type="button" className="primary" onClick={() => void loadQueue()} disabled={busy}>
+              再来一组
+            </button>
+          </div>
+        )}
+
+        {error ? <p className="notes-error">{error}</p> : null}
+      </section>
+
+      <aside className="lang-side" aria-label="词库与设置">
+        <div className="lang-side-block">
+          <h3>设置</h3>
+          <label className="field">
+            <span>词表</span>
+            <select
+              value={form?.deck ?? 'cet4'}
+              onChange={(event) => {
+                if (!form) return;
+                setForm({ ...form, deck: event.target.value as LanguageDeckId });
+              }}
+            >
+              {(snapshot?.decks ?? []).map((deck) => (
+                <option key={deck.id} value={deck.id}>
+                  {deck.name}（{deck.count}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="lang-two">
+            <label className="field">
+              <span>每日新词</span>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                value={form?.dailyNew ?? 8}
+                onChange={(event) => form && setForm({ ...form, dailyNew: Number(event.target.value) })}
+              />
+            </label>
+            <label className="field">
+              <span>每日复习</span>
+              <input
+                type="number"
+                min={0}
+                max={200}
+                value={form?.dailyReview ?? 30}
+                onChange={(event) =>
+                  form && setForm({ ...form, dailyReview: Number(event.target.value) })
+                }
+              />
+            </label>
+          </div>
+          <label className="lang-check">
+            <input
+              type="checkbox"
+              checked={form?.showPhonetic ?? true}
+              onChange={(event) => form && setForm({ ...form, showPhonetic: event.target.checked })}
+            />
+            显示音标
+          </label>
+          <button
+            type="button"
+            className="ghost small"
+            onClick={() => void saveSettings(configured)}
+            disabled={busy}
+          >
+            保存设置
+          </button>
+        </div>
+
+        <div className="lang-side-block">
+          <h3>加一个词</h3>
+          <div className="lang-two">
+            <label className="field">
+              <span>单词</span>
+              <input value={lemma} onChange={(event) => setLemma(event.target.value)} maxLength={60} />
+            </label>
+            <label className="field">
+              <span>音标（可选）</span>
+              <input value={phonetic} onChange={(event) => setPhonetic(event.target.value)} maxLength={60} />
+            </label>
+          </div>
+          <label className="field">
+            <span>释义</span>
+            <input value={meaning} onChange={(event) => setMeaning(event.target.value)} maxLength={240} />
+          </label>
+          <label className="field">
+            <span>例句（可选）</span>
+            <input value={example} onChange={(event) => setExample(event.target.value)} maxLength={240} />
+          </label>
+          <button type="button" className="ghost small" onClick={() => void addWord()} disabled={busy}>
+            加入词库
+          </button>
+        </div>
+
+        <div className="lang-side-block">
+          <h3>导入词表</h3>
+          <p className="muted lang-hint">每行一条：单词, 释义, 音标（可选）, 例句（可选）。</p>
+          <textarea
+            className="lang-import"
+            rows={4}
+            value={importText}
+            placeholder={'abandon, 放弃；抛弃, /əˈbændən/\ntakeout, 外卖'}
+            onChange={(event) => setImportText(event.target.value)}
+          />
+          <button type="button" className="ghost small" onClick={() => void importWords()} disabled={busy}>
+            导入
+          </button>
+        </div>
+
+        <div className="lang-side-block lang-cards-block">
+          <h3>词库（{cards.length}）</h3>
+          <input
+            className="lang-search"
+            value={query}
+            placeholder="搜单词或释义"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <ul className="lang-card-list">
+            {filteredCards.length ? (
+              filteredCards.map((card) => (
+                <li key={card.id}>
+                  <div className="lang-card-row">
+                    <div>
+                      <b>{card.lemma}</b>
+                      <small>{card.meaning}</small>
+                    </div>
+                    <div className="lang-card-meta">
+                      <span>{STATE_LABEL[card.state]}</span>
+                      <span>{dueLabel(card)}</span>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() => void removeCard(card)}
+                        disabled={busy}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))
+            ) : (
+              <li className="muted lang-empty">还没有词；先选词表，或在上面加一个。</li>
+            )}
+          </ul>
+        </div>
+      </aside>
+    </div>
+  );
+}

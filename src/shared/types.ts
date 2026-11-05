@@ -564,6 +564,106 @@ export interface FocusFinishResult {
   finished: FocusSession | null;
 }
 
+/** 外语模块首版只做英语词汇。 */
+export type LanguageId = 'en';
+export type LanguageDeckId = 'cet4' | 'daily';
+export type LanguageCardState = 'new' | 'learning' | 'review' | 'relearning';
+/** 1 忘记 / 2 模糊 / 3 正确。 */
+export type LanguageRating = 1 | 2 | 3;
+
+export interface LanguageSettings {
+  language: LanguageId;
+  deck: LanguageDeckId;
+  /** 每天新词上限 0–50。 */
+  dailyNew: number;
+  /** 每天复习上限 0–200。 */
+  dailyReview: number;
+  showPhonetic: boolean;
+  /** 是否已经在房间里选过目标/上限（只用于首次引导文案）。 */
+  configured: boolean;
+}
+
+export interface LanguageDeck {
+  id: LanguageDeckId;
+  name: string;
+  description: string;
+  count: number;
+}
+
+export interface LanguageCard {
+  id: string;
+  language: LanguageId;
+  lemma: string;
+  phonetic: string;
+  meaning: string;
+  example: string;
+  tags: string[];
+  source: 'builtin' | 'manual' | 'import';
+  state: LanguageCardState;
+  dueAt: string;
+  stability: number;
+  difficulty: number;
+  reps: number;
+  lapses: number;
+  lastReviewAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LanguageStats {
+  dueCount: number;
+  newCount: number;
+  learnedCount: number;
+  todayReviewed: number;
+  todayNew: number;
+  /** 最近 30 天“模糊/正确”占全部复习的比例（0–1）。 */
+  accuracy: number;
+  streakDays: number;
+  totalReviews: number;
+}
+
+export interface LanguageSnapshot {
+  settings: LanguageSettings;
+  decks: LanguageDeck[];
+  stats: LanguageStats;
+  serverNow: string;
+}
+
+export interface LanguageQueue {
+  cards: LanguageCard[];
+  stats: LanguageStats;
+  serverNow: string;
+}
+
+export interface LanguageReviewResult {
+  card: LanguageCard;
+  stats: LanguageStats;
+  scheduledDays: number;
+}
+
+export interface LanguageAddInput {
+  lemma: string;
+  meaning: string;
+  phonetic?: string;
+  example?: string;
+  tags?: string[];
+}
+
+export interface LanguageImportInput {
+  words: LanguageAddInput[];
+}
+
+export interface LanguageCardsResponse {
+  cards: LanguageCard[];
+  serverNow: string;
+}
+
+export interface LanguageImportResult {
+  added: number;
+  skipped: number;
+  snapshot: LanguageSnapshot;
+}
+
 export type TaskStatus = 'open' | 'done' | 'cancelled';
 export type TaskPriority = 0 | 1 | 2 | 3;
 
@@ -861,6 +961,17 @@ export interface LabApi {
   pauseFocus(): Promise<FocusSnapshot>;
   resumeFocus(): Promise<FocusSnapshot>;
   finishFocus(input: FocusFinishInput): Promise<FocusFinishResult>;
+  getLanguage(): Promise<LanguageSnapshot>;
+  saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;
+  getLanguageQueue(): Promise<LanguageQueue>;
+  reviewLanguageCard(input: {
+    cardId: string;
+    rating: LanguageRating;
+  }): Promise<LanguageReviewResult>;
+  addLanguageWord(input: LanguageAddInput): Promise<LanguageSnapshot>;
+  importLanguageWords(input: LanguageImportInput): Promise<LanguageImportResult>;
+  getLanguageCards(query?: string): Promise<LanguageCardsResponse>;
+  deleteLanguageCard(id: string): Promise<LanguageSnapshot>;
   getSchedule(): Promise<ScheduleSnapshot>;
   createTask(input: TaskCreateInput): Promise<ScheduleSnapshot>;
   updateTask(input: TaskUpdateInput): Promise<ScheduleSnapshot>;

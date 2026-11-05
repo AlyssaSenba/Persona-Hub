@@ -1,0 +1,518 @@
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import type {
+  LanguageAddInput,
+  LanguageCard,
+  LanguageCardState,
+  LanguageDeck,
+  LanguageDeckId,
+  LanguageRating,
+  LanguageReviewResult,
+  LanguageSettings,
+  LanguageSnapshot,
+  LanguageStats,
+} from '../src/shared/types.ts';
+import type { MemoryStore } from './memory.ts';
+import { readJsonFile, writeJsonAtomic } from './json-file.ts';
+import { LANGUAGE_DECKS, languageDeck } from './language-decks.ts';
+import { scheduleReview, type SrsState } from './language-srs.ts';
+
+interface CardRow {
+  id: string;
+  language: string;
+  lemma: string;
+  phonetic: string;
+  meaning: string;
+  example: string;
+  tags: string;
+  source: string;
+  state: string;
+  due_at: string;
+  stability: number;
+  difficulty: number;
+  reps: number;
+  lapses: number;
+  last_review_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const DECK_IDS: LanguageDeckId[] = ['cet4', 'daily'];
+const STATES: LanguageCardState[] = ['new', 'learning', 'review', 'relearning'];
+const RATINGS: LanguageRating[] = [1, 2, 3];
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+function clean(value: unknown, max: number): string {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+function cleanMeaning(value: unknown): string {
+  return String(value ?? '')
+    .split(/\r?\n|;/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join('；')
+    .slice(0, 240);
+}
+
+function cleanTags(value: unknown): string[] {
+  return Array.isArray(value)
+    ? [...new Set(value.map((tag) => clean(tag, 20)).filter(Boolean))].slice(0, 6)
+    : [];
+}
+
+function startOfTodayIso(now: Date): string {
+  const date = new Date(now);
+  date.setHours(0, 0, 0, 0);
+  return date.toISOString();
+}
+
+function localDateKey(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value.slice(0, 10);
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export function normalizeLanguageSettings(value: unknown): LanguageSettings {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  return {
+    language: 'en',
+    deck: DECK_IDS.includes(raw.deck as LanguageDeckId) ? (raw.deck as LanguageDeckId) : 'cet4',
+    dailyNew: clampInt(raw.dailyNew, 0, 50, 8),
+    dailyReview: clampInt(raw.dailyReview, 0, 200, 30),
+    showPhonetic: raw.showPhonetic === undefined ? true : Boolean(raw.showPhonetic),
+    configured: Boolean(raw.configured),
+  };
+}
+
+/**
+ * 外语首版（英语词汇）：词库 + FSRS 复习。
+ * 卡片和复习记录都在 memory.sqlite 里，和记忆/专注/日程共用连接；
+ * 设置放 config/language.json（不含敏感内容）。
+ */
+export class LanguageStore {
+  private readonly memory: MemoryStore;
+  private readonly configDir: string;
+
+  constructor(memory: MemoryStore, configDir: string) {
+    this.memory = memory;
+    this.configDir = configDir;
+    this.memory.connection.exec(`
+      create table if not exists language_cards(
+        id text primary key,
+        language text not null default 'en',
+        lemma text not null,
+        phonetic text not null default '',
+        meaning text not null,
+        example text not null default '',
+        tags text not null default '',
+        source text not null default 'manual',
+        state text not null default 'new',
+        due_at text not null,
+        stability real not null default 0,
+        difficulty real not null default 0,
+        reps integer not null default 0,
+        lapses integer not null default 0,
+        last_review_at text,
+        created_at text not null,
+        updated_at text not null
+      );
+      create unique index if not exists language_cards_lemma
+        on language_cards(language, lower(lemma));
+      create table if not exists language_reviews(
+        id text primary key,
+        card_id text not null,
+        rating integer not null,
+        state_before text not null,
+        elapsed_days real not null default 0,
+        scheduled_days real not null default 0,
+        reviewed_at text not null
+      );
+      create index if not exists language_reviews_time on language_reviews(reviewed_at);
+      create index if not exists language_reviews_card on language_reviews(card_id);
+    `);
+  }
+
+  private settingsFile(): string {
+    return path.join(this.configDir, 'language.json');
+  }
+
+  settings(): LanguageSettings {
+    return normalizeLanguageSettings(readJsonFile<unknown>(this.settingsFile(), {}));
+  }
+
+  saveSettings(input: unknown): LanguageSettings {
+    const next = normalizeLanguageSettings(input);
+    writeJsonAtomic(this.settingsFile(), next);
+    this.seedDeck(next.deck);
+    return next;
+  }
+
+  private rowToCard(row: CardRow): LanguageCard {
+    return {
+      id: row.id,
+      language: 'en',
+      lemma: row.lemma,
+      phonetic: row.phonetic ?? '',
+      meaning: row.meaning,
+      example: row.example ?? '',
+      tags: row.tags ? row.tags.split(',').map((tag) => tag.trim()).filter(Boolean) : [],
+      source: row.source === 'builtin' || row.source === 'import' ? row.source : 'manual',
+      state: STATES.includes(row.state as LanguageCardState)
+        ? (row.state as LanguageCardState)
+        : 'new',
+      dueAt: row.due_at,
+      stability: Number(row.stability) || 0,
+      difficulty: Number(row.difficulty) || 0,
+      reps: Number(row.reps) || 0,
+      lapses: Number(row.lapses) || 0,
+      lastReviewAt: row.last_review_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  private getRow(id: string): CardRow | null {
+    const row = this.memory.connection
+      .prepare('select * from language_cards where id = ?')
+      .get(String(id ?? '')) as unknown as CardRow | undefined;
+    return row ?? null;
+  }
+
+  get(id: string): LanguageCard | null {
+    const row = this.getRow(id);
+    return row ? this.rowToCard(row) : null;
+  }
+
+  countCards(): number {
+    const row = this.memory.connection
+      .prepare('select count(*) as count from language_cards')
+      .get() as { count?: number };
+    return Number(row.count) || 0;
+  }
+
+  /** 把内置词表灌进词库；已有同名单词不覆盖（保留复习进度）。 */
+  seedDeck(deckId: LanguageDeckId): number {
+    const deck = languageDeck(deckId);
+    if (!deck) return 0;
+    const now = new Date().toISOString();
+    const insert = this.memory.connection.prepare(
+      `insert or ignore into language_cards(
+        id, language, lemma, phonetic, meaning, example, tags, source, state, due_at,
+        stability, difficulty, reps, lapses, last_review_at, created_at, updated_at
+      ) values (?, 'en', ?, ?, ?, ?, ?, 'builtin', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
+    );
+    let added = 0;
+    this.memory.transaction(() => {
+      for (const word of deck.words) {
+        const result = insert.run(
+          randomUUID(),
+          word.lemma,
+          word.phonetic,
+          word.meaning,
+          word.example,
+          word.tags.join(', '),
+          now,
+          now,
+          now,
+        );
+        added += Number(result.changes) || 0;
+      }
+    });
+    return added;
+  }
+
+  decks(): LanguageDeck[] {
+    return LANGUAGE_DECKS.map((deck) => ({
+      id: deck.id,
+      name: deck.name,
+      description: deck.description,
+      count: deck.words.length,
+    }));
+  }
+
+  /** 复习队列：先到期复习卡，再补新词；每日上限来自设置。 */
+  queue(now = new Date()): LanguageCard[] {
+    const settings = this.settings();
+    this.seedDeck(settings.deck);
+    const stats = this.stats(now);
+    const reviewLimit = Math.max(0, settings.dailyReview - stats.todayReviewed);
+    const newLimit = Math.max(0, settings.dailyNew - stats.todayNew);
+    const rows: CardRow[] = [];
+    if (reviewLimit > 0) {
+      rows.push(
+        ...(this.memory.connection
+          .prepare(
+            `select * from language_cards
+             where state != 'new' and due_at <= ?
+             order by due_at asc, rowid asc limit ?`,
+          )
+          .all(now.toISOString(), reviewLimit) as unknown as CardRow[]),
+      );
+    }
+    if (newLimit > 0) {
+      rows.push(
+        ...(this.memory.connection
+          .prepare(
+            `select * from language_cards
+             where state = 'new'
+             order by created_at asc, rowid asc limit ?`,
+          )
+          .all(newLimit) as unknown as CardRow[]),
+      );
+    }
+    return rows.map((row) => this.rowToCard(row));
+  }
+
+  review(cardId: string, rating: LanguageRating, now = new Date()): LanguageReviewResult {
+    if (!RATINGS.includes(rating)) throw new Error('评分只能是 1（忘记）/ 2（模糊）/ 3（正确）。');
+    const row = this.getRow(cardId);
+    if (!row) throw new Error('没有找到这张词卡，可能已经被删除了。');
+    const current: SrsState = {
+      state: STATES.includes(row.state as LanguageCardState)
+        ? (row.state as LanguageCardState)
+        : 'new',
+      stability: Number(row.stability) || 0,
+      difficulty: Number(row.difficulty) || 0,
+      reps: Number(row.reps) || 0,
+      lapses: Number(row.lapses) || 0,
+      dueAt: row.due_at,
+      lastReviewAt: row.last_review_at,
+    };
+    const result = scheduleReview(current, rating, now);
+    this.memory.transaction(() => {
+      this.memory.connection
+        .prepare(
+          `update language_cards
+           set state = ?, stability = ?, difficulty = ?, due_at = ?, reps = ?, lapses = ?,
+               last_review_at = ?, updated_at = ?
+           where id = ?`,
+        )
+        .run(
+          result.state,
+          result.stability,
+          result.difficulty,
+          result.dueAt,
+          result.reps,
+          result.lapses,
+          result.lastReviewAt,
+          now.toISOString(),
+          row.id,
+        );
+      this.memory.connection
+        .prepare(
+          `insert into language_reviews(
+            id, card_id, rating, state_before, elapsed_days, scheduled_days, reviewed_at
+          ) values (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          randomUUID(),
+          row.id,
+          rating,
+          current.state,
+          result.elapsedDays,
+          result.scheduledDays,
+          now.toISOString(),
+        );
+    });
+    return {
+      card: this.get(row.id)!,
+      stats: this.stats(now),
+      scheduledDays: result.scheduledDays,
+    };
+  }
+
+  addWord(input: LanguageAddInput): LanguageCard {
+    const lemma = clean(input?.lemma, 60);
+    const meaning = cleanMeaning(input?.meaning);
+    if (!lemma) throw new Error('单词不能为空。');
+    if (!meaning) throw new Error('释义不能为空。');
+    const exists = this.memory.connection
+      .prepare('select id from language_cards where language = ? and lower(lemma) = lower(?)')
+      .get('en', lemma) as { id?: string } | undefined;
+    if (exists?.id) throw new Error(`词库里已经有「${lemma}」了。`);
+    const now = new Date().toISOString();
+    const id = randomUUID();
+    this.memory.connection
+      .prepare(
+        `insert into language_cards(
+          id, language, lemma, phonetic, meaning, example, tags, source, state, due_at,
+          stability, difficulty, reps, lapses, last_review_at, created_at, updated_at
+        ) values (?, 'en', ?, ?, ?, ?, ?, 'manual', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
+      )
+      .run(
+        id,
+        lemma,
+        clean(input?.phonetic, 60),
+        meaning,
+        clean(input?.example, 240),
+        cleanTags(input?.tags).join(', '),
+        now,
+        now,
+        now,
+      );
+    return this.get(id)!;
+  }
+
+  importWords(input: unknown): { added: number; skipped: number } {
+    const words = Array.isArray(input) ? input : [];
+    const now = new Date().toISOString();
+    const insert = this.memory.connection.prepare(
+      `insert or ignore into language_cards(
+        id, language, lemma, phonetic, meaning, example, tags, source, state, due_at,
+        stability, difficulty, reps, lapses, last_review_at, created_at, updated_at
+      ) values (?, 'en', ?, ?, ?, ?, ?, 'import', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
+    );
+    let added = 0;
+    let skipped = 0;
+    this.memory.transaction(() => {
+      for (const entry of words.slice(0, 2000)) {
+        const raw = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+        const lemma = clean(raw.lemma, 60);
+        const meaning = cleanMeaning(raw.meaning);
+        if (!lemma || !meaning) {
+          skipped += 1;
+          continue;
+        }
+        const result = insert.run(
+          randomUUID(),
+          lemma,
+          clean(raw.phonetic, 60),
+          meaning,
+          clean(raw.example, 240),
+          cleanTags(raw.tags).join(', '),
+          now,
+          now,
+          now,
+        );
+        if (Number(result.changes) > 0) added += 1;
+        else skipped += 1;
+      }
+    });
+    return { added, skipped };
+  }
+
+  listCards(query = ''): LanguageCard[] {
+    const needle = clean(query, 60).toLowerCase();
+    const rows = this.memory.connection
+      .prepare('select * from language_cards order by created_at asc, rowid asc')
+      .all() as unknown as CardRow[];
+    const cards = rows.map((row) => this.rowToCard(row));
+    if (!needle) return cards;
+    return cards.filter(
+      (card) =>
+        card.lemma.toLowerCase().includes(needle) || card.meaning.toLowerCase().includes(needle),
+    );
+  }
+
+  /** 删除词卡；复习历史保留（用于统计），不生成可检索副本。 */
+  removeCard(id: string): void {
+    const row = this.getRow(id);
+    if (!row) throw new Error('没有找到这张词卡，可能已经被删除了。');
+    this.memory.connection.prepare('delete from language_cards where id = ?').run(row.id);
+  }
+
+  stats(now = new Date()): LanguageStats {
+    const todayStart = startOfTodayIso(now);
+    const iso = now.toISOString();
+    const due = this.memory.connection
+      .prepare("select count(*) as count from language_cards where state != 'new' and due_at <= ?")
+      .get(iso) as { count?: number };
+    const fresh = this.memory.connection
+      .prepare("select count(*) as count from language_cards where state = 'new'")
+      .get() as { count?: number };
+    const learned = this.memory.connection
+      .prepare('select count(*) as count from language_cards where reps > 0')
+      .get() as { count?: number };
+    const today = this.memory.connection
+      .prepare(
+        `select
+           sum(case when state_before != 'new' then 1 else 0 end) as reviewed,
+           sum(case when state_before = 'new' then 1 else 0 end) as fresh,
+           count(*) as total
+         from language_reviews where reviewed_at >= ?`,
+      )
+      .get(todayStart) as { reviewed?: number; fresh?: number; total?: number };
+    const recent = this.memory.connection
+      .prepare(
+        `select count(*) as total,
+                sum(case when rating >= 2 then 1 else 0 end) as ok
+         from language_reviews where reviewed_at >= ?`,
+      )
+      .get(new Date(now.getTime() - 30 * 86_400_000).toISOString()) as {
+      total?: number;
+      ok?: number;
+    };
+    const all = this.memory.connection
+      .prepare('select count(*) as total from language_reviews')
+      .get() as { total?: number };
+    const accuracy = Number(recent.total)
+      ? (Number(recent.ok) || 0) / Number(recent.total)
+      : 0;
+
+    return {
+      dueCount: Number(due.count) || 0,
+      newCount: Number(fresh.count) || 0,
+      learnedCount: Number(learned.count) || 0,
+      todayReviewed: Number(today.reviewed) || 0,
+      todayNew: Number(today.fresh) || 0,
+      accuracy: Math.round(accuracy * 100) / 100,
+      streakDays: this.streak(now),
+      totalReviews: Number(all.total) || 0,
+    };
+  }
+
+  private streak(now: Date): number {
+    const rows = this.memory.connection
+      .prepare('select reviewed_at from language_reviews order by reviewed_at desc limit 4000')
+      .all() as unknown as Array<{ reviewed_at: string }>;
+    if (!rows.length) return 0;
+    const days = new Set(rows.map((row) => localDateKey(row.reviewed_at)));
+    const cursor = new Date(now);
+    cursor.setHours(12, 0, 0, 0);
+    // 今天还没复习时，连续天数从昨天算，避免早上打开就断签。
+    const todayKey = localDateKey(cursor.toISOString());
+    if (!days.has(todayKey)) cursor.setDate(cursor.getDate() - 1);
+    let count = 0;
+    while (days.has(localDateKey(cursor.toISOString()))) {
+      count += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return count;
+  }
+
+  snapshot(now = new Date()): LanguageSnapshot {
+    const settings = this.settings();
+    this.seedDeck(settings.deck);
+    return {
+      settings,
+      decks: this.decks(),
+      stats: this.stats(now),
+      serverNow: now.toISOString(),
+    };
+  }
+
+  /** 只给聊天提示词用；没配置且没有词卡时不注入，避免每轮都说“词库是空的”。 */
+  summaryLines(now = new Date()): string[] {
+    const settings = this.settings();
+    if (!settings.configured && this.countCards() === 0) return [];
+    const stats = this.stats(now);
+    if (!stats.learnedCount && !stats.newCount) return ['英语词库还是空的。'];
+    const parts: string[] = [];
+    parts.push(stats.todayReviewed ? `今天复习了 ${stats.todayReviewed} 个词` : '今天还没复习');
+    if (stats.dueCount) parts.push(`还有 ${stats.dueCount} 个到期`);
+    if (stats.todayNew) parts.push(`新词 ${stats.todayNew} 个`);
+    if (stats.streakDays > 1) parts.push(`连续 ${stats.streakDays} 天`);
+    return [`英语：${parts.join('；')}。`];
+  }
+}
