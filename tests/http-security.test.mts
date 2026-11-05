@@ -466,6 +466,163 @@ test('行动账本：确认后才执行，取消不执行，重复确认拒绝',
   assert.equal(list.actions.length, 3);
 });
 
+test('行动账本：完成/改期任务与修改单次日程在确认后才写入', async () => {
+  async function post(pathname: string, body: unknown) {
+    return fetch(`http://127.0.0.1:${port}${pathname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const createdMove = (await (
+    await post('/api/schedule/create', { title: '测试改期', dueAt: '2026-11-20T02:00:00.000Z' })
+  ).json()) as { tasks: Array<{ id: string; title: string }> };
+  const moveTaskId = createdMove.tasks.find((task) => task.title === '测试改期')?.id ?? '';
+  assert.ok(moveTaskId);
+
+  const createdDone = (await (await post('/api/schedule/create', { title: '测试完成' })).json()) as {
+    tasks: Array<{ id: string; title: string }>;
+  };
+  const doneTaskId = createdDone.tasks.find((task) => task.title === '测试完成')?.id ?? '';
+  assert.ok(doneTaskId);
+
+  const createdEvent = (await (
+    await post('/api/calendar/create', {
+      title: '测试日程',
+      startAt: '2026-12-01T10:00:00+08:00',
+      endAt: '2026-12-01T11:00:00+08:00',
+    })
+  ).json()) as { id: string };
+  assert.ok(createdEvent.id);
+
+  const createdRecurring = (await (
+    await post('/api/calendar/create', {
+      title: '测试重复日程',
+      startAt: '2026-12-02T10:00:00+08:00',
+      endAt: '2026-12-02T11:00:00+08:00',
+      recurrence: 'weekly',
+    })
+  ).json()) as { id: string };
+  assert.ok(createdRecurring.id);
+
+  const db = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  const now = new Date().toISOString();
+  const insert = db.prepare(
+    `insert into action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)
+     values (?, ?, 'proposed', ?, ?, null, '', ?, ?)`,
+  );
+  insert.run(
+    'act-reschedule',
+    'reschedule_task',
+    '改期「测试改期」',
+    JSON.stringify({
+      taskId: moveTaskId,
+      title: '测试改期',
+      fromDueAt: '2026-11-20T02:00:00.000Z',
+      toDueAt: '2026-11-21T07:00:00.000Z',
+    }),
+    now,
+    now,
+  );
+  insert.run(
+    'act-done',
+    'complete_task',
+    '完成任务「测试完成」',
+    JSON.stringify({ taskId: doneTaskId, title: '测试完成', dueAt: null }),
+    now,
+    now,
+  );
+  insert.run(
+    'act-stale',
+    'reschedule_task',
+    '改期「测试完成」',
+    JSON.stringify({
+      taskId: doneTaskId,
+      title: '测试完成',
+      fromDueAt: null,
+      toDueAt: '2026-11-22T07:00:00.000Z',
+    }),
+    now,
+    now,
+  );
+  insert.run(
+    'act-event',
+    'update_calendar_event',
+    '修改日程「测试日程」',
+    JSON.stringify({
+      eventId: createdEvent.id,
+      title: '测试日程',
+      oldStartAt: '2026-12-01T02:00:00.000Z',
+      oldEndAt: '2026-12-01T03:00:00.000Z',
+      startAt: '2026-12-03T02:00:00.000Z',
+      endAt: '2026-12-03T03:00:00.000Z',
+      allDay: false,
+      newTitle: '测试日程（改）',
+    }),
+    now,
+    now,
+  );
+  insert.run(
+    'act-recurring',
+    'update_calendar_event',
+    '修改日程「测试重复日程」',
+    JSON.stringify({
+      eventId: createdRecurring.id,
+      title: '测试重复日程',
+      startAt: '2026-12-04T02:00:00.000Z',
+      endAt: '2026-12-04T03:00:00.000Z',
+      allDay: false,
+    }),
+    now,
+    now,
+  );
+  db.close();
+
+  const rescheduled = await post('/api/actions/confirm', { id: 'act-reschedule' });
+  assert.equal(rescheduled.status, 200);
+  const afterReschedule = (await (
+    await fetch(`http://127.0.0.1:${port}/api/schedule`)
+  ).json()) as { tasks: Array<{ id: string; dueAt: string | null }> };
+  assert.equal(
+    afterReschedule.tasks.find((task) => task.id === moveTaskId)?.dueAt,
+    '2026-11-21T07:00:00.000Z',
+  );
+
+  const completed = await post('/api/actions/confirm', { id: 'act-done' });
+  assert.equal(completed.status, 200);
+  const afterDone = (await (await fetch(`http://127.0.0.1:${port}/api/schedule`)).json()) as {
+    tasks: Array<{ id: string; status: string }>;
+  };
+  assert.equal(afterDone.tasks.find((task) => task.id === doneTaskId)?.status, 'done');
+
+  // 提议之后任务被完成：确认时必须失败，而不是悄悄改一条已完成任务。
+  const stale = await post('/api/actions/confirm', { id: 'act-stale' });
+  assert.equal(stale.status, 400);
+  const staleBody = (await stale.json()) as { action: { status: string; error: string } };
+  assert.equal(staleBody.action.status, 'failed');
+  assert.match(staleBody.action.error, /待办/);
+
+  const eventConfirmed = await post('/api/actions/confirm', { id: 'act-event' });
+  assert.equal(eventConfirmed.status, 200);
+  const calendar = (await (
+    await fetch(`http://127.0.0.1:${port}/api/calendar?start=2026-12-01&end=2026-12-05`)
+  ).json()) as { events: Array<{ title: string; startAt: string; endAt: string }> };
+  const updatedEvent = calendar.events.find((event) => event.title === '测试日程（改）');
+  assert.ok(updatedEvent);
+  assert.equal(updatedEvent.startAt, '2026-12-03T02:00:00.000Z');
+  assert.equal(updatedEvent.endAt, '2026-12-03T03:00:00.000Z');
+
+  // 执行前再查一次重复规则，避免用旧参数改坏整条系列。
+  const recurringConfirm = await post('/api/actions/confirm', { id: 'act-recurring' });
+  assert.equal(recurringConfirm.status, 400);
+  const recurringBody = (await recurringConfirm.json()) as {
+    action: { status: string; error: string };
+  };
+  assert.equal(recurringBody.action.status, 'failed');
+  assert.match(recurringBody.action.error, /重复日程/);
+});
+
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {
   // 先关掉演示模式，否则聊天走本地演示、不会检查真实预算。
   const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {

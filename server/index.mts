@@ -81,6 +81,7 @@ import {
   actionLedgerLine,
   chatToolDefinitions,
   normalizeToolCall,
+  type ActionContext,
 } from './actions.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import {
@@ -498,6 +499,21 @@ function actionSnapshot(limit = 20): ActionSnapshot {
   return { actions: actionStore.list(limit), serverNow: new Date().toISOString() };
 }
 
+/**
+ * 工具定位用的快照：任务包括已完成/已取消（用于区分“找不到”和“已经完成”），
+ * 日历取前后 90 天展开后的 occurrence。只读，不会拿去执行。
+ */
+function actionContext(): ActionContext {
+  const now = Date.now();
+  return {
+    tasks: scheduleStore.snapshot().tasks,
+    events: calendarStore.list(
+      new Date(now - 90 * 86400000).toISOString(),
+      new Date(now + 90 * 86400000).toISOString(),
+    ).events,
+  };
+}
+
 /** 只有用户点“确认”后才会调用这里；把账本里的参数落到真实模块。 */
 function executeAction(action: ActionRecord): {
   summary: string;
@@ -511,11 +527,69 @@ function executeAction(action: ActionRecord): {
       result: { id: task.id, title: task.title, dueAt: task.dueAt },
     };
   }
+  if (action.kind === 'complete_task') {
+    const taskId = String(action.payload.taskId ?? '');
+    const task = scheduleStore.get(taskId);
+    if (!task) throw new Error('找不到这条任务，可能已经被删掉了。');
+    if (task.status !== 'open') throw new Error('这条任务已经不是待办了，没有改动。');
+    const updated = scheduleStore.update({ id: taskId, status: 'done' });
+    return {
+      summary: `已完成任务「${updated.title}」。`,
+      result: { id: updated.id, title: updated.title, status: updated.status },
+    };
+  }
+  if (action.kind === 'reschedule_task') {
+    const taskId = String(action.payload.taskId ?? '');
+    const dueAt = String(action.payload.toDueAt ?? '');
+    if (!dueAt) throw new Error('这条改期行动没有新时间。');
+    const task = scheduleStore.get(taskId);
+    if (!task) throw new Error('找不到这条任务，可能已经被删掉了。');
+    if (task.status !== 'open') throw new Error('这条任务已经不是待办了，没有改动。');
+    const updated = scheduleStore.update({ id: taskId, dueAt });
+    const dueLabel = new Date(updated.dueAt ?? dueAt).toLocaleString('zh-CN', {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    return {
+      summary: `已把「${updated.title}」改到 ${dueLabel}。`,
+      result: { id: updated.id, title: updated.title, dueAt: updated.dueAt },
+    };
+  }
   if (action.kind === 'create_calendar_event') {
     const event = calendarStore.create(action.payload as unknown as CalendarEventInput);
     return {
       summary: `已创建日程「${event.title}」。`,
       result: { id: event.id, title: event.title, startAt: event.startAt },
+    };
+  }
+  if (action.kind === 'update_calendar_event') {
+    const eventId = String(action.payload.eventId ?? '');
+    const event = calendarStore.get(eventId);
+    if (!event) throw new Error('找不到这个日程，可能已经被删掉了。');
+    if (event.recurrence !== 'none') {
+      throw new Error('这是重复日程；第一版工具只改单次日程，请到日历里改。');
+    }
+    const newTitle = action.payload.newTitle;
+    const updated = calendarStore.update({
+      id: eventId,
+      title: newTitle === undefined ? event.title : String(newTitle),
+      startAt: String(action.payload.startAt ?? event.startAt),
+      endAt: String(action.payload.endAt ?? event.endAt),
+      notes: action.payload.notes === undefined ? event.notes : String(action.payload.notes),
+      allDay: event.allDay,
+      scope: 'all',
+    });
+    return {
+      summary: `已改好日程「${updated.title}」。`,
+      result: {
+        id: updated.id,
+        title: updated.title,
+        startAt: updated.startAt,
+        endAt: updated.endAt,
+      },
     };
   }
   if (action.kind === 'save_memory') {
@@ -1213,9 +1287,10 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
           tools,
           onToolCalls: (calls) => {
             if (controller.signal.aborted) return;
+            const context = actionContext();
             const actions: ActionRecord[] = [];
             for (const call of calls.slice(0, 3)) {
-              const normalized = normalizeToolCall(call.name, call.arguments, settings);
+              const normalized = normalizeToolCall(call.name, call.arguments, settings, context);
               actions.push(
                 normalized.ok
                   ? actionStore.propose(normalized.draft)

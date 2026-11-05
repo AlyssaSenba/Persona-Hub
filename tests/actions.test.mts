@@ -1,14 +1,65 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { LabSettings } from '../src/shared/types.ts';
+import type { CalendarEvent, LabSettings, ScheduleTask } from '../src/shared/types.ts';
 import {
   actionLedgerLine,
   chatToolDefinitions,
   normalizeToolCall,
+  type ActionContext,
 } from '../server/actions.ts';
 
 function settings(overrides: Partial<LabSettings> = {}): LabSettings {
   return { memoryEnabled: true, r18Enabled: false, ...overrides } as unknown as LabSettings;
+}
+
+function task(overrides: Partial<ScheduleTask> = {}): ScheduleTask {
+  return {
+    id: 'task-1',
+    title: '写周报',
+    notes: '',
+    dueAt: '2026-11-06T07:00:00.000Z',
+    durationMin: 30,
+    priority: 0,
+    tags: [],
+    status: 'open',
+    remind: true,
+    remindedAt: null,
+    source: 'manual',
+    createdAt: '2026-11-05T00:00:00.000Z',
+    updatedAt: '2026-11-05T00:00:00.000Z',
+    completedAt: null,
+    ...overrides,
+  };
+}
+
+function event(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
+  return {
+    id: 'event-1@2026-11-06T07:00:00.000Z',
+    masterId: 'event-1',
+    title: '看牙',
+    notes: '',
+    startAt: '2026-11-06T07:00:00.000Z',
+    endAt: '2026-11-06T08:00:00.000Z',
+    occurrenceStart: '2026-11-06T07:00:00.000Z',
+    occurrenceEnd: '2026-11-06T08:00:00.000Z',
+    allDay: false,
+    category: 'health',
+    status: 'planned',
+    important: false,
+    recurrence: 'none',
+    rrule: null,
+    recurrenceUntil: null,
+    remindStart: true,
+    remindBefore: 10,
+    source: 'manual',
+    createdAt: '2026-11-05T00:00:00.000Z',
+    updatedAt: '2026-11-05T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function context(tasks: ScheduleTask[] = [], events: CalendarEvent[] = []): ActionContext {
+  return { tasks, events };
 }
 
 test('create_task：标题必填，日期时间规范化，预览可读', () => {
@@ -38,6 +89,133 @@ test('create_task：标题必填，日期时间规范化，预览可读', () => 
   );
   assert.equal(badTime.ok, false);
   if (!badTime.ok) assert.match(badTime.error, /时间/);
+});
+
+test('complete_task：唯一匹配才提议，找不到/重名/已完成都进失败卡', () => {
+  const exact = normalizeToolCall(
+    'complete_task',
+    JSON.stringify({ title: '写周报' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(exact.ok, true);
+  if (!exact.ok) return;
+  assert.equal(exact.draft.kind, 'complete_task');
+  assert.equal(exact.draft.payload.taskId, 'task-1');
+  assert.match(exact.draft.preview, /完成任务「写周报」/);
+  assert.match(exact.draft.preview, /原定/);
+
+  // 用户口头只说“周报”，用包含关系匹配到唯一任务。
+  const shorthand = normalizeToolCall(
+    'complete_task',
+    JSON.stringify({ title: '周报' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(shorthand.ok, true);
+
+  const missing = normalizeToolCall(
+    'complete_task',
+    JSON.stringify({ title: '交水电费' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(missing.ok, false);
+  if (!missing.ok) {
+    assert.equal(missing.kind, 'complete_task');
+    assert.match(missing.error, /没找到/);
+  }
+
+  const many = normalizeToolCall(
+    'complete_task',
+    JSON.stringify({ title: '周报' }),
+    settings(),
+    context([task(), task({ id: 'task-2' })]),
+  );
+  assert.equal(many.ok, false);
+  if (!many.ok) assert.match(many.error, /好几件/);
+
+  // 旧的同名任务已完成的，不要把它算成重名。
+  const mixed = normalizeToolCall(
+    'complete_task',
+    JSON.stringify({ title: '写周报' }),
+    settings(),
+    context([task(), task({ id: 'task-old', status: 'done' })]),
+  );
+  assert.equal(mixed.ok, true);
+  if (mixed.ok) assert.equal(mixed.draft.payload.taskId, 'task-1');
+
+  const done = normalizeToolCall(
+    'complete_task',
+    JSON.stringify({ title: '写周报' }),
+    settings(),
+    context([task({ status: 'done' })]),
+  );
+  assert.equal(done.ok, false);
+  if (!done.ok) assert.match(done.error, /已经完成/);
+
+  // 没有快照时不能凭空猜是哪条任务。
+  const noContext = normalizeToolCall('complete_task', JSON.stringify({ title: '写周报' }), settings());
+  assert.equal(noContext.ok, false);
+});
+
+test('reschedule_task：只改到期时间，预览是旧值 → 新值', () => {
+  const ok = normalizeToolCall(
+    'reschedule_task',
+    JSON.stringify({ title: '周报', dueAt: '2026-11-07T15:00:00+08:00' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(ok.ok, true);
+  if (!ok.ok) return;
+  assert.equal(ok.draft.kind, 'reschedule_task');
+  const payload = ok.draft.payload as { taskId: string; fromDueAt: string; toDueAt: string };
+  assert.equal(payload.taskId, 'task-1');
+  assert.equal(payload.fromDueAt, '2026-11-06T07:00:00.000Z');
+  assert.equal(payload.toDueAt, '2026-11-07T07:00:00.000Z');
+  assert.match(ok.draft.preview, /→/);
+  assert.match(ok.draft.preview, /周报/);
+
+  const noTime = normalizeToolCall(
+    'reschedule_task',
+    JSON.stringify({ title: '周报' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(noTime.ok, false);
+  if (!noTime.ok) assert.match(noTime.error, /新时间/);
+
+  const invalid = normalizeToolCall(
+    'reschedule_task',
+    JSON.stringify({ title: '周报', dueAt: '下周某天' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(invalid.ok, false);
+
+  const same = normalizeToolCall(
+    'reschedule_task',
+    JSON.stringify({ title: '周报', dueAt: '2026-11-06T15:00:00+08:00' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(same.ok, false);
+  if (!same.ok) assert.match(same.error, /一样/);
+
+  // 只给日期时按本地 09:00 处理，和 create_task 一致。
+  const dateOnlyTask = normalizeToolCall(
+    'reschedule_task',
+    JSON.stringify({ title: '周报', dueAt: '2026-11-08' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(dateOnlyTask.ok, true);
+  if (dateOnlyTask.ok) {
+    assert.equal(
+      dateOnlyTask.draft.payload.toDueAt,
+      new Date('2026-11-08T09:00:00').toISOString(),
+    );
+  }
 });
 
 test('create_calendar_event：全天/定时分开处理，缺开始时间拒绝', () => {
@@ -75,6 +253,119 @@ test('create_calendar_event：全天/定时分开处理，缺开始时间拒绝'
   const missing = normalizeToolCall('create_calendar_event', JSON.stringify({ title: '看牙' }), settings());
   assert.equal(missing.ok, false);
   if (!missing.ok) assert.match(missing.error, /开始时间/);
+});
+
+test('update_calendar_event：改单次日程保留时长，重复日程拒绝', () => {
+  const moved = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', startAt: '2026-11-07T16:00:00+08:00' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(moved.ok, true);
+  if (!moved.ok) return;
+  assert.equal(moved.draft.kind, 'update_calendar_event');
+  const payload = moved.draft.payload as {
+    eventId: string;
+    startAt: string;
+    endAt: string;
+    oldStartAt: string;
+  };
+  assert.equal(payload.eventId, 'event-1');
+  assert.equal(payload.oldStartAt, '2026-11-06T07:00:00.000Z');
+  assert.equal(payload.startAt, '2026-11-07T08:00:00.000Z');
+  // 只改开始时间时保持原来的 1 小时。
+  assert.equal(payload.endAt, '2026-11-07T09:00:00.000Z');
+  assert.match(moved.draft.preview, /看牙/);
+  assert.match(moved.draft.preview, /→/);
+
+  const renamed = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', newTitle: '复诊' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(renamed.ok, true);
+  if (renamed.ok) {
+    assert.equal(renamed.draft.payload.newTitle, '复诊');
+    assert.match(renamed.draft.preview, /复诊/);
+  }
+
+  const recurring = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', startAt: '2026-11-07T16:00:00+08:00' }),
+    settings(),
+    context([], [event({ recurrence: 'weekly' })]),
+  );
+  assert.equal(recurring.ok, false);
+  if (!recurring.ok) assert.match(recurring.error, /重复日程/);
+
+  const nothing = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(nothing.ok, false);
+  if (!nothing.ok) assert.match(nothing.error, /没有要改/);
+
+  const missing = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '复诊', startAt: '2026-11-07T16:00:00+08:00' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.match(missing.error, /没找到/);
+
+  // 定时日程不能只给日期，避免悄悄落到 00:00 或 09:00。
+  const dateOnly = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', startAt: '2026-11-07' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(dateOnly.ok, false);
+
+  // 改成同名/原时间等于没改，不生成空确认卡。
+  const sameTitle = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', newTitle: '看牙' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(sameTitle.ok, false);
+  if (!sameTitle.ok) assert.match(sameTitle.error, /没有要改/);
+
+  const sameStart = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', startAt: '2026-11-06T15:00:00+08:00' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(sameStart.ok, false);
+  if (!sameStart.ok) assert.match(sameStart.error, /没有要改/);
+});
+
+test('update_calendar_event：全天日程用日期字符串并保留天数', () => {
+  const allDay = event({
+    allDay: true,
+    startAt: '2026-11-06',
+    endAt: '2026-11-07',
+    occurrenceStart: '2026-11-06',
+    occurrenceEnd: '2026-11-07',
+  });
+  const moved = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', startAt: '2026-12-24' }),
+    settings(),
+    context([], [allDay]),
+  );
+  assert.equal(moved.ok, true);
+  if (!moved.ok) return;
+  assert.equal(moved.draft.payload.startAt, '2026-12-24');
+  assert.equal(moved.draft.payload.endAt, '2026-12-25');
+  assert.match(moved.draft.preview, /全天/);
 });
 
 test('save_memory：记忆关闭/R18 关闭/敏感内容分别处理', () => {
@@ -128,6 +419,9 @@ test('未知工具/非法 JSON 记录为失败而不是执行', () => {
     assert.equal(broken.kind, 'create_task');
     assert.match(broken.error, /JSON/);
   }
+  const brokenKnown = normalizeToolCall('complete_task', '{"title":', settings());
+  assert.equal(brokenKnown.ok, false);
+  if (!brokenKnown.ok) assert.equal(brokenKnown.kind, 'complete_task');
 });
 
 test('工具定义：记忆关闭时不提供 save_memory；账本行不回声记忆正文', () => {
@@ -137,11 +431,24 @@ test('工具定义：记忆关闭时不提供 save_memory；账本行不回声�
   }>;
   assert.deepEqual(
     withMemory.map((tool) => tool.function?.name),
-    ['create_task', 'create_calendar_event', 'save_memory'],
+    [
+      'create_task',
+      'complete_task',
+      'reschedule_task',
+      'create_calendar_event',
+      'update_calendar_event',
+      'save_memory',
+    ],
   );
   assert.deepEqual(
     withoutMemory.map((tool) => tool.function?.name),
-    ['create_task', 'create_calendar_event'],
+    [
+      'create_task',
+      'complete_task',
+      'reschedule_task',
+      'create_calendar_event',
+      'update_calendar_event',
+    ],
   );
 
   const line = actionLedgerLine({
@@ -152,4 +459,13 @@ test('工具定义：记忆关闭时不提供 save_memory；账本行不回声�
   });
   assert.doesNotMatch(line, /草莓/);
   assert.match(line, /记忆/);
+
+  const doneLine = actionLedgerLine({
+    kind: 'complete_task',
+    preview: '完成任务「写周报」',
+    createdAt: '2026-11-05T08:00:00.000Z',
+    payload: {},
+  });
+  assert.match(doneLine, /完成任务「写周报」/);
+  assert.match(doneLine, /已确认/);
 });

@@ -15,7 +15,15 @@ interface ActionRow {
   updated_at: string;
 }
 
-const KINDS: ActionKind[] = ['create_task', 'create_calendar_event', 'save_memory', 'unknown'];
+const KINDS: ActionKind[] = [
+  'create_task',
+  'complete_task',
+  'reschedule_task',
+  'create_calendar_event',
+  'update_calendar_event',
+  'save_memory',
+  'unknown',
+];
 const STATUSES: ActionStatus[] = ['proposed', 'confirmed', 'cancelled', 'failed'];
 
 function parseJson(value: string | null): Record<string, unknown> | null {
