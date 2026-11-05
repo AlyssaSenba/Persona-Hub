@@ -775,7 +775,7 @@
 ## D098 复习往期按“组”组织：第一组/第二组，按当时发词批量分组
 
 - 状态：accepted（2026-11-06）
-- 决定：`language_cards` 增加 `group_no`；发新词时把这一批写成同一个组（默认大小 = `dailyNew`），`due` 模式先续完最近一组没学完的，`extra` 新开一组。新增 `GET /api/language/groups` 返回当前词表的组列表（`number/label/total/learned/due`），标签用中文数字“第一组/第二组…”；`GET /api/language/queue?mode=review&group=N` 取整组（包括组里还没学的新词），点击组即可整组复习。UI 顶部“复习往期”打开组列表，卡片左上角显示“第一组”；旧库启动时把已学过的词按首次复习时间、每 `dailyNew` 个补成组。
+- 决定：`language_cards` 增加 `group_no`；发新词时把这一批写成同一个组（默认大小 = `dailyNew`），`due` 模式先续完最近一组没学完的，`extra` 新开一组。新增 `GET /api/language/groups` 返回当前词表的组列表（`number/label/total/learned/due`），标签用中文数字“第一组/第二组…”；`GET /api/language/queue?mode=review&group=N` 取整组（包括组里还没学的新词），点击组即可整组复习。UI 顶部“复习往期”打开组列表，卡片左上角显示“第一组 · 新词/复习”；旧库启动时把已学过的词按首次复习时间、每 `dailyNew` 个补成组。
 - 理由：用户要按“当时 8 个单词一组”复习，并参考雅思哥用第一组/第二组区分；只按时间随机复习无法回答“这组背完没有”。把组在发词时写死，能保证一组就是当时拿到的那批，部分学习也能从组列表续上。组号按词表独立，切词表不会串组。
 - 后果：发新词的 GET 会写 `group_no`（只写这一批新词）；组的实际大小取决于发词时的 `dailyNew`，之后改设置不会重排旧组；删卡会让组变小（组号保留）；`review&group=N` 包含新词，复习时会先学掉组里没学的部分；组列表按组号升序，不做“按日期/正确率排序”。`npm test` 116 条（+1 组分发/续组用例，迁移测试补 `group_no` 断言，HTTP 补 groups 与按组复习）。
 
