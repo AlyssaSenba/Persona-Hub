@@ -1131,6 +1131,25 @@ button.small {
   background: transparent;
 }
 
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 日历右侧栏自身滚动：把滑轨上下缩进，避免滑块顶到圆角边框外面。 */
+.calendar-panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+.calendar-panel::-webkit-scrollbar-track {
+  margin: 14px 0;
+  background: transparent;
+}
+
+.calendar-panel::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
 @media (max-width: 980px) {
   .sidebar {
     flex-basis: 220px;
@@ -2244,6 +2263,8 @@ button.small {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: color-mix(in srgb, var(--panel) 84%, transparent);
+  /* 滚动条属于元素自身，border-radius 不会裁它；clip-path 才能把上下两端收回圆角内。 */
+  clip-path: inset(0 round 16px);
 }
 
 .calendar-panel-head {
@@ -2563,11 +2584,23 @@ button.small {
 .calendar-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 .calendar-form-grid .field {
   margin-top: 0;
+  min-width: 0;
+}
+
+/* 原生 date/datetime-local 有最小内在宽度；不压住 min-width 会顶出 1fr 轨道，
+   两个日期框在窄侧栏里看起来像叠在一起。 */
+.calendar-form-grid .field input,
+.calendar-form-grid .field select {
+  min-width: 0;
+}
+
+.calendar-editor textarea {
+  resize: none;
 }
 
 .calendar-form-actions {
