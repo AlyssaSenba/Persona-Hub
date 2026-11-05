@@ -19,7 +19,7 @@
   - 真实 Tauri 气泡 E2E 脚本 `scripts/e2e-bubble.ps1` 已有，但本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`，**尚未跑通**；不能算已验证。
   - 原生下拉弹层和专注卡换主题后的实际 Tauri 窗口效果，headless 只能验证 DOM/计算样式，**桌面版仍需点开确认**；下拉若仍被系统弹层覆盖，下一步换自定义组件。
   - 日历拖拽的真实鼠标手势在 headless 下没触发，只验证了事件带 draggable/resizable 和服务端 scope。
-  - 本地 `main` 领先 `origin/main` 125 个提交，未 push；`初步要求.txt` 已由用户确认后单独提交为需求文档更新，工作区当前干净。
+  - 本地 `main` 领先 `origin/main` 100+ 个提交（含本轮工具集扩展与需求文档补录），未 push；`初步要求.txt` 已由用户确认后单独提交，工作区当前干净。
   - 行动账本在 `memory.sqlite` 的 `action_log`（最多 200 条）；导出 JSON `version=4` 含 `actions`；删 `memory.sqlite` 会同时丢记忆索引、经期历史、随记、日历例外和账本。
   - 工具动作必须用户确认；不要新增自动执行路径，也不要为了“顺手”加删除工具。`save_memory` 仍受记忆开关和 R18 限制，敏感卡片按 `addCard` 规则进 candidate。
   - 工具按标题定位只做“完全匹配 → 包含匹配”的唯一命中；同名多条时让用户补时间，不会自己挑。改/完成已有条目只在确认时重查状态，不在提议时锁定版本。
@@ -490,7 +490,7 @@
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-05 22:29 重打，39,803,102 字节 ≈ 39.8MB，44 项，含专注卡跟随主题、下拉菜单、日历二期/表单布局、首次引导、随记、经期历史/中位数预测、用量预算、看门狗；解压后运行 `persona-hub.exe`，数据仍用 `data\`）；网络恢复后可再跑 `npm run tauri build` 生成 NSIS 安装包。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
-- **Git**：本地 `main` 领先 `origin/main` **125 个提交**（2026-11-05 工具集扩展 + 需求文档补录后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
+- **Git**：本地 `main` 领先 `origin/main` **100+ 个提交**（2026-11-05 工具集扩展 + 需求文档补录后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注、日程、日历三个真实模块；demo 按钮只用于验证契约。
