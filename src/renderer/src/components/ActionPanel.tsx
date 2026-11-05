@@ -1,0 +1,100 @@
+import type { ActionRecord } from '@shared/types';
+
+interface Props {
+  actions: ActionRecord[];
+  busyId: string | null;
+  onConfirm: (id: string) => void;
+  onCancel: (id: string) => void;
+}
+
+const KIND_LABEL: Record<ActionRecord['kind'], string> = {
+  create_task: '创建任务',
+  create_calendar_event: '创建日程',
+  save_memory: '记住这件事',
+  unknown: '未识别的操作',
+};
+
+const STATUS_LABEL: Record<ActionRecord['status'], string> = {
+  proposed: '待确认',
+  confirmed: '已执行',
+  cancelled: '已取消',
+  failed: '没有执行',
+};
+
+function timeLabel(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+/**
+ * 聊天上方的行动卡：AI 只能用工具“提议”，用户点确认后才执行。
+ * 最近行动是账本的可见部分，证明 AI 做过什么。
+ */
+export function ActionPanel({ actions, busyId, onConfirm, onCancel }: Props) {
+  const pending = actions.filter((action) => action.status === 'proposed');
+  const recent = actions.filter((action) => action.status !== 'proposed').slice(0, 3);
+  if (!pending.length && !recent.length) return null;
+
+  return (
+    <div className="action-panel">
+      {pending.length ? (
+        <div className="action-pending">
+          <div className="action-panel-title">等你确认</div>
+          {pending.map((action) => {
+            const busy = busyId === action.id;
+            return (
+              <div className={`action-card ${action.status}`} key={action.id}>
+                <div className="action-card-head">
+                  <span className="action-kind">{KIND_LABEL[action.kind]}</span>
+                  <span className="muted">{timeLabel(action.createdAt)}</span>
+                </div>
+                <p className="action-preview">{action.preview}</p>
+                {action.error ? <p className="action-error">{action.error}</p> : null}
+                <div className="action-buttons">
+                  <button
+                    type="button"
+                    className="primary small"
+                    onClick={() => onConfirm(action.id)}
+                    disabled={busy}
+                  >
+                    {busy ? '处理中…' : '确认'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => onCancel(action.id)}
+                    disabled={busy}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {recent.length ? (
+        <details className="action-recent">
+          <summary>最近行动（{recent.length}）</summary>
+          <ul>
+            {recent.map((action) => (
+              <li key={action.id} className={`action-recent-row is-${action.status}`}>
+                <span className="action-recent-status">{STATUS_LABEL[action.status]}</span>
+                <span className="action-recent-text">{action.preview}</span>
+                <span className="muted">{timeLabel(action.updatedAt || action.createdAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+}

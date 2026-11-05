@@ -67,6 +67,9 @@
 | POST | `/api/notes/update` | `updateNote` | `NoteUpdateInput` | `NoteSnapshot` |
 | POST | `/api/notes/delete` | `deleteNote` | `{ id }` | `NoteSnapshot` |
 | POST | `/api/onboarding/reset` | `resetOnboarding` | — | `PublicSettings`（只把 `onboardingVersion` 设回 0） |
+| GET | `/api/actions?limit=` | `getActions` | — | `ActionSnapshot`（行动账本） |
+| POST | `/api/actions/confirm` | `confirmAction` | `{ id }` | `ActionConfirmResult`（确认后才执行） |
+| POST | `/api/actions/cancel` | `cancelAction` | `{ id }` | `ActionSnapshot` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（默认最近 20 条，`?limit=1..100`） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -170,7 +173,21 @@ interface ChatHistoryResponse { messages: ChatMessage[] }
 type ChatEvent =
   | { requestId: string; type: 'chunk'; text: string }
   | { requestId: string; type: 'done' }
-  | { requestId: string; type: 'error'; error: string };
+  | { requestId: string; type: 'error'; error: string }
+  | { requestId: string; type: 'tool_proposal'; actions: ActionRecord[] };
+
+type ActionKind = 'create_task' | 'create_calendar_event' | 'save_memory' | 'unknown';
+type ActionStatus = 'proposed' | 'confirmed' | 'cancelled' | 'failed';
+interface ActionRecord {
+  id: string; kind: ActionKind; status: ActionStatus;
+  preview: string;                      // 给用户看的预览
+  payload: Record<string, unknown>;     // 规范化后的工具参数，只由服务端执行
+  result: Record<string, unknown> | null;
+  error: string;
+  createdAt: string; updatedAt: string;
+}
+interface ActionSnapshot { actions: ActionRecord[]; serverNow: string }
+interface ActionConfirmResult { action: ActionRecord; message: string }
 
 interface PersonaPatchProposal { title: string; summary: string; rules: string[]; examples: string[] }
 interface PersonaPatch extends PersonaPatchProposal {
@@ -509,7 +526,7 @@ interface NoteSnapshot {
 ### A8.1 备份 / 导出
 
 - `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache**。返回 `{ path, createdAt, files }`。
-- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=3`）；返回 `{ path, createdAt, bytes }`。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=4`）；返回 `{ path, createdAt, bytes }`。
 - `POST /api/open-data`：Windows `explorer.exe`，Linux `xdg-open`，macOS `open`；返回 `{ ok: true }`。
 - 备份/导出都是本地文件，不经过网络；恢复没有自动按钮，需退出 app 后手工放回。
 
@@ -572,7 +589,7 @@ interface NoteSnapshot {
 - 预测：`cycleStats` 取相邻开始日间隔（15–60 天，最多最近 6 个）和经期长度（有结束日的记录，最多最近 6 个）的中位数；周期间隔不足 2 个（少于 3 次记录）时回退 `periodCycleDays`，并在 `predictionSource` 里标 `settings`。`cycleState` 从最后一次记录按中位数逐周期推进到不早于今天。
 - 日历：每条历史记录生成只读“经期”事件（结束日缺失时按中位数显示）；从 `state.nextStart` 往后生成“预计经期”，与历史窗口重叠的预计自动跳过。`source: "cycle"`，不写 `calendar_events`。
 - 提醒与提示词：`scheduler.ts` 用同一份中位数预测，预计前 2 天 + 经期每天一条（8:00–22:00，按 key 每日去重）；提示词只注入一句摘要（共记录 N 次 / 最近 M 次中位数 / 预计下次 / 今天第几天）+ 边界（不诊断、不推荐药物、不作为避孕依据）。不建记忆卡。
-- 导出：`GET /api/export` 的 JSON `version=3`，含 `cycle: CycleSnapshot` 与 `notes: NoteSnapshot`；备份靠复制 `memory.sqlite`。
+- 导出：`GET /api/export` 的 JSON `version=4`，含 `cycle: CycleSnapshot`、`notes: NoteSnapshot` 与 `actions: ActionSnapshot`；备份靠复制 `memory.sqlite`。
 
 ## A11.2 随记接口
 
@@ -582,7 +599,7 @@ interface NoteSnapshot {
 - `POST /api/notes/update`：`id` 必填；可改 `text` / `visible`；改正文会重新判断敏感；返回最新 `NoteSnapshot`。
 - `POST /api/notes/delete`：硬删除，不保留软删除副本、索引或记忆卡片。
 - 注入：只从 `visible=1` 里按查询词面相关性挑最多 3 条（用户问“随记/日记/笔记”时给最近 3 条），放进【随记（用户允许你看见的，只在相关时用）】；没有相关性就不注入。`sensitive=1` 的行会标“不要主动提”。
-- 导出：`GET /api/export` 的 `version=3` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）。
+- 导出：`GET /api/export` 的 `version=4` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）与 `actions`。
 
 ## A11.3 首次引导状态
 
@@ -591,6 +608,17 @@ interface NoteSnapshot {
 - `POST /api/onboarding/reset`：只把 `onboardingVersion` 设回 0，不删聊天/记忆/Key/日历；返回 `PublicSettings`。前端不会当场弹，必须下一次启动（重新加载）才显示。
 - 完成/跳过：走 `POST /api/settings`，把填好的字段和 `onboardingVersion=1` 一起保存。
 - 迁移：没有该字段的旧 settings 视为已完成（1）；空 settings（全新安装/临时目录）为 0。
+
+## A11.4 工具调用与行动账本
+
+- 工具：`create_task`、`create_calendar_event`、`save_memory`（记忆关闭时不提供）。`/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 发出；模型只生成提议，不会写数据。
+- SSE：`/api/chat` 的 `ChatEvent` 新增 `{ type: 'tool_proposal', actions: ActionRecord[] }`；正文流结束后、`done` 之前发送。
+- `GET /api/actions?limit=1..100` → `ActionSnapshot`：`action_log` 里的提议/确认/取消/失败记录，最新在前；前端“最近行动”只显示最近 3 条。
+- `POST /api/actions/confirm`：`id` 必须存在且 `status=proposed`；按 kind 执行 `ScheduleStore.create` / `CalendarStore.create` / `MemoryStore.addCard`，成功写 `confirmed` + `result`，失败写 `failed` + `error`；重复确认/取消返回 400。返回 `{ action, message }`。
+- `POST /api/actions/cancel`：只把 `proposed` 改成 `cancelled`，不执行；返回最新 `ActionSnapshot`。
+- 参数规范化：任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；`save_memory` 检查 `memoryEnabled`、R18 与敏感内容；非法 JSON/未知工具写 `failed` 记录，不执行。
+- 账本上限 200 条；提示词只注入最近 5 条 `confirmed`（`save_memory` 只写“保存了一条记忆”，不回声正文）。
+- 导出：`version=4` 含 `actions`。
 
 ---
 

@@ -5,6 +5,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import type {
+  ActionRecord,
   ChatMessage,
   FeedbackSignal,
   LabSettings,
@@ -22,6 +23,7 @@ import { FocusRoom } from './components/FocusRoom';
 import { CalendarRoom } from './components/CalendarRoom';
 import { NotesRoom } from './components/NotesRoom';
 import { OnboardingWizard } from './components/OnboardingWizard';
+import { ActionPanel } from './components/ActionPanel';
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
 type View = 'chat' | 'focus' | 'schedule' | 'notes';
@@ -78,6 +80,14 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMes
   return [...map.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+function mergeActions(current: ActionRecord[], incoming: ActionRecord[]): ActionRecord[] {
+  const map = new Map(current.map((action) => [action.id, action]));
+  for (const action of incoming) map.set(action.id, action);
+  return [...map.values()]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 30);
+}
+
 function proactiveMessages(current: ChatMessage[], items: ProactiveMessage[]): ChatMessage[] {
   if (!items.length) return current;
   const additions = items.map((item) => ({
@@ -116,6 +126,8 @@ export default function App() {
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [samples, setSamples] = useState('今天好累。\n你哄哄我。\n你根本不在乎我。');
   const [busy, setBusy] = useState<'propose' | 'preview' | ''>('');
+  const [actions, setActions] = useState<ActionRecord[]>([]);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
@@ -136,7 +148,8 @@ export default function App() {
   const requestRef = useRef<string | null>(null);
   const assistantRef = useRef<string | null>(null);
   const lastMemoryCountRef = useRef(0);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const chatRef = useRef<HTMLElement | null>(null);
+  const actionRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const historyRetryTimer = useRef<number | null>(null);
   const onboardingDecided = useRef(false);
@@ -218,6 +231,21 @@ export default function App() {
   }, [settings]);
 
   useEffect(() => {
+    let mounted = true;
+    window.lab
+      .getActions(10)
+      .then((snapshot) => {
+        if (mounted) setActions(snapshot.actions);
+      })
+      .catch(() => {
+        // 账本读取失败不影响聊天。
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = window.lab.onChatEvent((event) => {
       if (event.requestId !== requestRef.current) return;
       if (event.type === 'chunk') {
@@ -229,7 +257,27 @@ export default function App() {
           ),
         );
       }
+      if (event.type === 'tool_proposal') {
+        setActions((current) => mergeActions(current, event.actions));
+        // 只有工具调用、没有正文时，不要留下一个空的“…”气泡。
+        const assistantId = assistantRef.current;
+        if (assistantId) {
+          setMessages((previous) =>
+            previous.filter(
+              (message) => !(message.id === assistantId && !message.content.trim()),
+            ),
+          );
+        }
+      }
       if (event.type === 'done') {
+        const assistantId = assistantRef.current;
+        if (assistantId) {
+          setMessages((previous) =>
+            previous.filter(
+              (message) => !(message.id === assistantId && !message.content.trim()),
+            ),
+          );
+        }
         setStreaming(false);
         requestRef.current = null;
         assistantRef.current = null;
@@ -347,9 +395,26 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [messages, streaming, ready, settings?.memoryEnabled]);
 
+  const pendingActionCount = actions.filter((action) => action.status === 'proposed').length;
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, streaming]);
+    // 有待确认的行动时，优先把确认卡滚进视野，不要滚到对话最底部。
+    if (pendingActionCount > 0) return;
+    const chat = chatRef.current;
+    if (!chat) return;
+    chat.scrollTo({ top: chat.scrollHeight, behavior: 'smooth' });
+  }, [messages, streaming, pendingActionCount]);
+
+  useEffect(() => {
+    if (!pendingActionCount) return;
+    const chat = chatRef.current;
+    const anchor = actionRef.current;
+    if (!chat || !anchor) return;
+    // 只滚聊天容器，不用 scrollIntoView，避免把整页/顶栏一起滚走。
+    const top =
+      anchor.getBoundingClientRect().top - chat.getBoundingClientRect().top + chat.scrollTop - 8;
+    chat.scrollTop = Math.max(0, top);
+  }, [pendingActionCount]);
 
   useEffect(() => {
     if (!notice) return;
@@ -759,6 +824,38 @@ export default function App() {
     await finishOnboarding({});
   }
 
+  async function confirmAction(id: string): Promise<void> {
+    setActionBusy(id);
+    try {
+      const result = await window.lab.confirmAction(id);
+      setActions((current) => mergeActions(current, [result.action]));
+      setNotice(result.message);
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : String(reason));
+      try {
+        const snapshot = await window.lab.getActions(10);
+        setActions(snapshot.actions);
+      } catch {
+        // 刷新账本失败就保留现有状态。
+      }
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
+  async function cancelAction(id: string): Promise<void> {
+    setActionBusy(id);
+    try {
+      const snapshot = await window.lab.cancelAction(id);
+      setActions(snapshot.actions);
+      setNotice('这次行动已取消。');
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
   async function clearKey(): Promise<void> {
     setSaving(true);
     try {
@@ -1001,7 +1098,7 @@ export default function App() {
 
         {view === 'chat' ? (
           <>
-        <section className="chat" aria-live="polite">
+        <section className="chat" aria-live="polite" ref={chatRef}>
           {messages.length === 0 ? (
             <div className="empty">
               <div className="empty-title">先聊一句</div>
@@ -1123,7 +1220,14 @@ export default function App() {
               </div>
             ))
           )}
-          <div ref={bottomRef} />
+          <div className="action-anchor" ref={actionRef}>
+            <ActionPanel
+              actions={actions}
+              busyId={actionBusy}
+              onConfirm={(id) => void confirmAction(id)}
+              onCancel={(id) => void cancelAction(id)}
+            />
+          </div>
         </section>
 
         <footer className="composer">

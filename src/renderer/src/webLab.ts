@@ -1,5 +1,7 @@
 import type {
   AppPreferences,
+  ActionConfirmResult,
+  ActionSnapshot,
   CalendarCategory,
   CalendarEvent,
   CalendarEventInput,
@@ -430,6 +432,17 @@ export function createWebLab(): LabApi {
       request<PublicSettings>('/api/onboarding/reset', {
         method: 'POST',
         body: '{}',
+      }),
+    getActions: (limit = 20) => request<ActionSnapshot>(`/api/actions?limit=${limit}`),
+    confirmAction: (id: string) =>
+      request<ActionConfirmResult>('/api/actions/confirm', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    cancelAction: (id: string) =>
+      request<ActionSnapshot>('/api/actions/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
       }),
   };
 }

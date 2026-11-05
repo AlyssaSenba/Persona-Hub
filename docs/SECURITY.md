@@ -229,9 +229,10 @@
 - 模块记忆：模块只通过 `MemoryClient` 访问；`memory_events` 只存事件元数据/摘要，不存咨询原文；`contextPack` 默认只读 global core/profile + 本房间，跨房间只给聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。事件 90 天清理。
 - R18/敏感写入：R18 关闭时，整理接口剔除含露骨性内容的最近消息，`looksSexual()` 兜底丢弃性卡片；非露骨亲密用 `looksIntimate()` 标 `sensitive`。`sensitive/private/r18` 一律 `sharePolicy=private`，普通检索只有 `sensitivity='normal' AND r18=0` 才会命中。
 - 专注/日程/日历：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log` 在 `memory.sqlite`，本地明文、不加密、gitignore；任务/日程标题、备注、地点会截断并压平空白后进入聊天提示词的【今天的状态】。当前只有本机手动输入，仍按“半可信”处理；以后做文件/图片/CSV 导入时必须先预览确认、把外部文本当不可信内容，不能直接拼进 system prompt。提醒只在应用/sidecar 运行时发出，不写系统通知历史；日历目前没有私密锁。
-- 随记：正文存在 `memory.sqlite` 的 `notes` 表，本地明文、不单独加密；`visible=0` 的随记不生成记忆卡片、不写 FTS/outbox，聊天提示词只读 `visible=1` 且按词面相关性最多注入 3 条；删除是硬删除。健康/心理/家庭/亲密内容自动标 `sensitive`，即使可见也不主动提。导出 JSON（version=3）会包含全部随记（本地文件，含隐藏项），备份包含 `memory.sqlite`；共用系统账户时，能读数据目录的人仍能看到。
+- 工具调用/行动账本：AI 只能通过 `create_task` / `create_calendar_event` / `save_memory` 提议，**不会自动执行**；确认卡由本机用户点击，确认前不写任务/日程/记忆。参数由服务端重新校验（标题/时间/长度/记忆开关/R18），非法参数只记 `failed`，不执行。`action_log` 只存预览、规范化参数、结果/错误，不存聊天原文；导出 JSON `version=4` 含账本。提示词注入的账本摘要只来自已确认记录，`save_memory` 不回声正文。若模型被外部内容诱导生成恶意工具参数，用户仍会在确认卡看到预览并必须手动确认；不要在没有确认的情况下新增自动执行路径。
+- 随记：正文存在 `memory.sqlite` 的 `notes` 表，本地明文、不单独加密；`visible=0` 的随记不生成记忆卡片、不写 FTS/outbox，聊天提示词只读 `visible=1` 且按词面相关性最多注入 3 条；删除是硬删除。健康/心理/家庭/亲密内容自动标 `sensitive`，即使可见也不主动提。导出 JSON（version=4）会包含全部随记（本地文件，含隐藏项），备份包含 `memory.sqlite`；共用系统账户时，能读数据目录的人仍能看到。
 - 首次引导：`onboardingVersion` 存在 `config/web-settings.json`，只记录 0/1 完成状态；设置里的重置只改这一个字段，不删聊天/记忆/Key/日历，且下一次启动才生效。开发预览 `?onboarding=1` / `?onboarding=preview` 不写任何设置；`PERSONA_ONBOARDING=force` 只影响启动显示。引导里的姓名/关系/关于你沿用普通设置字段，不含敏感数据，本地明文。
-- 经期：历次记录（开始日/结束日/备注）存在 `memory.sqlite` 的 `cycle_periods`，旧的“最近一次开始日”等设置仍在 `config/web-settings.json`；本地明文、不单独加密（用户 2026-11-04 明确选择）。启用时摘要进 system prompt（共记录几次、中位数、预计下次、今天第几天），男性隐藏、其他默认关；可单条删除或清空。主动提醒/关心走 `proactive.json` 和气泡，只在 8:00–22:00 发；不做诊断、不推荐药物、不作为避孕依据。共用系统账户时，能读数据目录的人仍能看到这些字段；导出 JSON（version=3）含 `cycle`，备份包含 `memory.sqlite`。
+- 经期：历次记录（开始日/结束日/备注）存在 `memory.sqlite` 的 `cycle_periods`，旧的“最近一次开始日”等设置仍在 `config/web-settings.json`；本地明文、不单独加密（用户 2026-11-04 明确选择）。启用时摘要进 system prompt（共记录几次、中位数、预计下次、今天第几天），男性隐藏、其他默认关；可单条删除或清空。主动提醒/关心走 `proactive.json` 和气泡，只在 8:00–22:00 发；不做诊断、不推荐药物、不作为避孕依据。共用系统账户时，能读数据目录的人仍能看到这些字段；导出 JSON（version=4，含 `cycle`/`notes`/`actions`），备份包含 `memory.sqlite`。
 
 ## 13. 安全验收清单
 

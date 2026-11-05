@@ -160,10 +160,40 @@ export interface ChatHistoryResponse {
   messages: ChatMessage[];
 }
 
+export type ActionKind = 'create_task' | 'create_calendar_event' | 'save_memory' | 'unknown';
+export type ActionStatus = 'proposed' | 'confirmed' | 'cancelled' | 'failed';
+
+/** 行动账本：AI 提议、用户确认后才执行的本地操作。 */
+export interface ActionRecord {
+  id: string;
+  kind: ActionKind;
+  status: ActionStatus;
+  /** 给用户看的一句话预览。 */
+  preview: string;
+  /** 规范化后的工具参数（只由服务端执行）。 */
+  payload: Record<string, unknown>;
+  /** 执行结果摘要（任务/日程/记忆的 id 和标题等）。 */
+  result: Record<string, unknown> | null;
+  error: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActionSnapshot {
+  actions: ActionRecord[];
+  serverNow: string;
+}
+
+export interface ActionConfirmResult {
+  action: ActionRecord;
+  message: string;
+}
+
 export type ChatEvent =
   | { requestId: string; type: 'chunk'; text: string }
   | { requestId: string; type: 'done' }
-  | { requestId: string; type: 'error'; error: string };
+  | { requestId: string; type: 'error'; error: string }
+  | { requestId: string; type: 'tool_proposal'; actions: ActionRecord[] };
 
 export interface PersonaPatchProposal {
   title: string;
@@ -827,6 +857,9 @@ export interface LabApi {
   updateNote(input: NoteUpdateInput): Promise<NoteSnapshot>;
   deleteNote(id: string): Promise<NoteSnapshot>;
   resetOnboarding(): Promise<PublicSettings>;
+  getActions(limit?: number): Promise<ActionSnapshot>;
+  confirmAction(id: string): Promise<ActionConfirmResult>;
+  cancelAction(id: string): Promise<ActionSnapshot>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;
