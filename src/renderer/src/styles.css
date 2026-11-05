@@ -3411,7 +3411,7 @@ button.small {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 8px;
-  margin: 4px 0 6px;
+  margin: 14px 24px 10px;
 }
 
 .scope-option {
@@ -3457,7 +3457,8 @@ button.small {
   gap: 12px;
   min-height: 0;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 18px 24px 20px;
+  scrollbar-gutter: stable;
 }
 
 .calendar-import-source {

@@ -146,15 +146,18 @@ export function CalendarImportModal({ categories, onImport, onClose }: Props) {
         const at = indexes[field] ?? fallback;
         return cells[at]?.trim() ?? '';
       };
+      const categoryText = get('category', 4);
+      const category =
+        categories.find(
+          (item) => item.id === categoryText || item.label === categoryText,
+        )?.id ?? categories[0]?.id ?? 'personal';
       return {
         key: `${index}-${cells.join('|').slice(0, 20)}`,
         title: get('title', 0),
         start: get('start', 1),
         end: get('end', 2),
         allDay: hasHeader ? truthy(get('allDay', 3)) : truthy(cells[3] ?? ''),
-        category: categories.some((category) => category.id === get('category', 4))
-          ? get('category', 4)
-          : categories[0]?.id ?? 'personal',
+        category,
         notes: get('notes', 5),
         include: true,
       };
