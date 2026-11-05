@@ -3,6 +3,7 @@ import type {
   LanguageCard,
   LanguageCardState,
   LanguageDeckId,
+  LanguageQueueMode,
   LanguageRating,
   LanguageSettings,
   LanguageSnapshot,
@@ -68,6 +69,7 @@ function parseImport(text: string): Array<{ lemma: string; meaning: string; phon
 export function LanguageRoom({ onNotice }: Props) {
   const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
   const [queue, setQueue] = useState<LanguageCard[]>([]);
+  const [queueMode, setQueueMode] = useState<LanguageQueueMode>('due');
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [cards, setCards] = useState<LanguageCard[]>([]);
@@ -94,13 +96,26 @@ export function LanguageRoom({ onNotice }: Props) {
     }
   }, []);
 
-  const loadQueue = useCallback(async () => {
-    const result = await window.lab.getLanguageQueue();
-    setQueue(result.cards);
-    setIndex(0);
-    setRevealed(false);
-    setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
-  }, []);
+  const loadQueue = useCallback(
+    async (mode: LanguageQueueMode = 'due', notify = false) => {
+      const result = await window.lab.getLanguageQueue(mode);
+      setQueue(result.cards);
+      setQueueMode(mode);
+      setIndex(0);
+      setRevealed(false);
+      setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
+      if (notify && !result.cards.length) {
+        onNotice(
+          mode === 'review'
+            ? '还没有背过的词；先学一组新词。'
+            : mode === 'extra'
+              ? '词表里的新词都学完了；可以换词表或导入更多。'
+              : '暂时没有要复习的词。',
+        );
+      }
+    },
+    [onNotice],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -254,9 +269,24 @@ export function LanguageRoom({ onNotice }: Props) {
             <h2>英语练习</h2>
             <p className="muted">词汇优先；到期的先复习，再补新词。复习结果按 FSRS 排下一次。</p>
           </div>
-          <button type="button" className="ghost small" onClick={() => void loadQueue()} disabled={busy}>
-            重新取一组
-          </button>
+          <div className="lang-head-actions">
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => void loadQueue('review', true)}
+              disabled={busy}
+            >
+              复习往期
+            </button>
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => void loadQueue('due', true)}
+              disabled={busy}
+            >
+              重新取一组
+            </button>
+          </div>
         </div>
 
         <div className="lang-stats">
@@ -373,15 +403,61 @@ export function LanguageRoom({ onNotice }: Props) {
           </div>
         ) : (
           <div className="lang-done">
-            <h3>今天的这一组完成了</h3>
+            <h3>
+              {queueMode === 'review'
+                ? '这一轮复习完成'
+                : queueMode === 'extra'
+                  ? '这一组加练完成'
+                  : '今天的这一组完成了'}
+            </h3>
             <p className="muted">
-              {stats?.dueCount
-                ? `还有 ${stats.dueCount} 个到期；可以再取一组。`
-                : '没有到期的词了；想多背可以调高每日新词。'}
+              {queueMode === 'review'
+                ? '往期词过了一轮；这些复习也按 FSRS 排了下一次。'
+                : `今天已学 ${stats?.todayNew ?? 0} 个新词（每日上限 ${
+                    snapshot?.settings.dailyNew ?? 0
+                  }），还剩 ${stats?.newCount ?? 0} 个新词。再来一组会超过每日上限。`}
             </p>
-            <button type="button" className="primary" onClick={() => void loadQueue()} disabled={busy}>
-              再来一组
-            </button>
+            <div className="lang-done-actions">
+              {queueMode === 'review' ? (
+                <>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => void loadQueue('review', true)}
+                    disabled={busy}
+                  >
+                    再来一组复习
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => void loadQueue('due', true)}
+                    disabled={busy}
+                  >
+                    背新词
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => void loadQueue('extra', true)}
+                    disabled={busy}
+                  >
+                    再来一组新词
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => void loadQueue('review', true)}
+                    disabled={busy}
+                  >
+                    复习往期
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
 

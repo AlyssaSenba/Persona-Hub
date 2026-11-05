@@ -8,6 +8,7 @@ import type {
   LanguageDeckId,
   LanguageRating,
   LanguageReviewResult,
+  LanguageQueueMode,
   LanguageSettings,
   LanguageSnapshot,
   LanguageStats,
@@ -269,14 +270,27 @@ export class LanguageStore {
     }));
   }
 
-  /** 复习队列：先到期复习卡，再补新词；每日上限来自设置。 */
-  queue(now = new Date()): LanguageCard[] {
+  /** 复习队列：due 到期复习 + 新词；extra 加练新词；review 随机复习已学过的词。 */
+  queue(now = new Date(), mode: LanguageQueueMode = 'due'): LanguageCard[] {
     const settings = this.settings();
     this.seedDeck(settings.deck);
     const stats = this.stats(now);
-    const reviewLimit = Math.max(0, settings.dailyReview - stats.todayReviewed);
-    const newLimit = Math.max(0, settings.dailyNew - stats.todayNew);
     const rows: CardRow[] = [];
+    if (mode === 'review') {
+      const limit = Math.max(1, settings.dailyReview || 20);
+      rows.push(
+        ...(this.memory.connection
+          .prepare(
+            `select * from language_cards
+             where deck = ? and reps > 0
+             order by random() limit ?`,
+          )
+          .all(settings.deck, limit) as unknown as CardRow[]),
+      );
+      return rows.map((row) => this.rowToCard(row));
+    }
+
+    const reviewLimit = Math.max(0, settings.dailyReview - stats.todayReviewed);
     if (reviewLimit > 0) {
       rows.push(
         ...(this.memory.connection
@@ -288,13 +302,18 @@ export class LanguageStore {
           .all(settings.deck, now.toISOString(), reviewLimit) as unknown as CardRow[]),
       );
     }
+    // 新词每次随机抽，避免每天都从 alphabet 第一条开始；加练时不受今日新词上限限制。
+    const newLimit =
+      mode === 'extra'
+        ? Math.max(1, settings.dailyNew || 8)
+        : Math.max(0, settings.dailyNew - stats.todayNew);
     if (newLimit > 0) {
       rows.push(
         ...(this.memory.connection
           .prepare(
             `select * from language_cards
              where deck = ? and state = 'new'
-             order by created_at asc, rowid asc limit ?`,
+             order by random() limit ?`,
           )
           .all(settings.deck, newLimit) as unknown as CardRow[]),
       );
