@@ -24,6 +24,22 @@ struct BubbleItem {
     /// "focus" = 专注计时（常驻，固定在底部）；"message" = 普通桌宠消息。
     kind: String,
     text: String,
+    /// 专注卡片的结构化字段；普通消息为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meta: Option<FocusMeta>,
+}
+
+/// 专注气泡卡片需要的字段。秒数用整数，避免前端每秒都做浮点显示。
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct FocusMeta {
+    kind: String,
+    status: String,
+    elapsed_sec: u64,
+    planned_sec: u64,
+    task_title: String,
+    today_sec: u64,
+    today_sessions: u64,
 }
 
 struct BubbleData {
@@ -78,19 +94,21 @@ impl BubbleData {
             id: format!("msg-{}", self.nonce),
             kind: "message".into(),
             text,
+            meta: None,
         });
         self.visible = true;
         true
     }
 
     /// 专注计时固定在数组第一个（页面用 column-reverse 让它显示在底部）。
-    fn set_focus(&mut self, text: &str) -> bool {
+    fn set_focus(&mut self, text: &str, meta: Option<FocusMeta>) -> bool {
         let text: String = text.trim().chars().take(100).collect();
         if text.is_empty() {
             return false;
         }
         if let Some(item) = self.items.iter_mut().find(|item| item.kind == "focus") {
             item.text = text;
+            item.meta = meta;
         } else {
             self.items.insert(
                 0,
@@ -98,6 +116,7 @@ impl BubbleData {
                     id: "focus".into(),
                     kind: "focus".into(),
                     text,
+                    meta,
                 },
             );
         }
@@ -285,6 +304,7 @@ fn show_focus_bubble(
     app: tauri::AppHandle,
     state: tauri::State<'_, BubbleState>,
     text: String,
+    meta: Option<FocusMeta>,
 ) {
     // 主窗口可见/最小化之外的情况由页面轮询触发；这里再兜底一次。
     if main_window_visible(&app) || !pet_visible(&app) {
@@ -298,7 +318,7 @@ fn show_focus_bubble(
     let mut was_visible = false;
     if let Ok(mut data) = state.0.lock() {
         was_visible = data.visible;
-        data.set_focus(&text);
+        data.set_focus(&text, meta);
     }
     show_bubble_window(&app, was_visible);
 }
@@ -1014,8 +1034,8 @@ mod tests {
     fn focus_stays_first_and_updates_in_place() {
         let mut data = BubbleData::empty();
         data.push_message("提醒");
-        data.set_focus("专注 10:00");
-        data.set_focus("专注 09:59");
+        data.set_focus("专注 10:00", None);
+        data.set_focus("专注 09:59", None);
         assert_eq!(data.items.len(), 2);
         assert_eq!(data.items[0].kind, "focus");
         assert_eq!(data.items[0].text, "专注 09:59");
@@ -1025,7 +1045,7 @@ mod tests {
     #[test]
     fn dismiss_and_remove_focus_update_visibility() {
         let mut data = BubbleData::empty();
-        data.set_focus("专注");
+        data.set_focus("专注", None);
         data.push_message("提醒");
         assert_eq!(data.visible, true);
 
@@ -1042,7 +1062,7 @@ mod tests {
     fn empty_text_is_ignored() {
         let mut data = BubbleData::empty();
         assert_eq!(data.push_message("   "), false);
-        assert_eq!(data.set_focus(""), false);
+        assert_eq!(data.set_focus("", None), false);
         assert_eq!(data.items.len(), 0);
         assert_eq!(data.visible, false);
     }
@@ -1052,8 +1072,30 @@ mod tests {
         let mut data = BubbleData::empty();
         assert!(data.push_message(&"中".repeat(200)));
         assert_eq!(data.items[0].text.chars().count(), 120);
-        assert!(data.set_focus(&"专".repeat(200)));
+        assert!(data.set_focus(&"专".repeat(200), None));
         assert_eq!(data.items[0].text.chars().count(), 100);
+    }
+
+    #[test]
+    fn focus_keeps_structured_meta_for_card() {
+        let mut data = BubbleData::empty();
+        let meta = FocusMeta {
+            kind: "countdown".into(),
+            status: "running".into(),
+            elapsed_sec: 120,
+            planned_sec: 1500,
+            task_title: "写周报".into(),
+            today_sec: 3000,
+            today_sessions: 2,
+        };
+        assert!(data.set_focus("专注 23:00", Some(meta)));
+        let item = &data.items[0];
+        assert_eq!(item.kind, "focus");
+        assert_eq!(item.meta.as_ref().map(|meta| meta.elapsed_sec), Some(120));
+        assert_eq!(
+            item.meta.as_ref().map(|meta| meta.task_title.as_str()),
+            Some("写周报")
+        );
     }
 
     #[test]

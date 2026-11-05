@@ -4,7 +4,16 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 
-type Item = { id: string; kind: 'focus' | 'message'; text: string };
+type FocusMeta = {
+  kind: 'countup' | 'countdown';
+  status: 'running' | 'paused';
+  elapsedSec: number;
+  plannedSec: number;
+  taskTitle: string;
+  todaySec: number;
+  todaySessions: number;
+};
+type Item = { id: string; kind: 'focus' | 'message'; text: string; meta?: FocusMeta };
 type Theme = { background: string; border: string; color: string; accent: string };
 
 interface BubbleState {
@@ -67,7 +76,7 @@ function createHarness(initial: BubbleState): Harness {
     }
 
     get textContent(): string {
-      return this.#text;
+      return this.#text + this.children.map((child) => child.textContent).join('');
     }
 
     set textContent(value: string) {
@@ -108,7 +117,13 @@ function createHarness(initial: BubbleState): Harness {
     }
 
     matches(selector: string): boolean {
-      if (selector === '.bubble') return this.className.split(/\s+/).includes('bubble');
+      if (selector.startsWith('.')) {
+        const classes = this.className.split(/\s+/);
+        return selector
+          .split('.')
+          .filter(Boolean)
+          .every((name) => classes.includes(name));
+      }
       return false;
     }
   }
@@ -241,20 +256,38 @@ function initialState(items: Item[]): BubbleState {
 }
 
 test('桌宠气泡页按状态渲染气泡栈、专注在底部并量高', async () => {
+  const focus: FocusMeta = {
+    kind: 'countdown',
+    status: 'running',
+    elapsedSec: 1465,
+    plannedSec: 1500,
+    taskTitle: '写周报',
+    todaySec: 3000,
+    todaySessions: 2,
+  };
   const harness = createHarness(
     initialState([
-      { id: 'focus', kind: 'focus', text: '专注 10:00' },
+      { id: 'focus', kind: 'focus', text: '专注 00:35 · 写周报', meta: focus },
       { id: 'msg-1', kind: 'message', text: '第一条' },
       { id: 'msg-2', kind: 'message', text: '第二条' },
     ]),
   );
   await harness.poll();
 
-  assert.deepEqual(
-    harness.root.children.map((item) => item.textContent),
-    ['专注 10:00', '第一条', '第二条'],
+  assert.equal(harness.root.children.length, 3);
+  assert.equal(harness.root.children[0]?.className.includes('focus-card'), true);
+  assert.equal(
+    harness.root.children[0]?.querySelectorAll('.focus-time')[0]?.textContent,
+    '00:35',
   );
-  assert.equal(harness.root.children[0]?.className.includes('focus'), true);
+  assert.equal(
+    harness.root.children[0]?.querySelectorAll('.focus-task')[0]?.textContent,
+    '写周报',
+  );
+  assert.equal(
+    harness.root.children[0]?.querySelectorAll('.focus-meta')[0]?.textContent.includes('今天 2 段'),
+    true,
+  );
   assert.equal(harness.root.children[1]?.style.background, theme.background);
   assert.equal(harness.root.children[1]?.style.borderColor, theme.border);
   assert.equal(harness.root.children[1]?.style.color, theme.color);
@@ -263,10 +296,19 @@ test('桌宠气泡页按状态渲染气泡栈、专注在底部并量高', async
   assert.equal(resize?.args?.height, 3 * 54 + 2);
 });
 
-test('普通消息 10 秒后单条消失，专注气泡保留', async () => {
+test('普通消息 10 秒后单条消失，专注卡保留', async () => {
+  const focus: FocusMeta = {
+    kind: 'countdown',
+    status: 'running',
+    elapsedSec: 0,
+    plannedSec: 60,
+    taskTitle: '',
+    todaySec: 0,
+    todaySessions: 0,
+  };
   const harness = createHarness(
     initialState([
-      { id: 'focus', kind: 'focus', text: '专注 09:00' },
+      { id: 'focus', kind: 'focus', text: '专注 01:00', meta: focus },
       { id: 'msg-1', kind: 'message', text: '喝水' },
     ]),
   );
@@ -278,13 +320,15 @@ test('普通消息 10 秒后单条消失，专注气泡保留', async () => {
   assert.equal(dismissed[0]?.args?.id, 'msg-1');
 
   await harness.poll();
-  assert.deepEqual(
-    harness.root.children.map((item) => item.textContent),
-    ['专注 09:00'],
+  assert.equal(harness.root.children.length, 1);
+  assert.equal(harness.root.children[0]?.className.includes('focus-card'), true);
+  assert.equal(
+    harness.root.children[0]?.querySelectorAll('.focus-time')[0]?.textContent,
+    '01:00',
   );
 });
 
-test('点击气泡打开主窗口并收起气泡', async () => {
+test('点击普通气泡打开主窗口并收起气泡', async () => {
   const harness = createHarness(
     initialState([{ id: 'msg-1', kind: 'message', text: '点我' }]),
   );
@@ -296,6 +340,35 @@ test('点击气泡打开主窗口并收起气泡', async () => {
   const commands = harness.calls.map((call) => call.cmd);
   assert.ok(commands.includes('show_main'));
   assert.ok(commands.includes('hide_bubble'));
+});
+
+test('专注卡只展示，不响应点击', async () => {
+  const focus: FocusMeta = {
+    kind: 'countup',
+    status: 'paused',
+    elapsedSec: 754,
+    plannedSec: 0,
+    taskTitle: '整理笔记',
+    todaySec: 0,
+    todaySessions: 0,
+  };
+  const harness = createHarness(
+    initialState([{ id: 'focus', kind: 'focus', text: '暂停 12:34', meta: focus }]),
+  );
+  await harness.poll();
+  const card = harness.root.children[0];
+  assert.ok(card);
+  assert.equal(card.className.includes('is-paused'), true);
+  assert.equal(
+    card.querySelectorAll('.focus-state')[0]?.textContent.includes('已暂停'),
+    true,
+  );
+  assert.equal(card.querySelectorAll('.focus-time')[0]?.textContent, '12:34');
+  assert.equal(card.querySelectorAll('.focus-track.is-open').length, 1);
+
+  harness.click(card);
+  assert.equal(harness.calls.some((call) => call.cmd === 'show_main'), false);
+  assert.equal(harness.calls.some((call) => call.cmd === 'hide_bubble'), false);
 });
 
 test('状态隐藏时清空气泡 DOM', async () => {
