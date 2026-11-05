@@ -1,15 +1,15 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-06（最新：雅思词表内置——1,625 词、按词表隔离进度；下一步：外语后续 / 下一个模块）
+> 更新时间：2026-11-06（最新：英语房间侧栏被压扁/滚动条越界已修；下一步：外语后续 / 下一个模块）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 英语词汇练习（FSRS，含雅思 1,625 词）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
 ## 0.1 2026-11-06 交接
 
-- **最新完成（雅思词表内置）**：`server/decks/ielts.json` 内置 1,625 个雅思主题词（11 个分类，来自 MIT 的 `hefengxian/ielts-vocabulary`，只保留词条/词性/中文释义/例句，署名见 `THIRD_PARTY_NOTICES.md`）。`language_cards` 增加 `deck` 列，唯一索引改为 `(language, deck, lower(lemma))`；词表下拉变成四级 20 / 日常 12 / **雅思 1,625**；**队列、待复习/新词/今日计数、词库列表只看当前词表**，切表保留各自进度；旧库启动时自动补列并按 tags 迁回词表。
-- **上一项（外语首版：英语词汇）**：左侧“英语”房间；四级/日常小样，手动加词、按行导入、搜索、删卡；FSRS-5、每日上限、三档评分、连续/正确率；设置存 `config/language.json`，词卡与复习记录在 `memory.sqlite`；聊天提示词只加一行今日进度。
-- **更早**：重复日程 scope、删除工具（两次确认）、工具集扩展（完成/改期/改日程）、专注卡跟随主题、下拉菜单主题化、日历表单布局、桌宠专注卡、日历二期、工具调用/行动账本、首次引导、随记、经期历史 + 中位数预测。
-- **验证**：`npm run typecheck` 通过；`npm test` **114 条全过**；`npm run build` 通过。英语用 4 条 FSRS + 10 条词库存储（含雅思 1,625 词灌入、切表隔离、旧库无 deck 列迁移）+ 1 条 HTTP 集成验证。**已重建并安装到本机**：`npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1 -Launch`（00:36）；安装版 `/api/language` 返回三套词表（雅思 1,625），旧库迁移成功；并已把安装版切到雅思（队列 8 个，首词 abbreviation），原有 daily 进度保留在各自词表下。便携包 00:37 重打（39,866,405 字节，49 项）。
+- **最新完成（英语房间侧栏布局修复）**：雅思 1,625 词把右栏撑高后，`.lang-side` 的 flex 子块被压扁（词库块只剩 26px、列表高度 0、搜索框和标题叠在一起），滚动条滑块也顶出圆角。现在 `.lang-side-block` 设 `flex-shrink: 0`，左右面板加 `clip-path: inset(0 round 16px)` + 滚动条 14px 轨道内缩；≤980px 改成整页滚动（`grid-auto-rows: max-content`，面板不再各自挤成两个小滚动区）；≤700px 顶栏换行、≤620px 词卡字号降到 26px，长单词不再拦腰断。
+- **上一项（雅思词表内置）**：`server/decks/ielts.json` 内置 1,625 个雅思主题词（11 个分类，MIT，署名见 `THIRD_PARTY_NOTICES.md`）；`language_cards` 增加 `deck` 列、唯一索引改为 `(language, deck, lower(lemma))`；词表下拉四级 20 / 日常 12 / 雅思 1,625；队列/统计/词库列表只看当前词表，切表保留进度；旧库启动时补列并迁移。
+- **更早**：外语首版（英语词汇 + FSRS-5）、重复日程 scope、删除工具（两次确认）、工具集扩展（完成/改期/改日程）、专注卡跟随主题、下拉菜单主题化、日历表单布局、桌宠专注卡、日历二期、工具调用/行动账本、首次引导、随记、经期历史 + 中位数预测。
+- **验证**：`npm run typecheck` 通过；`npm test` **114 条全过**；`npm run build` 通过。布局用 **headless Edge + CDP** 在 520×700 和 1280×900 实测：窄窗口整页滚动（room scrollH 1938 / client 569，面板不再压扁）、宽窗口侧栏内部滚动且列表 260px 正常；截图确认词库块、搜索、卡片列表完整，滚动条被圆角裁住。**已重建并安装**（01:11）+ 便携包 01:12 重打（39,866,814 字节，49 项）；安装版 `/api/health` 正常，渲染资源已含新样式。
 - **接下来建议顺序**：
   1. **外语后续**：导入预览（CSV/Excel 先预览再导入）、日语入口、阅读/写作/英语聊天纠错，以及把复习事件接进记忆层。
   2. **下一个模块**：技能学习（用现有工具/日程做学习计划）或小游戏（五子棋/文字冒险）；心理咨询放后（需要完整的危机协议）。
@@ -365,7 +365,7 @@
 - **覆盖**：29 条单元（定时解析、峰谷价、usage 归一化、80%/100% 预算、80% 提醒日期/文案）+ 9 条日历（全天半开区间、每周/每月重复、截止日、本地日期、单次例外/此后所有/拒绝拆分）+ 15 条 HTTP 集成（Host/Origin/Content-Type、5MB+ 413、路径穿越、导出无 Key、备份无 `.env`、预算拦截、80% 只提醒一次/重启不重复、首次引导状态/重置、经期历史/中位数/日历虚拟事件/增删改、随记可见性/删除/导出、行动账本确认/取消/拒绝重复、完成/改期/删除/改日程确认后写入、重复日程三种 scope、英语设置/队列/复习/导入/删除）+ 5 条气泡页（渲染顺序、专注卡结构/暂停/点击、主题、量高、10 秒消失、隐藏清空）+ 9 条经期中位数/历史 + 4 条 `cycle_periods` 存储 + 5 条随记 + 4 条 `notes` 存储 + 3 条首次引导 + 13 条工具参数规范化 + 4 条 `action_log` 存储 + 4 条 FSRS + 9 条英语词库存储（含雅思 1,625 词与切表隔离）。
 - **隔离**：临时 `PERSONA_DATA_DIR`、临时 SQLite、假 key；不读真实聊天/记忆/Key，不调模型。`--test-isolation=none` 让 Node 测试单进程运行，避开沙箱对子进程管道的限制。
 - **已补**：5MB 请求体从原来的 500 改为 413（`Content-Length` 预检 + 累计字节；非法 JSON 改 400）；80% 提醒用 `budget_warn_log` 按本地日期持久化，同一天/重启后只发一条，`GET /api/usage` 兜底；Rust `BubbleData` 抽出纯状态方法并加 7 条 `cargo test`；`bubble.html` 加 4 条 DOM 测试；新增 Windows 真实 E2E 脚本 `scripts/e2e-bubble.ps1`（临时 `PERSONA_HUB_HOME`，不碰真实 data）。**E2E 脚本尚未跑通**：本机 DSH 沙箱里 WebView2 报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），需要在正常桌面会话再验证，不能算已验证。**经期历史 + 中位数预测、随记、首次引导、工具调用/行动账本已实现**（见 2.20 / 2.21 / 2.22 / 2.23）。
-- **当前安装版**：2026-11-06 00:36 构建并安装（含工具链、重复日程 scope、英语词汇、雅思 1,625 词与按词表隔离）；安装版 `/api/health` 正常、`/api/language` 返回三套词表，旧库 `deck` 迁移成功。便携包 00:37 从安装目录重打（39,866,405 字节 ≈ 39.9MB，49 项）。
+- **当前安装版**：2026-11-06 01:11 构建并安装（含工具链、重复日程 scope、英语词汇、雅思 1,625 词与按词表隔离、英语房间侧栏布局修复）；安装版 `/api/health` 正常、`/api/language` 返回三套词表，旧库 `deck` 迁移成功。便携包 01:12 从安装目录重打（39,866,814 字节 ≈ 39.9MB，49 项）。
 - **接下来建议顺序**：
   1. 模块“待设定”徽标（外语/心理咨询/技能学习/小游戏）。
   2. 工具集扩展：完成/改期/删除/改单次日程已做（见 2.29 / 2.30）；剩重复日程编辑。
@@ -509,6 +509,14 @@
 - **踩坑**：第一版把 `create unique index ... (language, deck, ...)` 放在补 `deck` 列之前，旧库启动直接 `SQL logic error`，sidecar 20 秒内没起来（安装后弹“本地服务启动失败”）。已改成“先 `migrateDeckColumn()` 补列 → 再建索引”，并补了旧表迁移测试。
 - **未做**：音频/音标（雅思词表没有音标列，UI 只在有音标时显示）；官方词表校对；JLPT/托福等其它词表包。
 
+### 2.34 英语房间侧栏被压扁 + 滚动条越界修复（2026-11-06）
+
+- **问题**：雅思 1,625 词让右栏内容变长后，`.lang-side` 的 flex 子块被压缩：词库块只剩 26px、`lang-card-list` 高度 0、搜索框和标题视觉上叠在一起；侧栏滚动条滑块也顶到圆角外。
+- **修复**：`.lang-side-block { flex-shrink: 0 }`，让块保持自然高度、由侧栏整体滚动；`.lang-main/.lang-side` 加 `clip-path: inset(0 round 16px)`，滚动条宽 8px、track `margin: 14px 0`、thumb 透明边框 + `background-clip: padding-box`，把滑块收回圆角内；`.lang-two > * { min-width: 0 }` 防输入框撑破两列。
+- **窄窗口**：≤980px 不再让两个面板各自压成小滚动区——`.language-room` 变成 `grid-auto-rows: max-content` + `overflow-y: auto`，`.lang-main/.lang-side` 改 `overflow: visible; min-height: auto`，词库列表 320px 内部滚动；≤700px 顶栏允许换行，避免“演示模式/调试”竖排断字；≤620px 词卡字号 38→26px，`abbreviation` 这类长词不再拦腰断。
+- **验证**：headless Edge + CDP 在 520×700 与 1280×900 实测：窄窗口 room `scrollHeight 1938 / clientHeight 569`、面板不再压扁；宽窗口侧栏 `scrollHeight 1177 / clientHeight 767` 正常内部滚动，列表 260px；截图确认词库块/搜索/卡片完整、滚动条被圆角裁住。`npm test` 114 条、typecheck、build 通过；重建安装（01:11），安装版健康检查正常。
+- **未做**：拖窗口到极窄（<420px）时统计条和卡片会更窄，但不再叠；如果以后要移动端布局，再单独做断点。
+
 ## 3. 注意与备注
 
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
@@ -527,7 +535,7 @@
 - **`access denied (os error 5)` 的真实原因**：工作区低完整性（见 1.6），不是管理员权限、WebView2 版本或残留锁问题。不要用管理员权限跑，也不要手工删系统 ACL；用 `start-persona-hub-app.cmd`（构建输出在 `%LOCALAPPDATA%\PersonaHub\build`）。
 - **构建/数据位置**：构建在 `%LOCALAPPDATA%\PersonaHub\build`；发布版数据在 `%LOCALAPPDATA%\PersonaHub\data`；WebView2 缓存在 `%LOCALAPPDATA%\PersonaHub\webview`、`webview-pet` 和 `webview-bubble`。仓库内 `src-tauri/target` 和旧 `com.personahub.app.dev` 已删除。
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。改 `server/*.ts`（如【能力边界】块）必须重新打包，只改 `persona.md` 则复制到 `data\persona.md` 就立即生效。本次 v1.1 已有 data 的安装版**不会**自动覆盖，需手动把仓库 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`。
-- 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-06 00:37 重打，39,866,405 字节 ≈ 39.9MB，49 项，含英语（雅思 1,625 词）、工具链/删除/重复日程 scope、专注卡跟随主题、下拉菜单、日历二期/表单布局、首次引导、随记、经期历史/中位数预测、用量预算、看门狗；解压后运行 `persona-hub.exe`，数据仍用 `data\`）；网络恢复后可再跑 `npm run tauri build` 生成 NSIS 安装包。
+- 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-06 01:12 重打，39,866,814 字节 ≈ 39.9MB，49 项，含英语（雅思 1,625 词）、侧栏布局修复、工具链/删除/重复日程 scope、专注卡跟随主题、下拉菜单、日历二期/表单布局、首次引导、随记、经期历史/中位数预测、用量预算、看门狗；解压后运行 `persona-hub.exe`，数据仍用 `data\`）；网络恢复后可再跑 `npm run tauri build` 生成 NSIS 安装包。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
 - **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
 - **Git**：本地 `main` 领先 `origin/main` **100+ 个提交**（2026-11-05 工具集扩展 + 需求文档补录后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
@@ -535,9 +543,9 @@
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
 - **记忆已接入（M0 + M1）**：`memory/cards/*.md` + `memory.sqlite`（FTS5）；设置 → 记忆可开关/整理/收件箱/R18。`memoryEnabled` 默认开启，每 8 条普通消息自动整理；`r18Enabled` 默认关闭，必须先 18+ 确认。M1 的 namespace/outbox/MemoryClient 已接入专注、日程、日历三个真实模块；demo 按钮只用于验证契约。
 - **专注/日程/日历/随记状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引、专注/任务/日历状态、经期历史、随记和行动账本。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有 Windows 系统通知（桌面提醒走桌宠气泡）；日历已支持拖拽/缩放、单次例外/此后所有、CSV 导入，日程还没有导入/条件任务。
-- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-06 00:37 版本（约 39.9MB，含英语（雅思 1,625 词）、工具链/删除/重复日程 scope、专注卡跟随主题、下拉菜单主题化、日历表单布局修复、日历二期、工具调用/行动账本、首次引导、随记、经期历史/中位数预测、日历、用量预算、看门狗）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；2026-11-05 00:29 重建 exe 并安装经期最小版，01:33 又安装前端资源（经期 + 日历重复新建入口清理）；14:32 又构建并安装经期历史/中位数预测版。当前安装版在运行，`/api/health` 正常。**经期历史**：新版本启动时会自动建 `cycle_periods` 表，并把旧的 `periodLastStart=2026-10-30` 迁移成一条 `legacy` 记录；已有设置/Key/记忆卡片不受影响，下一次预计从 2026-11-27 起。
+- **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-06 01:12 版本（约 39.9MB，含英语（雅思 1,625 词）、侧栏布局修复、工具链/删除/重复日程 scope、专注卡跟随主题、下拉菜单主题化、日历表单布局修复、日历二期、工具调用/行动账本、首次引导、随记、经期历史/中位数预测、日历、用量预算、看门狗）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；2026-11-05 00:29 重建 exe 并安装经期最小版，01:33 又安装前端资源（经期 + 日历重复新建入口清理）；14:32 又构建并安装经期历史/中位数预测版。当前安装版在运行，`/api/health` 正常。**经期历史**：新版本启动时会自动建 `cycle_periods` 表，并把旧的 `periodLastStart=2026-10-30` 迁移成一条 `legacy` 记录；已有设置/Key/记忆卡片不受影响，下一次预计从 2026-11-27 起。
 - **首次引导（已实现，2026-11-05）**：3 步（称呼 / AI 名字 / 关系）+ 选填“关于你”；`onboardingVersion` 0/1，旧 settings 自动迁移为 1；设置 → 文件“重新查看首次引导（重启后生效）”只改回 0，**重启后**下次启动才显示，不删聊天/记忆/Key/日历；版本升级不强制重看。开发预览 `?onboarding=1` / `?onboarding=preview` 不写状态，`PERSONA_ONBOARDING=force` 启动强制显示。模块“待设定”徽标不做（用户 2026-11-05 明确：不要占位入口，直接挑模块做；英语词汇已落地）。
-- **测试与安装版**：`npm test` **114 条**通过、约 8 秒；`cargo test` 8 条通过；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。安装版已更新为 2026-11-06 00:36 构建并安装（含雅思词表与按词表隔离）；便携包 00:37 重打。之后如果又改源码，需重新 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`。
+- **测试与安装版**：`npm test` **114 条**通过、约 8 秒；`cargo test` 8 条通过；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。安装版已更新为 2026-11-06 01:11 构建并安装（含雅思词表、按词表隔离与英语房间布局修复）；便携包 01:12 重打。之后如果又改源码，需重新 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`。
 - **工具链现状**：可用 `create_task` / `complete_task` / `reschedule_task` / `delete_task` / `create_calendar_event` / `update_calendar_event` / `delete_calendar_event` / `save_memory`；没有自动执行/多步；删除必须前端两次确认。重复日程的改/删必须带 `scope`（仅这一次/此后所有/整个系列），缺省或非法失败卡；`all` 改期按位移换算主事件，保留系列锚点。改/完成/删除已有条目必须先按标题唯一匹配，找不到/重名出失败卡。确认后才会写入，账本只引用 confirmed。
 - **数据备份/导出**：设置 → 文件“立即备份”写到 `data/backups/manual-*`，**不含 `.env`/Key/日志**；“导出 JSON”写到 `data/exports/persona-export-*.json`（version=4，含 `cycle` 经期历史、`notes` 随记与 `actions` 行动账本），不含 Key；清空聊天只清 `chat.json`，不动记忆/任务/日历/经期/随记/账本。恢复需退出 app 后手工放回，避免运行中半覆盖 SQLite。
 - **工作区协作**：工作区当前干净；`初步要求.txt` 已在 2026-11-05 经用户确认后单独提交（补月经/随记原始需求），`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
