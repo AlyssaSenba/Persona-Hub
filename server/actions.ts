@@ -364,12 +364,62 @@ function normalizeCalendarUpdate(
   };
 }
 
+function normalizeDeleteTask(
+  args: Record<string, unknown>,
+  context: ActionContext | undefined,
+): ToolCallNormalize {
+  const found = findTask(context, args);
+  if ('error' in found) return { ok: false, kind: 'delete_task', error: found.error };
+  const task = found.task;
+  return {
+    ok: true,
+    draft: {
+      kind: 'delete_task',
+      preview: `删除任务「${task.title}」${
+        task.dueAt ? `（原定 ${formatDateTime(task.dueAt)}）` : '（没定时间）'
+      }`,
+      payload: { taskId: task.id, title: task.title, dueAt: task.dueAt },
+    },
+  };
+}
+
+function normalizeDeleteCalendarEvent(
+  args: Record<string, unknown>,
+  context: ActionContext | undefined,
+): ToolCallNormalize {
+  const found = findCalendarEvent(context, args);
+  if ('error' in found) return { ok: false, kind: 'delete_calendar_event', error: found.error };
+  const event = found.event;
+  if (event.recurrence !== 'none') {
+    return {
+      ok: false,
+      kind: 'delete_calendar_event',
+      error: `「${event.title}」是重复日程；第一版只删除单次日程，请到日历里删（可选仅此次/此后所有/全部）。`,
+    };
+  }
+  return {
+    ok: true,
+    draft: {
+      kind: 'delete_calendar_event',
+      preview: `删除日程「${event.title}」：${whenLabel(event.occurrenceStart, event.allDay)}`,
+      payload: {
+        eventId: event.masterId,
+        title: event.title,
+        startAt: event.startAt,
+        allDay: event.allDay,
+      },
+    },
+  };
+}
+
 const TOOL_KINDS: ActionKind[] = [
   'create_task',
   'complete_task',
   'reschedule_task',
+  'delete_task',
   'create_calendar_event',
   'update_calendar_event',
+  'delete_calendar_event',
   'save_memory',
 ];
 
@@ -508,8 +558,10 @@ export function normalizeToolCall(
   if (name === 'create_task') return normalizeTask(args);
   if (name === 'complete_task') return normalizeCompleteTask(args, context);
   if (name === 'reschedule_task') return normalizeRescheduleTask(args, context);
+  if (name === 'delete_task') return normalizeDeleteTask(args, context);
   if (name === 'create_calendar_event') return normalizeCalendar(args);
   if (name === 'update_calendar_event') return normalizeCalendarUpdate(args, context);
+  if (name === 'delete_calendar_event') return normalizeDeleteCalendarEvent(args, context);
   if (name === 'save_memory') return normalizeMemory(args, settings);
   return unknownTool(name);
 }
@@ -583,6 +635,22 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
     {
       type: 'function',
       function: {
+        name: 'delete_task',
+        description:
+          '删除一件已有待办任务。只在用户明确要求删除/删掉这条时调用；删除不可撤销，用户还要在确认卡上再点一次“确定删除”才会真的删。不要为了“整理”而主动提议删除。',
+        parameters: {
+          type: 'object',
+          properties: {
+            taskId: { type: 'string', description: '任务 id；已知才传，通常用 title 就行' },
+            title: { type: 'string', description: '现有任务标题，可用简称；会有唯一匹配才执行' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
         name: 'create_calendar_event',
         description:
           '在日历里新建一个日程/事件。只在用户明确要求或同意时调用；调用后需要用户确认，不会立即创建。要改已有日程用 update_calendar_event。',
@@ -619,6 +687,22 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
             startAt: { type: 'string', description: '新的开始时间；全天日程用 YYYY-MM-DD，定时日程要带时间' },
             endAt: { type: 'string', description: '可选；不传就保持原时长' },
             notes: { type: 'string', description: '新的备注；不改就不传' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'delete_calendar_event',
+        description:
+          '删除一个已有的单次日程。只在用户明确要求删除这条日程时调用；删除不可撤销，用户还要在确认卡上再点一次“确定删除”才会真的删。重复日程第一版不支持（会返回失败卡，让用户到日历里删）。',
+        parameters: {
+          type: 'object',
+          properties: {
+            eventId: { type: 'string', description: '日程 id；已知才传，通常用 title 定位' },
+            title: { type: 'string', description: '要删的那个日程的现有标题（用于定位）' },
           },
           additionalProperties: false,
         },

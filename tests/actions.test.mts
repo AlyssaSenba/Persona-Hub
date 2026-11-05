@@ -368,6 +368,79 @@ test('update_calendar_event：全天日程用日期字符串并保留天数', ()
   assert.match(moved.draft.preview, /全天/);
 });
 
+test('delete_task：唯一匹配才提议删除，已完成任务也可清理', () => {
+  const ok = normalizeToolCall(
+    'delete_task',
+    JSON.stringify({ title: '周报' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(ok.ok, true);
+  if (!ok.ok) return;
+  assert.equal(ok.draft.kind, 'delete_task');
+  assert.equal(ok.draft.payload.taskId, 'task-1');
+  assert.match(ok.draft.preview, /删除任务「写周报」/);
+  assert.match(ok.draft.preview, /原定/);
+
+  const done = normalizeToolCall(
+    'delete_task',
+    JSON.stringify({ title: '写周报' }),
+    settings(),
+    context([task({ status: 'done' })]),
+  );
+  assert.equal(done.ok, true);
+
+  const missing = normalizeToolCall(
+    'delete_task',
+    JSON.stringify({ title: '交水电费' }),
+    settings(),
+    context([task()]),
+  );
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.match(missing.error, /没找到/);
+
+  const many = normalizeToolCall(
+    'delete_task',
+    JSON.stringify({ title: '周报' }),
+    settings(),
+    context([task(), task({ id: 'task-2' })]),
+  );
+  assert.equal(many.ok, false);
+  if (!many.ok) assert.match(many.error, /好几件/);
+});
+
+test('delete_calendar_event：只删单次日程，重复日程拒绝', () => {
+  const ok = normalizeToolCall(
+    'delete_calendar_event',
+    JSON.stringify({ title: '看牙' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(ok.ok, true);
+  if (!ok.ok) return;
+  assert.equal(ok.draft.kind, 'delete_calendar_event');
+  assert.equal(ok.draft.payload.eventId, 'event-1');
+  assert.match(ok.draft.preview, /删除日程「看牙」/);
+
+  const recurring = normalizeToolCall(
+    'delete_calendar_event',
+    JSON.stringify({ title: '看牙' }),
+    settings(),
+    context([], [event({ recurrence: 'weekly' })]),
+  );
+  assert.equal(recurring.ok, false);
+  if (!recurring.ok) assert.match(recurring.error, /重复日程/);
+
+  const missing = normalizeToolCall(
+    'delete_calendar_event',
+    JSON.stringify({ title: '复诊' }),
+    settings(),
+    context([], [event()]),
+  );
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.match(missing.error, /没找到/);
+});
+
 test('save_memory：记忆关闭/R18 关闭/敏感内容分别处理', () => {
   const normal = normalizeToolCall(
     'save_memory',
@@ -435,8 +508,10 @@ test('工具定义：记忆关闭时不提供 save_memory；账本行不回声�
       'create_task',
       'complete_task',
       'reschedule_task',
+      'delete_task',
       'create_calendar_event',
       'update_calendar_event',
+      'delete_calendar_event',
       'save_memory',
     ],
   );
@@ -446,8 +521,10 @@ test('工具定义：记忆关闭时不提供 save_memory；账本行不回声�
       'create_task',
       'complete_task',
       'reschedule_task',
+      'delete_task',
       'create_calendar_event',
       'update_calendar_event',
+      'delete_calendar_event',
     ],
   );
 

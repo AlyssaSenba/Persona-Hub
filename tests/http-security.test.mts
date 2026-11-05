@@ -466,7 +466,7 @@ test('行动账本：确认后才执行，取消不执行，重复确认拒绝',
   assert.equal(list.actions.length, 3);
 });
 
-test('行动账本：完成/改期任务与修改单次日程在确认后才写入', async () => {
+test('行动账本：完成/改期/删除任务与改/删单次日程都在确认后才写入', async () => {
   async function post(pathname: string, body: unknown) {
     return fetch(`http://127.0.0.1:${port}${pathname}`, {
       method: 'POST',
@@ -621,6 +621,101 @@ test('行动账本：完成/改期任务与修改单次日程在确认后才写�
   };
   assert.equal(recurringBody.action.status, 'failed');
   assert.match(recurringBody.action.error, /重复日程/);
+
+  // 删除：确认后真的删掉；取消不删；重复日程拒绝。
+  const deleteTaskCreated = (await (await post('/api/schedule/create', { title: '测试删除任务' })).json()) as {
+    tasks: Array<{ id: string; title: string }>;
+  };
+  const deleteTaskId = deleteTaskCreated.tasks.find((task) => task.title === '测试删除任务')?.id ?? '';
+  assert.ok(deleteTaskId);
+
+  const deleteEventCreated = (await (
+    await post('/api/calendar/create', {
+      title: '测试删除日程',
+      startAt: '2026-12-06T10:00:00+08:00',
+      endAt: '2026-12-06T11:00:00+08:00',
+    })
+  ).json()) as { id: string };
+  assert.ok(deleteEventCreated.id);
+
+  const cancelTaskCreated = (await (await post('/api/schedule/create', { title: '测试取消删除' })).json()) as {
+    tasks: Array<{ id: string; title: string }>;
+  };
+  const cancelTaskId = cancelTaskCreated.tasks.find((task) => task.title === '测试取消删除')?.id ?? '';
+  assert.ok(cancelTaskId);
+
+  const db2 = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  const insert2 = db2.prepare(
+    `insert into action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)
+     values (?, ?, 'proposed', ?, ?, null, '', ?, ?)`,
+  );
+  insert2.run(
+    'act-delete-task',
+    'delete_task',
+    '删除任务「测试删除任务」',
+    JSON.stringify({ taskId: deleteTaskId, title: '测试删除任务', dueAt: null }),
+    now,
+    now,
+  );
+  insert2.run(
+    'act-delete-event',
+    'delete_calendar_event',
+    '删除日程「测试删除日程」',
+    JSON.stringify({
+      eventId: deleteEventCreated.id,
+      title: '测试删除日程',
+      startAt: '2026-12-06T02:00:00.000Z',
+      allDay: false,
+    }),
+    now,
+    now,
+  );
+  insert2.run(
+    'act-cancel-delete',
+    'delete_task',
+    '删除任务「测试取消删除」',
+    JSON.stringify({ taskId: cancelTaskId, title: '测试取消删除', dueAt: null }),
+    now,
+    now,
+  );
+  insert2.run(
+    'act-delete-recurring',
+    'delete_calendar_event',
+    '删除日程「测试重复日程」',
+    JSON.stringify({ eventId: createdRecurring.id, title: '测试重复日程' }),
+    now,
+    now,
+  );
+  db2.close();
+
+  const deleteTaskConfirmed = await post('/api/actions/confirm', { id: 'act-delete-task' });
+  assert.equal(deleteTaskConfirmed.status, 200);
+  const scheduleAfterDelete = (await (
+    await fetch(`http://127.0.0.1:${port}/api/schedule`)
+  ).json()) as { tasks: Array<{ id: string }> };
+  assert.equal(scheduleAfterDelete.tasks.some((task) => task.id === deleteTaskId), false);
+
+  const deleteEventConfirmed = await post('/api/actions/confirm', { id: 'act-delete-event' });
+  assert.equal(deleteEventConfirmed.status, 200);
+  const calendarAfterDelete = (await (
+    await fetch(`http://127.0.0.1:${port}/api/calendar?start=2026-12-05&end=2026-12-08`)
+  ).json()) as { events: Array<{ title: string }> };
+  assert.equal(calendarAfterDelete.events.some((event) => event.title === '测试删除日程'), false);
+
+  const cancelDelete = await post('/api/actions/cancel', { id: 'act-cancel-delete' });
+  assert.equal(cancelDelete.status, 200);
+  const scheduleAfterCancelDelete = (await (
+    await fetch(`http://127.0.0.1:${port}/api/schedule`)
+  ).json()) as { tasks: Array<{ id: string }> };
+  assert.equal(scheduleAfterCancelDelete.tasks.some((task) => task.id === cancelTaskId), true);
+
+  const deleteRecurring = await post('/api/actions/confirm', { id: 'act-delete-recurring' });
+  assert.equal(deleteRecurring.status, 400);
+  const deleteRecurringBody = (await deleteRecurring.json()) as {
+    action: { status: string; error: string };
+  };
+  assert.equal(deleteRecurringBody.action.status, 'failed');
+  assert.match(deleteRecurringBody.action.error, /重复日程/);
 });
 
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {

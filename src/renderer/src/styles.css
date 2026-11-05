@@ -3663,6 +3663,13 @@ button.small {
   line-height: 1.6;
 }
 
+.action-warning {
+  margin: 0;
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .action-buttons {
   display: flex;
   gap: 8px;
