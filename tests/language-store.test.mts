@@ -175,9 +175,12 @@ test('连续天数与正确率：按本地日期算，忘记不计入正确', ()
   }
 });
 
-test('提示词摘要：未配置且无词时不注入；配置后有英语这一行', () => {
+test('提示词摘要：未配置时不注入；配置后有英语这一行', () => {
   const f = fixture();
   try {
+    assert.deepEqual(f.store.summaryLines(), []);
+    // 没配置但已经有词卡（例如先加了词）也不播报，避免说成“今天还没复习”。
+    f.store.addWord({ lemma: 'hello', meaning: '你好' });
     assert.deepEqual(f.store.summaryLines(), []);
     f.store.saveSettings(configured());
     const lines = f.store.summaryLines();

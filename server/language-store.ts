@@ -502,10 +502,10 @@ export class LanguageStore {
     };
   }
 
-  /** 只给聊天提示词用；没配置且没有词卡时不注入，避免每轮都说“词库是空的”。 */
+  /** 只给聊天提示词用；没配置时不注入，避免把“还没设过”的词库当成进度播报。 */
   summaryLines(now = new Date()): string[] {
     const settings = this.settings();
-    if (!settings.configured && this.countCards() === 0) return [];
+    if (!settings.configured) return [];
     const stats = this.stats(now);
     if (!stats.learnedCount && !stats.newCount) return ['英语词库还是空的。'];
     const parts: string[] = [];
