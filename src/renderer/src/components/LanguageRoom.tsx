@@ -207,6 +207,39 @@ export function LanguageRoom({ onNotice }: Props) {
     }
   }
 
+  /** 在右栏选择词表就立即切换左边（统计/队列/词库/复习往期都跟着变），不用再点保存。 */
+  async function switchDeck(deck: LanguageDeckId): Promise<void> {
+    if (!form || deck === snapshot?.settings.deck) return;
+    if (!snapshot?.settings.configured) {
+      setForm({ ...form, deck });
+      onNotice('选好后点“保存并开始”才会生效。');
+      return;
+    }
+    const previous = form;
+    const deckInfo = snapshot?.decks.find((item) => item.id === deck);
+    setForm({ ...form, deck });
+    setBusy(true);
+    setError('');
+    try {
+      const next = await window.lab.saveLanguageSettings({ ...form, deck, configured: true });
+      setSnapshot(next);
+      setForm(next.settings);
+      setGroups([]);
+      setGroupsOpen(false);
+      setActiveGroup(null);
+      await loadQueue();
+      await refreshCards();
+      onNotice(
+        `已切换到「${deckInfo?.name ?? deck}」（${deckInfo?.count ?? 0} 词），复习往期也只显示这个词表的组。`,
+      );
+    } catch (reason) {
+      setForm(previous);
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function rate(rating: LanguageRating): Promise<void> {
     if (!current) return;
     setBusy(true);
@@ -602,10 +635,8 @@ export function LanguageRoom({ onNotice }: Props) {
             <span>词表</span>
             <select
               value={form?.deck ?? 'cet4'}
-              onChange={(event) => {
-                if (!form) return;
-                setForm({ ...form, deck: event.target.value as LanguageDeckId });
-              }}
+              disabled={busy}
+              onChange={(event) => void switchDeck(event.target.value as LanguageDeckId)}
             >
               {(snapshot?.decks ?? []).map((deck) => (
                 <option key={deck.id} value={deck.id}>
@@ -614,7 +645,9 @@ export function LanguageRoom({ onNotice }: Props) {
               ))}
             </select>
           </label>
-          <p className="muted lang-hint">每个词表各自记进度；切换回来不会丢。</p>
+          <p className="muted lang-hint">
+            选词表会立即切换左边；每个词表各自记进度，切回来不会丢。
+          </p>
           <div className="lang-two">
             <label className="field">
               <span>每日新词</span>
