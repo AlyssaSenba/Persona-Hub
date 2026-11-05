@@ -141,7 +141,7 @@ out/                       构建产物（git 忽略）
 5. 对话中修改资料只影响本会话（提示词每轮重建）；持久化要回设置页保存——P0.5 没有工具调用，模型无法写设置。
 6. 只有用户把选择权交出来时（正则匹配“挑个话题”“接下来聊什么”等），才随机注入一条【本轮倾向】（想法/日常/小事/假设）；普通应答不注入，避免每轮硬开话题。预览接口从不注入，保证前后对比一致。
 7. 提示词只用 `persona.md` 的正文；`## 18. 版本` 段（变更记录）不注入，避免模型复述内部机制。
-8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用有经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
+8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用已经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
 9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。反馈按钮由设置里的“调试版本”开关 `feedbackEnabled` 控制，默认关闭；关闭只隐藏入口，有生效经验仍保留。点“不像”提交后会调 `POST /api/learning/compare` 生成另一版，匿名 A/B；选完把 `alternativeReply` + `preference` 一起写入 moments。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
 10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；历史读取失败时**禁止写回**并每 3 秒重试，避免空数组覆盖 `chat.json`；成功后流式结束 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。
 11. 记忆：每 8 条普通消息或手动“整理记忆”调用 `POST /api/memory/extract`；normal 高置信自动生效，core/sensitive/r18/推断/低置信进 `memory/cards/` 的 candidate，用户收下才注入。聊天时 `memoryStore.promptLines(input.text, settings)` 取 core + FTS5 top 3–6 条，追加到系统提示词末尾；sensitive/r18/candidate/archived/hidden 不进普通检索。R18 关闭时不生成/不提/不写/不检索。
@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-有有 `npm test`（115 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/英语词汇（FSRS/词库/导入/雅思词表与切表）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（118 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/英语词汇（FSRS/词库/导入预览/自定义词表/雅思词表与切表/记忆汇总）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。有用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -236,7 +236,7 @@ out/                       构建产物（git 忽略）
 - 任务：`tasks` 按 `dueAt` 投影成只读日历条目，任务 CRUD 仍走 `/api/schedule/*`；右侧可编辑任务。
 - 提醒：20 秒 tick 扫描未来 2 天，开始 + 提前 N 分钟，10 分钟补发窗口，写 `reminder` 主动消息；全天按 09:00。
 - 记忆：新增 `calendar` manifest；完成/重要/纪念日写 `calendar.event.completed`/`calendar.event.important`，worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
-- 边界：拖拽/缩放、单次例外/此后所有、CSV 有做；系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
+- 边界：拖拽/缩放、单次例外/此后所有、CSV 已做；系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
 
 ## A12. 2026-11-04 修复与验证
 
@@ -337,7 +337,7 @@ out/                       构建产物（git 忽略）
 - 确认：模型只生成 `action_log` 的 `proposed` 记录，SSE 发 `tool_proposal`；前端 `ActionPanel` 显示确认卡（创建任务/日程/记住这件事），“确认”才执行，“取消”只改状态。`POST /api/actions/confirm|cancel`，重复处理返回 400。
 - 账本：`server/action-store.ts` 在 `memory.sqlite` 建 `action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)`；状态 `proposed|confirmed|cancelled|failed`，最多保留 200 条。`GET /api/actions?limit=` 给前端/账本可见性；导出 JSON `version=4` 含 `actions`。
 - 执行：`executeAction` 用现有 `ScheduleStore` / `CalendarStore` / `MemoryStore`，成功后 `markConfirmed`；失败 `markFailed`。`save_memory` 写 `global/profile` 的 semantic 卡片（normal 为 active，sensitive/r18 按 `addCard` 规则落到 candidate），不绕过记忆开关。
-- 提示词：`buildSystemPrompt` 新增 `actionLines`，只注入最近有确认的行动；能力边界改成“可以提议，但用户确认后才写入；确认前不要说有经做了”。`save_memory` 的账本行不回声正文，避免敏感内容反复进上下文。
+- 提示词：`buildSystemPrompt` 新增 `actionLines`，只注入最近已确认的行动；能力边界改成“可以提议，但用户确认后才写入；确认前不要说已经做了”。`save_memory` 的账本行不回声正文，避免敏感内容反复进上下文。
 - UI：`ActionPanel` 在聊天流末尾，有新提议时只滚动聊天容器把确认卡滚进视野；`最近行动` 折叠显示最近 3 条确认/取消/失败。确认后 toast 显示结果；下一轮提示词带账本摘要，AI 才能引用。
 - 验证：`tests/actions.test.mts` 5 条 + `tests/action-store.test.mts` 3 条 + HTTP 集成 1 条；当时 `npm test` 84 条全过。**真实 DeepSeek 流式工具调用实测**：临时 data 目录 + 真实 Key，“帮我建一个任务：明天下午 3 点写周报”→ 只收到 `tool_proposal`（create_task，到期 15:00），无正文；确认后 `/api/schedule` 出现任务。headless Edge + CDP 验证确认/取消卡片与账本列表；临时 Key 目录用完删除。
 - 边界：不做自动执行、不做多步/循环工具、不做删除工具（A24 有补删除，走前端两次确认）；工具参数错误只记失败卡，不会重试模型。（A23 有补完成/改期/改单次日程。）
@@ -369,7 +369,7 @@ out/                       构建产物（git 忽略）
   - `complete_task`：`taskId` 或 `title`；只接受 `status=open` 的任务，有完成/有取消返回失败卡。
   - `reschedule_task`：`taskId`/`title` + 必填 `dueAt`（新到期时间，只有日期按本地 09:00）；只改 `dueAt`，不动标题/备注；新时间与原来相同直接拒绝。
   - `update_calendar_event`：`eventId` 或现有 `title` 定位，`newTitle`/`startAt`/`endAt`/`notes` 至少改一项；只改开始时间时保持原时长；全天日程用 `YYYY-MM-DD` 并保留天数，定时日程拒绝只给日期；重复日程明确拒绝，提示到日历里改（仅此次/此后所有/全部）。（A25 有支持 `scope`，本条为当时的边界。）
-- 定位：`normalizeToolCall(name, args, settings, context?)` 新增可选第 4 参 `ActionContext`，仍是纯函数。`server/index.mts` 在收到 tool call 时用 `actionContext()` 取快照：`scheduleStore.snapshot().tasks`（含有完成，用于区分“找不到”和“有经完成”）+ `calendarStore.list(now±90d).events`（展开后的 occurrence，排除 cancelled 和 cycle 虚拟事件）。标题比较先做“去空白/引号 + 忽略大小写”的完全匹配，再退一步做包含匹配；**0 条或多条一律返回失败卡**，不猜是哪一条。
+- 定位：`normalizeToolCall(name, args, settings, context?)` 新增可选第 4 参 `ActionContext`，仍是纯函数。`server/index.mts` 在收到 tool call 时用 `actionContext()` 取快照：`scheduleStore.snapshot().tasks`（含有完成，用于区分“找不到”和“已经完成”）+ `calendarStore.list(now±90d).events`（展开后的 occurrence，排除 cancelled 和 cycle 虚拟事件）。标题比较先做“去空白/引号 + 忽略大小写”的完全匹配，再退一步做包含匹配；**0 条或多条一律返回失败卡**，不猜是哪一条。
 - 预览与参数：`preview` 写清旧值 → 新值（如“改期「周报」：11/06 15:00 → 11/07 15:00”“修改日程「看牙」：11/06 15:00 → 11/07 16:00”）；`payload` 存解析后的 id、旧值和新值，确认卡和审计都能看到改了什么。
 - 执行：`executeAction` 在确认时**重新校验**——任务不存在/有不是 open、日程不存在/有变成重复日程都会 `markFailed`，不会用旧参数写入。任务走 `ScheduleStore.update`，日程走 `CalendarStore.update`（新增只读 `CalendarStore.get(id)` 取原始行，`scope` 固定 `all`）；成功 `markConfirmed`，`result` 带 id/标题/时间。
 - 账本与提示词：`action_log` 的 kind 增加三种；`actionLedgerLine` 直接用 preview，所以“完成任务/改期/改日程”都会出现在有确认摘要里。能力边界和【行动账本】段改成“可以提议完成/改期/改单次日程”，并提醒标题不唯一时让用户说得更具体。
@@ -384,7 +384,7 @@ out/                       构建产物（git 忽略）
 - 预览：`删除任务「X」（原定 11/06 15:00）` / `删除日程「X」：11/06 15:00`；payload 存 id + 标题 + 时间，账本审计能看到删的是哪一条。
 - 二次确认（前端，不改 API）：`ActionPanel` 对 `delete_task` / `delete_calendar_event` 先点一次“删除”只进入 `confirmId` 武装态，卡片显示“再确认一次：删除后不能恢复。”，再点“确定删除”才调用 `/api/actions/confirm`；“先不删”退回第一步，整条行动仍是 proposed。删除类按钮用 `danger` 样式，普通按钮仍是主色。
 - 执行：`executeAction` 重新取任务/日程，不存在 → `markFailed`；日程变成重复 → 拒绝；存在则 `ScheduleStore.remove` / `CalendarStore.remove({ id })`，`result` 带 `deleted: true`。
-- 提示词：能力边界加入“删除任务或日程（删除会二次确认）”，并明确“只在用户明确要删时提议、不要替用户判断这条没用、确认前不要说有经删了”。
+- 提示词：能力边界加入“删除任务或日程（删除会二次确认）”，并明确“只在用户明确要删时提议、不要替用户判断这条没用、确认前不要说已经删了”。
 - 验证：`tests/actions.test.mts` 增加 2 条（删除任务唯一匹配/有完成可删/找不到/重名；删除日程单次/重复拒绝/找不到）；`tests/action-store.test.mts` 覆盖新 kind；HTTP 集成在原有行动测试里补“确认后任务/日程消失、取消不删、重复日程确认 400”；`npm test` 97 条全过，typecheck/build 通过。
 - 边界：不做批量删除、不做“删掉所有有完成的”；重复日程删除的 scope 在 A25 补上；删除没有回收站，账本只留记录。
 
@@ -402,15 +402,16 @@ out/                       构建产物（git 忽略）
 ## A26. 英语词汇练习（外语首版，2026-11-05）
 
 - 目标：先做一个能每天用的最小闭环——词表 → 到期队列 → 三档评分 → FSRS 排下一次 → 统计；不做阅读/写作/听力/口语，也不做日语入口。
-- 数据：`memory.sqlite` 的 `language_cards`（单卡即一个单词；`deck` 标明所属词表；`group_no` 是发新词时写死的组号，0 表示还没分组；FSRS 状态 `state/stability/difficulty/due_at/reps/lapses/last_review_at` + 音标/释义/例句/tags/source）和 `language_reviews`（每次评分、复习前状态、elapsed/scheduled days、时间）。**PRD 规划里的 `words`/`cards` 两表拆分为多卡一词，首版用一张 `language_cards`（一词一卡）**；`language_goals`/`word_packs` 先由 `config/language.json` 与内置词表代替。唯一索引是 `(language, deck, lower(lemma))`：同一词可以在不同词表各有一张卡、各自记进度；旧库启动时自动补 `deck`/`group_no` 列，按 tags 归回词表，并把有学过的词按首次复习时间每 `dailyNew` 个补成组。
-- 词表：`server/language-decks.ts` 内置三套——英语四级 20 词、日常高频 12 词（手写小样）、**雅思 1,625 词**（`server/decks/ielts.json`，来自 MIT 的 `hefengxian/ielts-vocabulary`，见 `THIRD_PARTY_NOTICES.md`；只保留词条/词性/中文释义/例句，不含音频）。更大的 JLPT/托福等仍走导入（`POST /api/language/import`，每行 `单词, 释义, 音标, 例句`，最多 2000 条，重复/缺释义跳过）。不做离线词典（D024/D025/D096）。
+- 数据：`memory.sqlite` 的 `language_cards`（单卡即一个单词；`deck` 标明所属词表；`group_no` 是发新词时写死的组号，0 表示还没分组；FSRS 状态 `state/stability/difficulty/due_at/reps/lapses/last_review_at` + 音标/释义/例句/tags/source）、`language_reviews`（每次评分、复习前状态、elapsed/scheduled days、时间）和 `language_decks`（自定义词表：id/name/description/created_at；内置三套不建行）。**PRD 规划里的 `words`/`cards` 两表拆分为多卡一词，首版用一张 `language_cards`（一词一卡）**；`language_goals`/`word_packs` 先由 `config/language.json`、内置词表与自定义词表代替。唯一索引是 `(language, deck, lower(lemma))`：同一词可以在不同词表各有一张卡、各自记进度；旧库启动时自动补 `deck`/`group_no` 列，按 tags 归回词表，并把已学过的词按首次复习时间每 `dailyNew` 个补成组。
+- 词表：`server/language-decks.ts` 内置三套——英语四级 20 词、日常高频 12 词（手写小样）、**雅思 1,625 词**（`server/decks/ielts.json`，来自 MIT 的 `hefengxian/ielts-vocabulary`，见 `THIRD_PARTY_NOTICES.md`；只保留词条/词性/中文释义/例句，不含音频）；用户可 `POST /api/language/decks` 新建自定义词表，用 `POST /api/language/import/preview` 预览 CSV/TSV（`status=ok|duplicate|invalid`、最多 2000 行）再 `POST /api/language/import` 确认，`text` 与 `words` 二选一，`deck` 指定目标词表。Excel 先复制成制表符文本或另存 CSV；不做离线词典（D024/D025/D096/D100）。
 - 调度：`server/language-srs.ts` 用 FSRS-5 默认参数（19 个权重）计算 `S/D/R`，目标保持率 90%；**新卡/重学的“忘记”固定 10 分钟后再出现**，模糊/正确按 FSRS 间隔（≥1 天，≤36500 天）。`now` 由服务端传入，前端传不了时间，改系统时间不会刷分；复习历史以数据库为准。
-- 每日上限与队列模式：`dailyNew`（0–50）和 `dailyReview`（0–200）分别按“今天新卡复习数/今天复习卡数”计算剩余额度。`GET /api/language/queue?mode=` 有三种：`due`（默认：到期复习卡按 due 升序 + 补新词）、`extra`（加练：新词不受今日上限，每次按 `dailyNew` 抽新的一组；到期的仍按剩余额度）、`review`（复习往期：不带 group 时随机抽有学过的词，`reps > 0`，上限 `dailyReview`；带 `group=N` 时取整组，包括组里还没学的新词）。**新词用 `order by random()` 随机抽取**，发下来的一批写同一个 `group_no`（第一组/第二组…，默认大小 = `dailyNew`）；`due` 模式会先续完最近一组没学完的，不会另开组。队列、待复习/新词/今日计数都只看当前词表（`deck`），切表不混排、也不丢各表进度。
-- 统计：待复习/新词/有学/今日学习/连续天数（按本地日期，今天没复习时从昨天算）/最近 30 天正确率（评分≥2 算正确）/总复习次数。其中待复习/新词/有学/今日计数按当前词表；连续天数、正确率、总复习次数是全局历史（删卡后仍保留）。
-- 提示词：`languageStore.summaryLines()` 注入“英语：今天复习了 X 个；还有 Y 个到期；连续 Z 天”，**没配置时一律不注入**（即使有有词卡），避免把“还没设过”说成进度；不做主动提醒。
-- UI：左侧“英语”房间（`LanguageRoom`）——首次进入是“先设一下”（词表/每日上限/保存并开始），之后是复习卡（单词、音标、显示答案、忘记/模糊/正确）；右栏设置（**选择词表会立即保存并切换左边**：重新拉 snapshot/queue/cards/groups，不用再点保存；每个词表进度独立）、加词、按行导入、词库搜索与删除（列表最多渲染 200 条）；统计条在顶部。**复习往期**：顶部按钮打开组列表（第一组、第二组…，显示 `total/learned/due`），点一组进入整组复习，也可以随机复习全部往期；卡片左上角标“第一组 · 新词/复习”。**布局**：`.lang-side-block` 不参与 flex 收缩，右栏整体滚动；面板 `clip-path` + 滚动条内缩，避免滑块顶出圆角；≤980px 整页滚动（`grid-auto-rows: max-content`），≤700px 顶栏换行，≤620px 词卡字号降到 26px。
-- 验证：`tests/language-srs.test.mts` 4 条 + `tests/language-store.test.mts` 12 条（含雅思 1,625 词、切表隔离、旧库 `deck/group_no` 迁移、加练/复习往期、按组分发与续组）+ HTTP 集成 1 条（含 groups 与按组复习）；`npm test` 116 条全过、typecheck/build 通过；headless Edge + CDP 实测“英语 → 保存并开始 → 显示答案 → 正确”后队列从 1/8 前进到 2/8、新词 20→19、连续 1 天、正确率 100%，截图确认房间布局/卡片/右栏可读；另在 520×700 / 1280×900 复核侧栏：块不再被压扁、词库列表正常、滚动条被圆角裁住；再实测“每日上限用完后 → 再来一组新词 → 复习往期”三个队列模式都能换到卡；最后实测“学 2/4 → 复习往期列表显示第一组 4 词·有学 2/4 → 点组进入整组复习 → 第一组复习完成”。
-- 边界：一词一卡；雅思词表是 1,625 词的 MIT 主题词表，不是官方 IELTS 词表、也没有音频；不接记忆层（不生成记忆卡片、不进 `memory_events`，只在提示词里给今日进度）；不覆盖日语/阅读/写作/聊天纠错；删除词卡保留 `language_reviews`（全局统计不清零）。下一版再把这些补上（见 STATUS 第 4 节）。
+- 每日上限与队列模式：`dailyNew`（0–50）和 `dailyReview`（0–200）分别按“今天新卡复习数/今天复习卡数”计算剩余额度。`GET /api/language/queue?mode=` 有三种：`due`（默认：到期复习卡按 due 升序 + 补新词）、`extra`（加练：新词不受今日上限，每次按 `dailyNew` 抽新的一组；到期的仍按剩余额度）、`review`（复习往期：不带 group 时随机抽已学过的词，`reps > 0`，上限 `dailyReview`；带 `group=N` 时取整组，包括组里还没学的新词）。**新词用 `order by random()` 随机抽取**，发下来的一批写同一个 `group_no`（第一组/第二组…，默认大小 = `dailyNew`）；`due` 模式会先续完最近一组没学完的，不会另开组。队列、待复习/新词/今日计数都只看当前词表（`deck`），切表不混排、也不丢各表进度。
+- 统计：待复习/新词/已学/今日学习/连续天数（按本地日期，今天没复习时从昨天算）/最近 30 天正确率（评分≥2 算正确）/总复习次数。其中待复习/新词/已学/今日计数按当前词表；连续天数、正确率、总复习次数是全局历史（删卡后仍保留）。
+- 提示词：`languageStore.summaryLines()` 注入“英语：今天复习了 X 个；还有 Y 个到期；连续 Z 天”，**没配置时一律不注入**（即使已有词卡），避免把“还没设过”说成进度；不做主动提醒。
+- 记忆：`server/modules/language.ts` 注册 `language.reviewed`；每次复习由 `LanguageStore` 回调入队，`memory-worker` 在 `rooms/language` 生成/更新每日汇总候选卡（同词表同一天一张，文本只含“今天复习 X 个、新学 Y 个、连续 Z 天”，不写单词/释义），供设置 → 记忆审核与后续检索。
+- UI：左侧“英语”房间（`LanguageRoom`）——首次进入是“先设一下”（词表/每日上限/保存并开始），之后是复习卡（单词、音标、显示答案、忘记/模糊/正确）；右栏设置（**选择词表会立即保存并切换左边**：重新拉 snapshot/queue/cards/groups，不用再点保存；每个词表进度独立）、加词、**新建词表、导入预览（目标词表/CSV/TXT/可导入/重复/无效）**、词库搜索与删除（列表最多渲染 200 条）；统计条在顶部。**复习往期**：顶部按钮打开组列表（第一组、第二组…，显示 `total/learned/due`），点一组进入整组复习，也可以随机复习全部往期；卡片左上角标“第一组 · 新词/复习”。**布局**：`.lang-side-block` 不参与 flex 收缩，右栏整体滚动；面板 `clip-path` + 滚动条内缩，避免滑块顶出圆角；≤980px 整页滚动（`grid-auto-rows: max-content`），≤700px 顶栏换行，≤620px 词卡字号降到 26px。
+- 验证：`tests/language-srs.test.mts` 4 条 + `tests/language-store.test.mts` 14 条（含雅思 1,625 词、切表隔离、旧库 `deck/group_no` 迁移、加练/复习往期、按组分发与续组、导入预览与自定义词表、语言记忆汇总更新）+ HTTP 集成 1 条（含 groups、按组复习、decks/preview/text import）；`npm test` 118 条全过、typecheck/build 通过；headless Edge + CDP 实测“英语 → 保存并开始 → 显示答案 → 正确”后队列从 1/8 前进到 2/8、新词 20→19、连续 1 天、正确率 100%；另在 520×700 / 1280×900 复核侧栏；再实测“每日上限用完后 → 再来一组新词 → 复习往期”三个队列模式；再实测“学 2/4 → 复习往期列表第一组 4 词·已学 2/4 → 整组复习完成”；最后实测“新建『我的 IELTS』→ 粘贴 4 行 → 预览（2 可导入/1 重复/1 无效）→ 确认导入 2 条 → 切词表后新词 2、词库 2”。
+- 边界：一词一卡；雅思词表是 1,625 词的 MIT 主题词表，不是官方 IELTS 词表、也没有音频；自定义词表暂不支持重命名/删除，导入预览不支持 `.xlsx`（先另存 CSV 或复制制表符文本）；记忆只写每日汇总候选卡，不写具体单词/释义；不覆盖日语/阅读/写作/聊天纠错；删除词卡保留 `language_reviews`（全局统计不清零）。下一版再把这些补上（见 STATUS 第 4 节）。
 
 ---
 

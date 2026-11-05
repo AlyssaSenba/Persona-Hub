@@ -656,10 +656,12 @@ interface NoteSnapshot {
 - 新词顺序是 `order by random()`，不是按字母/创建顺序；每次点“重新取一组”会重新抽。发新词时会写 `language_cards.group_no`（GET 也会写，只写这一批新词的分组号）。
 - `POST /api/language/review`：`{ cardId, rating }`，`rating` 只能是 `1 忘记 / 2 模糊 / 3 正确`。服务端用 FSRS-5 计算下一次（忘记固定 +10 分钟），写 `language_reviews`，返回 `{ card, stats, scheduledDays }`；非法评分/未知卡 400。**时间由服务端决定，请求里没有时间字段。**
 - `POST /api/language/add`：`{ lemma, meaning, phonetic?, example?, tags? }`；重复（忽略大小写）或空字段 400；返回最新 `LanguageSnapshot`。
-- `POST /api/language/import`：`{ words: LanguageAddInput[] }`；最多 2000 条，重复（忽略大小写）/缺字段跳过；返回 `{ added, skipped, snapshot }`。
+- `POST /api/language/decks`：`{ name, description? }`；新建自定义词表（名称 1–40 字、不能重名），返回 `{ deck, snapshot }`。自定义词表 id 形如 `custom-xxxxxxxx`，内置三套不能删。
+- `POST /api/language/import/preview`：`{ text, deck? }`；解析粘贴/上传的 CSV/TSV（逗号或制表符分隔，列：单词, 释义, 音标, 例句；自动跳过表头），**不写库**，返回 `{ deck, deckName, rows, summary }`。每行 `status=ok|duplicate|invalid`（重复包括词表已有和本次重复；缺单词/释义为 invalid），最多 2000 行。
+- `POST /api/language/import`：`{ words?: LanguageAddInput[], text?: string, deck? }`；`text` 与 `words` 二选一；`deck` 默认当前词表；最多 2000 条，重复/缺字段跳过；返回 `{ added, skipped, snapshot }`。`text` 会先走同样的解析/去重规则，只导入 `ok` 行。
 - `GET /api/language/cards?query=` → `{ cards, serverNow }`：只返回**当前词表**的卡（空查询返回全部），按单词/释义过滤，用于词库列表。
 - `POST /api/language/delete`：`{ id }`；只删词卡，保留 `language_reviews`（全局统计历史不清零）；返回最新 `LanguageSnapshot`。
-- 数据：`language_cards` / `language_reviews` 在 `memory.sqlite`；`language_cards.deck` 标明词表，唯一索引是 `(language, deck, lower(lemma))`（同一词可在不同词表各有一张卡）；设置 `config/language.json`；雅思词表数据在 `server/decks/ielts.json`（MIT，见 `THIRD_PARTY_NOTICES.md`）。不接记忆层（不写 `memory_events`/记忆卡片）。提示词只加一行今日进度（`languageStore.summaryLines()`）；导出 JSON 的 `language.cards` 包含所有词表的卡。
+- 数据：`language_cards` / `language_reviews` / `language_decks` 在 `memory.sqlite`；`language_cards.deck` 标明词表，唯一索引是 `(language, deck, lower(lemma))`（同一词可在不同词表各有一张卡）；设置 `config/language.json`；雅思词表数据在 `server/decks/ielts.json`（MIT，见 `THIRD_PARTY_NOTICES.md`）。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）。提示词只加一行今日进度（`languageStore.summaryLines()`）；导出 JSON 的 `language.cards` 包含所有词表的卡。
 
 ---
 

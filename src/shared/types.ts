@@ -566,7 +566,7 @@ export interface FocusFinishResult {
 
 /** 外语模块首版只做英语词汇。 */
 export type LanguageId = 'en';
-export type LanguageDeckId = 'cet4' | 'daily' | 'ielts';
+export type LanguageDeckId = string;
 export type LanguageCardState = 'new' | 'learning' | 'review' | 'relearning';
 /** 1 忘记 / 2 模糊 / 3 正确。 */
 export type LanguageRating = 1 | 2 | 3;
@@ -590,6 +590,8 @@ export interface LanguageDeck {
   name: string;
   description: string;
   count: number;
+  /** 内置词表不能删；自定义词表由用户创建。 */
+  builtin: boolean;
 }
 
 export interface LanguageCard {
@@ -672,7 +674,33 @@ export interface LanguageAddInput {
 }
 
 export interface LanguageImportInput {
-  words: LanguageAddInput[];
+  words?: LanguageAddInput[];
+  /** 粘贴/上传的 CSV/TSV 文本；与 words 二选一。 */
+  text?: string;
+  /** 导入到哪个词表；默认当前词表。 */
+  deck?: LanguageDeckId;
+}
+
+export interface LanguageImportRow {
+  line: number;
+  lemma: string;
+  meaning: string;
+  phonetic: string;
+  example: string;
+  status: 'ok' | 'duplicate' | 'invalid';
+  reason?: string;
+}
+
+export interface LanguageImportPreview {
+  deck: LanguageDeckId;
+  deckName: string;
+  rows: LanguageImportRow[];
+  summary: { total: number; ok: number; duplicate: number; invalid: number };
+}
+
+export interface LanguageDeckCreateInput {
+  name: string;
+  description?: string;
 }
 
 export interface LanguageCardsResponse {
@@ -993,6 +1021,11 @@ export interface LabApi {
   }): Promise<LanguageReviewResult>;
   addLanguageWord(input: LanguageAddInput): Promise<LanguageSnapshot>;
   importLanguageWords(input: LanguageImportInput): Promise<LanguageImportResult>;
+  previewLanguageImport(input: { text: string; deck?: LanguageDeckId }): Promise<LanguageImportPreview>;
+  createLanguageDeck(input: LanguageDeckCreateInput): Promise<{
+    deck: LanguageDeck;
+    snapshot: LanguageSnapshot;
+  }>;
   getLanguageCards(query?: string): Promise<LanguageCardsResponse>;
   deleteLanguageCard(id: string): Promise<LanguageSnapshot>;
   getSchedule(): Promise<ScheduleSnapshot>;

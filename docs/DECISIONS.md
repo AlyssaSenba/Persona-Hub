@@ -785,3 +785,17 @@
 - 决定：右栏“词表”下拉的 `onChange` 直接调用 `saveLanguageSettings({ ...form, deck, configured: true })`，成功后重拉 snapshot、queue、cards、groups 并关闭复习往期列表，再 toast“已切换到「XX」（N 词）”。未配置（首次进入的设置卡）仍保持“先选、点保存并开始”，不自动配置。`switchDeck` 先乐观更新下拉值，失败回滚并报错；请求期间 `busy` 禁用下拉。
 - 理由：用户截图里右栏已选“日常高频（12）”，左栏仍是雅思的 1608 个新词和雅思第一/二/三组——因为下拉只改了本地 `form`，没保存。选词表本质是“切换当前学习的词表”，应该立刻生效，否则左右两边像两个应用。
 - 后果：切换词表会写 `config/language.json` 并 `seedDeck`（只补卡、不删旧卡）；因为切过去会拉一次 queue，会在新词表里生成第一组（这是预期，否则“复习往期”没有组）；连续天数/正确率仍按全局历史，不随词表变；用户在改完每日上限但没保存时切词表，会把上限一起保存。未配置时只改本地表单并提示“保存并开始”。UI 行为用 CDP 验证（雅思 1623 新词/第一组 2/4 → 切日常 12 新词/日常第一组 0/4 → 切回雅思恢复），测试仍 116 条。
+
+## D100 自定义词表 + 导入预览：先看后导，词表可扩展
+
+- 状态：accepted（2026-11-06）
+- 决定：`language_decks` 表存自定义词表（`custom-<8位>` id、name、description、created_at），内置三套仍由 `LANGUAGE_DECKS` 静态提供、不建行；`decks()` 合并两者（内置 count 用词表长度，自定义 count 查库）。`LanguageDeckId` 改为 string，`normalizeLanguageSettings` 不再白名单裁剪，`settings()/saveSettings` 用 `deckExists()` 校验。新增 `POST /api/language/decks`、`POST /api/language/import/preview`；`POST /api/language/import` 支持 `{ text, deck }` 或旧的 `{ words }`。预览解析 CSV/TSV（逗号/制表符、引号、跳过表头），逐行给 `ok|duplicate|invalid`，重复检查“目标词表已有 + 本次重复”，不写库；导入只写 `ok` 行。
+- 理由：内置只有 1,625 词，用户要背自己的词表时盲粘贴不知道有多少重复/坏行；先预览能避免“导进去一半”。自定义词表让不同考试/来源分开记进度，也能避免和内置雅思混在一起。Excel 文件直接解析要引入依赖/解压 XML，先支持“复制成制表符文本/另存 CSV”，覆盖大多数使用。
+- 后果：自定义词表暂不支持重命名/删除（会留下空词表，后续可补）；内置词表 count 是词表长度，即使一张卡都没灌也显示 1,625；切到空自定义词表会看到 0 新词，导入后需重新拉；`language_decks` 只存元数据，词卡仍按 `deck` 字符串归属，删词表（未实现）时必须一并处理卡片；预览最多 2000 行，超出 400。`npm test` 118 条（+1 预览/自定义词表用例，HTTP 补 decks/preview/text import）。
+
+## D101 英语复习写记忆：每日一张汇总卡，不写单词
+
+- 状态：accepted（2026-11-06）
+- 决定：新增 `server/modules/language.ts`（module `language`、room `rooms/language`、event `language.reviewed`）；`LanguageStore` 构造时接收 `onReviewed` 回调，每次复习后把 `{deck, deckName, day, reviewed, newWords, streak}` 交给 `MemoryClient.ingest`。`memory-worker` 处理事件时，用 `lang-<YYYYMMDD>-<deck hash>` tag 找同词表同日的汇总卡：存在就 `updateCard(edit)` 更新文本，不存在才 `addCard(candidate)`。文本只写“英语（XX）：今天复习了 N 个词、新学 M 个，连续 Z 天”，不写具体单词/释义。
+- 理由：记忆层应该记住“学习习惯/进度”，而不是把词表灌进记忆；单词本身已经在 `language_cards`，写进记忆只会重复且泄露释义。每天一张卡能回答“最近在背什么、坚持了多久”，又不会因为每次复习刷屏。
+- 后果：每次复习都会入队一个事件（worker 2 秒 tick，更新同一张卡）；记忆总开关关闭时 `MemoryClient.ingest` 直接 no-op；汇总卡是 `candidate`，要在设置 → 记忆里批准才会变成 active；删除该卡后当天再复习会新建一张；自定义词表的显示名来自 `decks()`，改名（未实现）不会回填旧卡。`npm test` 118 条（+1 记忆汇总更新用例）。

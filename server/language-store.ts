@@ -6,6 +6,7 @@ import type {
   LanguageCardState,
   LanguageDeck,
   LanguageDeckId,
+  LanguageImportPreview,
   LanguageRating,
   LanguageReviewResult,
   LanguageQueueMode,
@@ -18,6 +19,15 @@ import type { MemoryStore } from './memory.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { LANGUAGE_DECKS, languageDeck } from './language-decks.ts';
 import { scheduleReview, type SrsState } from './language-srs.ts';
+
+export interface LanguageReviewSummary {
+  deck: LanguageDeckId;
+  deckName: string;
+  day: string;
+  reviewed: number;
+  newWords: number;
+  streak: number;
+}
 
 interface CardRow {
   id: string;
@@ -41,7 +51,6 @@ interface CardRow {
   updated_at: string;
 }
 
-const DECK_IDS: LanguageDeckId[] = ['cet4', 'daily', 'ielts'];
 const STATES: LanguageCardState[] = ['new', 'learning', 'review', 'relearning'];
 const RATINGS: LanguageRating[] = [1, 2, 3];
 
@@ -73,6 +82,74 @@ function cleanTags(value: unknown): string[] {
     : [];
 }
 
+function splitImportLine(line: string): string[] {
+  if (line.includes('\t')) return line.split('\t');
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (char === '"') {
+      if (quoted && line[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+      continue;
+    }
+    if (char === ',' && !quoted) {
+      cells.push(cell);
+      cell = '';
+      continue;
+    }
+    cell += char;
+  }
+  cells.push(cell);
+  return cells;
+}
+
+interface ParsedImportRow {
+  line: number;
+  lemma: string;
+  meaning: string;
+  phonetic: string;
+  example: string;
+}
+
+/** 解析粘贴/上传的 CSV/TSV：单词, 释义, 音标（可选）, 例句（可选）；跳过表头。 */
+function parseImportText(text: string): ParsedImportRow[] {
+  const lines = String(text ?? '').split(/\r?\n/);
+  if (lines.filter((line) => line.trim()).length > 2000) {
+    throw new Error('一次最多导入 2000 行。');
+  }
+  const rows: ParsedImportRow[] = [];
+  let first = true;
+  for (const [index, line] of lines.entries()) {
+    if (!line.trim()) continue;
+    const cells = splitImportLine(line).map((cell) => cell.trim());
+    const lemma = cells[0] ?? '';
+    const meaning = cells[1] ?? '';
+    if (
+      first &&
+      /^(lemma|word|单词|词汇)$/i.test(lemma) &&
+      /^(meaning|释义|中文)$/i.test(meaning)
+    ) {
+      first = false;
+      continue;
+    }
+    first = false;
+    rows.push({
+      line: index + 1,
+      lemma: clean(lemma, 60),
+      meaning: cleanMeaning(meaning),
+      phonetic: clean(cells[2], 60),
+      example: clean(cells[3], 240),
+    });
+  }
+  return rows;
+}
+
 function startOfTodayIso(now: Date): string {
   const date = new Date(now);
   date.setHours(0, 0, 0, 0);
@@ -91,7 +168,7 @@ export function normalizeLanguageSettings(value: unknown): LanguageSettings {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   return {
     language: 'en',
-    deck: DECK_IDS.includes(raw.deck as LanguageDeckId) ? (raw.deck as LanguageDeckId) : 'cet4',
+    deck: clean(raw.deck, 60) || 'cet4',
     dailyNew: clampInt(raw.dailyNew, 0, 50, 8),
     dailyReview: clampInt(raw.dailyReview, 0, 200, 30),
     showPhonetic: raw.showPhonetic === undefined ? true : Boolean(raw.showPhonetic),
@@ -122,10 +199,16 @@ export function languageGroupLabel(number: number): string {
 export class LanguageStore {
   private readonly memory: MemoryStore;
   private readonly configDir: string;
+  private readonly onReviewed?: (summary: LanguageReviewSummary) => void;
 
-  constructor(memory: MemoryStore, configDir: string) {
+  constructor(
+    memory: MemoryStore,
+    configDir: string,
+    onReviewed?: (summary: LanguageReviewSummary) => void,
+  ) {
     this.memory = memory;
     this.configDir = configDir;
+    this.onReviewed = onReviewed;
     this.memory.connection.exec(`
       create table if not exists language_cards(
         id text primary key,
@@ -160,6 +243,12 @@ export class LanguageStore {
       );
       create index if not exists language_reviews_time on language_reviews(reviewed_at);
       create index if not exists language_reviews_card on language_reviews(card_id);
+      create table if not exists language_decks(
+        id text primary key,
+        name text not null,
+        description text not null default '',
+        created_at text not null
+      );
     `);
     // 旧库没有 deck 列时必须先补列，再建带 deck 的唯一索引，否则启动直接 SQL 报错。
     this.migrateDeckColumn();
@@ -245,12 +334,41 @@ export class LanguageStore {
     return path.join(this.configDir, 'language.json');
   }
 
+  private customDecks(): Array<{ id: string; name: string; description: string }> {
+    return this.memory.connection
+      .prepare('select id, name, description from language_decks order by created_at asc')
+      .all() as unknown as Array<{ id: string; name: string; description: string }>;
+  }
+
+  deckExists(deckId: string): boolean {
+    const id = clean(deckId, 60);
+    if (!id) return false;
+    return Boolean(languageDeck(id)) || this.customDecks().some((deck) => deck.id === id);
+  }
+
+  createDeck(input: { name?: unknown; description?: unknown }): LanguageDeck {
+    const name = clean(input?.name, 40);
+    if (!name) throw new Error('词表名不能为空。');
+    const exists = this.decks().some((deck) => deck.name.toLowerCase() === name.toLowerCase());
+    if (exists) throw new Error(`已经有叫「${name}」的词表了。`);
+    const id = `custom-${randomUUID().slice(0, 8)}`;
+    const now = new Date().toISOString();
+    this.memory.connection
+      .prepare('insert into language_decks(id, name, description, created_at) values (?, ?, ?, ?)')
+      .run(id, name, clean(input?.description, 120), now);
+    return { id, name, description: clean(input?.description, 120), count: 0, builtin: false };
+  }
+
   settings(): LanguageSettings {
-    return normalizeLanguageSettings(readJsonFile<unknown>(this.settingsFile(), {}));
+    const next = normalizeLanguageSettings(readJsonFile<unknown>(this.settingsFile(), {}));
+    // 词表被删/配置里是旧值时回退到四级，避免整个房间打不开。
+    if (!this.deckExists(next.deck)) next.deck = 'cet4';
+    return next;
   }
 
   saveSettings(input: unknown): LanguageSettings {
     const next = normalizeLanguageSettings(input);
+    if (!this.deckExists(next.deck)) throw new Error('词表不存在，可能已经被删除了。');
     writeJsonAtomic(this.settingsFile(), next);
     this.seedDeck(next.deck);
     return next;
@@ -260,7 +378,7 @@ export class LanguageStore {
     return {
       id: row.id,
       language: 'en',
-      deck: DECK_IDS.includes(row.deck as LanguageDeckId) ? (row.deck as LanguageDeckId) : 'cet4',
+      deck: row.deck || 'cet4',
       groupNo: Number(row.group_no) || 0,
       lemma: row.lemma,
       phonetic: row.phonetic ?? '',
@@ -334,12 +452,30 @@ export class LanguageStore {
   }
 
   decks(): LanguageDeck[] {
-    return LANGUAGE_DECKS.map((deck) => ({
-      id: deck.id,
-      name: deck.name,
-      description: deck.description,
-      count: deck.words.length,
-    }));
+    const countIn = this.memory.connection.prepare(
+      'select count(*) as count from language_cards where deck = ?',
+    );
+    const countOf = (deck: string): number => {
+      const row = countIn.get(deck) as { count?: number } | undefined;
+      return Number(row?.count) || 0;
+    };
+    return [
+      ...LANGUAGE_DECKS.map((deck) => ({
+        id: deck.id,
+        name: deck.name,
+        description: deck.description,
+        // 内置词表可能被继续导入，显示实际卡数（至少是词表本身的数量）。
+        count: Math.max(deck.words.length, countOf(deck.id)),
+        builtin: true,
+      })),
+      ...this.customDecks().map((deck) => ({
+        id: deck.id,
+        name: deck.name,
+        description: deck.description,
+        count: countOf(deck.id),
+        builtin: false,
+      })),
+    ];
   }
 
   /** 当前词表的分组列表；组号在发新词时写死，用于“复习往期”。 */
@@ -528,9 +664,24 @@ export class LanguageStore {
           now.toISOString(),
         );
     });
+    const stats = this.stats(now);
+    const settings = this.settings();
+    const deckInfo = this.decks().find((deck) => deck.id === settings.deck);
+    try {
+      this.onReviewed?.({
+        deck: settings.deck,
+        deckName: deckInfo?.name ?? settings.deck,
+        day: localDateKey(now.toISOString()),
+        reviewed: stats.todayReviewed,
+        newWords: stats.todayNew,
+        streak: stats.streakDays,
+      });
+    } catch {
+      // 记忆层失败不影响复习本身。
+    }
     return {
       card: this.get(row.id)!,
-      stats: this.stats(now),
+      stats,
       scheduledDays: result.scheduledDays,
     };
   }
@@ -571,10 +722,69 @@ export class LanguageStore {
     return this.get(id)!;
   }
 
+  previewImport(text: string, deckId?: string): LanguageImportPreview {
+    const target = clean(deckId, 60) || this.settings().deck;
+    if (!this.deckExists(target)) throw new Error('词表不存在。');
+    const parsed = parseImportText(text);
+    const existingRows = this.memory.connection
+      .prepare('select lower(lemma) as lemma from language_cards where deck = ?')
+      .all(target) as unknown as Array<{ lemma: string }>;
+    const existing = new Set(existingRows.map((row) => row.lemma));
+    const seen = new Set<string>();
+    const rows = parsed.map((row) => {
+      if (!row.lemma || !row.meaning) {
+        return { ...row, status: 'invalid' as const, reason: '缺单词或释义' };
+      }
+      const key = row.lemma.toLowerCase();
+      if (existing.has(key)) {
+        return { ...row, status: 'duplicate' as const, reason: '这个词表里已有' };
+      }
+      if (seen.has(key)) {
+        return { ...row, status: 'duplicate' as const, reason: '本次导入重复' };
+      }
+      seen.add(key);
+      return { ...row, status: 'ok' as const };
+    });
+    const deck = this.decks().find((item) => item.id === target);
+    return {
+      deck: target,
+      deckName: deck?.name ?? target,
+      rows,
+      summary: {
+        total: rows.length,
+        ok: rows.filter((row) => row.status === 'ok').length,
+        duplicate: rows.filter((row) => row.status === 'duplicate').length,
+        invalid: rows.filter((row) => row.status === 'invalid').length,
+      },
+    };
+  }
+
   importWords(input: unknown): { added: number; skipped: number } {
-    const words = Array.isArray(input) ? input : [];
     const now = new Date().toISOString();
-    const deckId = this.settings().deck;
+    let deckId = this.settings().deck;
+    let words: unknown[] = [];
+    let baseSkipped = 0;
+    if (Array.isArray(input)) {
+      words = input;
+    } else {
+      const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+      deckId = clean(raw.deck, 60) || deckId;
+      if (!this.deckExists(deckId)) throw new Error('词表不存在。');
+      if (typeof raw.text === 'string' && raw.text.trim()) {
+        const preview = this.previewImport(raw.text, deckId);
+        words = preview.rows
+          .filter((row) => row.status === 'ok')
+          .map((row) => ({
+            lemma: row.lemma,
+            meaning: row.meaning,
+            phonetic: row.phonetic,
+            example: row.example,
+          }));
+        baseSkipped = preview.summary.duplicate + preview.summary.invalid;
+      } else if (Array.isArray(raw.words)) {
+        words = raw.words;
+      }
+    }
     const insert = this.memory.connection.prepare(
       `insert or ignore into language_cards(
         id, language, deck, lemma, phonetic, meaning, example, tags, source, state, due_at,
@@ -582,7 +792,7 @@ export class LanguageStore {
       ) values (?, 'en', ?, ?, ?, ?, ?, ?, 'import', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
     );
     let added = 0;
-    let skipped = 0;
+    let skipped = baseSkipped;
     this.memory.transaction(() => {
       for (const entry of words.slice(0, 2000)) {
         const raw = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;

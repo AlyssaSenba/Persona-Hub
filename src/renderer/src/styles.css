@@ -4096,6 +4096,83 @@ button.small {
   font-size: 11px;
 }
 
+.lang-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lang-inline > input:not([type='file']) {
+  flex: 1;
+  min-width: 0;
+}
+
+.lang-inline input[type='file'] {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lang-inline .ghost {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.lang-preview {
+  display: grid;
+  gap: 8px;
+}
+
+.lang-preview-list {
+  display: grid;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.lang-preview-list li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.lang-preview-list li:last-child {
+  border-bottom: 0;
+}
+
+.lang-preview-word,
+.lang-preview-meaning {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lang-preview-word {
+  font-weight: 600;
+}
+
+.lang-preview-meaning {
+  color: var(--muted);
+}
+
+.lang-preview-status {
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.lang-preview-list li.is-duplicate .lang-preview-status,
+.lang-preview-list li.is-invalid .lang-preview-status {
+  color: var(--faint);
+}
+
 .lang-import,
 .lang-search {
   width: 100%;
