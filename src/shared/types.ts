@@ -76,6 +76,11 @@ export interface LabSettings {
   /** 每日模型预算（元）；0 表示不限制。只统计 DeepSeek 调用，不拦本地功能。 */
   dailyBudgetCny: number;
   /**
+   * 首次引导版本：0 = 还没完成，需要显示引导；1 = 已完成。
+   * 设置里的“重新查看首次引导”只把它改回 0，重启后才会再次显示。
+   */
+  onboardingVersion: number;
+  /**
    * 经期模块开关；null = 按性别自动（女开，其他关），true/false = 用户手动指定。
    * 男性入口隐藏，即使存了 true 也不会生效。
    */
@@ -94,6 +99,8 @@ export interface LabSettings {
 export interface PublicSettings extends LabSettings {
   hasApiKey: boolean;
   keySource?: 'env' | 'memory' | 'none';
+  /** 仅开发：PERSONA_ONBOARDING=force 时启动强制显示首次引导。 */
+  onboardingForce?: boolean;
 }
 
 export interface UsageTotals {
@@ -819,6 +826,7 @@ export interface LabApi {
   createNote(input: NoteCreateInput): Promise<NoteSnapshot>;
   updateNote(input: NoteUpdateInput): Promise<NoteSnapshot>;
   deleteNote(id: string): Promise<NoteSnapshot>;
+  resetOnboarding(): Promise<PublicSettings>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;

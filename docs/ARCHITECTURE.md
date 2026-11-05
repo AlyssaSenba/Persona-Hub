@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（71 条：定时/重复/预算/5MB 413/气泡页/经期中位数与历史/随记可见性/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（75 条：定时/重复/预算/5MB 413/气泡页/经期中位数与历史/随记/首次引导/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -277,7 +277,8 @@ out/                       构建产物（git 忽略）
 - `tests/cycle-store.test.mts`：临时 `MemoryStore`；补录/倒序/最近一次开始日；重复开始日、结束日早于开始日、超 15 天、非法日期拒绝；修改开始日/结束日/备注与清空结束日；单条删除、全部清空、`seedLegacy` 只在空表时迁移一次。
 - `tests/notes.test.mts`：敏感识别；隐藏随记即使查询完全匹配也不进候选；词面相关性挑选与 3 条上限；问“随记/日记”时给最近 3 条可见；提示词行日期/截断/敏感标记。
 - `tests/note-store.test.mts`：默认被看见、列表倒序、`visible()` 只返回可见；切换可见性即时生效；改正文重新判断敏感；硬删除；空文本/超长/未知 id 拒绝。
-- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）。
+- `tests/onboarding.test.mts`：`onboardingVersion` 归一化（0–99）；空设置从 0 开始、已有设置的老用户迁移为 1；只有 0 或强制才显示，版本升到 2 也不会强制重看。
+- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、首次引导（新数据从 0 开始、完成置 1、重置回 0 且保留其他设置）、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
 - 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身已就绪，但尚未在正常桌面会话跑通，不能算已验证。**
 - CI：`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + `npm run typecheck` + `npm test`；不跑 Tauri/E2E（需要 WebView2/桌面环境）。
@@ -310,7 +311,18 @@ out/                       构建产物（git 忽略）
 - UI：左侧“随记”房间 `NotesRoom.tsx`；左边列表（全部 / AI 可见 / 仅自己，带可见性和敏感标记），右边编辑器；发布前选“被 AI 看见 / 不被 AI 看见”，默认被看见，编辑时可改/删除。
 - 删除：硬删除，不保留软删除副本；隐藏随记不会进入聊天提示词、记忆检索或记忆卡片。
 - 边界：被看见的随记目前以聊天背景注入，不生成记忆卡片/不进记忆收件箱（PRD #15 的“进哪层”仍等记忆初版定稿）；不做“只给某个房间看”。
-- 验证：`tests/notes.test.mts` 5 条 + `tests/note-store.test.mts` 4 条 + HTTP 集成 1 条；`npm test` 71 条通过；`npm run typecheck`、`npm run build` 通过；headless Edge + CDP 走通“默认发布可见 → 存隐藏 → 编辑 → 删除”，临时数据目录，不碰真实数据。
+- 验证：`tests/notes.test.mts` 5 条 + `tests/note-store.test.mts` 4 条 + HTTP 集成 1 条；当时 `npm test` 71 条通过；`npm run typecheck`、`npm run build` 通过；headless Edge + CDP 走通“默认发布可见 → 存隐藏 → 编辑 → 删除”，临时数据目录，不碰真实数据。
+
+## A19. 首次引导（2026-11-05）
+
+- 状态：`data/config/web-settings.json` 的 `onboardingVersion`（0 = 未完成/被重置，1 = 已完成）。**不比较版本上限**：以后引导加内容把版本升到 2，也不会让老用户被迫重看；只有 0 或显式强制才显示。
+- 启动判断：`server/onboarding.ts` 的 `migrateOnboardingVersion` 对没有该字段的旧 settings 迁移为 1（避免更新后老用户被强制引导）；空 settings（全新安装/临时目录）为 0。前端只在首次加载设置时判断一次，之后不再因为设置变化触发。
+- 3 步：① 你的名字/昵称/称呼偏好 → ② AI 名字/昵称 + 人设确认（男 · 成熟冷静 · 高智 · 外冷内热 · 年龄感 21–27，来自 `persona.md`；不重复做人设大改）→ ③ 关系（家人可再选称呼）+ 选填“关于你”。不做第二个 18+ 弹窗（R18 的 18+ 确认仍在设置 → 记忆）；默认演示模式，完成后提示去设置 → 模型填 Key。
+- 完成：走 `POST /api/settings` 写入字段并把 `onboardingVersion` 置 1；跳过只置 1，不改其他字段。
+- 重置：设置 → 文件 → “重新查看首次引导（重启后生效）”调用 `POST /api/onboarding/reset`，只把版本改回 0，不删聊天/记忆/Key/日历；**不会当场弹**，要等下一次启动（重新加载）才显示。这样避免“从设置退回去就被引导”。
+- 开发机制（都不写状态）：URL `?onboarding=1` / `?onboarding=preview` 强制显示预览，完成/关闭不保存、自动去掉 query；环境变量 `PERSONA_ONBOARDING=force` 通过 `PublicSettings.onboardingForce` 让启动时强制显示。
+- API：`POST /api/onboarding/reset` → `PublicSettings`；`GET /api/settings` 含 `onboardingVersion`，开发时带 `onboardingForce`。
+- 验证：`tests/onboarding.test.mts` 3 条 + HTTP 集成 1 条；headless Edge + CDP 走通“首次 3 步 → 完成 → 设置重置不弹 → 重新加载出现 → 跳过 → `?onboarding=1` 预览不写状态 → 关闭后刷新正常”；`npm test` 75 条全过。
 
 ---
 

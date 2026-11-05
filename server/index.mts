@@ -34,6 +34,7 @@ import {
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
+  type PublicSettings,
   type SettingsSaveInput,
   type ThemeSettings,
   type UserGender,
@@ -71,6 +72,10 @@ import { CycleStore } from './cycle-store.ts';
 import { NoteStore } from './note-store.ts';
 import { notePromptLines } from './notes.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
+import {
+  migrateOnboardingVersion,
+  normalizeOnboardingVersion,
+} from './onboarding.ts';
 import { UsageStore } from './usage-store.ts';
 import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
 import { buildBudgetWarning } from './budget-alert.ts';
@@ -173,6 +178,7 @@ const DEFAULT_SETTINGS: LabSettings = {
   r18Enabled: false,
   r18ConfirmedAt: '',
   dailyBudgetCny: 2,
+  onboardingVersion: 0,
   periodEnabled: null,
   periodReminderEnabled: null,
   periodCycleDays: 28,
@@ -359,6 +365,7 @@ function loadSettings(): LabSettings {
     r18ConfirmedAt: clampText(raw.r18ConfirmedAt, 40),
     r18Enabled: Boolean(raw.r18Enabled) && Boolean(clampText(raw.r18ConfirmedAt, 40)),
     dailyBudgetCny: normalizeBudget(raw.dailyBudgetCny),
+    onboardingVersion: migrateOnboardingVersion(raw),
     periodEnabled: normalizePeriodFlag(raw.periodEnabled),
     periodReminderEnabled: normalizePeriodFlag(raw.periodReminderEnabled),
     periodCycleDays: normalizePeriodDays(
@@ -405,6 +412,10 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
       Boolean(input.r18Enabled ?? current.r18Enabled) &&
       Boolean(input.r18ConfirmedAt ?? current.r18ConfirmedAt),
     dailyBudgetCny: normalizeBudget(input.dailyBudgetCny ?? current.dailyBudgetCny),
+    onboardingVersion: normalizeOnboardingVersion(
+      input.onboardingVersion ?? current.onboardingVersion,
+      current.onboardingVersion,
+    ),
     periodEnabled:
       input.periodEnabled === undefined
         ? current.periodEnabled
@@ -473,13 +484,14 @@ function noteSnapshot(): NoteSnapshot {
 
 function publicSettings(
   settings: LabSettings,
-): LabSettings & { hasApiKey: boolean; keySource: 'env' | 'memory' | 'none' } {
+): PublicSettings {
   const resolved = resolveApiKey();
   return {
     ...settings,
     periodLastStart: currentPeriodLastStart(settings),
     hasApiKey: Boolean(resolved.key),
     keySource: resolved.source,
+    onboardingForce: process.env.PERSONA_ONBOARDING === 'force',
   };
 }
 
@@ -1208,6 +1220,13 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const body = (await readBody(req)) as SettingsSaveInput;
     const saved = saveSettings(body);
     json(res, 200, publicSettings(saved));
+    return;
+  }
+  if (method === 'POST' && p === '/api/onboarding/reset') {
+    // 只重置引导版本：不删聊天/记忆/Key；前端不会立刻弹，重启后启动检查才会显示。
+    const settings = loadSettings();
+    writeJson(SETTINGS_FILE, { ...settings, onboardingVersion: 0 });
+    json(res, 200, publicSettings(loadSettings()));
     return;
   }
   if (method === 'POST' && p === '/api/clear-key') {

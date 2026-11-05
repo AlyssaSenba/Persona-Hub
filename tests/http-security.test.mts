@@ -169,6 +169,39 @@ test('导出 JSON 不含 API Key，备份不含 .env', async () => {
   assert.equal(fs.existsSync(path.join(result.path, '.env')), false);
 });
 
+test('首次引导状态：新数据从 0 开始，完成后为 1，重置只改回 0 且保留其他设置', async () => {
+  const initial = (await (await fetch(`http://127.0.0.1:${port}/api/settings`)).json()) as {
+    onboardingVersion: number;
+    onboardingForce?: boolean;
+  };
+  assert.equal(initial.onboardingVersion, 0);
+  assert.equal(initial.onboardingForce, false);
+
+  const savedResponse = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userName: '小六', aiName: 'Owl', onboardingVersion: 1 }),
+  });
+  assert.equal(savedResponse.status, 200);
+  assert.equal(((await savedResponse.json()) as { onboardingVersion: number }).onboardingVersion, 1);
+
+  const resetResponse = await fetch(`http://127.0.0.1:${port}/api/onboarding/reset`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(resetResponse.status, 200);
+  const afterReset = (await resetResponse.json()) as {
+    onboardingVersion: number;
+    userName: string;
+    aiName: string;
+  };
+  assert.equal(afterReset.onboardingVersion, 0);
+  // 只重置引导状态，不删用户资料/聊天/Key。
+  assert.equal(afterReset.userName, '小六');
+  assert.equal(afterReset.aiName, 'Owl');
+});
+
 test('经期历史持久化、中位数预测、日历只读虚拟事件与增删改', async () => {
   async function post(pathname: string, body: unknown) {
     return fetch(`http://127.0.0.1:${port}${pathname}`, {

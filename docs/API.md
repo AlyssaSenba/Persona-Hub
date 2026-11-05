@@ -66,6 +66,7 @@
 | POST | `/api/notes/create` | `createNote` | `NoteCreateInput` | `NoteSnapshot` |
 | POST | `/api/notes/update` | `updateNote` | `NoteUpdateInput` | `NoteSnapshot` |
 | POST | `/api/notes/delete` | `deleteNote` | `{ id }` | `NoteSnapshot` |
+| POST | `/api/onboarding/reset` | `resetOnboarding` | — | `PublicSettings`（只把 `onboardingVersion` 设回 0） |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（默认最近 20 条，`?limit=1..100`） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -137,6 +138,7 @@ interface LabSettings {
   r18Enabled: boolean;         // R18 模式；默认 false，必须有 r18ConfirmedAt
   r18ConfirmedAt: string;      // 18+ 确认时间；空字符串表示未确认
   dailyBudgetCny: number;      // 每日模型预算（元）；0 = 不限制
+  onboardingVersion: number;   // 0 = 未完成/被重置，需要首次引导；1 = 已完成；版本升级不会强制重看
   periodEnabled: boolean | null;        // null = 跟随性别默认（女开，其他关）；男性隐藏
   periodReminderEnabled: boolean | null; // null = 跟随性别默认
   periodCycleDays: number;              // 兜底周期 21–45，默认 28；历史够 3 次后改用中位数
@@ -147,6 +149,7 @@ interface LabSettings {
 interface PublicSettings extends LabSettings {
   hasApiKey: boolean;
   keySource: 'env' | 'memory' | 'none';
+  onboardingForce?: boolean;   // 仅开发：PERSONA_ONBOARDING=force
 }
 interface UsageTotals {
   calls: number; estimatedCalls: number;
@@ -580,6 +583,14 @@ interface NoteSnapshot {
 - `POST /api/notes/delete`：硬删除，不保留软删除副本、索引或记忆卡片。
 - 注入：只从 `visible=1` 里按查询词面相关性挑最多 3 条（用户问“随记/日记/笔记”时给最近 3 条），放进【随记（用户允许你看见的，只在相关时用）】；没有相关性就不注入。`sensitive=1` 的行会标“不要主动提”。
 - 导出：`GET /api/export` 的 `version=3` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）。
+
+## A11.3 首次引导状态
+
+- `LabSettings.onboardingVersion`：0 = 未完成/被重置（启动时显示引导），1 = 已完成。**不比较当前版本上限**：以后把版本升到 2 也不会强制老用户重看；只有 0 或显式强制才显示。
+- `GET /api/settings` 返回 `onboardingVersion`；开发环境 `PERSONA_ONBOARDING=force` 时还返回 `onboardingForce: true`（启动强制显示）。
+- `POST /api/onboarding/reset`：只把 `onboardingVersion` 设回 0，不删聊天/记忆/Key/日历；返回 `PublicSettings`。前端不会当场弹，必须下一次启动（重新加载）才显示。
+- 完成/跳过：走 `POST /api/settings`，把填好的字段和 `onboardingVersion=1` 一起保存。
+- 迁移：没有该字段的旧 settings 视为已完成（1）；空 settings（全新安装/临时目录）为 0。
 
 ---
 

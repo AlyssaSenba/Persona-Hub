@@ -21,9 +21,17 @@ import { CompareModal } from './components/CompareModal';
 import { FocusRoom } from './components/FocusRoom';
 import { CalendarRoom } from './components/CalendarRoom';
 import { NotesRoom } from './components/NotesRoom';
+import { OnboardingWizard } from './components/OnboardingWizard';
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
 type View = 'chat' | 'focus' | 'schedule' | 'notes';
+
+/** 开发预览：?onboarding=1 / ?onboarding=preview 只强制显示，不写状态；关掉/刷新恢复。 */
+const ONBOARDING_PREVIEW = (() => {
+  if (typeof window === 'undefined') return false;
+  const value = new URLSearchParams(window.location.search).get('onboarding');
+  return value === '1' || value === 'preview';
+})();
 
 const FEEDBACK_TAGS = ['太冷', '太油', '太绕', '不像他', '答错', '越界'];
 
@@ -46,6 +54,7 @@ const DEFAULT_FORM: LabSettings = {
   r18Enabled: false,
   r18ConfirmedAt: '',
   dailyBudgetCny: 2,
+  onboardingVersion: 0,
   periodEnabled: null,
   periodReminderEnabled: null,
   periodCycleDays: 28,
@@ -100,6 +109,7 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('persona');
   const [view, setView] = useState<View>('chat');
   const [debugOpen, setDebugOpen] = useState(false);
+  const [onboardingMode, setOnboardingMode] = useState<'hidden' | 'required' | 'preview'>('hidden');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [instruction, setInstruction] = useState('');
   const [proposal, setProposal] = useState<PersonaPatchProposal | null>(null);
@@ -129,6 +139,7 @@ export default function App() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const historyRetryTimer = useRef<number | null>(null);
+  const onboardingDecided = useRef(false);
 
   function focusComposer(): void {
     window.requestAnimationFrame(() => composerRef.current?.focus());
@@ -160,8 +171,9 @@ export default function App() {
       (document.activeElement as HTMLElement | null)?.blur();
       return;
     }
+    if (onboardingMode !== 'hidden') return;
     if (ready && view === 'chat') focusComposer();
-  }, [ready, view, settingsOpen, debugOpen]);
+  }, [ready, view, settingsOpen, debugOpen, onboardingMode]);
 
   useEffect(() => {
     let mounted = true;
@@ -178,6 +190,17 @@ export default function App() {
         setPatches(nextPatches);
         setPersonaPath(persona.path);
         if (preferences.theme) setTheme(preferences.theme);
+        // 只在首次加载时判断一次：设置里点了“重新查看首次引导”也不会当场弹，
+        // 必须等下一次启动（重新加载）才触发。
+        if (!onboardingDecided.current) {
+          onboardingDecided.current = true;
+          if (ONBOARDING_PREVIEW) {
+            setOnboardingMode('preview');
+          } else if (nextSettings.onboardingVersion === 0 || nextSettings.onboardingForce) {
+            // 只看是否为 0（未完成/显式重置）；以后版本号升级不会强制老用户重看。
+            setOnboardingMode('required');
+          }
+        }
         setReady(true);
       })
       .catch((reason: unknown) => {
@@ -705,6 +728,37 @@ export default function App() {
     }
   }
 
+  function closeOnboardingPreview(): void {
+    // 去掉 ?onboarding=1，避免刷新后又被强制显示；不写任何设置。
+    window.history.replaceState({}, '', window.location.pathname);
+    setOnboardingMode('hidden');
+  }
+
+  async function finishOnboarding(patch: Partial<LabSettings>): Promise<void> {
+    if (onboardingMode === 'preview') {
+      closeOnboardingPreview();
+      setNotice('预览模式：没有保存任何设置。');
+      return;
+    }
+    const saved = await window.lab.saveSettings({ ...form, ...patch, onboardingVersion: 1 });
+    setSettings(saved);
+    setForm({ ...saved });
+    setOnboardingMode('hidden');
+    setNotice(
+      saved.hasApiKey
+        ? '初始设置已保存。'
+        : '初始设置已保存；现在是演示模式，可在设置 → 模型里填 DeepSeek Key。',
+    );
+  }
+
+  async function skipOnboarding(): Promise<void> {
+    if (onboardingMode === 'preview') {
+      closeOnboardingPreview();
+      return;
+    }
+    await finishOnboarding({});
+  }
+
   async function clearKey(): Promise<void> {
     setSaving(true);
     try {
@@ -1168,6 +1222,15 @@ export default function App() {
           busy={compareBusy === compare.messageId}
           onChoose={(preference) => void chooseCompare(preference)}
           onSkip={() => void skipCompare()}
+        />
+      ) : null}
+
+      {onboardingMode !== 'hidden' ? (
+        <OnboardingWizard
+          mode={onboardingMode}
+          form={form}
+          onFinish={finishOnboarding}
+          onSkip={skipOnboarding}
         />
       ) : null}
 
