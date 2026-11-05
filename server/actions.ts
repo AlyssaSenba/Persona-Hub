@@ -1,5 +1,6 @@
 import type {
   ActionKind,
+  CalendarEditScope,
   CalendarEvent,
   CalendarEventInput,
   LabSettings,
@@ -21,7 +22,7 @@ export interface ActionDraft {
 export interface ActionContext {
   /** 全部任务（含已完成/已取消），用于区分“找不到”和“已经完成”。 */
   tasks: ScheduleTask[];
-  /** 展开后的日历 occurrence；第一版只用非重复日程。 */
+  /** 展开后的日历 occurrence；重复日程按 master 去重后再选具体一期。 */
   events: CalendarEvent[];
 }
 
@@ -208,6 +209,79 @@ function normalizeRescheduleTask(
   };
 }
 
+const EDIT_SCOPES: CalendarEditScope[] = ['occurrence', 'following', 'all'];
+const SCOPE_LABEL: Record<CalendarEditScope, string> = {
+  occurrence: '仅这一次',
+  following: '此后所有',
+  all: '整个系列',
+};
+
+/** 例外事件 id 里存的是原始 occurrence 键；改过时间后 occurrenceStart 会变。 */
+function occurrenceKeyOf(event: CalendarEvent): string {
+  const prefix = `${event.masterId}@`;
+  return event.id.startsWith(prefix) ? event.id.slice(prefix.length) : event.occurrenceStart;
+}
+
+function localDateKey(value: string): string {
+  if (DATE_ONLY.test(value)) return value;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value.slice(0, 10);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function recurrenceLabel(event: CalendarEvent): string {
+  if (event.recurrence === 'daily') return '每天';
+  if (event.recurrence === 'weekly') return '每周';
+  if (event.recurrence === 'monthly') return '每月';
+  return '';
+}
+
+/** 重复日程选哪一次：显式键 > 日期 > 下一次（没有未来 occurrence 时取窗口内最后一次）。 */
+function pickOccurrence(
+  candidates: CalendarEvent[],
+  args: Record<string, unknown>,
+): { event: CalendarEvent } | { error: string } {
+  const wantedKey = text(args.occurrenceStart, 64);
+  if (wantedKey) {
+    const found = candidates.find(
+      (event) => occurrenceKeyOf(event) === wantedKey || event.occurrenceStart === wantedKey,
+    );
+    return found
+      ? { event: found }
+      : { error: '这个系列里找不到这一次；请在日历里选范围，或带上具体日期。' };
+  }
+  const wantedDate = text(args.occurrenceDate, 40);
+  if (wantedDate) {
+    const day = localDateKey(wantedDate);
+    const matches = candidates.filter((event) => localDateKey(event.occurrenceStart) === day);
+    if (matches.length === 1) return { event: matches[0] };
+    if (!matches.length) return { error: `这个系列在 ${day} 没有日程。` };
+    return { error: `${day} 有不止一次，请带上具体时间，或到日历里选范围。` };
+  }
+  const now = Date.now();
+  const upcoming = candidates.filter((event) => Date.parse(event.occurrenceStart) >= now - 60_000);
+  const chosen = upcoming[0] ?? candidates[candidates.length - 1];
+  return chosen ? { event: chosen } : { error: '找不到这个日程。' };
+}
+
+/** 重复日程的范围必须由模型显式给出，不能默认拆系列。 */
+function resolveScope(
+  event: CalendarEvent,
+  args: Record<string, unknown>,
+): { scope: CalendarEditScope } | { error: string } {
+  if (event.recurrence === 'none') return { scope: 'all' };
+  const raw = String(args.scope ?? '').trim();
+  if (!raw) {
+    return {
+      error: `「${event.title}」是重复日程，请说明范围：仅这一次（occurrence）/ 此后所有（following）/ 整个系列（all）。`,
+    };
+  }
+  if (!EDIT_SCOPES.includes(raw as CalendarEditScope)) {
+    return { error: 'scope 只能是 occurrence / following / all。' };
+  }
+  return { scope: raw as CalendarEditScope };
+}
+
 function findCalendarEvent(
   context: ActionContext | undefined,
   args: Record<string, unknown>,
@@ -216,20 +290,58 @@ function findCalendarEvent(
     (event) => event.status !== 'cancelled' && event.source !== 'cycle',
   );
   const id = text(args.eventId, 64);
+  let candidates: CalendarEvent[];
   if (id) {
-    const byId = events.find((event) => event.masterId === id || event.id === id);
-    return byId ? { event: byId } : { error: '找不到这个日程，可能在提议前已经被删掉了。' };
+    candidates = events.filter((event) => event.masterId === id || event.id === id);
+    if (!candidates.length) return { error: '找不到这个日程，可能在提议前已经被删掉了。' };
+  } else {
+    const title = text(args.title, 120);
+    if (!title) return { error: '需要指定是哪个日程（传 eventId 或现有标题）。' };
+    // 重复日程会有很多同名 occurrence；先按 master 去重（优先取非例外的），再选具体哪一次。
+    const masters = new Map<string, CalendarEvent>();
+    for (const event of events) {
+      const current = masters.get(event.masterId);
+      if (!current || (current.isException && !event.isException)) {
+        masters.set(event.masterId, event);
+      }
+    }
+    const match = matchByTitle([...masters.values()], (event) => event.title, title);
+    if ('reason' in match) {
+      return {
+        error:
+          match.reason === 'many'
+            ? `有好几个日程都对得上「${title}」，请说得更具体（比如带上日期/时间）。`
+            : `没找到叫「${title}」的日程。`,
+      };
+    }
+    candidates = events.filter((event) => event.masterId === match.item.masterId);
   }
-  const title = text(args.title, 120);
-  if (!title) return { error: '需要指定是哪个日程（传 eventId 或现有标题）。' };
-  const match = matchByTitle(events, (event) => event.title, title);
-  if ('item' in match) return { event: match.item };
-  return {
-    error:
-      match.reason === 'many'
-        ? `有好几个日程都对得上「${title}」，请说得更具体（比如带上日期/时间）。`
-        : `没找到叫「${title}」的日程。`,
-  };
+  return pickOccurrence(candidates, args);
+}
+
+/** “整个系列”：把这次 occurrence 的位移换算到主事件，保留系列锚点。 */
+function shiftMasterStart(event: CalendarEvent, newOccurrenceStart: string): string {
+  if (event.allDay) {
+    return addDateDays(
+      event.startAt.slice(0, 10),
+      dateGap(event.occurrenceStart.slice(0, 10), newOccurrenceStart.slice(0, 10)),
+    );
+  }
+  return new Date(
+    Date.parse(event.startAt) + (Date.parse(newOccurrenceStart) - Date.parse(event.occurrenceStart)),
+  ).toISOString();
+}
+
+function shiftMasterEnd(event: CalendarEvent, newOccurrenceEnd: string): string {
+  if (event.allDay) {
+    return addDateDays(
+      event.endAt.slice(0, 10),
+      dateGap(event.occurrenceEnd.slice(0, 10), newOccurrenceEnd.slice(0, 10)),
+    );
+  }
+  return new Date(
+    Date.parse(event.endAt) + (Date.parse(newOccurrenceEnd) - Date.parse(event.occurrenceEnd)),
+  ).toISOString();
 }
 
 function normalizeCalendarUpdate(
@@ -239,16 +351,29 @@ function normalizeCalendarUpdate(
   const found = findCalendarEvent(context, args);
   if ('error' in found) return { ok: false, kind: 'update_calendar_event', error: found.error };
   const event = found.event;
-  if (event.recurrence !== 'none') {
+  const scopeResult = resolveScope(event, args);
+  if ('error' in scopeResult) {
+    return { ok: false, kind: 'update_calendar_event', error: scopeResult.error };
+  }
+  const scope = scopeResult.scope;
+  const series = event.recurrence !== 'none';
+  if (series && scope === 'all' && event.isException) {
     return {
       ok: false,
       kind: 'update_calendar_event',
-      error: `「${event.title}」是重复日程；第一版工具只改单次日程，请到日历里改（可选仅此次/此后所有/全部）。`,
+      error: '选中的这一次是单次例外；要改整个系列请到日历里选“全部”，或先处理例外。',
     };
   }
+  const scopeLabel = !series
+    ? ''
+    : scope === 'all'
+      ? '（整个系列）'
+      : scope === 'occurrence'
+        ? `（仅这一次 · ${whenLabel(event.occurrenceStart, event.allDay)}）`
+        : `（此后所有 · 从 ${whenLabel(event.occurrenceStart, event.allDay)} 起）`;
 
-  let startAt = event.startAt;
-  let endAt = event.endAt;
+  let startAt = event.occurrenceStart;
+  let endAt = event.occurrenceEnd;
   let startChanged = false;
   let endChanged = false;
   let notesChanged = false;
@@ -289,10 +414,10 @@ function normalizeCalendarUpdate(
   } else if (startChanged) {
     // 只改开始时间时保持原时长，避免日程被悄悄压成零长度。
     if (event.allDay) {
-      const span = Math.max(1, dateGap(event.startAt.slice(0, 10), event.endAt.slice(0, 10)));
+      const span = Math.max(1, dateGap(event.occurrenceStart.slice(0, 10), event.occurrenceEnd.slice(0, 10)));
       endAt = addDateDays(startAt.slice(0, 10), span);
     } else {
-      const durationMs = Math.max(60000, Date.parse(event.endAt) - Date.parse(event.startAt));
+      const durationMs = Math.max(60000, Date.parse(event.occurrenceEnd) - Date.parse(event.occurrenceStart));
       endAt = new Date(Date.parse(startAt) + durationMs).toISOString();
     }
     endChanged = true;
@@ -303,8 +428,8 @@ function normalizeCalendarUpdate(
   }
 
   // 传了和原来相同的值不算“改动”。
-  if (startChanged && startAt === event.startAt) startChanged = false;
-  if (endChanged && endAt === event.endAt) endChanged = false;
+  if (startChanged && startAt === event.occurrenceStart) startChanged = false;
+  if (endChanged && endAt === event.occurrenceEnd) endChanged = false;
 
   if (args.newTitle !== undefined && String(args.newTitle).trim()) {
     newTitle = text(args.newTitle, 120);
@@ -332,33 +457,41 @@ function normalizeCalendarUpdate(
   }
 
   const changes: string[] = [];
-  if (newTitle !== undefined && newTitle !== event.title) {
+  if (newTitle !== undefined) {
     changes.push(`标题「${event.title}」→「${newTitle}」`);
   }
   if (startChanged) {
-    changes.push(`${whenLabel(event.startAt, event.allDay)} → ${whenLabel(startAt, event.allDay)}`);
+    changes.push(`${whenLabel(event.occurrenceStart, event.allDay)} → ${whenLabel(startAt, event.allDay)}`);
   } else if (endChanged) {
-    changes.push(`结束 ${whenLabel(event.endAt, event.allDay)} → ${whenLabel(endAt, event.allDay)}`);
+    changes.push(`结束 ${whenLabel(event.occurrenceEnd, event.allDay)} → ${whenLabel(endAt, event.allDay)}`);
   }
   if (notesChanged) changes.push('备注已更新');
 
   const payload: Record<string, unknown> = {
     eventId: event.masterId,
     title: event.title,
-    oldStartAt: event.startAt,
-    oldEndAt: event.endAt,
-    startAt,
-    endAt,
+    scope,
+    oldStartAt: event.occurrenceStart,
+    oldEndAt: event.occurrenceEnd,
     allDay: event.allDay,
   };
+  if (series && scope !== 'all') payload.occurrenceStart = occurrenceKeyOf(event);
   if (newTitle !== undefined) payload.newTitle = newTitle;
   if (notesChanged) payload.notes = text(args.notes, 2000);
+  if (series && scope === 'all') {
+    // “整个系列”按这次 occurrence 的位移换算到主事件，保留系列锚点。
+    if (startChanged) payload.startAt = shiftMasterStart(event, startAt);
+    if (endChanged) payload.endAt = shiftMasterEnd(event, endAt);
+  } else {
+    if (startChanged) payload.startAt = startAt;
+    if (endChanged) payload.endAt = endAt;
+  }
 
   return {
     ok: true,
     draft: {
       kind: 'update_calendar_event',
-      preview: `修改日程「${event.title}」：${changes.join('；')}`,
+      preview: `修改日程「${event.title}」${scopeLabel}：${changes.join('；')}`,
       payload,
     },
   };
@@ -390,23 +523,32 @@ function normalizeDeleteCalendarEvent(
   const found = findCalendarEvent(context, args);
   if ('error' in found) return { ok: false, kind: 'delete_calendar_event', error: found.error };
   const event = found.event;
-  if (event.recurrence !== 'none') {
-    return {
-      ok: false,
-      kind: 'delete_calendar_event',
-      error: `「${event.title}」是重复日程；第一版只删除单次日程，请到日历里删（可选仅此次/此后所有/全部）。`,
-    };
+  const scopeResult = resolveScope(event, args);
+  if ('error' in scopeResult) {
+    return { ok: false, kind: 'delete_calendar_event', error: scopeResult.error };
   }
+  const scope = scopeResult.scope;
+  const series = event.recurrence !== 'none';
+  const when = whenLabel(event.occurrenceStart, event.allDay);
+  const repeat = recurrenceLabel(event);
+  const scopeLabel = !series
+    ? ''
+    : scope === 'occurrence'
+      ? `（仅这一次 · ${when}）`
+      : scope === 'following'
+        ? `（此后所有 · 从 ${when} 起${repeat ? `，${repeat}` : ''}）`
+        : `（整个系列 · ${repeat ? `${repeat} ` : ''}从 ${when} 起）`;
   return {
     ok: true,
     draft: {
       kind: 'delete_calendar_event',
-      preview: `删除日程「${event.title}」：${whenLabel(event.occurrenceStart, event.allDay)}`,
+      preview: `删除日程「${event.title}」${scopeLabel}${series ? '' : `：${when}`}`,
       payload: {
         eventId: event.masterId,
         title: event.title,
-        startAt: event.startAt,
+        scope,
         allDay: event.allDay,
+        ...(series && scope !== 'all' ? { occurrenceStart: occurrenceKeyOf(event) } : {}),
       },
     },
   };
@@ -677,7 +819,7 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
       function: {
         name: 'update_calendar_event',
         description:
-          '修改一个已有的单次日程：改标题、开始/结束时间或备注。只在用户要求改已有日程时调用；调用后需要用户确认。重复日程第一版不支持（会返回失败卡，让用户到日历里改）。',
+          '修改一个已有的日程：改标题、开始/结束时间或备注。只在用户要求改已有日程时调用；调用后需要用户确认。重复日程必须在 scope 里说明是仅这一次 / 此后所有 / 整个系列，不能默认拆系列。',
         parameters: {
           type: 'object',
           properties: {
@@ -687,6 +829,15 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
             startAt: { type: 'string', description: '新的开始时间；全天日程用 YYYY-MM-DD，定时日程要带时间' },
             endAt: { type: 'string', description: '可选；不传就保持原时长' },
             notes: { type: 'string', description: '新的备注；不改就不传' },
+            scope: {
+              type: 'string',
+              enum: ['occurrence', 'following', 'all'],
+              description: '重复日程必填：仅这一次 / 此后所有 / 整个系列；单次日程可省略',
+            },
+            occurrenceDate: {
+              type: 'string',
+              description: '重复日程可选：要改的是哪一天（YYYY-MM-DD）；不传取最近一次',
+            },
           },
           additionalProperties: false,
         },
@@ -697,12 +848,21 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
       function: {
         name: 'delete_calendar_event',
         description:
-          '删除一个已有的单次日程。只在用户明确要求删除这条日程时调用；删除不可撤销，用户还要在确认卡上再点一次“确定删除”才会真的删。重复日程第一版不支持（会返回失败卡，让用户到日历里删）。',
+          '删除一个已有的日程。只在用户明确要求删除这条日程时调用；删除不可撤销，用户还要在确认卡上再点一次“确定删除”才会真的删。重复日程必须在 scope 里说明是仅这一次 / 此后所有 / 整个系列。',
         parameters: {
           type: 'object',
           properties: {
             eventId: { type: 'string', description: '日程 id；已知才传，通常用 title 定位' },
             title: { type: 'string', description: '要删的那个日程的现有标题（用于定位）' },
+            scope: {
+              type: 'string',
+              enum: ['occurrence', 'following', 'all'],
+              description: '重复日程必填：仅这一次 / 此后所有 / 整个系列；单次日程可省略',
+            },
+            occurrenceDate: {
+              type: 'string',
+              description: '重复日程可选：要删的是哪一天（YYYY-MM-DD）；不传取最近一次',
+            },
           },
           additionalProperties: false,
         },

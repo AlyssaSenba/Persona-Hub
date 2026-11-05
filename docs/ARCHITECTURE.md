@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（97 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改单次日程）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（99 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记/首次引导/行动账本（建/完成/改期/删除/改日程/重复日程 scope）/日历例外/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -278,9 +278,9 @@ out/                       构建产物（git 忽略）
 - `tests/notes.test.mts`：敏感识别；隐藏随记即使查询完全匹配也不进候选；词面相关性挑选与 3 条上限；问“随记/日记”时给最近 3 条可见；提示词行日期/截断/敏感标记。
 - `tests/note-store.test.mts`：默认被看见、列表倒序、`visible()` 只返回可见；切换可见性即时生效；改正文重新判断敏感；硬删除；空文本/超长/未知 id 拒绝。
 - `tests/onboarding.test.mts`：`onboardingVersion` 归一化（0–99）；空设置从 0 开始、已有设置的老用户迁移为 1；只有 0 或强制才显示，版本升到 2 也不会强制重看。
-- `tests/actions.test.mts`：`normalizeToolCall` 的任务/日程/记忆参数、日期时间规范化、记忆关闭/R18 关闭/敏感内容拒绝、未知工具/非法 JSON；完成/改期/删除/改日程的唯一匹配、简称匹配、找不到/重名/已完成、重复日程拒绝、全天保留天数、旧值→新值预览；工具定义按记忆开关增删；账本行不回声记忆正文。
+- `tests/actions.test.mts`：`normalizeToolCall` 的任务/日程/记忆参数、日期时间规范化、记忆关闭/R18 关闭/敏感内容拒绝、未知工具/非法 JSON；完成/改期/删除/改日程的唯一匹配、简称匹配、找不到/重名/已完成、重复日程 3 种 scope 的 payload 与预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败、全天保留天数、旧值→新值预览；工具定义按记忆开关增删；账本行不回声记忆正文。
 - `tests/action-store.test.mts`：行动账本提议/列表/确认/取消/失败留痕；新 kind（完成/改期/删除/改日程）的提议/确认/回读；重复处理拒绝；最多保留 200 条。
-- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、首次引导（新数据从 0 开始、完成置 1、重置回 0 且保留其他设置）、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）、行动账本（确认后建任务/记忆、取消不执行、重复确认拒绝；确认后改期写 `dueAt`、完成写 `status=done`、提议后任务被完成则 400 failed、改单次日程写新时间、删除任务/日程后消失、取消删除不删、重复日程确认 400）。
+- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、首次引导（新数据从 0 开始、完成置 1、重置回 0 且保留其他设置）、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）、行动账本（确认后建任务/记忆、取消不执行、重复确认拒绝；确认后改期写 `dueAt`、完成写 `status=done`、提议后任务被完成则 400 failed、改单次日程写新时间、删除任务/日程后消失、取消删除不删、重复日程缺 scope 400、仅这一次只改一期、此后所有截断系列）。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
 - 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身已就绪，但尚未在正常桌面会话跑通，不能算已验证。**
 - CI：`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + `npm run typecheck` + `npm test`；不跑 Tauri/E2E（需要 WebView2/桌面环境）。
@@ -366,14 +366,14 @@ out/                       构建产物（git 忽略）
 - 工具（`server/actions.ts` 的 `chatToolDefinitions`，顺序固定）：
   - `complete_task`：`taskId` 或 `title`；只接受 `status=open` 的任务，已完成/已取消返回失败卡。
   - `reschedule_task`：`taskId`/`title` + 必填 `dueAt`（新到期时间，只有日期按本地 09:00）；只改 `dueAt`，不动标题/备注；新时间与原来相同直接拒绝。
-  - `update_calendar_event`：`eventId` 或现有 `title` 定位，`newTitle`/`startAt`/`endAt`/`notes` 至少改一项；只改开始时间时保持原时长；全天日程用 `YYYY-MM-DD` 并保留天数，定时日程拒绝只给日期；重复日程明确拒绝，提示到日历里改（仅此次/此后所有/全部）。
+  - `update_calendar_event`：`eventId` 或现有 `title` 定位，`newTitle`/`startAt`/`endAt`/`notes` 至少改一项；只改开始时间时保持原时长；全天日程用 `YYYY-MM-DD` 并保留天数，定时日程拒绝只给日期；重复日程明确拒绝，提示到日历里改（仅此次/此后所有/全部）。（A25 已支持 `scope`，本条为当时的边界。）
 - 定位：`normalizeToolCall(name, args, settings, context?)` 新增可选第 4 参 `ActionContext`，仍是纯函数。`server/index.mts` 在收到 tool call 时用 `actionContext()` 取快照：`scheduleStore.snapshot().tasks`（含已完成，用于区分“找不到”和“已经完成”）+ `calendarStore.list(now±90d).events`（展开后的 occurrence，排除 cancelled 和 cycle 虚拟事件）。标题比较先做“去空白/引号 + 忽略大小写”的完全匹配，再退一步做包含匹配；**0 条或多条一律返回失败卡**，不猜是哪一条。
 - 预览与参数：`preview` 写清旧值 → 新值（如“改期「周报」：11/06 15:00 → 11/07 15:00”“修改日程「看牙」：11/06 15:00 → 11/07 16:00”）；`payload` 存解析后的 id、旧值和新值，确认卡和审计都能看到改了什么。
 - 执行：`executeAction` 在确认时**重新校验**——任务不存在/已不是 open、日程不存在/已变成重复日程都会 `markFailed`，不会用旧参数写入。任务走 `ScheduleStore.update`，日程走 `CalendarStore.update`（新增只读 `CalendarStore.get(id)` 取原始行，`scope` 固定 `all`）；成功 `markConfirmed`，`result` 带 id/标题/时间。
 - 账本与提示词：`action_log` 的 kind 增加三种；`actionLedgerLine` 直接用 preview，所以“完成任务/改期/改日程”都会出现在已确认摘要里。能力边界和【行动账本】段改成“可以提议完成/改期/改单次日程”，并提醒标题不唯一时让用户说得更具体。
 - UI：`ActionPanel` 增加“完成任务 / 任务改期 / 修改日程”标签，确认按钮按类型显示“确认完成 / 确认改期 / 确认修改”；失败卡继续显示服务端原因。
 - 验证：`tests/actions.test.mts` 从 5 条增到 9 条（唯一匹配/简称匹配/找不到/重名/已完成、改期预览与非法时间、重复日程拒绝、全天保留天数、工具定义顺序）；`tests/action-store.test.mts` 4 条（新 kind 提议/确认/回读）；HTTP 集成 +1 条（改期写入 `dueAt`、完成写入 `status=done`、确认前任务被完成则 400 failed、改单次日程写入新时间、重复日程确认 400）；`npm test` 95 条全过，`npm run typecheck` / `npm run build` 通过。
-- 边界：没有 `delete_task` / `delete_calendar_event`（A24 已补，走二次确认）；不做重复日程的“仅此次/此后所有”工具；不做多步或工具结果回传模型；标题定位在同名多义时只能请用户补时间，不会自己挑。
+- 边界：没有 `delete_task` / `delete_calendar_event`（A24 已补，走二次确认）；重复日程的“仅此次/此后所有”工具在 A25 补上；不做多步或工具结果回传模型；标题定位在同名多义时只能请用户补时间，不会自己挑。
 
 ## A24. 删除工具：两次确认 + 单次日程限制（2026-11-05）
 
@@ -384,7 +384,18 @@ out/                       构建产物（git 忽略）
 - 执行：`executeAction` 重新取任务/日程，不存在 → `markFailed`；日程变成重复 → 拒绝；存在则 `ScheduleStore.remove` / `CalendarStore.remove({ id })`，`result` 带 `deleted: true`。
 - 提示词：能力边界加入“删除任务或日程（删除会二次确认）”，并明确“只在用户明确要删时提议、不要替用户判断这条没用、确认前不要说已经删了”。
 - 验证：`tests/actions.test.mts` 增加 2 条（删除任务唯一匹配/已完成可删/找不到/重名；删除日程单次/重复拒绝/找不到）；`tests/action-store.test.mts` 覆盖新 kind；HTTP 集成在原有行动测试里补“确认后任务/日程消失、取消不删、重复日程确认 400”；`npm test` 97 条全过，typecheck/build 通过。
-- 边界：不做批量删除、不做“删掉所有已完成的”；重复日程删除仍只能去日历里选范围；删除没有回收站，账本只留记录。
+- 边界：不做批量删除、不做“删掉所有已完成的”；重复日程删除的 scope 在 A25 补上；删除没有回收站，账本只留记录。
+
+## A25. 重复日程的工具编辑/删除：显式 scope + occurrence 选择（2026-11-05）
+
+- 目标：AI 也能改/删重复日程，但绝不默认拆系列——`scope` 必须由模型显式给出（`occurrence` 仅这一次 / `following` 此后所有 / `all` 整个系列），缺失或非法直接失败卡。
+- 定位：`findCalendarEvent` 先按标题在**主事件**上做唯一匹配（避免同一系列几十个 occurrence 被当成“重名”），再在候选 occurrence 里选一次：`occurrenceStart`（内部键）> `occurrenceDate`（模型可传的日期）> 下一次（没有未来 occurrence 时取窗口内最后一次）。`occurrenceKeyOf(event)` 从 `id` 的 `masterId@key` 取原始键，改过时间的例外也不会错位。
+- 参数：`update_calendar_event` / `delete_calendar_event` 新增 `scope` 与 `occurrenceDate`（schema 已写清中文含义）。`payload` 存 `scope`、`occurrenceStart`（仅 scope≠all）、旧/新值；`scope=all` 不存 occurrenceStart（执行时按整条系列处理）。
+- 语义：`occurrence` 写 override（只改这一次，可单独改/删）；`following` 截断旧系列并从这次起新建（有未来单次例外时沿用日历里的“拒绝拆分”规则）；`all` 改主事件，开始时间按“这次 occurrence 的位移”换算到主事件（`shiftMasterStart/End`），**保留系列锚点**，不会把系列起始日改到被选中的那一天。选中的这一期本身是单次例外时，`scope=all` 直接拒绝（例外的时间不能当系列锚点），请到日历里改或先处理例外。
+- 执行：`executeAction` 读 payload 的 `scope`；重复日程缺 scope 或 scope 非法 → `failed`（旧账本/旧提议不会被误当成“整个系列”）。非重复日程一律按 `all` 处理，忽略 scope。结果带 `scope`，账本可核对。
+- 提示词：`calendarStore.summaryLines/contextLine` 给今天的事件加“（每天/每周/每月）”标记，模型才知道该问范围；能力边界和【行动账本】段要求“没说清就先问，不要默认拆系列”。
+- 验证：`tests/actions.test.mts` 13 条（新增重复日程 3 种 scope 的 payload/预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败；删除 3 种 scope）；HTTP 集成补“仅这一次改时间只影响 12/02、此后所有从 12/09 截断、整个系列按位移改时间且 12/03 锚点不变、缺 scope 400”；`npm test` 99 条全过，typecheck/build 通过。
+- 边界：不做“自定义重复规则/跳过某次”的新语法；`occurrenceDate` 只精确到天，同一天多次需要 eventId/时间（会失败卡）；不改经期虚拟事件和任务投影。
 
 ---
 

@@ -1,27 +1,27 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-05（最新：删除工具——任务/日程删除、前端两次确认；下一步：模块“待设定”徽标 / 重复日程工具编辑）
+> 更新时间：2026-11-05（最新：重复日程的工具改/删——scope 显式化；下一步：模块“待设定”徽标 / 收尾）
 > 分支：`main`（本次改动为本地提交，尚未 push）
-> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改单次日程）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
+> 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
 ## 0.1 2026-11-05 交接
 
-- **最新完成（删除工具）**：新增 `delete_task` / `delete_calendar_event`，仍只提议、确认后执行。删除不可撤销，所以二次确认放在前端：确认卡第一次只进入“再确认一次”，第二次点“确定删除”才调 `/api/actions/confirm`；服务端只做一次执行，但会在确认时重查“任务/日程还在、日程仍非重复”。只删单次日程，重复日程让用户到日历里选范围；没有批量删除/回收站。
-- **上一项（工具集扩展第一版）**：`complete_task` / `reschedule_task` / `update_calendar_event`；按任务快照 + 前后 90 天日历 occurrence 标题唯一匹配，找不到或重名出失败卡，不猜；重复日程拒绝。
-- **更早**：专注卡跟随主题、下拉菜单主题化、日历表单布局、桌宠专注卡、日历二期、工具调用/行动账本、首次引导、随记、经期历史 + 中位数预测。
-- **验证**：`npm run typecheck` 通过；`npm test` **97 条全过**；`npm run build` 通过。删除链路用单元测试 + 临时数据目录 HTTP 集成验证（确认后消失、取消不删、重复日程 400），并用 **headless Edge + CDP 实测两次点击**：第一次只进入“再确认一次”，第二次“确定删除”才调 `/api/actions/confirm`，任务消失、账本 `confirmed`，卡片/警告/按钮在暗色主题下可读。真实 Tauri 窗口仍需桌面版点一遍。本轮未重建 Tauri 安装版/便携包（只改服务端/前端逻辑，需要时按 `docs/QUICK_START.md` 重跑 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`）。
+- **最新完成（重复日程工具改/删）**：`update_calendar_event` / `delete_calendar_event` 支持 `scope=occurrence|following|all`，**scope 必须显式**，缺省/非法直接失败卡；选期用 `occurrenceDate`（不传取最近一次）。`all` 改期按“这次 occurrence 的位移”换算到主事件，保留系列锚点；执行时旧的、没带 scope 的重复日程行动直接 failed，不会被当成“整个系列”。`summaryLines` 给今天的事件标出“（每天/每周/每月）”，提示词要求没说清先问。
+- **上一项（删除工具）**：`delete_task` / `delete_calendar_event`，前端两次确认；删除不可撤销，任务/日程都在确认时重查。
+- **更早**：工具集扩展（完成/改期/改日程）、专注卡跟随主题、下拉菜单主题化、日历表单布局、桌宠专注卡、日历二期、工具调用/行动账本、首次引导、随记、经期历史 + 中位数预测。
+- **验证**：`npm run typecheck` 通过；`npm test` **99 条全过**；`npm run build` 通过。重复日程用 actions 单测（3 种 scope 的 payload/预览、选期、缺 scope/非法 scope/该日无期）+ HTTP 集成（仅这一次只改一期、此后所有截断、缺 scope 400）验证。删除的两次确认上一轮已用 headless Edge + CDP 实测过，本轮 UI 没改。本轮未重建 Tauri 安装版/便携包（只改服务端/提示词，需要时按 `docs/QUICK_START.md` 重跑 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`）。
 - **接下来建议顺序**：
   1. **模块“待设定”徽标**：外语/心理咨询/技能学习/小游戏等房间的待设定入口。
-  2. **重复日程的工具编辑/删除**：需要把 scope（仅此次/此后所有/全部）显式放进确认卡，不能默认拆系列。
-  3. **收尾项**：NSIS 安装包（网络恢复后）、Windows 系统通知、Tauri 气泡 E2E 环境复验、便携包可选“完全绿色”数据目录。
-- **当前**：没有进行中的代码改动，工作区干净。下一步从上面三项里选。
+  2. **收尾项**：NSIS 安装包（网络恢复后）、Windows 系统通知、Tauri 气泡 E2E 环境复验、便携包可选“完全绿色”数据目录。
+- **当前**：没有进行中的代码改动，工作区干净。下一步从上面两项里选。
 - **必要备注**：
   - 真实 Tauri 气泡 E2E 脚本 `scripts/e2e-bubble.ps1` 已有，但本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`，**尚未跑通**；不能算已验证。
   - 原生下拉弹层和专注卡换主题后的实际 Tauri 窗口效果，headless 只能验证 DOM/计算样式，**桌面版仍需点开确认**；下拉若仍被系统弹层覆盖，下一步换自定义组件。
   - 日历拖拽的真实鼠标手势在 headless 下没触发，只验证了事件带 draggable/resizable 和服务端 scope。
-  - 本地 `main` 领先 `origin/main` 100+ 个提交（含本轮工具集扩展、删除工具与需求文档补录），未 push；`初步要求.txt` 已由用户确认后单独提交，工作区当前干净。
+  - 本地 `main` 领先 `origin/main` 100+ 个提交（含本轮工具集扩展、删除/重复日程工具与需求文档补录），未 push；`初步要求.txt` 已由用户确认后单独提交，工作区当前干净。
   - 行动账本在 `memory.sqlite` 的 `action_log`（最多 200 条）；导出 JSON `version=4` 含 `actions`；删 `memory.sqlite` 会同时丢记忆索引、经期历史、随记、日历例外和账本。
-  - 工具动作必须用户确认；不要新增自动执行路径，也不要加批量删除/回收站。删除类必须保持前端两次确认（第二次才调 confirm）。`save_memory` 仍受记忆开关和 R18 限制，敏感卡片按 `addCard` 规则进 candidate。
+  - 工具动作必须用户确认；不要新增自动执行路径，也不要加批量删除/回收站。删除类必须保持前端两次确认（第二次才调 confirm）。
+  - 重复日程改/删必须带 scope；缺 scope 失败卡，不能默认拆系列。`all` 的改期用位移换算主事件，不要直接把主事件开始日改成被选中的那天。
   - 工具按标题定位只做“完全匹配 → 包含匹配”的唯一命中；同名多条时让用户补时间，不会自己挑。改/完成/删除已有条目只在确认时重查状态，不在提议时锁定版本。
   - 首次引导状态是 `web-settings.json` 的 `onboardingVersion`（0/1）；旧 settings 自动迁移为 1，重置只改这一个字段，不删聊天/记忆/Key/日历。
   - 日历“全部”拖拽按位移移动主事件，不把系列锚点改到被拖的那次；“此后所有”在有未来例外时会拒绝，避免例外错位。
@@ -39,7 +39,7 @@
 - **用量/预算**：`usage_log`（tokens/缓存/估算费用）+ `GET /api/usage` + 设置 → 模型用量面板；`dailyBudgetCny` 默认 ¥2、可改、0=不限；到 80% 发一条桌宠提醒，到顶后聊天 SSE error、调试/记忆/磨合 429，本地功能不受影响；流式 usage 缺失时按文本估算并标 `estimatedCalls`。
 - **桌宠通知/气泡栈**：`BubbleData.items` + `column-reverse`，专注计时固定在底部，消息向上叠；普通消息最多 2 条、10 秒单条消失；`pet.html` 每秒 `GET /api/focus`，主窗口最小化/关闭时显示计时气泡，恢复后隐藏；最小化判断用 Win32 `IsIconic`；窗口最大 460，避免穿模。
 - **数据主权**：设置 → 文件可立即备份（`data/backups/manual-*`，不含 `.env`/Key/日志）、导出 JSON（`data/exports/*.json`，不含 Key）、打开数据目录、清空聊天记录（只清 `chat.json`，不动记忆/任务/日历）。
-- **自动化测试**：`tests/` + `npm test`，当前 **97 条**通过——29 条单元（定时解析/峰谷价/usage 归一化/80%/100% 预算/提醒日期）+ 9 条日历（重复/全天半开区间/单次例外/此后所有）+ 14 条 HTTP 集成（Host/Origin/Content-Type/5MB+ 413/路径穿越/导出不含 Key/备份不含 `.env`/预算拦截/80% 每天一次/首次引导/经期历史+日历/随记/行动账本/完成改期删除改日程）+ 5 条气泡页 DOM（含专注卡结构/暂停/不响应点击）+ 9 条经期中位数/历史 + 4 条 `cycle_periods` 存储 + 5 条随记 + 4 条 `notes` 存储 + 3 条首次引导 + 11 条工具参数 + 4 条 `action_log` 存储。临时 `PERSONA_DATA_DIR`，不碰真实数据、不调模型；`.github/workflows/test.yml` 在 push/PR 跑 typecheck+test。
+- **自动化测试**：`tests/` + `npm test`，当前 **99 条**通过——29 条单元（定时解析/峰谷价/usage 归一化/80%/100% 预算/提醒日期）+ 9 条日历（重复/全天半开区间/单次例外/此后所有）+ 14 条 HTTP 集成（Host/Origin/Content-Type/5MB+ 413/路径穿越/导出不含 Key/备份不含 `.env`/预算拦截/80% 每天一次/首次引导/经期历史+日历/随记/行动账本/完成改期删除改日程/重复日程 scope）+ 5 条气泡页 DOM（含专注卡结构/暂停/不响应点击）+ 9 条经期中位数/历史 + 4 条 `cycle_periods` 存储 + 5 条随记 + 4 条 `notes` 存储 + 3 条首次引导 + 13 条工具参数 + 4 条 `action_log` 存储。临时 `PERSONA_DATA_DIR`，不碰真实数据、不调模型；`.github/workflows/test.yml` 在 push/PR 跑 typecheck+test。
 - **图标**：2026-11-04 换成紫色发光 orb；`icons/icon.png` 1024、`icon.ico`/`pet.ico` 16–256、`icon.icns`、Square*/StoreLogo、tray `pet.png` 全部由同一张 2048×2048 透明 webp 生成；桌面快捷方式使用安装目录独立 `PersonaHub.ico`（exe 也内嵌同一图标），避免 Explorer 对旧 exe 图标的路径缓存。
 - **验证**：`npm run typecheck` 通过；`npm run build` 通过；`npm run tauri build -- --no-bundle` 通过（2026-11-04 18:14 release，含看门狗/气泡栈/数据主权）；`scripts/install-windows.ps1 -Launch` 通过；临时 4199 实例验证 Host 403、text/plain 415、evil Origin 403、Tauri Origin/SSE CORS 200、部分保存 `demoMode` 保持 true；定时解析/本地重复/倒计时 clamp 临时脚本通过；安装版 `/api/health`、`/api/settings`、本地时间 SSE 正常。**sidecar 崩溃恢复实测**：杀掉 sidecar 后 7 秒内新 PID/端口被拉起，`startup.log` 写入 `sidecar restarted at http://127.0.0.1:7532 (attempt 1)`；带 CDP 复测主窗口 URL 从 `http://127.0.0.1:12221/` 自动导航到 `http://127.0.0.1:3836/`。**启动失败实测**：临时改名 `app\app\node.exe` 后启动，出现“Persona Hub”错误对话框并写入 `本地服务启动失败：系统找不到指定的文件。`；恢复 node.exe 后正常启动。**用量/预算实测**：临时 4199 实例 + 真实 Key，一次流式聊天记录 `input=1470/output=9` tokens、`cost=0.003012`、`estimatedCalls=0`（说明 `stream_options.include_usage` 生效）；插入一条 ¥2 的 fake 费用后，聊天返回“今天的模型预算已用完（¥2.003 / ¥2.00）”错误，`/api/usage` 剩余 0。**图标/便携包**：新 exe 的 `ExtractAssociatedIcon` 是紫色 orb；旧桌面快捷方式因 Explorer 按 exe 路径缓存图标仍显示旧图，已把 `IconLocation` 改为独立 `PersonaHub.ico` 并执行 `ie4uinit -ClearIconCache`，桌面截图确认已变 orb。`PersonaHub-portable.zip` 重新打包为 2026-11-04 版本（约 39.7MB，含 `PersonaHub.ico`）。**桌宠气泡栈实测**：主窗口关闭时专注气泡 `240×58`、可见；`show_bubble` 两条消息后窗口 `240×187`，消息在专注气泡上方；最小化主窗口后专注气泡出现（`IsIconic` 修复）。**数据主权实测**：安装版 `/api/backup` 生成 `data/backups/manual-*`（config/memory/learning/persona/chat/proactive/scheduled/memory.sqlite*，不含 `.env`），`/api/export` 生成约 19.5KB JSON。**自动化测试**：`npm test` 53 条全过（28 单元 + 5 日历 + 11 HTTP + 4 气泡页 + 5 经期），`npm run typecheck` 通过。
 
@@ -360,8 +360,8 @@
 
 ### 2.18 自动化测试与 CI（2026-11-04，2026-11-05 更新）
 
-- **当前完成**：`tests/` + `npm test` 97 条全过，约 7 秒；`npm run typecheck` 通过；`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + typecheck + test。
-- **覆盖**：29 条单元（定时解析、峰谷价、usage 归一化、80%/100% 预算、80% 提醒日期/文案）+ 9 条日历（全天半开区间、每周/每月重复、截止日、本地日期、单次例外/此后所有/拒绝拆分）+ 14 条 HTTP 集成（Host/Origin/Content-Type、5MB+ 413、路径穿越、导出无 Key、备份无 `.env`、预算拦截、80% 只提醒一次/重启不重复、首次引导状态/重置、经期历史/中位数/日历虚拟事件/增删改、随记可见性/删除/导出、行动账本确认/取消/拒绝重复、完成/改期/删除/改日程确认后写入）+ 5 条气泡页（渲染顺序、专注卡结构/暂停/点击、主题、量高、10 秒消失、隐藏清空）+ 9 条经期中位数/历史 + 4 条 `cycle_periods` 存储 + 5 条随记 + 4 条 `notes` 存储 + 3 条首次引导 + 11 条工具参数规范化 + 4 条 `action_log` 存储。
+- **当前完成**：`tests/` + `npm test` 99 条全过，约 7 秒；`npm run typecheck` 通过；`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + typecheck + test。
+- **覆盖**：29 条单元（定时解析、峰谷价、usage 归一化、80%/100% 预算、80% 提醒日期/文案）+ 9 条日历（全天半开区间、每周/每月重复、截止日、本地日期、单次例外/此后所有/拒绝拆分）+ 14 条 HTTP 集成（Host/Origin/Content-Type、5MB+ 413、路径穿越、导出无 Key、备份无 `.env`、预算拦截、80% 只提醒一次/重启不重复、首次引导状态/重置、经期历史/中位数/日历虚拟事件/增删改、随记可见性/删除/导出、行动账本确认/取消/拒绝重复、完成/改期/删除/改日程确认后写入、重复日程三种 scope）+ 5 条气泡页（渲染顺序、专注卡结构/暂停/点击、主题、量高、10 秒消失、隐藏清空）+ 9 条经期中位数/历史 + 4 条 `cycle_periods` 存储 + 5 条随记 + 4 条 `notes` 存储 + 3 条首次引导 + 13 条工具参数规范化 + 4 条 `action_log` 存储。
 - **隔离**：临时 `PERSONA_DATA_DIR`、临时 SQLite、假 key；不读真实聊天/记忆/Key，不调模型。`--test-isolation=none` 让 Node 测试单进程运行，避开沙箱对子进程管道的限制。
 - **已补**：5MB 请求体从原来的 500 改为 413（`Content-Length` 预检 + 累计字节；非法 JSON 改 400）；80% 提醒用 `budget_warn_log` 按本地日期持久化，同一天/重启后只发一条，`GET /api/usage` 兜底；Rust `BubbleData` 抽出纯状态方法并加 7 条 `cargo test`；`bubble.html` 加 4 条 DOM 测试；新增 Windows 真实 E2E 脚本 `scripts/e2e-bubble.ps1`（临时 `PERSONA_HUB_HOME`，不碰真实 data）。**E2E 脚本尚未跑通**：本机 DSH 沙箱里 WebView2 报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），需要在正常桌面会话再验证，不能算已验证。**经期历史 + 中位数预测、随记、首次引导、工具调用/行动账本已实现**（见 2.20 / 2.21 / 2.22 / 2.23）。
 - **当前安装版**：2026-11-05 22:28 构建并安装（含专注卡跟随主题）；安装版 `/api/health` 正常，`/api/calendar` 正常。便携包 22:29 从安装目录重打（39,803,102 字节 ≈ 39.8MB，44 项，关键文件 SHA256 一致）。
@@ -462,7 +462,7 @@
 ### 2.29 工具集扩展：完成/改期/改单次日程（2026-11-05）
 
 - **新增工具**：`complete_task`（标记 open 任务完成）、`reschedule_task`（只改到期时间）、`update_calendar_event`（改单次日程的标题/开始/结束/备注）。原有 `create_task` / `create_calendar_event` / `save_memory` 不变；仍然只生成确认卡，用户点确认才写入。
-- **定位**：`normalizeToolCall` 新增可选第 4 参 `ActionContext`（任务快照 + 前后 90 天展开后的日历 occurrence），保持纯函数；`server/index.mts` 在收到 tool call 时用 `actionContext()` 取快照。标题先做“去空白/引号 + 忽略大小写”的完全匹配，再退一步包含匹配（“周报”→“写周报”）；**0 条或多条都返回失败卡**。已完成/已取消的任务、重复日程直接拒绝。
+- **定位**：`normalizeToolCall` 新增可选第 4 参 `ActionContext`（任务快照 + 前后 90 天展开后的日历 occurrence），保持纯函数；`server/index.mts` 在收到 tool call 时用 `actionContext()` 取快照。标题先做“去空白/引号 + 忽略大小写”的完全匹配，再退一步包含匹配（“周报”→“写周报”）；**0 条或多条都返回失败卡**。已完成/已取消的任务、重复日程直接拒绝。（重复日程在 2.31 补上 scope。）
 - **预览**：确认卡写旧值 → 新值，如“改期「周报」：11/06 15:00 → 11/07 15:00”“修改日程「看牙」：11/06 15:00 → 11/07 16:00”；`payload` 存解析后的 id 和旧/新值。只改开始时间时保持原时长；全天日程保留天数；定时日程拒绝只给日期。
 - **执行**：`executeAction` 确认时重新校验（任务仍 open、日程仍非重复），否则 `markFailed`；任务走 `ScheduleStore.update`，日程走 `CalendarStore.update`（新增只读 `CalendarStore.get(id)`，`scope=all`）。
 - **UI/提示词**：`ActionPanel` 增加“完成任务 / 任务改期 / 修改日程”标签，确认按钮显示“确认完成 / 确认改期 / 确认修改”；能力边界和【行动账本】段改成“可以提议完成/改期/改单次日程”，并提醒标题不唯一时让用户补时间。
@@ -471,12 +471,22 @@
 
 ### 2.30 删除工具：两次确认、只删单次日程（2026-11-05）
 
-- **新增工具**：`delete_task`（可按标题删 open/已完成/已取消任务）、`delete_calendar_event`（只删非重复日程）。仍只生成确认卡，确认后才执行。
+- **新增工具**：`delete_task`（可按标题删 open/已完成/已取消任务）、`delete_calendar_event`（当轮只删非重复日程）。仍只生成确认卡，确认后才执行。（重复日程在 2.31 补上 scope。）
 - **二次确认（前端）**：`ActionPanel` 对删除类动作先点一次只进入“再确认一次”（`confirmId` 武装态），第二次点“确定删除”才调 `/api/actions/confirm`；“先不删”退回第一步，整条行动仍是 proposed。删除按钮用 `danger` 样式，卡片多一行“删除后不能恢复”的提示。没有新增两阶段 API。
-- **服务端**：`executeAction` 确认时重查目标还在、日程仍非重复；删除走 `ScheduleStore.remove` / `CalendarStore.remove({ id })`，`result` 带 `deleted: true`。重复日程 400 + failed，提示到日历里删。
+- **服务端**：`executeAction` 确认时重查目标还在、日程仍非重复；删除走 `ScheduleStore.remove` / `CalendarStore.remove({ id })`，`result` 带 `deleted: true`。重复日程 400 + failed，提示到日历里删。（重复日程删除在 2.31 补上 scope。）
 - **提示词**：能力边界加入“删除任务或日程（删除会二次确认）”，并明确“只在用户明确要删时提议、不要替用户判断这条没用、确认前不要说已经删了”。
 - **验证**：`tests/actions.test.mts` 9 → 11 条、`tests/action-store.test.mts` 4 条（覆盖删除 kind）、HTTP 集成在既有行动测试里补“确认后任务/日程消失、取消不删、重复日程 400”；`npm test` **97 条全过**、typecheck、build 通过。**headless Edge + CDP 实测**（临时数据目录 + 演示模式，不碰真实数据）：卡片先显示“删除后不能恢复，会先让你再确认一次。”+「删除/取消」；第一次点“删除”只切成「确定删除/先不删」和“再确认一次”；第二次点“确定删除”后任务从 `/api/schedule` 消失、账本变 confirmed、toast 显示“已删除任务「交水电费」。”。截图确认暗色主题下警告红字和危险按钮可读；真实 Tauri 窗口仍需桌面版点一遍。
-- **未做**：批量删除、回收站、重复日程删除的 scope 选择（仍走日历里的范围对话框）、删除后的撤销。
+- **未做**：批量删除、回收站、删除后的撤销。（重复日程删除的 scope 已在 2.31 补上。）
+
+### 2.31 重复日程的工具改/删：scope 显式化（2026-11-05）
+
+- **新增参数**：`update_calendar_event` / `delete_calendar_event` 加 `scope=occurrence|following|all` 和 `occurrenceDate`。重复日程**必须**给 scope，缺省/非法直接失败卡；`occurrenceDate` 选哪一期，不传取最近一次；同一天多次会失败卡。
+- **定位**：先按标题在**主事件**上去重匹配（避免同一系列几十个 occurrence 被当成重名），再在候选 occurrence 里选。`occurrenceKeyOf()` 从 `id` 的 `masterId@key` 取原始键，改过时间的例外不会错位。
+- **语义**：`occurrence` 写 override（只改这一次）；`following` 截断旧系列并从这次起新建（有未来例外时沿用“拒绝拆分”）；`all` 改主事件，开始/结束按“这次 occurrence 的位移”换算（`shiftMasterStart/End`），**保留系列锚点**；选中的这期本身是单次例外时 `all` 拒绝（例外时间不能当锚点）。`delete` 的三种 scope 直接走 `CalendarStore.remove`。
+- **执行**：`executeAction` 读 payload 的 scope，重复日程缺 scope/非法 → failed（旧账本里没 scope 的重复日程行动不会被当成整条系列）；非重复日程一律按 `all`。
+- **提示词**：`summaryLines/contextLine` 给今天的事件加“（每天/每周/每月）”；能力边界和【行动账本】段要求“没说清就先问，不要默认拆系列”。
+- **验证**：`tests/actions.test.mts` 11 → 13 条（3 种 scope 的 payload/预览、选期、缺 scope/非法 scope/该日无期失败；删除 3 种 scope）；HTTP 集成补“仅这一次改时间只影响 12/02、此后所有从 12/09 截断、整个系列按位移改时间且 12/03 锚点不变、缺 scope 400”；`npm test` **99 条全过**、typecheck、build 通过。UI 本轮没改（scope 信息在预览文案里）。
+- **未做**：同一天多次的精确选择（需要 eventId 或更细的参数）、自定义重复规则/跳过某次、经期虚拟事件与任务投影的工具改删。
 
 ## 3. 注意与备注
 
@@ -506,29 +516,23 @@
 - **专注/日程/日历/随记状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引、专注/任务/日历状态、经期历史、随记和行动账本。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有 Windows 系统通知（桌面提醒走桌宠气泡）；日历已支持拖拽/缩放、单次例外/此后所有、CSV 导入，日程还没有导入/条件任务。
 - **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-05 22:29 版本（约 39.8MB，含专注卡跟随主题、下拉菜单主题化、日历表单布局修复、桌宠专注卡、日历二期、工具调用/行动账本、首次引导、随记、经期历史/中位数预测、日历、用量预算、看门狗）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；2026-11-05 00:29 重建 exe 并安装经期最小版，01:33 又安装前端资源（经期 + 日历重复新建入口清理）；14:32 又构建并安装经期历史/中位数预测版。当前安装版在运行，`/api/health` 正常。**经期历史**：新版本启动时会自动建 `cycle_periods` 表，并把旧的 `periodLastStart=2026-10-30` 迁移成一条 `legacy` 记录；已有设置/Key/记忆卡片不受影响，下一次预计从 2026-11-27 起。
 - **首次引导（已实现，2026-11-05）**：3 步（称呼 / AI 名字 / 关系）+ 选填“关于你”；`onboardingVersion` 0/1，旧 settings 自动迁移为 1；设置 → 文件“重新查看首次引导（重启后生效）”只改回 0，**重启后**下次启动才显示，不删聊天/记忆/Key/日历；版本升级不强制重看。开发预览 `?onboarding=1` / `?onboarding=preview` 不写状态，`PERSONA_ONBOARDING=force` 启动强制显示。模块“待设定”徽标仍未做。
-- **测试与安装版**：`npm test` **97 条**通过、约 7 秒；`cargo test` 8 条通过；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。安装版仍为 2026-11-05 22:28 构建（专注卡跟随主题），**本轮工具集扩展与删除工具都尚未重装**；要装新版需重新 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`，便携包同理要重打。
-- **工具链现状**：可用 `create_task` / `complete_task` / `reschedule_task` / `delete_task` / `create_calendar_event` / `update_calendar_event` / `delete_calendar_event` / `save_memory`；没有自动执行/多步；删除必须前端两次确认，且只删非重复日程。改/完成/删除已有条目必须先按标题唯一匹配，找不到/重名出失败卡；重复日程的改/删只能到日历里做。确认后才会写入，账本只引用 confirmed。
+- **测试与安装版**：`npm test` **99 条**通过、约 7 秒；`cargo test` 8 条通过；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。安装版仍为 2026-11-05 22:28 构建（专注卡跟随主题），**本轮工具集扩展、删除工具与重复日程 scope 都尚未重装**；要装新版需重新 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`，便携包同理要重打。
+- **工具链现状**：可用 `create_task` / `complete_task` / `reschedule_task` / `delete_task` / `create_calendar_event` / `update_calendar_event` / `delete_calendar_event` / `save_memory`；没有自动执行/多步；删除必须前端两次确认。重复日程的改/删必须带 `scope`（仅这一次/此后所有/整个系列），缺省或非法失败卡；`all` 改期按位移换算主事件，保留系列锚点。改/完成/删除已有条目必须先按标题唯一匹配，找不到/重名出失败卡。确认后才会写入，账本只引用 confirmed。
 - **数据备份/导出**：设置 → 文件“立即备份”写到 `data/backups/manual-*`，**不含 `.env`/Key/日志**；“导出 JSON”写到 `data/exports/persona-export-*.json`（version=4，含 `cycle` 经期历史、`notes` 随记与 `actions` 行动账本），不含 Key；清空聊天只清 `chat.json`，不动记忆/任务/日历/经期/随记/账本。恢复需退出 app 后手工放回，避免运行中半覆盖 SQLite。
 - **工作区协作**：工作区当前干净；`初步要求.txt` 已在 2026-11-05 经用户确认后单独提交（补月经/随记原始需求），`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
-- **能力边界**：首次引导/聊天/人设/磨合/工具调用+行动账本（建、完成、改期、删除、改单次日程）/记忆 M0/M1/专注/日程/日历（拖拽/单次例外/CSV）/经期历史+中位数预测/随记已做；外语、咨询、技能、游戏未做；Windows 系统通知、日程导入/条件任务、专注番茄循环/免打扰也未做；随记暂不进记忆卡片/收件箱、不做按房间可见性；模块“待设定”徽标未做；工具能建/完成/改期/删除任务和单次日程，但不能自动执行或做多步，也不能改/删重复日程；没有批量删除/回收站。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
+- **能力边界**：首次引导/聊天/人设/磨合/工具调用+行动账本（建、完成、改期、删除、改/删日程含重复范围）/记忆 M0/M1/专注/日程/日历（拖拽/单次例外/CSV）/经期历史+中位数预测/随记已做；外语、咨询、技能、游戏未做；Windows 系统通知、日程导入/条件任务、专注番茄循环/免打扰也未做；随记暂不进记忆卡片/收件箱、不做按房间可见性；模块“待设定”徽标未做；工具能建/完成/改期/删除任务和日程（重复日程必须带 scope），但不能自动执行或做多步；没有批量删除/回收站。不要把未实现能力写进聊天承诺；快捷词“开始专注”打开专注，“记忆”打开设置 → 记忆。
 - **工作区清洁**：`.env`、`config/`、`out/`、`node_modules/` 等已忽略；提交前检查 `git status`。
 
 ## 4. 下一项交接（2026-11-05 更新）
 
-> 工具集扩展（2.29）和删除工具（2.30）已完成；下面是新的候选。
+> 工具集扩展（2.29）、删除工具（2.30）、重复日程 scope（2.31）都已完成；下面是剩下的候选。
 
 ### 4.1 模块“待设定”徽标
 
 - 外语/心理咨询/技能学习/小游戏等房间还没有入口；先用“待设定”徽标占位，点开说明“这个模块还没做”，不要把未实现能力写进聊天承诺。
 - 落点：左侧房间栏 + 对应房间的空态；不需要新数据表。
 
-### 4.2 重复日程的工具编辑/删除（下一版）
-
-- 目标：让 AI 也能改/删重复日程，但必须在确认卡里明确范围（仅此次/此后所有/全部），不能默认拆系列。
-- 落点：`update_calendar_event` / `delete_calendar_event` 的 schema 加 `scope` + `occurrenceStart`；`normalizeToolCall` 把当前 occurrence 写成显式参数；预览写清“仅这一次/从这次起/整个系列”；`executeAction` 直接传 `calendarStore.update/remove` 的 scope。有未来单次例外时沿用日历里的“拒绝拆分”规则。
-- 测试：三种 scope 的成功/拒绝、确认卡预览文案、重复日程 scope 缺失时失败卡。
-
-### 4.3 收尾项（不阻塞）
+### 4.2 收尾项（不阻塞）
 
 - NSIS 安装包（网络恢复后）、Windows 系统通知、Tauri 气泡 E2E 环境复验、便携包可选“完全绿色”数据目录。
-- 本轮改了 `server/` 和前端源码，**已安装的 22:28 版不含这些改动**；要生效需重新构建 + 安装（并重打便携包）。
+- 本轮改了 `server/` 和提示词，**已安装的 22:28 版不含这些改动**；要生效需重新构建 + 安装（并重打便携包）。

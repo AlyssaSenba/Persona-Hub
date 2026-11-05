@@ -150,6 +150,14 @@ function timeText(value: string, allDay: boolean): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** 提示词里标出重复节奏，模型才知道改/删时要问“哪一段”。 */
+function recurrenceText(recurrence: CalendarRecurrence): string {
+  if (recurrence === 'daily') return '每天';
+  if (recurrence === 'weekly') return '每周';
+  if (recurrence === 'monthly') return '每月';
+  return '';
+}
+
 export class CalendarStore {
   private readonly memory: MemoryStore;
   private readonly client: MemoryClient;
@@ -1004,7 +1012,12 @@ export class CalendarStore {
     const lines = [
       `今天有 ${events.length} 个日程：${events
         .slice(0, 4)
-        .map((event) => `${timeText(event.occurrenceStart, event.allDay)} ${event.title}`)
+        .map(
+          (event) =>
+            `${timeText(event.occurrenceStart, event.allDay)} ${event.title}${
+              event.recurrence === 'none' ? '' : `（${recurrenceText(event.recurrence)}）`
+            }`,
+        )
         .join('；')}。`,
     ];
     if (events.length > 4) lines.push(`另外还有 ${events.length - 4} 个日程。`);
@@ -1017,6 +1030,8 @@ export class CalendarStore {
       .events.filter((event) => event.status !== 'cancelled');
     if (!events.length) return '今天没有日程。';
     const next = events[0];
-    return `今天 ${events.length} 个日程；最近 ${timeText(next.occurrenceStart, next.allDay)} ${next.title}。`;
+    return `今天 ${events.length} 个日程；最近 ${timeText(next.occurrenceStart, next.allDay)} ${next.title}${
+      next.recurrence === 'none' ? '' : `（${recurrenceText(next.recurrence)}）`
+    }。`;
   }
 }
