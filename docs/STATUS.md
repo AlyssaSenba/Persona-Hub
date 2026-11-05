@@ -9,7 +9,7 @@
 - **最新完成（删除工具）**：新增 `delete_task` / `delete_calendar_event`，仍只提议、确认后执行。删除不可撤销，所以二次确认放在前端：确认卡第一次只进入“再确认一次”，第二次点“确定删除”才调 `/api/actions/confirm`；服务端只做一次执行，但会在确认时重查“任务/日程还在、日程仍非重复”。只删单次日程，重复日程让用户到日历里选范围；没有批量删除/回收站。
 - **上一项（工具集扩展第一版）**：`complete_task` / `reschedule_task` / `update_calendar_event`；按任务快照 + 前后 90 天日历 occurrence 标题唯一匹配，找不到或重名出失败卡，不猜；重复日程拒绝。
 - **更早**：专注卡跟随主题、下拉菜单主题化、日历表单布局、桌宠专注卡、日历二期、工具调用/行动账本、首次引导、随记、经期历史 + 中位数预测。
-- **验证**：`npm run typecheck` 通过；`npm test` **97 条全过**；`npm run build` 通过。本轮未重建 Tauri 安装版/便携包（只改服务端/前端逻辑，需要时按 `docs/QUICK_START.md` 重跑 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`）。删除链路用单元测试 + 临时数据目录 HTTP 集成验证（确认后消失、取消不删、重复日程 400）；两次确认是前端状态，headless 下没有单独截图，桌面版需人工点一遍。
+- **验证**：`npm run typecheck` 通过；`npm test` **97 条全过**；`npm run build` 通过。删除链路用单元测试 + 临时数据目录 HTTP 集成验证（确认后消失、取消不删、重复日程 400），并用 **headless Edge + CDP 实测两次点击**：第一次只进入“再确认一次”，第二次“确定删除”才调 `/api/actions/confirm`，任务消失、账本 `confirmed`，卡片/警告/按钮在暗色主题下可读。真实 Tauri 窗口仍需桌面版点一遍。本轮未重建 Tauri 安装版/便携包（只改服务端/前端逻辑，需要时按 `docs/QUICK_START.md` 重跑 `npm run tauri build -- --no-bundle` + `scripts/install-windows.ps1`）。
 - **接下来建议顺序**：
   1. **模块“待设定”徽标**：外语/心理咨询/技能学习/小游戏等房间的待设定入口。
   2. **重复日程的工具编辑/删除**：需要把 scope（仅此次/此后所有/全部）显式放进确认卡，不能默认拆系列。
@@ -475,7 +475,7 @@
 - **二次确认（前端）**：`ActionPanel` 对删除类动作先点一次只进入“再确认一次”（`confirmId` 武装态），第二次点“确定删除”才调 `/api/actions/confirm`；“先不删”退回第一步，整条行动仍是 proposed。删除按钮用 `danger` 样式，卡片多一行“删除后不能恢复”的提示。没有新增两阶段 API。
 - **服务端**：`executeAction` 确认时重查目标还在、日程仍非重复；删除走 `ScheduleStore.remove` / `CalendarStore.remove({ id })`，`result` 带 `deleted: true`。重复日程 400 + failed，提示到日历里删。
 - **提示词**：能力边界加入“删除任务或日程（删除会二次确认）”，并明确“只在用户明确要删时提议、不要替用户判断这条没用、确认前不要说已经删了”。
-- **验证**：`tests/actions.test.mts` 9 → 11 条、`tests/action-store.test.mts` 4 条（覆盖删除 kind）、HTTP 集成在既有行动测试里补“确认后任务/日程消失、取消不删、重复日程 400”；`npm test` **97 条全过**、typecheck、build 通过。两次确认是前端状态，headless 下没有单独截图，桌面版需人工点一遍。
+- **验证**：`tests/actions.test.mts` 9 → 11 条、`tests/action-store.test.mts` 4 条（覆盖删除 kind）、HTTP 集成在既有行动测试里补“确认后任务/日程消失、取消不删、重复日程 400”；`npm test` **97 条全过**、typecheck、build 通过。**headless Edge + CDP 实测**（临时数据目录 + 演示模式，不碰真实数据）：卡片先显示“删除后不能恢复，会先让你再确认一次。”+「删除/取消」；第一次点“删除”只切成「确定删除/先不删」和“再确认一次”；第二次点“确定删除”后任务从 `/api/schedule` 消失、账本变 confirmed、toast 显示“已删除任务「交水电费」。”。截图确认暗色主题下警告红字和危险按钮可读；真实 Tauri 窗口仍需桌面版点一遍。
 - **未做**：批量删除、回收站、重复日程删除的 scope 选择（仍走日历里的范围对话框）、删除后的撤销。
 
 ## 3. 注意与备注
