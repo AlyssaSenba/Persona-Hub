@@ -277,6 +277,71 @@ test('经期历史持久化、中位数预测、日历只读虚拟事件与增�
   assert.equal(clearedSettings.periodLastStart, '');
 });
 
+test('随记：隐藏条目只在本地，可见性可切换，删除后不残留，导出包含随记', async () => {
+  async function post(pathname: string, body: unknown) {
+    return fetch(`http://127.0.0.1:${port}${pathname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const hiddenResponse = await post('/api/notes/create', {
+    text: '别让 AI 看到：测试惊喜',
+    visible: false,
+  });
+  assert.equal(hiddenResponse.status, 200);
+  const hiddenSnapshot = (await hiddenResponse.json()) as {
+    notes: Array<{ id: string; text: string; visible: boolean }>;
+    visibleCount: number;
+  };
+  assert.equal(hiddenSnapshot.notes.length, 1);
+  assert.equal(hiddenSnapshot.notes[0]?.visible, false);
+  assert.equal(hiddenSnapshot.visibleCount, 0);
+
+  const visibleResponse = await post('/api/notes/create', { text: '今天买了草莓' });
+  const visibleSnapshot = (await visibleResponse.json()) as {
+    notes: Array<{ id: string; text: string; visible: boolean }>;
+    visibleCount: number;
+  };
+  assert.equal(visibleSnapshot.notes.length, 2);
+  // 最新在前；默认“被 AI 看见”。
+  assert.equal(visibleSnapshot.notes[0]?.text, '今天买了草莓');
+  assert.equal(visibleSnapshot.notes[0]?.visible, true);
+  assert.equal(visibleSnapshot.visibleCount, 1);
+
+  const listed = (await (await fetch(`http://127.0.0.1:${port}/api/notes`)).json()) as {
+    notes: unknown[];
+  };
+  assert.equal(listed.notes.length, 2);
+
+  const hiddenId = hiddenSnapshot.notes[0]?.id ?? '';
+  const toggled = await post('/api/notes/update', { id: hiddenId, visible: true });
+  assert.equal(toggled.status, 200);
+  assert.equal(((await toggled.json()) as { visibleCount: number }).visibleCount, 2);
+
+  const removed = await post('/api/notes/delete', { id: hiddenId });
+  assert.equal(removed.status, 200);
+  const afterDelete = (await removed.json()) as {
+    notes: Array<{ text: string }>;
+    visibleCount: number;
+  };
+  assert.equal(afterDelete.notes.length, 1);
+  assert.equal(afterDelete.notes[0]?.text, '今天买了草莓');
+  assert.equal(afterDelete.visibleCount, 1);
+
+  const exportedResult = (await (await fetch(`http://127.0.0.1:${port}/api/export`)).json()) as {
+    path: string;
+  };
+  const exported = JSON.parse(fs.readFileSync(exportedResult.path, 'utf8')) as {
+    version: number;
+    notes: { notes: Array<{ text: string }> };
+  };
+  assert.equal(exported.version, 3);
+  assert.equal(exported.notes.notes.length, 1);
+  assert.doesNotMatch(JSON.stringify(exported.notes), /测试惊喜/);
+});
+
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {
   // 先关掉演示模式，否则聊天走本地演示、不会检查真实预算。
   const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {

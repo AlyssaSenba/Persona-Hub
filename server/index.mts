@@ -21,6 +21,9 @@ import {
   type CyclePeriodInput,
   type CyclePeriodUpdateInput,
   type CycleSnapshot,
+  type NoteCreateInput,
+  type NoteSnapshot,
+  type NoteUpdateInput,
   type FocusFinishInput,
   type FocusStartInput,
   type MemoryExtractInput,
@@ -65,6 +68,8 @@ import { FocusStore } from './focus-store.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
+import { NoteStore } from './note-store.ts';
+import { notePromptLines } from './notes.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { UsageStore } from './usage-store.ts';
 import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
@@ -136,6 +141,7 @@ const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule, memor
 const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const cycleStore = new CycleStore(memoryStore);
+const noteStore = new NoteStore(memoryStore);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
@@ -453,6 +459,15 @@ function cycleSnapshot(): CycleSnapshot {
     periods,
     state: cycleState(settings, periods, now),
     serverNow: now.toISOString(),
+  };
+}
+
+function noteSnapshot(): NoteSnapshot {
+  const notes = noteStore.list();
+  return {
+    notes,
+    visibleCount: notes.filter((note) => note.visible).length,
+    serverNow: new Date().toISOString(),
   };
 }
 
@@ -885,7 +900,7 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
   const rangeStart = new Date(now.getFullYear() - 10, 0, 1).toISOString();
   const rangeEnd = new Date(now.getFullYear() + 10, 0, 1).toISOString();
   const bundle = {
-    version: 2,
+    version: 3,
     exportedAt: createdAt,
     settings: publicSettings(loadSettings()),
     preferences: loadPreferences(CONFIG_DIR),
@@ -895,6 +910,7 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
     schedule: scheduleStore.snapshot(),
     calendar: calendarStore.list(rangeStart, rangeEnd),
     cycle: cycleSnapshot(),
+    notes: noteSnapshot(),
     learning: learningStore.snapshot(),
     usage: usageStore.snapshot(dailyBudgetCny()),
   };
@@ -1047,6 +1063,8 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
         ...focusStore.summaryLines(),
         ...cyclePromptLines(settings, cycleStore.list()),
       ];
+      // 只从 visible() 里挑；隐藏随记连候选都不参与。
+      const noteLines = notePromptLines(noteStore.visible(), input.text);
       const messages = [
         {
           role: 'system',
@@ -1059,6 +1077,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
             experienceLines,
             memoryLines,
             moduleLines,
+            noteLines,
           ),
         },
         ...toHistory(input.history),
@@ -1597,6 +1616,45 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     cycleStore.clear();
     persistLegacyPeriodStart();
     json(res, 200, cycleSnapshot());
+    return;
+  }
+  if (method === 'GET' && p === '/api/notes') {
+    json(res, 200, noteSnapshot());
+    return;
+  }
+  if (method === 'POST' && p === '/api/notes/create') {
+    const input = (await readBody(req)) as NoteCreateInput;
+    try {
+      noteStore.create(input);
+      json(res, 200, noteSnapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/notes/update') {
+    const input = (await readBody(req)) as NoteUpdateInput;
+    try {
+      noteStore.update(input);
+      json(res, 200, noteSnapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/notes/delete') {
+    const input = (await readBody(req)) as { id?: unknown };
+    const id = String(input.id ?? '');
+    if (!id) {
+      json(res, 400, { error: '缺少随记 id。' });
+      return;
+    }
+    try {
+      noteStore.remove(id);
+      json(res, 200, noteSnapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return;
   }
   if (method === 'POST' && p === '/api/memory/extract') {
