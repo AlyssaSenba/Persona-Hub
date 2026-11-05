@@ -369,10 +369,101 @@ test('随记：隐藏条目只在本地，可见性可切换，删除后不残�
   const exported = JSON.parse(fs.readFileSync(exportedResult.path, 'utf8')) as {
     version: number;
     notes: { notes: Array<{ text: string }> };
+    actions: { actions: Array<{ kind: string; status: string }> };
   };
-  assert.equal(exported.version, 3);
+  assert.equal(exported.version, 4);
   assert.equal(exported.notes.notes.length, 1);
   assert.doesNotMatch(JSON.stringify(exported.notes), /测试惊喜/);
+  assert.equal(Array.isArray(exported.actions.actions), true);
+});
+
+test('行动账本：确认后才执行，取消不执行，重复确认拒绝', async () => {
+  const db = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  const now = new Date().toISOString();
+  const insert = db.prepare(
+    `insert into action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)
+     values (?, ?, 'proposed', ?, ?, null, '', ?, ?)`,
+  );
+  insert.run(
+    'act-task',
+    'create_task',
+    '创建任务「测试行动」',
+    JSON.stringify({
+      title: '测试行动',
+      notes: '',
+      dueAt: null,
+      durationMin: 0,
+      priority: 0,
+      remind: true,
+    }),
+    now,
+    now,
+  );
+  insert.run(
+    'act-mem',
+    'save_memory',
+    '记住：用户喜欢草莓',
+    JSON.stringify({ text: '用户喜欢草莓', kind: 'fact', tags: [], sensitivity: 'normal', r18: false }),
+    now,
+    now,
+  );
+  insert.run(
+    'act-cancel',
+    'create_task',
+    '创建任务「不要执行」',
+    JSON.stringify({ title: '不要执行' }),
+    now,
+    now,
+  );
+  db.close();
+
+  async function post(pathname: string, body: unknown) {
+    return fetch(`http://127.0.0.1:${port}${pathname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const confirmed = await post('/api/actions/confirm', { id: 'act-task' });
+  assert.equal(confirmed.status, 200);
+  const confirmedBody = (await confirmed.json()) as {
+    action: { status: string };
+    message: string;
+  };
+  assert.equal(confirmedBody.action.status, 'confirmed');
+  assert.match(confirmedBody.message, /测试行动/);
+
+  const schedule = (await (await fetch(`http://127.0.0.1:${port}/api/schedule`)).json()) as {
+    tasks: Array<{ title: string }>;
+  };
+  assert.equal(schedule.tasks.some((task) => task.title === '测试行动'), true);
+
+  const again = await post('/api/actions/confirm', { id: 'act-task' });
+  assert.equal(again.status, 400);
+
+  const cancelled = await post('/api/actions/cancel', { id: 'act-cancel' });
+  assert.equal(cancelled.status, 200);
+  const afterCancel = (await cancelled.json()) as {
+    actions: Array<{ id: string; status: string }>;
+  };
+  assert.equal(afterCancel.actions.find((action) => action.id === 'act-cancel')?.status, 'cancelled');
+  const scheduleAfterCancel = (await (await fetch(`http://127.0.0.1:${port}/api/schedule`)).json()) as {
+    tasks: Array<{ title: string }>;
+  };
+  assert.equal(scheduleAfterCancel.tasks.some((task) => task.title === '不要执行'), false);
+
+  const memoryConfirmed = await post('/api/actions/confirm', { id: 'act-mem' });
+  assert.equal(memoryConfirmed.status, 200);
+  const memory = (await (await fetch(`http://127.0.0.1:${port}/api/memory`)).json()) as {
+    cards: Array<{ text: string }>;
+  };
+  assert.equal(memory.cards.some((card) => card.text === '用户喜欢草莓'), true);
+
+  const list = (await (await fetch(`http://127.0.0.1:${port}/api/actions?limit=10`)).json()) as {
+    actions: Array<{ id: string; status: string }>;
+  };
+  assert.equal(list.actions.length, 3);
 });
 
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {

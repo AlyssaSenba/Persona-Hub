@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { ActionStore } from '../server/action-store.ts';
+import { MemoryStore } from '../server/memory.ts';
+
+interface Fixture {
+  store: ActionStore;
+  close: () => void;
+}
+
+function fixture(): Fixture {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-actions-'));
+  const memory = new MemoryStore(dir);
+  const store = new ActionStore(memory);
+  return {
+    store,
+    close: () => {
+      try {
+        memory.connection.close();
+      } catch {
+        // 已关闭
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+test('行动账本：提议、列表、确认、取消、失败留痕', () => {
+  const f = fixture();
+  try {
+    const task = f.store.propose({
+      kind: 'create_task',
+      preview: '创建任务「写周报」',
+      payload: { title: '写周报' },
+    });
+    assert.equal(task.status, 'proposed');
+    assert.equal(task.payload.title, '写周报');
+
+    const memory = f.store.propose({
+      kind: 'save_memory',
+      preview: '记住：用户喜欢草莓',
+      payload: { text: '用户喜欢草莓', sensitivity: 'normal' },
+    });
+
+    assert.equal(f.store.list(10).length, 2);
+    assert.equal(f.store.recentConfirmed().length, 0);
+
+    const confirmed = f.store.markConfirmed(task.id, { id: 't1', title: '写周报' });
+    assert.equal(confirmed.status, 'confirmed');
+    assert.deepEqual(confirmed.result, { id: 't1', title: '写周报' });
+    assert.equal(f.store.recentConfirmed().length, 1);
+
+    const cancelled = f.store.markCancelled(memory.id);
+    assert.equal(cancelled.status, 'cancelled');
+    assert.equal(f.store.recentConfirmed().length, 1);
+
+    assert.throws(() => f.store.markConfirmed(task.id, {}), /已经处理过/);
+    assert.throws(() => f.store.markCancelled(task.id), /已经处理过/);
+    assert.throws(() => f.store.markFailed('missing', 'x'), /找不到/);
+  } finally {
+    f.close();
+  }
+});
+
+test('行动账本：参数错误的失败记录不进入最近确认', () => {
+  const f = fixture();
+  try {
+    const failed = f.store.recordFailure('unknown', '模型调用了未知工具');
+    assert.equal(failed.status, 'failed');
+    assert.match(failed.preview, /没有执行/);
+    assert.match(failed.error, /未知工具/);
+    assert.equal(f.store.recentConfirmed().length, 0);
+    assert.equal(f.store.list(5)[0]?.status, 'failed');
+  } finally {
+    f.close();
+  }
+});
+
+test('行动账本：最多保留 200 条', () => {
+  const f = fixture();
+  try {
+    for (let index = 0; index < 205; index += 1) {
+      f.store.propose({
+        kind: 'create_task',
+        preview: `任务 ${index}`,
+        payload: { title: `任务 ${index}` },
+      });
+    }
+    assert.equal(f.store.count(), 200);
+    assert.equal(f.store.list(100).length, 100);
+  } finally {
+    f.close();
+  }
+});

@@ -21,6 +21,10 @@ import {
   type CyclePeriodInput,
   type CyclePeriodUpdateInput,
   type CycleSnapshot,
+  type ActionRecord,
+  type ActionSnapshot,
+  type ActionConfirmResult,
+  type MemoryKind,
   type NoteCreateInput,
   type NoteSnapshot,
   type NoteUpdateInput,
@@ -71,6 +75,12 @@ import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
 import { NoteStore } from './note-store.ts';
 import { notePromptLines } from './notes.ts';
+import { ActionStore } from './action-store.ts';
+import {
+  actionLedgerLine,
+  chatToolDefinitions,
+  normalizeToolCall,
+} from './actions.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import {
   migrateOnboardingVersion,
@@ -147,6 +157,7 @@ const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const cycleStore = new CycleStore(memoryStore);
 const noteStore = new NoteStore(memoryStore);
+const actionStore = new ActionStore(memoryStore);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
@@ -482,6 +493,61 @@ function noteSnapshot(): NoteSnapshot {
   };
 }
 
+function actionSnapshot(limit = 20): ActionSnapshot {
+  return { actions: actionStore.list(limit), serverNow: new Date().toISOString() };
+}
+
+/** 只有用户点“确认”后才会调用这里；把账本里的参数落到真实模块。 */
+function executeAction(action: ActionRecord): {
+  summary: string;
+  result: Record<string, unknown>;
+} {
+  const settings = loadSettings();
+  if (action.kind === 'create_task') {
+    const task = scheduleStore.create(action.payload as unknown as TaskCreateInput);
+    return {
+      summary: `已创建任务「${task.title}」。`,
+      result: { id: task.id, title: task.title, dueAt: task.dueAt },
+    };
+  }
+  if (action.kind === 'create_calendar_event') {
+    const event = calendarStore.create(action.payload as unknown as CalendarEventInput);
+    return {
+      summary: `已创建日程「${event.title}」。`,
+      result: { id: event.id, title: event.title, startAt: event.startAt },
+    };
+  }
+  if (action.kind === 'save_memory') {
+    if (!settings.memoryEnabled) throw new Error('记忆已关闭，不能保存。');
+    const payload = action.payload;
+    const text = String(payload.text ?? '').trim();
+    if (!text) throw new Error('记忆内容为空，没有保存。');
+    const card = memoryStore.addCard({
+      namespace: 'global/profile',
+      module: 'chat',
+      room: 'chat',
+      sharePolicy: 'global',
+      layer: 'semantic',
+      kind: String(payload.kind ?? 'fact') as MemoryKind,
+      text,
+      subject: 'user',
+      tags: Array.isArray(payload.tags) ? payload.tags.map((tag) => String(tag)) : [],
+      context: '来自聊天里确认的行动',
+      confidence: 0.9,
+      sourceRefs: ['chat.action'],
+      visibility: 'visible',
+      sensitivity: payload.sensitivity === 'sensitive' ? 'sensitive' : 'normal',
+      r18: Boolean(payload.r18),
+      status: 'active',
+    });
+    return {
+      summary: '已把这条记进记忆。',
+      result: { id: card.id, status: card.status },
+    };
+  }
+  throw new Error('这条行动无法执行。');
+}
+
 function publicSettings(
   settings: LabSettings,
 ): PublicSettings {
@@ -672,12 +738,22 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+interface StreamToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
 async function streamDeepSeek(
   key: string,
   messages: Array<{ role: string; content: string }>,
   signal: AbortSignal,
   onChunk: (text: string) => void,
   kind = 'chat',
+  options: {
+    tools?: unknown[];
+    onToolCalls?: (calls: StreamToolCall[]) => void;
+  } = {},
 ): Promise<void> {
   const response = await fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
@@ -690,11 +766,17 @@ async function streamDeepSeek(
       max_tokens: 1200,
       temperature: 0.7,
       thinking: { type: 'disabled' },
+      ...(options.tools?.length ? { tools: options.tools, tool_choice: 'auto' } : {}),
     }),
     signal,
   });
   if (!response.ok) {
     const text = await response.text();
+    // 老接口/不支持 tools 时退回普通聊天，避免整个聊天被工具拖垮。
+    if (options.tools?.length) {
+      await streamDeepSeek(key, messages, signal, onChunk, kind);
+      return;
+    }
     throw new Error(response.status === 401 ? 'API Key 无效。' : `DeepSeek 请求失败（${response.status}）：${text.slice(0, 300)}`);
   }
   if (!response.body) throw new Error('DeepSeek 没有返回可读取的流。');
@@ -705,6 +787,7 @@ async function streamDeepSeek(
   let usageRaw: unknown = null;
   let output = '';
   let recorded = false;
+  const toolCalls = new Map<number, StreamToolCall>();
   const recordUsage = (): void => {
     if (recorded) return;
     recorded = true;
@@ -737,14 +820,31 @@ async function streamDeepSeek(
         if (!data || data === '[DONE]') continue;
         try {
           const parsed = JSON.parse(data) as {
-            choices?: Array<{ delta?: { content?: string } }>;
+            choices?: Array<{
+              delta?: {
+                content?: string;
+                tool_calls?: Array<{
+                  index?: number;
+                  id?: string;
+                  function?: { name?: string; arguments?: string };
+                }>;
+              };
+            }>;
             usage?: unknown;
           };
           if (parsed.usage) usageRaw = parsed.usage;
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (delta) {
-            output += delta;
-            onChunk(delta);
+          const delta = parsed.choices?.[0]?.delta;
+          if (delta?.content) {
+            output += delta.content;
+            onChunk(delta.content);
+          }
+          for (const call of delta?.tool_calls ?? []) {
+            const index = Number.isInteger(call.index) ? Number(call.index) : 0;
+            const current = toolCalls.get(index) ?? { id: '', name: '', arguments: '' };
+            if (call.id) current.id = call.id;
+            if (call.function?.name) current.name = call.function.name;
+            if (call.function?.arguments) current.arguments += call.function.arguments;
+            toolCalls.set(index, current);
           }
         } catch {
           // ignore malformed SSE line
@@ -755,6 +855,8 @@ async function streamDeepSeek(
     // 用户中途停止时也记一笔（没有 usage 就按已生成文本估算），避免“取消了就不花钱”。
     recordUsage();
   }
+  const calls = [...toolCalls.values()].filter((call) => call.name);
+  if (calls.length) options.onToolCalls?.(calls);
 }
 
 async function completeDeepSeek(
@@ -912,7 +1014,7 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
   const rangeStart = new Date(now.getFullYear() - 10, 0, 1).toISOString();
   const rangeEnd = new Date(now.getFullYear() + 10, 0, 1).toISOString();
   const bundle = {
-    version: 3,
+    version: 4,
     exportedAt: createdAt,
     settings: publicSettings(loadSettings()),
     preferences: loadPreferences(CONFIG_DIR),
@@ -923,6 +1025,7 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
     calendar: calendarStore.list(rangeStart, rangeEnd),
     cycle: cycleSnapshot(),
     notes: noteSnapshot(),
+    actions: actionSnapshot(100),
     learning: learningStore.snapshot(),
     usage: usageStore.snapshot(dailyBudgetCny()),
   };
@@ -1077,6 +1180,8 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
       ];
       // 只从 visible() 里挑；隐藏随记连候选都不参与。
       const noteLines = notePromptLines(noteStore.visible(), input.text);
+      const actionLines = actionStore.recentConfirmed(5).map(actionLedgerLine);
+      const tools = chatToolDefinitions(settings);
       const messages = [
         {
           role: 'system',
@@ -1090,6 +1195,7 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
             memoryLines,
             moduleLines,
             noteLines,
+            actionLines,
           ),
         },
         ...toHistory(input.history),
@@ -1102,6 +1208,22 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
         controller.signal,
         (text) => sse(res, { type: 'chunk', text }),
         'chat',
+        {
+          tools,
+          onToolCalls: (calls) => {
+            if (controller.signal.aborted) return;
+            const actions: ActionRecord[] = [];
+            for (const call of calls.slice(0, 3)) {
+              const normalized = normalizeToolCall(call.name, call.arguments, settings);
+              actions.push(
+                normalized.ok
+                  ? actionStore.propose(normalized.draft)
+                  : actionStore.recordFailure(normalized.kind, normalized.error),
+              );
+            }
+            if (actions.length) sse(res, { type: 'tool_proposal', actions });
+          },
+        },
       );
     }
     sse(res, { type: 'done' });
@@ -1671,6 +1793,59 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     try {
       noteStore.remove(id);
       json(res, 200, noteSnapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/actions') {
+    const limit = Number(url.searchParams.get('limit')) || 20;
+    json(res, 200, actionSnapshot(limit));
+    return;
+  }
+  if (method === 'POST' && p === '/api/actions/confirm') {
+    const input = (await readBody(req)) as { id?: unknown };
+    const id = String(input.id ?? '');
+    if (!id) {
+      json(res, 400, { error: '缺少行动 id。' });
+      return;
+    }
+    const action = actionStore.get(id);
+    if (!action) {
+      json(res, 404, { error: '找不到这条行动，可能已经被清理了。' });
+      return;
+    }
+    if (action.status !== 'proposed') {
+      json(res, 400, { error: '这个行动已经处理过了。' });
+      return;
+    }
+    try {
+      const { summary, result } = executeAction(action);
+      const updated = actionStore.markConfirmed(action.id, result);
+      const payload: ActionConfirmResult = { action: updated, message: summary };
+      json(res, 200, payload);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      let updated: ActionRecord | null = null;
+      try {
+        updated = actionStore.markFailed(action.id, message);
+      } catch {
+        // 状态已经被改过就不再覆盖。
+      }
+      json(res, 400, updated ? { error: message, action: updated } : { error: message });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/actions/cancel') {
+    const input = (await readBody(req)) as { id?: unknown };
+    const id = String(input.id ?? '');
+    if (!id) {
+      json(res, 400, { error: '缺少行动 id。' });
+      return;
+    }
+    try {
+      actionStore.markCancelled(id);
+      json(res, 200, actionSnapshot());
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }

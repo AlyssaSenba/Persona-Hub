@@ -3385,3 +3385,129 @@ button.small {
     flex-direction: column;
   }
 }
+
+/* 行动账本 */
+.action-panel {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+}
+
+.action-anchor:empty {
+  display: none;
+}
+
+.action-pending {
+  display: grid;
+  gap: 8px;
+}
+
+.action-panel-title {
+  color: var(--faint);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.action-card {
+  display: grid;
+  gap: 7px;
+  padding: 11px 13px;
+  border: 1px dashed rgba(var(--accent-rgb), 0.45);
+  border-radius: 12px;
+  background: var(--amber-soft);
+}
+
+.action-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.action-kind {
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.action-preview {
+  margin: 0;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.action-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.action-recent {
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+}
+
+.action-recent summary {
+  color: var(--faint);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.action-recent ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.action-recent-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.action-recent-status {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--faint) 16%, transparent);
+  color: var(--faint);
+  font-size: 9.5px;
+}
+
+.action-recent-row.is-confirmed .action-recent-status {
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+  color: var(--ok);
+}
+
+.action-recent-row.is-failed .action-recent-status {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+}
+
+.action-recent-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .action-recent-row {
+    flex-wrap: wrap;
+  }
+}
