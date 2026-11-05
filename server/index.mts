@@ -16,6 +16,7 @@ import {
   type FeedbackInput,
   type CompareReplyInput,
   type CalendarCategory,
+  type CalendarEventDeleteInput,
   type CalendarEventInput,
   type CalendarEventUpdateInput,
   type CyclePeriodInput,
@@ -1696,13 +1697,17 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/calendar/delete') {
-    const input = (await readBody(req)) as { id?: unknown };
+    const input = (await readBody(req)) as CalendarEventDeleteInput;
     const id = String(input.id ?? '');
     if (!id) {
       json(res, 400, { error: '缺少日程 id。' });
       return;
     }
-    calendarStore.remove(id);
+    calendarStore.remove({
+      id,
+      scope: input.scope,
+      occurrenceStart: input.occurrenceStart,
+    });
     json(res, 200, { ok: true });
     return;
   }

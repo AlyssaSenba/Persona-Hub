@@ -584,6 +584,8 @@ export interface ScheduleSnapshot {
 
 export type CalendarStatus = 'planned' | 'done' | 'cancelled';
 export type CalendarRecurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+/** 改/删重复日程时的作用范围。 */
+export type CalendarEditScope = 'occurrence' | 'following' | 'all';
 
 export interface CalendarCategory {
   id: string;
@@ -615,6 +617,8 @@ export interface CalendarEvent {
   remindBefore: number;
   source: 'manual' | 'task' | 'cycle';
   taskId?: string;
+  /** 这条 occurrence 是单次例外（改过时间/内容或被单独修改），不是整条系列。 */
+  isException?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -646,6 +650,16 @@ export interface CalendarEventInput {
 export interface CalendarEventUpdateInput extends Partial<CalendarEventInput> {
   id: string;
   status?: CalendarStatus;
+  /** 默认 all；重复日程可只改本次或此后。 */
+  scope?: CalendarEditScope;
+  /** occurrence/following 必填：这条 occurrence 的原始开始（ISO 或 YYYY-MM-DD）。 */
+  occurrenceStart?: string;
+}
+
+export interface CalendarEventDeleteInput {
+  id: string;
+  scope?: CalendarEditScope;
+  occurrenceStart?: string;
 }
 
 export type CyclePredictionSource = 'history' | 'settings';
@@ -845,7 +859,7 @@ export interface LabApi {
   getCalendar(start: string, end: string): Promise<CalendarSnapshot>;
   createCalendarEvent(input: CalendarEventInput): Promise<CalendarEvent>;
   updateCalendarEvent(input: CalendarEventUpdateInput): Promise<CalendarEvent>;
-  deleteCalendarEvent(id: string): Promise<{ ok: boolean }>;
+  deleteCalendarEvent(input: CalendarEventDeleteInput): Promise<{ ok: boolean }>;
   saveCalendarCategories(categories: CalendarCategory[]): Promise<CalendarCategory[]>;
   getCycle(): Promise<CycleSnapshot>;
   createCyclePeriod(input: CyclePeriodInput): Promise<CycleSnapshot>;

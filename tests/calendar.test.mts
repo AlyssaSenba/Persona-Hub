@@ -120,3 +120,123 @@ test('定时事件用本地日期查询，不因 UTC 偏移跑到前一天', () 
     f.close();
   }
 });
+
+test('单次例外：只改这一次，其他 occurrence 和主事件不变', () => {
+  const f = fixture();
+  try {
+    const master = f.store.create(
+      event({ title: '每周复盘', recurrence: 'weekly' }),
+    );
+    const feb = list(f.store, new Date(2026, 1, 1), new Date(2026, 2, 1));
+    const target = feb.events.find((item) => item.occurrenceStart === '2026-02-14');
+    assert.ok(target);
+
+    f.store.update({
+      id: master.id,
+      scope: 'occurrence',
+      occurrenceStart: target.occurrenceStart,
+      title: '这次改到周日',
+      startAt: '2026-02-15',
+      endAt: '2026-02-16',
+    });
+
+    const after = list(f.store, new Date(2026, 1, 1), new Date(2026, 2, 1));
+    assert.deepEqual(
+      after.events.map((item) => [item.occurrenceStart, item.title, item.isException === true]),
+      [
+        ['2026-02-07', '每周复盘', false],
+        ['2026-02-15', '这次改到周日', true],
+        ['2026-02-21', '每周复盘', false],
+        ['2026-02-28', '每周复盘', false],
+      ],
+    );
+    const masterAfter = list(f.store, new Date(2026, 0, 30), new Date(2026, 1, 1));
+    assert.equal(masterAfter.events[0]?.title, '每周复盘');
+  } finally {
+    f.close();
+  }
+});
+
+test('单次删除：这次不出现，其他 occurrence 保留', () => {
+  const f = fixture();
+  try {
+    const master = f.store.create(event({ title: '每周复盘', recurrence: 'weekly' }));
+    f.store.remove({
+      id: master.id,
+      scope: 'occurrence',
+      occurrenceStart: '2026-02-07',
+    });
+    const feb = list(f.store, new Date(2026, 1, 1), new Date(2026, 2, 1));
+    assert.deepEqual(
+      feb.events.map((item) => item.occurrenceStart),
+      ['2026-02-14', '2026-02-21', '2026-02-28'],
+    );
+  } finally {
+    f.close();
+  }
+});
+
+test('此后所有：旧系列截断，新系列从这次开始', () => {
+  const f = fixture();
+  try {
+    const master = f.store.create(event({ title: '每周复盘', recurrence: 'weekly' }));
+    f.store.update({
+      id: master.id,
+      scope: 'following',
+      occurrenceStart: '2026-02-14',
+      title: '新系列',
+      recurrence: 'weekly',
+    });
+    const snapshot = list(f.store, new Date(2026, 1, 1), new Date(2026, 2, 1));
+    assert.deepEqual(
+      snapshot.events.map((item) => [item.occurrenceStart, item.title]),
+      [
+        ['2026-02-07', '每周复盘'],
+        ['2026-02-14', '新系列'],
+        ['2026-02-21', '新系列'],
+        ['2026-02-28', '新系列'],
+      ],
+    );
+  } finally {
+    f.close();
+  }
+});
+
+test('此后所有删除 / 全部删除 / 有未来例外时拒绝拆分', () => {
+  const f = fixture();
+  try {
+    const master = f.store.create(event({ title: '每周复盘', recurrence: 'weekly' }));
+    f.store.update({
+      id: master.id,
+      scope: 'occurrence',
+      occurrenceStart: '2026-02-21',
+      title: '例外',
+    });
+    assert.throws(
+      () =>
+        f.store.update({
+          id: master.id,
+          scope: 'following',
+          occurrenceStart: '2026-02-14',
+          title: '新系列',
+        }),
+      /单次例外/,
+    );
+
+    f.store.remove({
+      id: master.id,
+      scope: 'following',
+      occurrenceStart: '2026-02-14',
+    });
+    const afterTruncate = list(f.store, new Date(2026, 1, 1), new Date(2026, 2, 1));
+    assert.deepEqual(
+      afterTruncate.events.map((item) => item.occurrenceStart),
+      ['2026-02-07'],
+    );
+    // 删除“此后所有”会清掉截断点之后的例外；再删全部后什么都不剩。
+    f.store.remove({ id: master.id, scope: 'all' });
+    assert.equal(list(f.store, new Date(2026, 0, 1), new Date(2026, 3, 1)).events.length, 0);
+  } finally {
+    f.close();
+  }
+});
