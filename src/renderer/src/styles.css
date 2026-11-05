@@ -113,6 +113,23 @@ button:disabled {
   opacity: 0.5;
 }
 
+/* 原生 select 弹出层不继承输入框的深色背景；显式给 option 上色，
+   并让“当前选中项”和普通项有不同的底色/文字色，避免白底浅黄字。 */
+select option,
+select optgroup {
+  background-color: var(--panel-2);
+  color: var(--text);
+}
+
+select option:checked {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+select option:disabled {
+  color: var(--faint);
+}
+
 ::selection {
   background: rgba(var(--accent-rgb), 0.35);
 }
@@ -806,6 +823,15 @@ button.small {
 
 .field select {
   appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 13px) 50%,
+    calc(100% - 8px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 28px;
 }
 
 .hint {
@@ -1690,6 +1716,19 @@ button.small {
   background: color-mix(in srgb, var(--accent) 4%, transparent);
   color: var(--text);
   font-size: 12px;
+}
+
+.inline-field select {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 12px) 50%,
+    calc(100% - 7px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 26px;
 }
 
 .inline-field input:focus,
