@@ -622,7 +622,7 @@ test('行动账本：完成/改期/删除任务与改/删单次日程都在确�
   assert.equal(recurringBody.action.status, 'failed');
   assert.match(recurringBody.action.error, /重复日程/);
 
-  // 删除：确认后真的删掉；取消不删；重复日程拒绝。
+  // 删除：确认后真的删掉；取消不删；重复日程缺 scope 拒绝。
   const deleteTaskCreated = (await (await post('/api/schedule/create', { title: '测试删除任务' })).json()) as {
     tasks: Array<{ id: string; title: string }>;
   };
@@ -686,6 +686,35 @@ test('行动账本：完成/改期/删除任务与改/删单次日程都在确�
     now,
     now,
   );
+  insert2.run(
+    'act-recurring-update',
+    'update_calendar_event',
+    '修改日程「测试重复日程」（仅这一次 · 12/02 10:00）',
+    JSON.stringify({
+      eventId: createdRecurring.id,
+      title: '测试重复日程',
+      scope: 'occurrence',
+      occurrenceStart: '2026-12-02T02:00:00.000Z',
+      startAt: '2026-12-02T06:00:00.000Z',
+      endAt: '2026-12-02T07:00:00.000Z',
+      allDay: false,
+    }),
+    now,
+    now,
+  );
+  insert2.run(
+    'act-recurring-following',
+    'delete_calendar_event',
+    '删除日程「测试重复日程」（此后所有 · 从 12/09 10:00 起）',
+    JSON.stringify({
+      eventId: createdRecurring.id,
+      title: '测试重复日程',
+      scope: 'following',
+      occurrenceStart: '2026-12-09T02:00:00.000Z',
+    }),
+    now,
+    now,
+  );
   db2.close();
 
   const deleteTaskConfirmed = await post('/api/actions/confirm', { id: 'act-delete-task' });
@@ -716,6 +745,80 @@ test('行动账本：完成/改期/删除任务与改/删单次日程都在确�
   };
   assert.equal(deleteRecurringBody.action.status, 'failed');
   assert.match(deleteRecurringBody.action.error, /重复日程/);
+
+  // 重复日程按 scope 执行：仅这一次改时间，此后所有截断系列。
+  const recurringUpdate = await post('/api/actions/confirm', { id: 'act-recurring-update' });
+  assert.equal(recurringUpdate.status, 200);
+  const afterRecurringUpdate = (await (
+    await fetch(`http://127.0.0.1:${port}/api/calendar?start=2026-12-01&end=2026-12-22`)
+  ).json()) as { events: Array<{ title: string; occurrenceStart: string }> };
+  const thisOccurrence = afterRecurringUpdate.events.find(
+    (event) => event.title === '测试重复日程' && event.occurrenceStart.startsWith('2026-12-02'),
+  );
+  assert.equal(thisOccurrence?.occurrenceStart, '2026-12-02T06:00:00.000Z');
+  const nextOccurrence = afterRecurringUpdate.events.find(
+    (event) => event.title === '测试重复日程' && event.occurrenceStart.startsWith('2026-12-09'),
+  );
+  assert.equal(nextOccurrence?.occurrenceStart, '2026-12-09T02:00:00.000Z');
+
+  const followingDelete = await post('/api/actions/confirm', { id: 'act-recurring-following' });
+  assert.equal(followingDelete.status, 200);
+  const afterFollowing = (await (
+    await fetch(`http://127.0.0.1:${port}/api/calendar?start=2026-12-01&end=2027-02-01`)
+  ).json()) as { events: Array<{ title: string; occurrenceStart: string }> };
+  const recurringAfter = afterFollowing.events.filter((event) => event.title === '测试重复日程');
+  assert.equal(recurringAfter.some((event) => event.occurrenceStart >= '2026-12-09'), false);
+  assert.equal(
+    recurringAfter.some((event) => event.occurrenceStart.startsWith('2026-12-02')),
+    true,
+  );
+
+  // 整个系列：按位移改时间，系列锚点日期（12/03）不变。
+  const wholeCreated = (await (
+    await post('/api/calendar/create', {
+      title: '测试整体重复',
+      startAt: '2026-12-03T10:00:00+08:00',
+      endAt: '2026-12-03T11:00:00+08:00',
+      recurrence: 'weekly',
+    })
+  ).json()) as { id: string };
+  const db3 = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  db3
+    .prepare(
+      `insert into action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)
+       values (?, ?, 'proposed', ?, ?, null, '', ?, ?)`,
+    )
+    .run(
+      'act-recurring-all',
+      'update_calendar_event',
+      '修改日程「测试整体重复」（整个系列）',
+      JSON.stringify({
+        eventId: wholeCreated.id,
+        title: '测试整体重复',
+        scope: 'all',
+        startAt: '2026-12-03T06:00:00.000Z',
+        endAt: '2026-12-03T07:00:00.000Z',
+        allDay: false,
+      }),
+      now,
+      now,
+    );
+  db3.close();
+  const wholeConfirm = await post('/api/actions/confirm', { id: 'act-recurring-all' });
+  assert.equal(wholeConfirm.status, 200);
+  const wholeCalendar = (await (
+    await fetch(`http://127.0.0.1:${port}/api/calendar?start=2026-12-01&end=2026-12-20`)
+  ).json()) as { events: Array<{ title: string; occurrenceStart: string }> };
+  assert.deepEqual(
+    wholeCalendar.events
+      .filter((event) => event.title === '测试整体重复')
+      .map((event) => event.occurrenceStart),
+    [
+      '2026-12-03T06:00:00.000Z',
+      '2026-12-10T06:00:00.000Z',
+      '2026-12-17T06:00:00.000Z',
+    ],
+  );
 });
 
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {

@@ -16,6 +16,7 @@ import {
   type FeedbackInput,
   type CompareReplyInput,
   type CalendarCategory,
+  type CalendarEditScope,
   type CalendarEventDeleteInput,
   type CalendarEventInput,
   type CalendarEventUpdateInput,
@@ -579,26 +580,48 @@ function executeAction(action: ActionRecord): {
     const eventId = String(action.payload.eventId ?? '');
     const event = calendarStore.get(eventId);
     if (!event) throw new Error('找不到这个日程，可能已经被删掉了。');
-    if (event.recurrence !== 'none') {
-      throw new Error('这是重复日程；第一版工具只改单次日程，请到日历里改。');
+    const scopeRaw = action.payload.scope;
+    if (
+      event.recurrence !== 'none' &&
+      (scopeRaw === undefined || scopeRaw === null || String(scopeRaw).trim() === '')
+    ) {
+      // 旧账本/旧提议没有范围时不能默认拆整个系列。
+      throw new Error('这是重复日程，但这条行动没有说明作用范围，没有执行。');
     }
-    const newTitle = action.payload.newTitle;
+    const scope = String(scopeRaw ?? 'all') as CalendarEditScope;
+    if (!['occurrence', 'following', 'all'].includes(scope)) {
+      throw new Error('日程改动的作用范围无效，没有改动。');
+    }
+    const occurrenceStart =
+      action.payload.occurrenceStart === undefined
+        ? undefined
+        : String(action.payload.occurrenceStart);
+    if (event.recurrence !== 'none' && scope !== 'all' && !occurrenceStart) {
+      throw new Error('缺少这次重复的开始时间，没有改动。');
+    }
     const updated = calendarStore.update({
       id: eventId,
-      title: newTitle === undefined ? event.title : String(newTitle),
-      startAt: String(action.payload.startAt ?? event.startAt),
-      endAt: String(action.payload.endAt ?? event.endAt),
-      notes: action.payload.notes === undefined ? event.notes : String(action.payload.notes),
+      scope: event.recurrence === 'none' ? 'all' : scope,
+      ...(occurrenceStart && event.recurrence !== 'none' ? { occurrenceStart } : {}),
+      ...(action.payload.newTitle === undefined
+        ? {}
+        : { title: String(action.payload.newTitle) }),
+      ...(action.payload.startAt === undefined ? {} : { startAt: String(action.payload.startAt) }),
+      ...(action.payload.endAt === undefined ? {} : { endAt: String(action.payload.endAt) }),
+      ...(action.payload.notes === undefined
+        ? {}
+        : { notes: String(action.payload.notes) }),
       allDay: event.allDay,
-      scope: 'all',
     });
     return {
       summary: `已改好日程「${updated.title}」。`,
       result: {
         id: updated.id,
+        masterId: updated.masterId,
         title: updated.title,
         startAt: updated.startAt,
         endAt: updated.endAt,
+        scope: event.recurrence === 'none' ? 'all' : scope,
       },
     };
   }
@@ -606,13 +629,39 @@ function executeAction(action: ActionRecord): {
     const eventId = String(action.payload.eventId ?? '');
     const event = calendarStore.get(eventId);
     if (!event) throw new Error('找不到这个日程，可能已经被删掉了。');
-    if (event.recurrence !== 'none') {
-      throw new Error('这是重复日程；第一版只删除单次日程，请到日历里删。');
+    const scopeRaw = action.payload.scope;
+    if (
+      event.recurrence !== 'none' &&
+      (scopeRaw === undefined || scopeRaw === null || String(scopeRaw).trim() === '')
+    ) {
+      throw new Error('这是重复日程，但这条行动没有说明作用范围，没有执行。');
     }
-    calendarStore.remove({ id: eventId });
+    const scope = String(scopeRaw ?? 'all') as CalendarEditScope;
+    if (!['occurrence', 'following', 'all'].includes(scope)) {
+      throw new Error('删除的作用范围无效，没有删除。');
+    }
+    const occurrenceStart =
+      action.payload.occurrenceStart === undefined
+        ? ''
+        : String(action.payload.occurrenceStart);
+    if (event.recurrence !== 'none' && scope !== 'all' && !occurrenceStart) {
+      throw new Error('缺少这次重复的开始时间，没有删除。');
+    }
+    const resolvedScope: CalendarEditScope = event.recurrence === 'none' ? 'all' : scope;
+    calendarStore.remove({
+      id: eventId,
+      scope: resolvedScope,
+      occurrenceStart: resolvedScope === 'all' ? undefined : occurrenceStart,
+    });
+    const summary =
+      resolvedScope === 'occurrence'
+        ? `已删除「${event.title}」这一次。`
+        : resolvedScope === 'following'
+          ? `已删除「${event.title}」此后所有。`
+          : `已删除日程「${event.title}」。`;
     return {
-      summary: `已删除日程「${event.title}」。`,
-      result: { id: event.id, title: event.title, deleted: true },
+      summary,
+      result: { id: eventId, title: event.title, scope: resolvedScope, deleted: true },
     };
   }
   if (action.kind === 'save_memory') {

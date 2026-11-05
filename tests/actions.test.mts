@@ -62,6 +62,21 @@ function context(tasks: ScheduleTask[] = [], events: CalendarEvent[] = []): Acti
   return { tasks, events };
 }
 
+/** 每周系列的一期：主事件锚点不变，occurrenceStart 随日期变。 */
+function weekly(day: string): CalendarEvent {
+  const start = `${day}T07:00:00.000Z`;
+  return event({
+    id: `event-1@${start}`,
+    recurrence: 'weekly',
+    startAt: '2026-11-02T07:00:00.000Z',
+    endAt: '2026-11-02T08:00:00.000Z',
+    occurrenceStart: start,
+    occurrenceEnd: `${day}T08:00:00.000Z`,
+  });
+}
+
+const WEEKLY = [weekly('2026-11-02'), weekly('2026-11-09'), weekly('2026-11-16')];
+
 test('create_task：标题必填，日期时间规范化，预览可读', () => {
   const ok = normalizeToolCall(
     'create_task',
@@ -255,7 +270,7 @@ test('create_calendar_event：全天/定时分开处理，缺开始时间拒绝'
   if (!missing.ok) assert.match(missing.error, /开始时间/);
 });
 
-test('update_calendar_event：改单次日程保留时长，重复日程拒绝', () => {
+test('update_calendar_event：改单次日程保留时长，重复日程缺范围时拒绝', () => {
   const moved = normalizeToolCall(
     'update_calendar_event',
     JSON.stringify({ title: '看牙', startAt: '2026-11-07T16:00:00+08:00' }),
@@ -409,7 +424,7 @@ test('delete_task：唯一匹配才提议删除，已完成任务也可清理', 
   if (!many.ok) assert.match(many.error, /好几件/);
 });
 
-test('delete_calendar_event：只删单次日程，重复日程拒绝', () => {
+test('delete_calendar_event：单次直接删，重复日程缺范围时拒绝', () => {
   const ok = normalizeToolCall(
     'delete_calendar_event',
     JSON.stringify({ title: '看牙' }),
@@ -439,6 +454,159 @@ test('delete_calendar_event：只删单次日程，重复日程拒绝', () => {
   );
   assert.equal(missing.ok, false);
   if (!missing.ok) assert.match(missing.error, /没找到/);
+});
+
+test('重复日程：范围必须显式给出，仅这一次/此后所有/整个系列分别写对 payload', () => {
+  // 没给 scope：失败卡，不默认拆系列。
+  const noScope = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', startAt: '2026-11-09T16:00:00+08:00' }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(noScope.ok, false);
+  if (!noScope.ok) assert.match(noScope.error, /重复日程/);
+
+  const badScope = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', startAt: '2026-11-09T16:00:00+08:00', scope: 'some' }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(badScope.ok, false);
+  if (!badScope.ok) assert.match(badScope.error, /scope/);
+
+  // 仅这一次：payload 用这次 occurrence 的原始键 + 新的绝对时间。
+  const occurrence = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({
+      title: '看牙',
+      occurrenceDate: '2026-11-09',
+      startAt: '2026-11-09T16:00:00+08:00',
+      scope: 'occurrence',
+    }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(occurrence.ok, true);
+  if (!occurrence.ok) return;
+  assert.equal(occurrence.draft.payload.scope, 'occurrence');
+  assert.equal(occurrence.draft.payload.occurrenceStart, '2026-11-09T07:00:00.000Z');
+  assert.equal(occurrence.draft.payload.startAt, '2026-11-09T08:00:00.000Z');
+  assert.equal(occurrence.draft.payload.endAt, '2026-11-09T09:00:00.000Z');
+  assert.match(occurrence.draft.preview, /仅这一次/);
+  assert.match(occurrence.draft.preview, /11\/09/);
+
+  // 此后所有：新系列从这次开始。
+  const following = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({
+      title: '看牙',
+      occurrenceDate: '2026-11-09',
+      startAt: '2026-11-09T16:00:00+08:00',
+      scope: 'following',
+    }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(following.ok, true);
+  if (following.ok) {
+    assert.equal(following.draft.payload.scope, 'following');
+    assert.equal(following.draft.payload.occurrenceStart, '2026-11-09T07:00:00.000Z');
+    assert.equal(following.draft.payload.startAt, '2026-11-09T08:00:00.000Z');
+    assert.match(following.draft.preview, /此后所有/);
+  }
+
+  // 整个系列：按位移换算到主事件，系列锚点（11/02）不变。
+  const all = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({
+      title: '看牙',
+      occurrenceDate: '2026-11-09',
+      startAt: '2026-11-09T16:00:00+08:00',
+      scope: 'all',
+    }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(all.ok, true);
+  if (all.ok) {
+    assert.equal(all.draft.payload.scope, 'all');
+    assert.equal(all.draft.payload.startAt, '2026-11-02T08:00:00.000Z');
+    assert.equal(all.draft.payload.endAt, '2026-11-02T09:00:00.000Z');
+    assert.match(all.draft.preview, /整个系列/);
+  }
+
+  // 指定的日期没有这一期。
+  const missingDay = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({ title: '看牙', occurrenceDate: '2026-11-10', scope: 'occurrence', startAt: '2026-11-10T16:00:00+08:00' }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(missingDay.ok, false);
+  if (!missingDay.ok) assert.match(missingDay.error, /没有日程/);
+
+  // 选中的是单次例外时，不按“整个系列”改（避免拿例外时间当系列锚点）。
+  const exceptionAll = normalizeToolCall(
+    'update_calendar_event',
+    JSON.stringify({
+      title: '看牙',
+      occurrenceDate: '2026-11-09',
+      startAt: '2026-11-09T16:00:00+08:00',
+      scope: 'all',
+    }),
+    settings(),
+    context([], [weekly('2026-11-02'), { ...weekly('2026-11-09'), isException: true }]),
+  );
+  assert.equal(exceptionAll.ok, false);
+  if (!exceptionAll.ok) assert.match(exceptionAll.error, /单次例外/);
+});
+
+test('重复日程：删除同样按 scope 写清范围', () => {
+  const occurrence = normalizeToolCall(
+    'delete_calendar_event',
+    JSON.stringify({ title: '看牙', occurrenceDate: '2026-11-09', scope: 'occurrence' }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(occurrence.ok, true);
+  if (!occurrence.ok) return;
+  assert.equal(occurrence.draft.payload.scope, 'occurrence');
+  assert.equal(occurrence.draft.payload.occurrenceStart, '2026-11-09T07:00:00.000Z');
+  assert.match(occurrence.draft.preview, /仅这一次/);
+
+  const following = normalizeToolCall(
+    'delete_calendar_event',
+    JSON.stringify({ title: '看牙', occurrenceDate: '2026-11-09', scope: 'following' }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(following.ok, true);
+  if (following.ok) assert.match(following.draft.preview, /此后所有/);
+
+  const all = normalizeToolCall(
+    'delete_calendar_event',
+    JSON.stringify({ title: '看牙', scope: 'all' }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(all.ok, true);
+  if (all.ok) {
+    assert.match(all.draft.preview, /整个系列/);
+    assert.match(all.draft.preview, /每周/);
+    assert.equal(all.draft.payload.occurrenceStart, undefined);
+  }
+
+  // 没有 scope：拒绝，不默认删整条系列。
+  const noScope = normalizeToolCall(
+    'delete_calendar_event',
+    JSON.stringify({ title: '看牙' }),
+    settings(),
+    context([], WEEKLY),
+  );
+  assert.equal(noScope.ok, false);
+  if (!noScope.ok) assert.match(noScope.error, /重复日程/);
 });
 
 test('save_memory：记忆关闭/R18 关闭/敏感内容分别处理', () => {
