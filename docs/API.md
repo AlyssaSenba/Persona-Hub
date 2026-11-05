@@ -176,7 +176,10 @@ type ChatEvent =
   | { requestId: string; type: 'error'; error: string }
   | { requestId: string; type: 'tool_proposal'; actions: ActionRecord[] };
 
-type ActionKind = 'create_task' | 'create_calendar_event' | 'save_memory' | 'unknown';
+type ActionKind =
+  | 'create_task' | 'complete_task' | 'reschedule_task'
+  | 'create_calendar_event' | 'update_calendar_event'
+  | 'save_memory' | 'unknown';
 type ActionStatus = 'proposed' | 'confirmed' | 'cancelled' | 'failed';
 interface ActionRecord {
   id: string; kind: ActionKind; status: ActionStatus;
@@ -571,7 +574,7 @@ interface NoteSnapshot {
   - `GET /api/schedule`：返回最多 500 条，open 在前、按到期时间升序；`serverNow` 供前端计算逾期。
   - 提醒：15 秒 tick 取最近 30 分钟内到点、`remind=1`、未提醒的 open 任务，最多 3 条，写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
 - 记忆事件：`focus.completed`、`task.completed` 由 `server/memory-worker.ts` 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 的 candidate；`contextPack.moduleState` 返回当天专注/待办摘要。
-- 聊天提示词：`buildSystemPrompt` 的【今天的状态（只作背景）】只读展示；AI 可以通过确认卡建任务/日程/记忆，但不会自动执行（见 A11.4），确认前不能说“已经帮你安排了”。
+- 聊天提示词：`buildSystemPrompt` 的【今天的状态（只作背景）】只读展示；AI 可以通过确认卡建任务/日程/记忆，也可以完成/改期已有任务、修改单次日程，但不会自动执行（见 A11.4），确认前不能说“已经帮你安排了”。
 
 ## A11. 日历接口
 
@@ -619,12 +622,14 @@ interface NoteSnapshot {
 
 ## A11.4 工具调用与行动账本
 
-- 工具：`create_task`、`create_calendar_event`、`save_memory`（记忆关闭时不提供）。`/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 发出；模型只生成提议，不会写数据。
+- 工具：`create_task`、`complete_task`、`reschedule_task`、`create_calendar_event`、`update_calendar_event`、`save_memory`（记忆关闭时不提供）。`/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 发出；模型只生成提议，不会写数据。
+- 变更类工具的参数：`complete_task { taskId?, title? }`、`reschedule_task { taskId?, title?, dueAt }`、`update_calendar_event { eventId?, title?, newTitle?, startAt?, endAt?, notes? }`。`title` 是**现有**任务/日程标题（可用简称），服务端按当前快照找唯一匹配；0 条或多条都写 `failed`，不猜。`update_calendar_event` 只处理非重复日程，重复日程直接拒绝并提示到日历里改。
 - SSE：`/api/chat` 的 `ChatEvent` 新增 `{ type: 'tool_proposal', actions: ActionRecord[] }`；正文流结束后、`done` 之前发送。
 - `GET /api/actions?limit=1..100` → `ActionSnapshot`：`action_log` 里的提议/确认/取消/失败记录，最新在前；前端“最近行动”只显示最近 3 条。
-- `POST /api/actions/confirm`：`id` 必须存在且 `status=proposed`；按 kind 执行 `ScheduleStore.create` / `CalendarStore.create` / `MemoryStore.addCard`，成功写 `confirmed` + `result`，失败写 `failed` + `error`；重复确认/取消返回 400。返回 `{ action, message }`。
+- `POST /api/actions/confirm`：`id` 必须存在且 `status=proposed`；按 kind 执行 `ScheduleStore.create` / `ScheduleStore.update`（完成 = `status=done`，改期 = `dueAt`）/ `CalendarStore.create` / `CalendarStore.update`（`scope=all`）/ `MemoryStore.addCard`，成功写 `confirmed` + `result`，失败写 `failed` + `error`。执行前会重新校验：任务必须还存在且 `status=open`，日程必须还存在且 `recurrence=none`，否则 400 + failed。重复确认/取消返回 400。返回 `{ action, message }`。
 - `POST /api/actions/cancel`：只把 `proposed` 改成 `cancelled`，不执行；返回最新 `ActionSnapshot`。
-- 参数规范化：任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；`save_memory` 检查 `memoryEnabled`、R18 与敏感内容；非法 JSON/未知工具写 `failed` 记录，不执行。
+- 参数规范化：任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；`reschedule_task` 的新时间与原来相同直接拒绝；`update_calendar_event` 至少改一项，只改开始时间时保持原时长，定时日程拒绝只给日期；`save_memory` 检查 `memoryEnabled`、R18 与敏感内容；非法 JSON/未知工具写 `failed` 记录，不执行。
+- 预览/账本：`preview` 写旧值 → 新值（改期、改日程、完成都带目标标题）；`payload` 存解析后的 id 和旧/新值，只由服务端执行。
 - 账本上限 200 条；提示词只注入最近 5 条 `confirmed`（`save_memory` 只写“保存了一条记忆”，不回声正文）。
 - 导出：`version=4` 含 `actions`。
 

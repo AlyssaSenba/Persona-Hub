@@ -9,9 +9,23 @@ interface Props {
 
 const KIND_LABEL: Record<ActionRecord['kind'], string> = {
   create_task: '创建任务',
+  complete_task: '完成任务',
+  reschedule_task: '任务改期',
   create_calendar_event: '创建日程',
+  update_calendar_event: '修改日程',
   save_memory: '记住这件事',
   unknown: '未识别的操作',
+};
+
+/** 确认按钮按动作类型给出更具体的话，避免“确认”看不出会做什么。 */
+const CONFIRM_LABEL: Record<ActionRecord['kind'], string> = {
+  create_task: '确认创建',
+  complete_task: '确认完成',
+  reschedule_task: '确认改期',
+  create_calendar_event: '确认创建',
+  update_calendar_event: '确认修改',
+  save_memory: '确认记住',
+  unknown: '确认',
 };
 
 const STATUS_LABEL: Record<ActionRecord['status'], string> = {
@@ -64,7 +78,7 @@ export function ActionPanel({ actions, busyId, onConfirm, onCancel }: Props) {
                     onClick={() => onConfirm(action.id)}
                     disabled={busy}
                   >
-                    {busy ? '处理中…' : '确认'}
+                    {busy ? '处理中…' : CONFIRM_LABEL[action.kind]}
                   </button>
                   <button
                     type="button"

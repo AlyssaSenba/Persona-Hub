@@ -160,7 +160,14 @@ export interface ChatHistoryResponse {
   messages: ChatMessage[];
 }
 
-export type ActionKind = 'create_task' | 'create_calendar_event' | 'save_memory' | 'unknown';
+export type ActionKind =
+  | 'create_task'
+  | 'complete_task'
+  | 'reschedule_task'
+  | 'create_calendar_event'
+  | 'update_calendar_event'
+  | 'save_memory'
+  | 'unknown';
 export type ActionStatus = 'proposed' | 'confirmed' | 'cancelled' | 'failed';
 
 /** 行动账本：AI 提议、用户确认后才执行的本地操作。 */

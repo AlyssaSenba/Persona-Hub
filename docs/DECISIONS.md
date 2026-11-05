@@ -729,3 +729,10 @@
 - 决定：全应用的 `<select>` 保留原生控件，只给 `option/optgroup` 显式设主题背景和文字色，`option:checked` 用 accent 底 + accent-ink 字，`option:disabled` 用 faint；`.field select`/`.inline-field select` 加自绘 chevron。设置、首次引导、日历、任务、专注、CSV 共用。
 - 理由：原生 select 的键盘、触屏、可访问性和移动端行为最稳；项目里有十几处 select，逐个换自定义组件会扩大表单回归面。白底浅字是因为 option 没设背景/颜色，先补这一层成本最低。选中态用 accent 底和不同文字色，和普通项明确分开。
 - 后果：Windows WebView2 对 option 背景的支持需要真实桌面版确认；headless 截图看不到原生弹层。如果实测仍被系统弹层覆盖，再换成统一的 `ThemedSelect` 组件，而不是继续用 CSS 猜。自绘 chevron 只是装饰，不改变原生交互。
+
+## D092 工具集扩展第一版：完成/改期/改单次日程，按标题唯一匹配，不做删除
+
+- 状态：accepted（2026-11-05）
+- 决定：在 D088 的三个工具上增加 `complete_task`、`reschedule_task`、`update_calendar_event`，仍然“只提议、确认后执行、账本留痕”。定位优先用 id，其次用标题：`normalizeToolCall` 增加可选第 4 参 `ActionContext`（任务快照 + 前后 90 天展开后的日历 occurrence），保持纯函数；标题先去空白/引号、忽略大小写做完全匹配，再退一步包含匹配，**0 条或多条都返回失败卡**。`reschedule_task` 只改 `dueAt`；`update_calendar_event` 只处理非重复日程，改开始时间时保持原时长，全天日程用日期字符串并保留天数。`executeAction` 在确认时重新校验（任务仍 open、日程仍非重复），失败写 `failed`。
+- 理由：用户要的是“真的能改”，但项目原则是“AI 不能偷偷做、不能猜”。把解析放在服务端、用快照做唯一匹配，比让模型记 UUID 更稳，也让失败原因能在确认卡上说清楚；确认时再查一次是为了防止“提议后用户自己改了任务/日程”导致用旧参数覆盖。删除风险高，单独设计二次确认，不顺手加。
+- 后果：没有 `delete_task` / `delete_calendar_event`；重复日程的工具编辑留到下一版（现在请用户在日历里选仅此次/此后所有/全部）；标题同名时用户需要补时间。工具仍不回传结果给模型，所以 AI 在下一轮只能引用已确认的账本摘要。`action_log` 的 kind 增加三种，导出 `version=4` 结构不变；`tests/actions`、`tests/action-store`、HTTP 集成各自补了新用例（`npm test` 95 条）。

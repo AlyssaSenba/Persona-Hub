@@ -65,6 +65,45 @@ test('行动账本：提议、列表、确认、取消、失败留痕', () => {
   }
 });
 
+test('行动账本：完成/改期/改日程也能提议、确认并按 kind 回读', () => {
+  const f = fixture();
+  try {
+    const done = f.store.propose({
+      kind: 'complete_task',
+      preview: '完成任务「写周报」',
+      payload: { taskId: 't1', title: '写周报' },
+    });
+    assert.equal(done.kind, 'complete_task');
+    assert.equal(done.status, 'proposed');
+
+    const moved = f.store.propose({
+      kind: 'reschedule_task',
+      preview: '改期「周报」：11/06 15:00 → 11/07 15:00',
+      payload: { taskId: 't1', fromDueAt: '2026-11-06T07:00:00.000Z', toDueAt: '2026-11-07T07:00:00.000Z' },
+    });
+    assert.equal(moved.kind, 'reschedule_task');
+
+    const event = f.store.propose({
+      kind: 'update_calendar_event',
+      preview: '修改日程「看牙」',
+      payload: { eventId: 'e1', title: '看牙' },
+    });
+    assert.equal(event.kind, 'update_calendar_event');
+
+    assert.deepEqual(
+      f.store.list(10).map((action) => action.kind),
+      ['update_calendar_event', 'reschedule_task', 'complete_task'],
+    );
+
+    const confirmed = f.store.markConfirmed(done.id, { id: 't1', status: 'done' });
+    assert.equal(confirmed.kind, 'complete_task');
+    assert.equal(confirmed.status, 'confirmed');
+    assert.deepEqual(f.store.recentConfirmed().map((action) => action.kind), ['complete_task']);
+  } finally {
+    f.close();
+  }
+});
+
 test('行动账本：参数错误的失败记录不进入最近确认', () => {
   const f = fixture();
   try {

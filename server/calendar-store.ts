@@ -297,6 +297,12 @@ export class CalendarStore {
     return row ?? null;
   }
 
+  /** 按主事件 id 取一条原始日程（未展开）；工具确认时用它重新校验。 */
+  get(id: string): CalendarEvent | null {
+    const row = this.getRow(String(id ?? ''));
+    return row ? this.rowToEvent(row) : null;
+  }
+
   private occurrenceId(rowId: string, occurrenceStart: string): string {
     return `${rowId}@${occurrenceStart}`;
   }
