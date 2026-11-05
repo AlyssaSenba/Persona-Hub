@@ -3769,6 +3769,29 @@ button.small {
   overflow-y: auto;
 }
 
+/* 滚动条别顶出圆角；侧栏内容不能被 flex 压扁。 */
+.lang-main,
+.lang-side {
+  clip-path: inset(0 round 16px);
+}
+
+.lang-main::-webkit-scrollbar,
+.lang-side::-webkit-scrollbar {
+  width: 8px;
+}
+
+.lang-main::-webkit-scrollbar-track,
+.lang-side::-webkit-scrollbar-track {
+  margin: 14px 0;
+  background: transparent;
+}
+
+.lang-main::-webkit-scrollbar-thumb,
+.lang-side::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
 .lang-head {
   display: flex;
   align-items: flex-start;
@@ -3948,6 +3971,7 @@ button.small {
 .lang-side-block {
   display: grid;
   gap: 8px;
+  flex-shrink: 0;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -3964,6 +3988,10 @@ button.small {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.lang-two > * {
+  min-width: 0;
 }
 
 .lang-check {
@@ -4064,10 +4092,45 @@ button.small {
 @media (max-width: 980px) {
   .language-room {
     grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: 12px;
+    padding: 12px 14px 16px;
+    overflow-y: auto;
+  }
+
+  /* 窄窗口时整页滚，两块面板不要各自压成两个小滚动区。 */
+  .lang-main,
+  .lang-side {
+    overflow: visible;
+    clip-path: none;
+    min-height: auto;
+  }
+
+  .lang-card-list {
+    max-height: 320px;
   }
 
   .lang-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  /* 窄窗口下顶栏别把状态/按钮压成竖排字。 */
+  .topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 16px 16px 12px;
+  }
+
+  .topbar-right {
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .status {
+    white-space: nowrap;
   }
 }
 
@@ -4076,5 +4139,14 @@ button.small {
   .lang-two,
   .lang-rating {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lang-lemma {
+    font-size: 26px;
+  }
+
+  .lang-head button {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
