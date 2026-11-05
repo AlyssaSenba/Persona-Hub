@@ -33,6 +33,9 @@ import type {
   MemoryExtractResult,
   MemorySnapshot,
   MemoryUpdateInput,
+  NoteCreateInput,
+  NoteSnapshot,
+  NoteUpdateInput,
   PersonaPatch,
   PersonaPatchProposal,
   PreviewResult,
@@ -406,6 +409,22 @@ export function createWebLab(): LabApi {
       request<CycleSnapshot>('/api/cycle/clear', {
         method: 'POST',
         body: '{}',
+      }),
+    getNotes: () => request<NoteSnapshot>('/api/notes'),
+    createNote: (input: NoteCreateInput) =>
+      request<NoteSnapshot>('/api/notes/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateNote: (input: NoteUpdateInput) =>
+      request<NoteSnapshot>('/api/notes/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteNote: (id: string) =>
+      request<NoteSnapshot>('/api/notes/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
       }),
   };
 }

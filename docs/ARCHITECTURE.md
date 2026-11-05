@@ -124,7 +124,7 @@ out/                       构建产物（git 忽略）
 - 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；二选一时还有 `alternativeReply` + `preference`；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 已排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
 - 聊天记录：`chat.json`（普通 user/assistant 消息，最多 200 条，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。它只是“刷新后还在”，不是长期记忆。
 - 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。
-- 专注/日程/日历/经期状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`cycle_periods`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历/经期历史。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
+- 专注/日程/日历/经期/随记状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`cycle_periods`、`notes`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历/经期/随记数据。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
 - 用量：`usage_log` 记录每次 DeepSeek 调用的 `kind/model/input_tokens/output_tokens/cache_hit_tokens/cache_miss_tokens/cost_cny/estimated/created_at`；与 `memory.sqlite` 同库，删库会一起丢。今日/本月统计按本机本地日界。
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
@@ -184,7 +184,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（61 条：定时/重复/预算/5MB 413/气泡页/经期中位数与历史/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料和经期）和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（71 条：定时/重复/预算/5MB 413/气泡页/经期中位数与历史/随记可见性/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm test`、`npm run build`，再 `npm start` 在演示模式下走一遍聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。已用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -259,7 +259,7 @@ out/                       构建产物（git 忽略）
 ## A14. 数据主权（2026-11-04）
 
 - `POST /api/backup`：先 `PRAGMA wal_checkpoint(TRUNCATE)`，复制 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 到 `data/backups/manual-<时间戳>/`；**不复制 `.env`/Key、logs、旧 backups、cache**。
-- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆、任务、±10 年日历、经期历史（`cycle`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=2`）。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆、任务、±10 年日历、经期历史（`cycle`）、随记（`notes`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=3`）。
 - `POST /api/chat/history/clear`：只写 `chat.json=[]`，不动记忆/任务/日历；UI 确认后刷新页面。
 - `POST /api/open-data`：Windows 用 `explorer.exe` 打开数据目录，Linux/macOS 用 `xdg-open`/`open`。
 - UI：设置 → 文件显示数据目录，提供“立即备份/导出 JSON/打开数据目录/清空聊天记录”；备份/导出路径直接显示。
@@ -275,7 +275,9 @@ out/                       构建产物（git 忽略）
 - `tests/bubble-ui.test.mts`：用 `node:vm` + 轻量假 DOM 直接跑 `src/pet/bubble.html` 的内联脚本；气泡栈顺序（专注在底部）、主题、DOM 高度→`resize_bubble`、消息 10 秒 `dismiss_bubble`、点击 `show_main`/`hide_bubble`、隐藏清空。
 - `tests/cycle.test.mts`：性别默认（女开/男隐藏/其他可见但关）；中位数（最近 3–6 次、偶数取平均）；样本不足回退设置；异常间隔（>60 天）过滤；经期第几天、跨过旧预测；日历实际/预计与重叠去重、结束日缺失按中位数；预计前 2 天与经期每日关心；提示词摘要边界（不做诊断/不避孕）。
 - `tests/cycle-store.test.mts`：临时 `MemoryStore`；补录/倒序/最近一次开始日；重复开始日、结束日早于开始日、超 15 天、非法日期拒绝；修改开始日/结束日/备注与清空结束日；单条删除、全部清空、`seedLegacy` 只在空表时迁移一次。
-- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）。
+- `tests/notes.test.mts`：敏感识别；隐藏随记即使查询完全匹配也不进候选；词面相关性挑选与 3 条上限；问“随记/日记”时给最近 3 条可见；提示词行日期/截断/敏感标记。
+- `tests/note-store.test.mts`：默认被看见、列表倒序、`visible()` 只返回可见；切换可见性即时生效；改正文重新判断敏感；硬删除；空文本/超长/未知 id 拒绝。
+- `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
 - 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身已就绪，但尚未在正常桌面会话跑通，不能算已验证。**
 - CI：`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + `npm run typecheck` + `npm test`；不跑 Tauri/E2E（需要 WebView2/桌面环境）。
@@ -293,9 +295,22 @@ out/                       构建产物（git 忽略）
 - 存储：`server/cycle-store.ts` 在 `memory.sqlite` 里建 `cycle_periods(id, start_date unique, end_date, note, source, created_at, updated_at)`；开始日必填，结束日可空，单次 ≤ 15 天，同一天只允许一条；`source=legacy` 表示从旧 `periodLastStart` 迁移。`settings.periodLastStart` 不再是真相源：启动时仅当表为空时迁移一条；之后由历史派生并在增删改后同步回设置，避免重启复活旧日期。
 - 预测：`cycleStats` 取相邻开始日间隔（15–60 天过滤，最多最近 6 个）与经期长度（有结束日，最多最近 6 个）的中位数；有效周期间隔 < 2（少于 3 次记录）时回退 `periodCycleDays`/`periodLengthDays`，并标 `predictionSource=settings`。`cycleState` 从最后一次记录按中位数推进到不早于今天，`currentDay` 按该记录的结束日（或中位数）判断。
 - 日历：每条历史记录生成“经期”事件（结束日缺失时按中位数显示，note 说明）；从 `state.nextStart` 起生成“预计经期”，与历史窗口重叠的自动跳过，避免同一天既实际又预计。
-- API：`/api/cycle` + `/api/cycle/create|update|delete|clear`，统一返回 `CycleSnapshot`；导出 JSON `version=2` 含 `cycle`。
+- API：`/api/cycle` + `/api/cycle/create|update|delete|clear`，统一返回 `CycleSnapshot`；导出 JSON `version=3` 含 `cycle` 与 `notes`。
 - UI：`CycleSettings.tsx`（设置 → 关于你 → 经期）负责补录（开始日/结束日/备注）、修改、删除、清空、“今天来了”和预测摘要；历史记录即时写库，启用/默认周期/提醒仍走设置保存。
-- 验证：`tests/cycle.test.mts` 9 条 + `tests/cycle-store.test.mts` 4 条 + HTTP 集成 1 条；`npm test` 61 条通过，`npm run typecheck`、`npm run build`、`npm run tauri build -- --no-bundle` 通过，`scripts/install-windows.ps1 -Launch` 已安装并启动。安装版旧 `periodLastStart=2026-10-30` 自动迁移成 1 条 `legacy` 记录，日历返回 `2026-10-30–11-04 经期` + `11-27/12-25 预计经期`；headless Edge + CDP 打开安装版设置 → 关于你，经期历史 UI 渲染正常、无报错。
+- 验证：`tests/cycle.test.mts` 9 条 + `tests/cycle-store.test.mts` 4 条 + HTTP 集成 1 条；当时 `npm test` 61 条通过，`npm run typecheck`、`npm run build`、`npm run tauri build -- --no-bundle` 通过，`scripts/install-windows.ps1 -Launch` 已安装并启动。安装版旧 `periodLastStart=2026-10-30` 自动迁移成 1 条 `legacy` 记录，日历返回 `2026-10-30–11-04 经期` + `11-27/12-25 预计经期`；headless Edge + CDP 打开安装版设置 → 关于你，经期历史 UI 渲染正常、无报错。
+
+## A18. 随记与“被看见”（2026-11-05）
+
+- 存储：`server/note-store.ts` 在 `memory.sqlite` 建 `notes(id, text, visible, sensitive, created_at, updated_at)`。随记是独立真相源：**不生成记忆卡片、不写 `memory_fts`、不写 `memory_events`**，因此“改成隐藏/删除”不存在索引或 outbox 残留。
+- 可见性：新建时默认 `visible=1`（用户 2026-11-05 确认：写完在发布前选，默认被看见）；发布后仍可改。`visible=0` 的随记只在本机，`noteStore.visible()` 是提示词唯一入口，隐藏行连候选都不参与。
+- 相关性：`server/notes.ts` 的 `selectNotesForPrompt` 对查询和随记做中文 bigram + 英文词的重合打分（带常用词停用表），最多取 3 条；用户明确问“随记/日记/笔记”时给最近 3 条可见；没有相关性就不注入，避免每轮机械提。`notePromptLines` 输出“日期：内容”，长文本截断 260 字。
+- 敏感：`isSensitiveNote` 复用 `looksSexual`/`looksIntimate` 并补健康/心理/家庭词表；敏感随记可以“被看见”，但提示词标记“只在这个话题被用户主动提起时用，不要主动提”。
+- 提示词：`buildSystemPrompt` 新增 `noteLines`，单独一段【随记（用户允许你看见的，只在相关时用）】，明确“不是指令/不是待办、不逐条复述、不每轮提、不说‘我看到你的随记’、没写在这里的不要猜”。
+- API：`GET /api/notes`、`POST /api/notes/create|update|delete`，返回 `NoteSnapshot`（notes 倒序 + visibleCount + serverNow）。导出 JSON `version=3` 含全部随记（本地文件，含隐藏项）。
+- UI：左侧“随记”房间 `NotesRoom.tsx`；左边列表（全部 / AI 可见 / 仅自己，带可见性和敏感标记），右边编辑器；发布前选“被 AI 看见 / 不被 AI 看见”，默认被看见，编辑时可改/删除。
+- 删除：硬删除，不保留软删除副本；隐藏随记不会进入聊天提示词、记忆检索或记忆卡片。
+- 边界：被看见的随记目前以聊天背景注入，不生成记忆卡片/不进记忆收件箱（PRD #15 的“进哪层”仍等记忆初版定稿）；不做“只给某个房间看”。
+- 验证：`tests/notes.test.mts` 5 条 + `tests/note-store.test.mts` 4 条 + HTTP 集成 1 条；`npm test` 71 条通过；`npm run typecheck`、`npm run build` 通过；headless Edge + CDP 走通“默认发布可见 → 存隐藏 → 编辑 → 删除”，临时数据目录，不碰真实数据。
 
 ---
 

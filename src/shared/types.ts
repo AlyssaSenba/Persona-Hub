@@ -678,6 +678,37 @@ export interface CycleSnapshot {
   serverNow: string;
 }
 
+/** 一条随记。文本是唯一内容；可见性决定 AI 能否在相关时读到它。 */
+export interface Note {
+  id: string;
+  text: string;
+  /** true = “被 AI 看见”，可进入相关时的聊天背景；false = 只存在本机，永不发给模型。 */
+  visible: boolean;
+  /** 自动识别的敏感内容；即使可见，也只在该话题被主动提起时用。 */
+  sensitive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NoteCreateInput {
+  text: string;
+  /** 新建时默认 true（用户 2026-11-05 确认：发布前可改，默认被看见）。 */
+  visible?: boolean;
+}
+
+export interface NoteUpdateInput {
+  id: string;
+  text?: string;
+  visible?: boolean;
+}
+
+export interface NoteSnapshot {
+  /** 按创建时间倒序（最新在前）。 */
+  notes: Note[];
+  visibleCount: number;
+  serverNow: string;
+}
+
 export interface TaskCreateInput {
   title: string;
   notes?: string;
@@ -784,6 +815,10 @@ export interface LabApi {
   updateCyclePeriod(input: CyclePeriodUpdateInput): Promise<CycleSnapshot>;
   deleteCyclePeriod(id: string): Promise<CycleSnapshot>;
   clearCyclePeriods(): Promise<CycleSnapshot>;
+  getNotes(): Promise<NoteSnapshot>;
+  createNote(input: NoteCreateInput): Promise<NoteSnapshot>;
+  updateNote(input: NoteUpdateInput): Promise<NoteSnapshot>;
+  deleteNote(id: string): Promise<NoteSnapshot>;
   getLearning(): Promise<LearningSnapshot>;
   consolidateLearning(): Promise<LearningConsolidateResult>;
   updateExperience(input: ExperienceUpdateInput): Promise<LearningSnapshot>;

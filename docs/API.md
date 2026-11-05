@@ -62,6 +62,10 @@
 | POST | `/api/cycle/update` | `updateCyclePeriod` | `CyclePeriodUpdateInput` | `CycleSnapshot` |
 | POST | `/api/cycle/delete` | `deleteCyclePeriod` | `{ id }` | `CycleSnapshot` |
 | POST | `/api/cycle/clear` | `clearCyclePeriods` | — | `CycleSnapshot` |
+| GET | `/api/notes` | `getNotes` | — | `NoteSnapshot`（随记列表 + 可见数） |
+| POST | `/api/notes/create` | `createNote` | `NoteCreateInput` | `NoteSnapshot` |
+| POST | `/api/notes/update` | `updateNote` | `NoteUpdateInput` | `NoteSnapshot` |
+| POST | `/api/notes/delete` | `deleteNote` | `{ id }` | `NoteSnapshot` |
 | GET | `/api/proactive` | `getProactive` | — | `{ messages: ProactiveMessage[] }`（默认最近 20 条，`?limit=1..100`） |
 | GET | `/api/events` | `onProactiveEvent` | — | SSE；`data: <ProactiveMessage>`，新主动消息实时推送 |
 | GET | `/api/preferences` | `getPreferences` | — | `AppPreferences`（城市、天气开关、饭点） |
@@ -441,6 +445,22 @@ interface CycleSnapshot {
   state: CycleState;
   serverNow: string;
 }
+
+// 随记：文本是唯一内容；visible 决定 AI 能否在相关时读到。
+interface Note {
+  id: string;
+  text: string;                         // 1–4000 字；保留换行
+  visible: boolean;                     // true = 被 AI 看见；false = 只存在本机
+  sensitive: boolean;                   // 自动识别；即使可见也不主动提
+  createdAt: string; updatedAt: string;
+}
+interface NoteCreateInput { text: string; visible?: boolean }   // 新建默认 visible=true
+interface NoteUpdateInput { id: string; text?: string; visible?: boolean }
+interface NoteSnapshot {
+  notes: Note[];                        // 按创建时间倒序
+  visibleCount: number;
+  serverNow: string;
+}
 ```
 
 其余类型（`ChatMessage`、`PreviewSample`、`PreviewResult`、`Debug*Input`）见 `src/shared/types.ts`。
@@ -486,7 +506,7 @@ interface CycleSnapshot {
 ### A8.1 备份 / 导出
 
 - `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache**。返回 `{ path, createdAt, files }`。
-- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=2`）；返回 `{ path, createdAt, bytes }`。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=3`）；返回 `{ path, createdAt, bytes }`。
 - `POST /api/open-data`：Windows `explorer.exe`，Linux `xdg-open`，macOS `open`；返回 `{ ok: true }`。
 - 备份/导出都是本地文件，不经过网络；恢复没有自动按钮，需退出 app 后手工放回。
 
@@ -549,7 +569,17 @@ interface CycleSnapshot {
 - 预测：`cycleStats` 取相邻开始日间隔（15–60 天，最多最近 6 个）和经期长度（有结束日的记录，最多最近 6 个）的中位数；周期间隔不足 2 个（少于 3 次记录）时回退 `periodCycleDays`，并在 `predictionSource` 里标 `settings`。`cycleState` 从最后一次记录按中位数逐周期推进到不早于今天。
 - 日历：每条历史记录生成只读“经期”事件（结束日缺失时按中位数显示）；从 `state.nextStart` 往后生成“预计经期”，与历史窗口重叠的预计自动跳过。`source: "cycle"`，不写 `calendar_events`。
 - 提醒与提示词：`scheduler.ts` 用同一份中位数预测，预计前 2 天 + 经期每天一条（8:00–22:00，按 key 每日去重）；提示词只注入一句摘要（共记录 N 次 / 最近 M 次中位数 / 预计下次 / 今天第几天）+ 边界（不诊断、不推荐药物、不作为避孕依据）。不建记忆卡。
-- 导出：`GET /api/export` 的 JSON `version=2`，新增 `cycle: CycleSnapshot`；备份靠复制 `memory.sqlite`。
+- 导出：`GET /api/export` 的 JSON `version=3`，含 `cycle: CycleSnapshot` 与 `notes: NoteSnapshot`；备份靠复制 `memory.sqlite`。
+
+## A11.2 随记接口
+
+- 存储：`notes`（`id`、`text`、`visible`、`sensitive`、`created_at`、`updated_at`）在 `memory.sqlite`，由 `server/note-store.ts` 管理。随记不生成记忆卡片、不写 `memory_fts`、不写 `memory_events`。
+- `GET /api/notes` → `NoteSnapshot`：`notes` 按创建时间倒序（本地界面会看到隐藏随记）；`visibleCount` 是其中 `visible=true` 的数量。
+- `POST /api/notes/create`：`text` 必填（1–4000 字）；`visible` 默认 `true`（用户 2026-11-05 确认：发布前可改，默认被看见）；`sensitive` 由服务端按健康/心理/家庭/亲密词表自动判断，客户端不能直接写。
+- `POST /api/notes/update`：`id` 必填；可改 `text` / `visible`；改正文会重新判断敏感；返回最新 `NoteSnapshot`。
+- `POST /api/notes/delete`：硬删除，不保留软删除副本、索引或记忆卡片。
+- 注入：只从 `visible=1` 里按查询词面相关性挑最多 3 条（用户问“随记/日记/笔记”时给最近 3 条），放进【随记（用户允许你看见的，只在相关时用）】；没有相关性就不注入。`sensitive=1` 的行会标“不要主动提”。
+- 导出：`GET /api/export` 的 `version=3` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）。
 
 ---
 

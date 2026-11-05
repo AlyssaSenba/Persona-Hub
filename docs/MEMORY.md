@@ -15,6 +15,7 @@
 - R18 写入兜底（2026-10-30）：关闭时整理接口先剔除含露骨性内容的消息，`parseMemoryExtraction` 再用 `looksSexual()` 丢弃漏网卡片；亲吻/拥抱等非露骨亲密用 `looksIntimate()` 强制 `sensitive`，不标 R18。`sensitive/private/r18` 一律 `sharePolicy=private`。
 - 自动：每 8 条普通消息整理一次 + 手动“整理记忆”；不回溯旧 chat.json。
 - 注入：core 每轮精简 + FTS5 top 3–6 条；candidate/archived/hidden/sensitive/r18 不进普通检索。
+- 随记不属于记忆层（2026-11-05）：随记存独立 `notes` 表，不生成记忆卡片、不写 `memory_fts`/`memory_events`；`visible=0` 永不进 prompt/检索，`visible=1` 只在相关时以聊天背景注入（最多 3 条）。详见 ARCHITECTURE A18。
 - M1（2026-10-30）：卡片增加 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；模块通过 `MemoryClient` + manifest 接入，`memory_events` outbox → worker；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报。专注/日程/日历已接真实事件（`focus.completed`/`task.completed`/`calendar.event.*`），生成 `rooms/focus`/`rooms/schedule`/`rooms/calendar` candidate；`contextPack.moduleState` 带当天摘要。详见 [`MEMORY_MODULES.md`](MEMORY_MODULES.md)。
 
 ## 1. 目标与非目标

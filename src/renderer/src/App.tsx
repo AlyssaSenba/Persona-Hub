@@ -20,9 +20,10 @@ import { DebugModal } from './components/DebugModal';
 import { CompareModal } from './components/CompareModal';
 import { FocusRoom } from './components/FocusRoom';
 import { CalendarRoom } from './components/CalendarRoom';
+import { NotesRoom } from './components/NotesRoom';
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
-type View = 'chat' | 'focus' | 'schedule';
+type View = 'chat' | 'focus' | 'schedule' | 'notes';
 
 const FEEDBACK_TAGS = ['太冷', '太油', '太绕', '不像他', '答错', '越界'];
 
@@ -821,7 +822,7 @@ export default function App() {
       <aside className="sidebar">
         <div>
           <div className="brand">Persona Hub</div>
-          <div className="brand-sub">聊天 · 专注 · 日程</div>
+          <div className="brand-sub">聊天 · 专注 · 日程 · 随记</div>
         </div>
 
         <nav className="room-nav" aria-label="房间">
@@ -851,6 +852,15 @@ export default function App() {
           >
             <span>日程</span>
             <small>日历</small>
+          </button>
+          <button
+            type="button"
+            className={view === 'notes' ? 'active' : ''}
+            onClick={() => setView('notes')}
+            aria-current={view === 'notes' ? 'page' : undefined}
+          >
+            <span>随记</span>
+            <small>只在本机</small>
           </button>
         </nav>
 
@@ -913,14 +923,18 @@ export default function App() {
                 ? `${settings?.aiName || '未命名'} · 对话`
                 : view === 'focus'
                   ? '专注'
-                  : '日程'}
+                  : view === 'notes'
+                    ? '随记'
+                    : '日程'}
             </h1>
             <p>
               {view === 'chat'
                 ? '聊天是主页面；专注和日程是同一个他的房间。'
                 : view === 'focus'
                   ? '计时、绑定任务；结束后只提醒，不替你完成任务。'
-                  : '日历、任务和到点提醒；聊天里不能静默建日程。'}
+                  : view === 'notes'
+                    ? '只属于你的本子；写完再决定要不要让 AI 看见。'
+                    : '日历、任务和到点提醒；聊天里不能静默建日程。'}
             </p>
           </div>
           <div className="topbar-right">
@@ -1097,6 +1111,8 @@ export default function App() {
           {error ? <div className="inline-error">{error}</div> : null}
         </footer>
           </>
+        ) : view === 'notes' ? (
+          <NotesRoom onNotice={setNotice} />
         ) : view === 'focus' ? (
           <FocusRoom onNotice={setNotice} />
         ) : (
