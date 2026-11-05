@@ -3,6 +3,7 @@ import type {
   LanguageCard,
   LanguageCardState,
   LanguageDeckId,
+  LanguageGroup,
   LanguageQueueMode,
   LanguageRating,
   LanguageSettings,
@@ -41,6 +42,21 @@ function dueLabel(card: LanguageCard): string {
   return `${Math.round(hours / 24)} 天后`;
 }
 
+/** 和服务端 languageGroupLabel 保持一致：1 → 第一组。 */
+function groupLabel(number: number): string {
+  const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  if (!Number.isFinite(number) || number <= 0) return '未分组';
+  if (number < 10) return `第${digits[number]}组`;
+  if (number === 10) return '第十组';
+  if (number < 20) return `第十${digits[number - 10]}组`;
+  if (number < 100) {
+    const tens = Math.floor(number / 10);
+    const ones = number % 10;
+    return `第${digits[tens]}十${ones ? digits[ones] : ''}组`;
+  }
+  return `第${number}组`;
+}
+
 /** 今天：把 CSV/TSV 解析成词条；列顺序 lemma, meaning, phonetic, example。 */
 function parseImport(text: string): Array<{ lemma: string; meaning: string; phonetic?: string; example?: string }> {
   const rows = text
@@ -70,6 +86,9 @@ export function LanguageRoom({ onNotice }: Props) {
   const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
   const [queue, setQueue] = useState<LanguageCard[]>([]);
   const [queueMode, setQueueMode] = useState<LanguageQueueMode>('due');
+  const [activeGroup, setActiveGroup] = useState<LanguageGroup | null>(null);
+  const [groups, setGroups] = useState<LanguageGroup[]>([]);
+  const [groupsOpen, setGroupsOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [cards, setCards] = useState<LanguageCard[]>([]);
@@ -97,25 +116,46 @@ export function LanguageRoom({ onNotice }: Props) {
   }, []);
 
   const loadQueue = useCallback(
-    async (mode: LanguageQueueMode = 'due', notify = false) => {
-      const result = await window.lab.getLanguageQueue(mode);
+    async (mode: LanguageQueueMode = 'due', notify = false, group?: LanguageGroup) => {
+      const result = await window.lab.getLanguageQueue(mode, group?.number);
       setQueue(result.cards);
       setQueueMode(mode);
+      setActiveGroup(group ?? null);
+      setGroupsOpen(false);
       setIndex(0);
       setRevealed(false);
       setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
       if (notify && !result.cards.length) {
         onNotice(
-          mode === 'review'
-            ? '还没有背过的词；先学一组新词。'
-            : mode === 'extra'
-              ? '词表里的新词都学完了；可以换词表或导入更多。'
-              : '暂时没有要复习的词。',
+          group
+            ? `${group.label}里没有可复习的词。`
+            : mode === 'review'
+              ? '还没有背过的词；先学一组新词。'
+              : mode === 'extra'
+                ? result.stats.newCount > 0
+                  ? '新词都在往期分组里；去“复习往期”继续。'
+                  : '词表里的新词都学完了；可以换词表或导入更多。'
+                : '暂时没有要复习的词。',
         );
       }
     },
     [onNotice],
   );
+
+  const openGroups = useCallback(async () => {
+    if (!snapshot?.settings.configured) {
+      onNotice('先保存设置再复习往期。');
+      return;
+    }
+    try {
+      const result = await window.lab.getLanguageGroups();
+      setGroups(result.groups);
+      setGroupsOpen(true);
+      if (!result.groups.length) onNotice('还没有背过的词组；先学一组新词。');
+    } catch (reason) {
+      onNotice(errorText(reason));
+    }
+  }, [onNotice, snapshot?.settings.configured]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -273,7 +313,7 @@ export function LanguageRoom({ onNotice }: Props) {
             <button
               type="button"
               className="ghost small"
-              onClick={() => void loadQueue('review', true)}
+              onClick={() => void openGroups()}
               disabled={busy}
             >
               复习往期
@@ -314,6 +354,60 @@ export function LanguageRoom({ onNotice }: Props) {
 
         {loading ? (
           <p className="notes-empty">正在读取词库…</p>
+        ) : groupsOpen ? (
+          <div className="lang-groups">
+            <div className="lang-groups-head">
+              <div>
+                <h3>复习往期</h3>
+                <p className="muted">
+                  按当时发下来的一组一组复习；一组默认 {snapshot?.settings.dailyNew ?? 8} 个词。
+                </p>
+              </div>
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => setGroupsOpen(false)}
+                disabled={busy}
+              >
+                返回
+              </button>
+            </div>
+            {groups.length ? (
+              <>
+                <ul className="lang-group-list">
+                  {groups.map((group) => (
+                    <li key={group.number}>
+                      <button
+                        type="button"
+                        className="lang-group-item"
+                        onClick={() => void loadQueue('review', true, group)}
+                        disabled={busy}
+                      >
+                        <span className="lang-group-name">{group.label}</span>
+                        <span className="lang-group-meta">
+                          {group.total} 词 · 已学 {group.learned}/{group.total}
+                          {group.due ? ` · 到期 ${group.due}` : ''}
+                        </span>
+                        <span className="lang-group-cta">
+                          {group.learned < group.total ? '继续这组' : '复习'}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => void loadQueue('review', true)}
+                  disabled={busy}
+                >
+                  随机复习全部往期
+                </button>
+              </>
+            ) : (
+              <p className="notes-empty">还没有背过的词组；先学一组新词。</p>
+            )}
+          </div>
         ) : !configured ? (
           <div className="lang-setup">
             <h3>先设一下</h3>
@@ -367,7 +461,13 @@ export function LanguageRoom({ onNotice }: Props) {
         ) : current ? (
           <div className="lang-card">
             <div className="lang-card-top">
-              <span className={`lang-badge is-${current.state}`}>{STATE_LABEL[current.state]}</span>
+              <span className={`lang-badge is-${current.state}`}>
+                {activeGroup
+                  ? `${activeGroup.label} · ${STATE_LABEL[current.state]}`
+                  : current.groupNo
+                    ? `${groupLabel(current.groupNo)} · ${STATE_LABEL[current.state]}`
+                    : STATE_LABEL[current.state]}
+              </span>
               <span className="muted">
                 第 {index + 1} / {queue.length} 个
               </span>
@@ -404,21 +504,52 @@ export function LanguageRoom({ onNotice }: Props) {
         ) : (
           <div className="lang-done">
             <h3>
-              {queueMode === 'review'
-                ? '这一轮复习完成'
-                : queueMode === 'extra'
-                  ? '这一组加练完成'
-                  : '今天的这一组完成了'}
+              {activeGroup
+                ? `${activeGroup.label}复习完成`
+                : queueMode === 'review'
+                  ? '这一轮复习完成'
+                  : queueMode === 'extra'
+                    ? '这一组加练完成'
+                    : '今天的这一组完成了'}
             </h3>
             <p className="muted">
-              {queueMode === 'review'
-                ? '往期词过了一轮；这些复习也按 FSRS 排了下一次。'
-                : `今天已学 ${stats?.todayNew ?? 0} 个新词（每日上限 ${
-                    snapshot?.settings.dailyNew ?? 0
-                  }），还剩 ${stats?.newCount ?? 0} 个新词。再来一组会超过每日上限。`}
+              {activeGroup
+                ? `这一组 ${activeGroup.total} 个词过了一轮；复习也按 FSRS 排了下一次。`
+                : queueMode === 'review'
+                  ? '往期词过了一轮；这些复习也按 FSRS 排了下一次。'
+                  : `今天已学 ${stats?.todayNew ?? 0} 个新词（每日上限 ${
+                      snapshot?.settings.dailyNew ?? 0
+                    }），还剩 ${stats?.newCount ?? 0} 个新词。再来一组会超过每日上限。`}
             </p>
             <div className="lang-done-actions">
-              {queueMode === 'review' ? (
+              {activeGroup ? (
+                <>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => void loadQueue('review', true, activeGroup)}
+                    disabled={busy}
+                  >
+                    再复习这组
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => void openGroups()}
+                    disabled={busy}
+                  >
+                    复习往期
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => void loadQueue('due', true)}
+                    disabled={busy}
+                  >
+                    背新词
+                  </button>
+                </>
+              ) : queueMode === 'review' ? (
                 <>
                   <button
                     type="button"
@@ -431,10 +562,10 @@ export function LanguageRoom({ onNotice }: Props) {
                   <button
                     type="button"
                     className="ghost"
-                    onClick={() => void loadQueue('due', true)}
+                    onClick={() => void openGroups()}
                     disabled={busy}
                   >
-                    背新词
+                    复习往期
                   </button>
                 </>
               ) : (
@@ -450,7 +581,7 @@ export function LanguageRoom({ onNotice }: Props) {
                   <button
                     type="button"
                     className="ghost"
-                    onClick={() => void loadQueue('review', true)}
+                    onClick={() => void openGroups()}
                     disabled={busy}
                   >
                     复习往期

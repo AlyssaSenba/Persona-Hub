@@ -888,6 +888,21 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   assert.equal(extraQueue.cards.length, 3);
   assert.ok(extraQueue.cards.every((item) => item.state === 'new'));
 
+  const groups = await get<{
+    groups: Array<{ number: number; label: string; total: number; learned: number }>;
+  }>('/api/language/groups');
+  assert.equal(groups.groups.length, 2);
+  assert.equal(groups.groups[0].label, '第一组');
+  assert.equal(groups.groups[0].total, 3);
+  assert.equal(groups.groups[0].learned, 1);
+  assert.equal(groups.groups[1].label, '第二组');
+
+  const groupQueue = await get<{ cards: Array<{ id: string }> }>(
+    '/api/language/queue?mode=review&group=1',
+  );
+  assert.equal(groupQueue.cards.length, 3);
+  assert.ok(groupQueue.cards.some((item) => item.id === cardId));
+
   const added = await post('/api/language/add', { lemma: 'hello', meaning: '你好' });
   assert.equal(added.status, 200);
   const duplicate = await post('/api/language/add', { lemma: 'hello', meaning: '你好' });

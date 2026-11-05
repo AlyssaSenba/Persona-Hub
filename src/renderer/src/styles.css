@@ -3816,6 +3816,74 @@ button.small {
   gap: 8px;
 }
 
+.lang-groups {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.lang-groups-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lang-groups-head h3 {
+  margin: 0 0 3px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lang-groups-head p {
+  margin: 0;
+  max-width: 48ch;
+}
+
+.lang-group-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lang-group-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 42%, transparent);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lang-group-item:hover {
+  border-color: rgba(var(--accent-rgb), 0.35);
+}
+
+.lang-group-name {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lang-group-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lang-group-cta {
+  color: var(--accent-text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .lang-head h2 {
   margin: 0 0 3px;
   font-size: 15px;

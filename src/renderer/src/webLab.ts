@@ -32,6 +32,7 @@ import type {
   LanguageCardsResponse,
   LanguageImportInput,
   LanguageImportResult,
+  LanguageGroupsResponse,
   LanguageQueue,
   LanguageRating,
   LanguageReviewResult,
@@ -367,8 +368,11 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
-    getLanguageQueue: (mode = 'due') =>
-      request<LanguageQueue>(`/api/language/queue?mode=${mode}`),
+    getLanguageQueue: (mode = 'due', group?: number) =>
+      request<LanguageQueue>(
+        `/api/language/queue?mode=${mode}${group ? `&group=${group}` : ''}`,
+      ),
+    getLanguageGroups: () => request<LanguageGroupsResponse>('/api/language/groups'),
     reviewLanguageCard: (input: { cardId: string; rating: LanguageRating }) =>
       request<LanguageReviewResult>('/api/language/review', {
         method: 'POST',
