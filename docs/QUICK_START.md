@@ -198,7 +198,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe，调试用
 ```
 
 - 生成后直接运行 `%LOCALAPPDATA%\PersonaHub\build\release\persona-hub.exe`（同目录要有 `app\` 资源）；安装包在 `build\release\bundle\`。
-- 安装包构建失败/不想等时：`%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（约 39.7MB）解压即可运行。
+- 安装包构建失败/不想等时：`%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-05 重打，约 39.8MB）解压即可运行；数据仍用 `%LOCALAPPDATA%\PersonaHub\data`。
 - 首次运行把 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`；改它下一轮生效。
 - 想沿用浏览器版的设置：把根目录 `config\` 和 `.env` 复制到 `%LOCALAPPDATA%\PersonaHub\data\`（发布版不会自动迁移，避免覆盖已有数据）。
 - 设置/patches 在 `data\config\`，Key 放 `data\.env` 或设置页临时填，日志在 `data\logs\sidecar.log`。
