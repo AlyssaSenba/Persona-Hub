@@ -53,7 +53,8 @@ export function applyTheme(theme: ThemeSettings): void {
   } catch {
     // 隐私模式/存储不可用时只影响持久化。
   }
-  window.requestAnimationFrame(() => syncBubbleTheme(theme));
+  // 直接同步一次：最小化/隐藏时 rAF 会被暂停，不能只靠下一帧把主题送到气泡窗口。
+  syncBubbleTheme(theme);
 }
 
 /**

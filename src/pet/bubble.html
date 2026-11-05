@@ -17,6 +17,13 @@
         background: transparent;
       }
 
+      :root {
+        --bubble-surface: #211c26;
+        --bubble-border: rgba(255, 255, 255, 0.1);
+        --bubble-text: #f5efff;
+        --bubble-accent: #d8b4fe;
+      }
+
       body {
         display: flex;
         align-items: flex-end;
@@ -68,16 +75,21 @@
         padding: 12px 14px 11px;
         border-radius: 18px;
         border: 1px solid
-          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 32%, rgba(255, 255, 255, 0.1));
+          color-mix(in srgb, var(--bubble-accent) 42%, var(--bubble-border));
         background:
           radial-gradient(
             120% 80% at 50% -10%,
-            color-mix(in srgb, var(--bubble-accent, #d8b4fe) 18%, transparent),
+            color-mix(in srgb, var(--bubble-accent) 22%, transparent),
             transparent 62%
           ),
-          linear-gradient(155deg, rgba(38, 31, 49, 0.98), rgba(21, 18, 28, 0.99));
-        color: #f5efff;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+          linear-gradient(
+            155deg,
+            color-mix(in srgb, var(--bubble-surface) 82%, var(--bubble-accent)),
+            var(--bubble-surface)
+          );
+        color: var(--bubble-text);
+        box-shadow: inset 0 1px 0
+          color-mix(in srgb, var(--bubble-text) 8%, transparent);
         cursor: default;
         text-align: center;
         white-space: normal;
@@ -115,30 +127,31 @@
         gap: 5px;
         font-size: 10.5px;
         letter-spacing: 0.08em;
-        color: color-mix(in srgb, var(--bubble-accent, #d8b4fe) 78%, #ffffff);
+        color: color-mix(in srgb, var(--bubble-accent) 60%, var(--bubble-text));
       }
 
       .focus-dot {
         width: 5px;
         height: 5px;
         border-radius: 50%;
-        background: var(--bubble-accent, #d8b4fe);
+        background: var(--bubble-accent);
         box-shadow: 0 0 0 3px
-          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 20%, transparent);
+          color-mix(in srgb, var(--bubble-accent) 20%, transparent);
       }
 
       .focus-mode {
         padding: 1px 6px;
-        border: 1px solid rgba(245, 239, 255, 0.12);
+        border: 1px solid
+          color-mix(in srgb, var(--bubble-text) 14%, transparent);
         border-radius: 999px;
-        color: rgba(245, 239, 255, 0.4);
+        color: color-mix(in srgb, var(--bubble-text) 45%, transparent);
         font-size: 9px;
         line-height: 1.4;
       }
 
       .focus-time {
         margin: 7px 0 1px;
-        color: #f8f3ff;
+        color: var(--bubble-text);
         font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
         font-size: 38px;
         font-weight: 600;
@@ -146,14 +159,14 @@
         letter-spacing: 0.035em;
         font-variant-numeric: tabular-nums;
         text-shadow: 0 0 22px
-          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 28%, transparent);
+          color-mix(in srgb, var(--bubble-accent) 28%, transparent);
       }
 
       .focus-task {
         max-width: 100%;
         margin: 2px auto 0;
         overflow: hidden;
-        color: rgba(245, 239, 255, 0.68);
+        color: color-mix(in srgb, var(--bubble-text) 70%, transparent);
         font-size: 10.5px;
         line-height: 1.5;
         text-overflow: ellipsis;
@@ -165,7 +178,7 @@
         margin: 9px 2px 0;
         overflow: hidden;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.09);
+        background: color-mix(in srgb, var(--bubble-text) 12%, transparent);
       }
 
       .focus-track i {
@@ -174,11 +187,11 @@
         border-radius: inherit;
         background: linear-gradient(
           90deg,
-          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 55%, #ffffff),
-          var(--bubble-accent, #d8b4fe)
+          color-mix(in srgb, var(--bubble-accent) 55%, var(--bubble-text)),
+          var(--bubble-accent)
         );
         box-shadow: 0 0 8px
-          color-mix(in srgb, var(--bubble-accent, #d8b4fe) 55%, transparent);
+          color-mix(in srgb, var(--bubble-accent) 55%, transparent);
         transition: width 0.8s linear;
       }
 
@@ -193,7 +206,7 @@
         justify-content: center;
         gap: 10px;
         margin-top: 7px;
-        color: rgba(245, 239, 255, 0.36);
+        color: color-mix(in srgb, var(--bubble-text) 42%, transparent);
         font-size: 9px;
         letter-spacing: 0.02em;
       }
@@ -201,7 +214,7 @@
       .focus-meta span + span::before {
         content: "·";
         margin-right: 10px;
-        color: rgba(245, 239, 255, 0.2);
+        color: color-mix(in srgb, var(--bubble-text) 20%, transparent);
       }
 
       .bubble.focus-card.is-paused .focus-dot {
@@ -211,11 +224,11 @@
       }
 
       .bubble.focus-card.is-paused .focus-state {
-        color: #d9b27a;
+        color: color-mix(in srgb, #d9b27a 65%, var(--bubble-text));
       }
 
       .bubble.focus-card.is-paused .focus-time {
-        color: #e7d8c2;
+        color: color-mix(in srgb, #b07a3a 70%, var(--bubble-text));
         text-shadow: none;
       }
 
@@ -321,12 +334,14 @@
           if (key === lastTheme) return;
           lastTheme = key;
           for (const bubble of root.querySelectorAll('.bubble')) {
-            // 专注卡有自己的配色，只跟随 accent；不要套用普通气泡主题。
+            // 专注卡有自己的结构，但底色/文字/强调色跟随当前主题。
             if (!bubble.className.includes('focus-card')) styleBubble(bubble);
           }
-          if (theme.accent) {
-            document.documentElement.style.setProperty('--bubble-accent', theme.accent);
-          }
+          const rootStyle = document.documentElement.style;
+          if (theme.background) rootStyle.setProperty('--bubble-surface', theme.background);
+          if (theme.border) rootStyle.setProperty('--bubble-border', theme.border);
+          if (theme.color) rootStyle.setProperty('--bubble-text', theme.color);
+          if (theme.accent) rootStyle.setProperty('--bubble-accent', theme.accent);
         }
 
         function clearBubbles() {
