@@ -354,7 +354,7 @@ out/                       构建产物（git 忽略）
 
 - 目标：原来的“专注 24:44”和普通消息共用同一行文字气泡，看起来不像专注页。现在给专注项单独做卡片，普通消息样式/点击不变。
 - 数据：`pet.html` 每秒 `GET /api/focus`，`show_focus_bubble` 除 `text` 外传 `meta`（`kind/status/elapsedSec/plannedSec/taskTitle/todaySec/todaySessions`）；Rust `FocusMeta`（camelCase serde）挂在 `BubbleItem.meta`，随 `bubble_state` 下发。`set_focus` 原地更新 text/meta，不改变它在栈底的位置。
-- 卡片：`bubble.html` 的 `renderFocus` 只渲染状态点 + “专注中/已暂停”、倒计时/正计时小标签、大号剩余（倒计时）或已专注（正计时）时间、任务名（空则“自由专注”）、进度条（倒计时按 elapsed/planned；正计时用缓慢流动线）、今日段数/分钟（有记录才显示）。暂停变琥珀色、暂停动画；无按钮。
+- 卡片：`bubble.html` 的 `renderFocus` 只渲染状态点 + “专注中/已暂停”、倒计时/正计时小标签、大号剩余（倒计时）或已专注（正计时）时间、任务名（空则“自由专注”）、进度条（倒计时按 elapsed/planned；正计时用静态短进度线）、今日段数/分钟（有记录才显示）。暂停变琥珀色、暂停动画；无按钮。卡片不使用外阴影，避免透明窗口四角出现被裁切的暗块；只用内高光和 accent 描边。
 - 交互：专注卡点击被忽略，不会打开主窗口；普通消息仍点击打开并收起气泡。10 秒自动消失只作用于 message，专注卡常驻。
 - 主题：普通消息继续套用户气泡主题；专注卡固定深色渐变，只取主题 `accent` 做点/进度/描边，避免换肤后变回普通气泡。
 - 验证：`tests/bubble-ui.test.mts` 增加专注卡结构/暂停/不响应点击；`cargo test` 8 条（含 `FocusMeta` 保留）；`npm test` 89 条。静态 240×156 预览确认卡片居中、无溢出。真实 Tauri 气泡窗口仍需在桌面版看一次字号/高度。
