@@ -566,7 +566,7 @@ export interface FocusFinishResult {
 
 /** 外语模块首版只做英语词汇。 */
 export type LanguageId = 'en';
-export type LanguageDeckId = 'cet4' | 'daily';
+export type LanguageDeckId = 'cet4' | 'daily' | 'ielts';
 export type LanguageCardState = 'new' | 'learning' | 'review' | 'relearning';
 /** 1 忘记 / 2 模糊 / 3 正确。 */
 export type LanguageRating = 1 | 2 | 3;
@@ -593,6 +593,7 @@ export interface LanguageDeck {
 export interface LanguageCard {
   id: string;
   language: LanguageId;
+  deck: LanguageDeckId;
   lemma: string;
   phonetic: string;
   meaning: string;

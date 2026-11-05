@@ -646,15 +646,15 @@ interface NoteSnapshot {
 
 ## A11.6 外语（英语词汇，2026-11-05）
 
-- `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false`）；GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
-- `POST /api/language/settings`：body `LanguageSettings`（服务端强制 `configured=true`）；返回最新 `LanguageSnapshot`。切换词表只补该词表，不删旧词。
-- `GET /api/language/queue` → `{ cards, stats, serverNow }`：先取到期复习卡（`state != 'new' and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），再取新词（上限 = `dailyNew - 今日新词数`）。
+- `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false`）；`decks` 固定三套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，内置 MIT 词表）；GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
+- `POST /api/language/settings`：body `LanguageSettings`（`deck` 只能是 `cet4|daily|ielts`；服务端强制 `configured=true`）；返回最新 `LanguageSnapshot`。切换词表只补该词表，不删旧词；各词表进度独立保存。
+- `GET /api/language/queue` → `{ cards, stats, serverNow }`：只取**当前词表**的卡；先取到期复习卡（`state != 'new' and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），再取新词（上限 = `dailyNew - 今日新词数`）。
 - `POST /api/language/review`：`{ cardId, rating }`，`rating` 只能是 `1 忘记 / 2 模糊 / 3 正确`。服务端用 FSRS-5 计算下一次（忘记固定 +10 分钟），写 `language_reviews`，返回 `{ card, stats, scheduledDays }`；非法评分/未知卡 400。**时间由服务端决定，请求里没有时间字段。**
 - `POST /api/language/add`：`{ lemma, meaning, phonetic?, example?, tags? }`；重复（忽略大小写）或空字段 400；返回最新 `LanguageSnapshot`。
 - `POST /api/language/import`：`{ words: LanguageAddInput[] }`；最多 2000 条，重复（忽略大小写）/缺字段跳过；返回 `{ added, skipped, snapshot }`。
-- `GET /api/language/cards?query=` → `{ cards, serverNow }`：按单词/释义过滤（空查询返回全部），用于词库列表。
-- `POST /api/language/delete`：`{ id }`；只删词卡，保留 `language_reviews`（统计历史不清零）；返回最新 `LanguageSnapshot`。
-- 数据：`language_cards` / `language_reviews` 在 `memory.sqlite`；设置 `config/language.json`；不接记忆层（不写 `memory_events`/记忆卡片）。提示词只加一行今日进度（`languageStore.summaryLines()`）。
+- `GET /api/language/cards?query=` → `{ cards, serverNow }`：只返回**当前词表**的卡（空查询返回全部），按单词/释义过滤，用于词库列表。
+- `POST /api/language/delete`：`{ id }`；只删词卡，保留 `language_reviews`（全局统计历史不清零）；返回最新 `LanguageSnapshot`。
+- 数据：`language_cards` / `language_reviews` 在 `memory.sqlite`；`language_cards.deck` 标明词表，唯一索引是 `(language, deck, lower(lemma))`（同一词可在不同词表各有一张卡）；设置 `config/language.json`；雅思词表数据在 `server/decks/ielts.json`（MIT，见 `THIRD_PARTY_NOTICES.md`）。不接记忆层（不写 `memory_events`/记忆卡片）。提示词只加一行今日进度（`languageStore.summaryLines()`）；导出 JSON 的 `language.cards` 包含所有词表的卡。
 
 ---
 

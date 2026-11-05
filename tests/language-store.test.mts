@@ -57,11 +57,51 @@ test('设置：默认未配置；保存后灌入词表并给出新词队列', ()
 
     const snapshot = f.store.snapshot();
     assert.equal(snapshot.stats.newCount, 12);
-    assert.equal(snapshot.decks.length, 2);
+    assert.equal(snapshot.decks.length, 3);
+    assert.equal(snapshot.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
 
     const queue = f.store.queue();
     assert.equal(queue.length, 5);
     assert.ok(queue.every((card) => card.state === 'new'));
+  } finally {
+    f.close();
+  }
+});
+
+test('雅思词表：内置 1625 词，选它后可以直接开始', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'ielts', dailyNew: 5, dailyReview: 10 }));
+    assert.equal(f.store.countCards(), 1625);
+    assert.equal(f.store.stats().newCount, 1625);
+    assert.equal(f.store.decks().find((deck) => deck.id === 'ielts')?.count, 1625);
+    const queue = f.store.queue();
+    assert.equal(queue.length, 5);
+    assert.ok(queue.every((card) => card.state === 'new'));
+    assert.ok(queue.every((card) => card.deck === 'ielts'));
+    assert.ok(queue.every((card) => card.meaning.length > 0 && card.lemma.length > 0));
+  } finally {
+    f.close();
+  }
+});
+
+test('切换词表：队列和统计只看当前词表，旧词表进度保留', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'cet4', dailyNew: 2 }));
+    assert.equal(f.store.stats().newCount, 20);
+    assert.equal(f.store.queue().length, 2);
+
+    f.store.saveSettings(configured({ deck: 'ielts', dailyNew: 3 }));
+    assert.equal(f.store.stats().newCount, 1625);
+    const queue = f.store.queue();
+    assert.equal(queue.length, 3);
+    assert.ok(queue.every((card) => card.deck === 'ielts'));
+
+    // 切回四级，仍然只看到四级的词。
+    f.store.saveSettings(configured({ deck: 'cet4', dailyNew: 2 }));
+    assert.equal(f.store.stats().newCount, 20);
+    assert.ok(f.store.queue().every((card) => card.deck === 'cet4'));
   } finally {
     f.close();
   }
@@ -172,6 +212,50 @@ test('连续天数与正确率：按本地日期算，忘记不计入正确', ()
     assert.equal(stats.accuracy, 0.67);
   } finally {
     f.close();
+  }
+});
+
+test('旧库迁移：没有 deck 列也能启动，并按 tags 归回词表', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-legacy-'));
+  const configDir = path.join(dir, 'config');
+  fs.mkdirSync(configDir, { recursive: true });
+  const memory = new MemoryStore(dir);
+  try {
+    memory.connection.exec(`
+      create table language_cards(
+        id text primary key,
+        language text not null default 'en',
+        lemma text not null,
+        phonetic text not null default '',
+        meaning text not null,
+        example text not null default '',
+        tags text not null default '',
+        source text not null default 'manual',
+        state text not null default 'new',
+        due_at text not null,
+        stability real not null default 0,
+        difficulty real not null default 0,
+        reps integer not null default 0,
+        lapses integer not null default 0,
+        last_review_at text,
+        created_at text not null,
+        updated_at text not null
+      );
+      insert into language_cards(id, lemma, meaning, tags, due_at, created_at, updated_at)
+      values ('legacy-1', 'legacy', '旧词', 'daily', '2026-11-06T00:00:00.000Z', '2026-11-06T00:00:00.000Z', '2026-11-06T00:00:00.000Z');
+    `);
+    // 旧表没有 deck 列：构造时必须先补列，再建唯一索引，否则会抛 SQL logic error。
+    const store = new LanguageStore(memory, configDir);
+    const columns = memory.connection
+      .prepare('pragma table_info(language_cards)')
+      .all() as unknown as Array<{ name: string }>;
+    assert.ok(columns.some((column) => column.name === 'deck'));
+    const migrated = store.listCards('legacy', 'daily');
+    assert.equal(migrated.length, 1);
+    assert.equal(migrated[0].deck, 'daily');
+  } finally {
+    memory.connection.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

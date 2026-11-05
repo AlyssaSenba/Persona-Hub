@@ -131,6 +131,9 @@ export function LanguageRoom({ onNotice }: Props) {
     );
   }, [cards, query]);
 
+  // 词表可能上千条，列表只渲染前 200 条，避免一进房间就卡。
+  const shownCards = useMemo(() => filteredCards.slice(0, 200), [filteredCards]);
+
   async function saveSettings(configured: boolean): Promise<void> {
     if (!form) return;
     setBusy(true);
@@ -404,6 +407,7 @@ export function LanguageRoom({ onNotice }: Props) {
               ))}
             </select>
           </label>
+          <p className="muted lang-hint">每个词表各自记进度；切换回来不会丢。</p>
           <div className="lang-two">
             <label className="field">
               <span>每日新词</span>
@@ -494,9 +498,12 @@ export function LanguageRoom({ onNotice }: Props) {
             placeholder="搜单词或释义"
             onChange={(event) => setQuery(event.target.value)}
           />
+          {filteredCards.length > shownCards.length ? (
+            <p className="muted lang-hint">只显示前 {shownCards.length} 个，用搜索缩小范围。</p>
+          ) : null}
           <ul className="lang-card-list">
-            {filteredCards.length ? (
-              filteredCards.map((card) => (
+            {shownCards.length ? (
+              shownCards.map((card) => (
                 <li key={card.id}>
                   <div className="lang-card-row">
                     <div>

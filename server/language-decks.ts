@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import type { LanguageDeckId, LanguageId } from '../src/shared/types.ts';
 
 export interface DeckWord {
@@ -16,9 +17,39 @@ export interface LanguageDeckDef {
   words: DeckWord[];
 }
 
+interface DeckDataFile {
+  description?: string;
+  words?: Array<[string, string, string?]>;
+}
+
+/** 雅思词表来自 `server/decks/ielts.json`（MIT，见 THIRD_PARTY_NOTICES.md）。 */
+function readIeltsDeck(): { description: string; words: DeckWord[] } {
+  try {
+    const raw = fs.readFileSync(new URL('./decks/ielts.json', import.meta.url), 'utf8');
+    const data = JSON.parse(raw) as DeckDataFile;
+    const words = (data.words ?? [])
+      .map(([lemma, meaning, example]) => ({
+        lemma: String(lemma ?? '').trim(),
+        phonetic: '',
+        meaning: String(meaning ?? '').trim(),
+        example: String(example ?? '').trim(),
+        tags: ['ielts'],
+      }))
+      .filter((word) => word.lemma && word.meaning);
+    return {
+      description: data.description || `雅思主题词汇（${words.length} 词）`,
+      words,
+    };
+  } catch {
+    return { description: '雅思词表数据缺失，请重新安装或导入词表。', words: [] };
+  }
+}
+
+const IELTS_DECK = readIeltsDeck();
+
 /**
- * 内置词表只放“能直接用”的小样；完整雅思/四级/JLPT 词表走导入，
- * 不把几千条数据塞进安装包（见 D024/D025 与 docs/MEMORY_MODULES.md 的边界）。
+ * 内置词表：四级/日常是手写小样，雅思是从 MIT 词表转来的完整主题词表。
+ * 更大的考试词表（JLPT/托福等）继续走导入，不把音频/大词库塞进安装包。
  */
 export const LANGUAGE_DECKS: LanguageDeckDef[] = [
   {
@@ -68,6 +99,13 @@ export const LANGUAGE_DECKS: LanguageDeckDef[] = [
       { lemma: 'recharge', phonetic: '/ˌriːˈtʃɑːdʒ/', meaning: '充电', example: 'I need to recharge my headphones.', tags: ['daily'] },
       { lemma: 'takeout', phonetic: '/ˈteɪkaʊt/', meaning: '外卖', example: "Let's order takeout instead of cooking.", tags: ['daily'] },
     ],
+  },
+  {
+    id: 'ielts',
+    name: '雅思',
+    description: IELTS_DECK.description,
+    language: 'en',
+    words: IELTS_DECK.words,
   },
 ];
 
