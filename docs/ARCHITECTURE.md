@@ -348,6 +348,7 @@ out/                       构建产物（git 忽略）
 - “全部”移动/缩放：把这次 occurrence 的位移/时长变化换算到主事件（`shiftMasterRange`），不把系列锚点改到这次日期，避免更早 occurrences 消失。“此后所有”：旧系列 `recurrence_until` 截到前一天，新建一条从这次开始的系列；如果后面还有单次例外，拒绝拆分并提示先处理例外。
 - 删除：仅此次 = 写 cancel 例外；此后所有 = 截断旧系列并清掉截断点后的例外/提醒；全部 = 删主事件+例外+提醒。
 - CSV 导入：前端解析（支持引号、CRLF、中文/英文表头）→ 可编辑预览（标题/开始/结束/全天/分类，最多 200 行）→ 逐条 `POST /api/calendar/create`，失败计数提示；不改服务端存储格式。
+- 侧栏布局：开始/结束/重复到、任务日期/时间用 `field-wide` 整行，避免原生 `date/datetime-local` 的最小内在宽度顶出 1fr 轨道；分类/重要/重复仍两列。右侧栏 `clip-path: inset(0 round 16px)` + 滚动条滑轨 `margin:14px 0` 把滑块收回圆角内；textarea `resize:none`，滚动条角落透明。
 - 验证：`tests/calendar.test.mts` 新增 4 条（单次改/删、此后所有、拒绝拆分/全部删）；`npm test` 88 条；headless Edge + CDP 验证“点 occurrence 显示本次日期 → 保存弹范围 → 仅此次只改一条”和“CSV 预览 → 导入 2 条”。拖拽的实际鼠标手势在 headless 下未触发（FullCalendar 事件已带 `fc-event-draggable/fc-event-resizable`），以服务端 scope 测试和表单范围流程为准，真实桌面版仍需人工拖一次。
 
 ## A22. 桌宠专注卡片（2026-11-05）

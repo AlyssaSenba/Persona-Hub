@@ -1039,7 +1039,7 @@ export function CalendarRoom({ onNotice }: Props) {
                 <span>全天</span>
               </label>
               <div className="calendar-form-grid">
-                <label className="field">
+                <label className="field field-wide">
                   <span>{form.allDay ? '开始日期' : '开始'}</span>
                   <input
                     type={form.allDay ? 'date' : 'datetime-local'}
@@ -1051,7 +1051,7 @@ export function CalendarRoom({ onNotice }: Props) {
                     }
                   />
                 </label>
-                <label className="field">
+                <label className="field field-wide">
                   <span>{form.allDay ? '结束日期（不含）' : '结束'}</span>
                   <input
                     type={form.allDay ? 'date' : 'datetime-local'}
@@ -1112,7 +1112,7 @@ export function CalendarRoom({ onNotice }: Props) {
                   </select>
                 </label>
                 {form.recurrence !== 'none' ? (
-                  <label className="field">
+                  <label className="field field-wide">
                     <span>重复到</span>
                     <input
                       type="date"
@@ -1225,7 +1225,7 @@ export function CalendarRoom({ onNotice }: Props) {
                 />
               </label>
               <div className="calendar-form-grid">
-                <label className="field">
+                <label className="field field-wide">
                   <span>日期</span>
                   <input
                     type="date"
@@ -1237,7 +1237,7 @@ export function CalendarRoom({ onNotice }: Props) {
                     }
                   />
                 </label>
-                <label className="field">
+                <label className="field field-wide">
                   <span>时间</span>
                   <input
                     type="time"
