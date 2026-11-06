@@ -675,7 +675,11 @@ interface NoteSnapshot {
 - `GET /api/language/output/prompt?language=en|ja&variant=` → `{ prompt }`：12 英 + 12 日输出题，按日期轮换；`variant` 用于“换一题”。
 - `POST /api/language/output`：`{ language?, prompt?, text }` → `{ output, graded }`；英语至少 20 字符、日语至少 10 字符。有 Key 且非演示模式时调用模型返回 `{ corrected, praise[], fixes[] }`（只挑 1–3 处），存 `language_outputs`；没 Key/演示模式只存原文、`feedback=null`、`graded=false`，不假装批改。
 - `GET /api/language/outputs?language=en|ja&limit=` → `{ outputs }`：最近输出（默认 5，最多 50）。
-- 数据：`language_cards` / `language_reviews` / `language_decks` / `language_practice` / `language_meta` 在 `memory.sqlite`；`language_cards.deck` 标明词表、`language_cards.language` 是 en/ja、`kana/romaji` 存日语读音，唯一索引是 `(language, deck, lower(lemma))`；设置 `config/language.json`；雅思词表 `server/decks/ielts.json`（MIT，11 分类）和音标 `server/decks/ielts-phonetics.json`（MIT ipa-dict，见 `THIRD_PARTY_NOTICES.md`）；日语 `server/decks/ja-n5.ts`。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“英语（雅思）：今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）；日语写“日语（日语 N5）”。提示词只加一行今日进度（`languageStore.summaryLines()`）+ 可选聊天纠错规则（`chatCorrectionLines()`）；导出 JSON 的 `language` 含设置、自定义词表和全部词卡。
+- `POST /api/language/errors`：`{ original, suggestion, reason? }` → `{ card, existed }`；把输出批改的一条 fix 写成“原句 → 改法（原因）”卡，tags `output-error`，同词表同原句去重。
+- `GET /api/language/errors` → `{ errors: Array<{ kind: 'output'|'weak', card }> }`：当前词表的输出错句 + 忘记过/重学的卡，最多 80 条。
+- `GET /api/language/weekly?language=en|ja` → `LanguageWeekly`：最近 7 天（含今天）的 `reviewed/newWords/accuracy/inputs/outputs/fixes/weakCount/topErrors`，不持久化。
+- `POST /api/language/weekly/archive` → `{ saved, message }`：把当前语言周报入队 `language.weekly`，worker 在 `rooms/language` 生成/更新同周一张候选卡。
+- 数据：`language_cards` / `language_reviews` / `language_decks` / `language_materials` / `language_material_logs` / `language_outputs` / `language_practice` / `language_meta` 在 `memory.sqlite`；`language_cards.deck` 标明词表、`language_cards.language` 是 en/ja、`kana/romaji` 存日语读音，唯一索引是 `(language, deck, lower(lemma))`；设置 `config/language.json`；雅思词表 `server/decks/ielts.json`（MIT，11 分类）和音标 `server/decks/ielts-phonetics.json`（MIT ipa-dict，见 `THIRD_PARTY_NOTICES.md`）；日语 `server/decks/ja-n5.ts`。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“英语（雅思）：今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）；日语写“日语（日语 N5）”。周复盘 `language.weekly` 写同周一张候选卡（复习/输入/输出/修改/卡点，不写具体句子）。提示词只加一行今日进度（`languageStore.summaryLines()`）+ 可选聊天纠错规则（`chatCorrectionLines()`）；导出 JSON 的 `language` 含设置、自定义词表和全部词卡。
 
 ---
 

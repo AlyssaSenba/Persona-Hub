@@ -805,7 +805,7 @@
 - 状态：accepted（2026-11-06）
 - 决定：`LanguageId` 扩为 `'en' | 'ja'`；`language_cards` 加 `kana/romaji`，`language_decks` 加 `language`；内置 `ja-n5`（60 个 N5 常见词，手写汉字/假名/罗马音/中文释义）。左侧和顶栏从“英语”改为“外语”，房间内用词表下拉切换英语/日语；日语卡正面可切汉字/假名/罗马音，设置存 `jaDisplay`。导入按目标词表语言解析列：英语“单词,释义,音标,例句”，日语“单词,释义,假名,罗马音,例句”。
 - 理由：PRD 写的是“每个语种独立入口”，但当前只有一个 `LanguageRoom`，拆两个入口会复制队列/统计/导入/设置全部 UI；先让日语作为一套词表跑通同一套 FSRS 和导入，成本最低，也不会破坏已有英语进度。`kana/romaji` 放词卡而不是另建表，保持“一词一卡”；日语的 `language` 由词表决定，不信任设置里的旧字段。
-- 后果：日语只是 60 词小样，不是完整 JLPT N5；日语和英语共用组号/FSRS/每日上限，切词表才隔离；自定义词表支持 `language=ja`，但 UI 的新建入口只提供英语/日语两种；`settings.language` 每次由 `deckLanguage()` 覆盖，旧配置里的 `en` 不会把日语词表带错；日语的 `phonetic` 仍为空，读音显示在 `kana/romaji`。`npm test` 129 条（含日语字段/显示切换）。
+- 后果：日语只是 60 词小样，不是完整 JLPT N5；日语和英语共用组号/FSRS/每日上限，切词表才隔离；自定义词表支持 `language=ja`，但 UI 的新建入口只提供英语/日语两种；`settings.language` 每次由 `deckLanguage()` 覆盖，旧配置里的 `en` 不会把日语词表带错；日语的 `phonetic` 仍为空，读音显示在 `kana/romaji`。`npm test` 131 条（含日语字段/显示切换）。
 
 ## D103 `.xlsx` 直接解析：自研最小 zip+XML 读取器，只读第一个工作表
 
@@ -840,4 +840,11 @@
 - 状态：accepted（2026-11-06）
 - 决定：在现有“词表 → FSRS 复习”外补三层：① `GET /api/language/today` 把复习/输入/输出编排成今日三件事（没有新表，due/new/weak 来自现有 cards/reviews，素材按日期轮换，输出题按日期轮换）；② `language_materials` + `language_material_logs` 做输入库，首批内置 12 段英语日常对话 + 12 段日语 N5 对话，支持听/读、翻译、选词入卡、标记 0/1/2；③ `language_outputs` 做输出本，12 英 + 12 日题目，有 Key 时 AI 只挑 1–3 处修改、没 Key 只记录；④ `queue?mode=weak` 只抽忘记过/重学中的词做卡点重练。顶栏页签收成 **词汇/输入/输出**，雅思词表额外保留阅读/写作。
 - 理由：当前应用是“复习机”，缺可理解输入和产出反馈；继续加词表只会放大“认识但用不出”。先补齐“输入→变卡→复习→输出→错误回流”，比做完整 JLPT 课程/发音评分便宜，也更接近每天真正用得上的 20 分钟。输入库/输出本各用一张小表，其余复用现有词卡、FSRS、TTS、聊天/模型管线，避免再造一套架构。
-- 后果：输入库首批只是短对话小样，不是完整课程；输出本只做文本，不做录音/发音评分；错误本目前只按词卡 `lapses`/`relearning` 抽，还没有把 output 的 fixes 自动变成重练卡；今日三件事不强制顺序、不锁时间；素材按日期轮换，标记后当天保持同一篇；没 Key 时输出只记录、UI 明确写“未批改”。`npm test` 129 条（+3：今日/输入库/输出本、weak、输出反馈解析；HTTP 补 today/materials/complete/output/outputs）。
+- 后果：输入库首批只是短对话小样，不是完整课程；输出本只做文本，不做录音/发音评分；今日三件事不强制顺序、不锁时间；素材按日期轮换，标记后当天保持同一篇；没 Key 时输出只记录、UI 明确写“未批改”。错误本/周复盘在 D108 补上。`npm test` 129 条（+3：今日/输入库/输出本、weak、输出反馈解析；HTTP 补 today/materials/complete/output/outputs）。
+
+## D108 错误本 + 周复盘：输出 fixes 变重练卡，周报写记忆候选
+
+- 状态：accepted（2026-11-06）
+- 决定：输出批改的每条 fix 可“加入错误本”，`POST /api/language/errors` 生成一张 `原句 → 改：改法（原因）` 卡（tags `output-error`，同词表同原句去重）。`weak` 队列同时抽 `lapses>0`/`relearning` 和 `output-error` 卡，错句卡复习 3 次且无新 lapse 后移出。新增 **复盘页**：`GET /api/language/weekly` 统计最近 7 天复习/新学/正确率、输入段数、输出次数、fix 总数、卡点数、topErrors（按 fixes.reason 聚合），不持久化；`POST /api/language/weekly/archive` 入队 `language.weekly`，worker 写同周一张 `rooms/language` 候选卡（只含数量/正确率/输入输出/卡点，不写具体句子）。
+- 理由：输出批改如果不回流，用户只是“看过”；把错句变成可复习的卡，才能让同一个错误在之后几天被重新检索。周复盘复用记忆模块写候选卡，不新建报表系统；用户批准后才进检索，符合“记忆不自动生效”的原则。
+- 后果：错误本只按原句去重，不按错误类型合并；topErrors 用完整 reason 字符串，相近表述会算两类；周报不含“下周目标/连续输入天数”；错误本暂不能手动编辑/删除（可到词库删卡）；`output-error` 卡是普通新卡，会占当日新词额度（但它优先出现在 weak 队列）；记忆周报是 candidate，要手动批准。`npm test` 131 条（+2：错误本/周复盘、周复盘写记忆；HTTP 补 errors/weekly/archive）。
