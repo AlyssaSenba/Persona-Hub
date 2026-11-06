@@ -969,6 +969,30 @@ export interface IeltsCheckResult {
   items: IeltsResultItem[];
 }
 
+export type IeltsWrongReason =
+  | '没听到'
+  | '拼写'
+  | '同义替换'
+  | '数字'
+  | '走神'
+  | '语速'
+  | '';
+
+export interface IeltsWrongQuestion {
+  key: string;
+  book: number;
+  test: number;
+  number: number;
+  section: number;
+  given: string;
+  expected: string;
+  reason: IeltsWrongReason;
+  stage: number;
+  dueAt: string;
+  createdAt: string;
+  lastSeenAt: string;
+}
+
 export interface LanguageOutputPrompt {
   id: string;
   language: LanguageId;
@@ -1410,6 +1434,8 @@ export interface LabApi {
     answers: Record<string, string>;
   }): Promise<{ result: IeltsCheckResult; attempt: IeltsAttempt }>;
   getIeltsAttempts(): Promise<{ attempts: IeltsAttempt[] }>;
+  getIeltsWrong(): Promise<{ wrongs: IeltsWrongQuestion[] }>;
+  saveIeltsWrong(wrongs: IeltsWrongQuestion[]): Promise<{ wrongs: IeltsWrongQuestion[] }>;
   getLanguageOutputPrompt(
     language?: LanguageId,
     variant?: number,

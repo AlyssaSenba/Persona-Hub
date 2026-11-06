@@ -64,6 +64,7 @@ import type {
   LanguageWritingPrompt,
   IeltsAttempt,
   IeltsCheckResult,
+  IeltsWrongQuestion,
   IeltsLibrarySnapshot,
   LearningConsolidateResult,
   LearningSnapshot,
@@ -522,6 +523,12 @@ export function createWebLab(): LabApi {
       }),
     getIeltsAttempts: () =>
       request<{ attempts: IeltsAttempt[] }>('/api/ielts/attempts'),
+    getIeltsWrong: () => request<{ wrongs: IeltsWrongQuestion[] }>('/api/ielts/wrong'),
+    saveIeltsWrong: (wrongs: IeltsWrongQuestion[]) =>
+      request<{ wrongs: IeltsWrongQuestion[] }>('/api/ielts/wrong', {
+        method: 'POST',
+        body: JSON.stringify({ wrongs }),
+      }),
     checkLanguageListening: (input: { drillId: string; answers: Record<string, string> }) =>
       request<{ result: LanguageListeningCheckResult; attempt: LanguageListeningAttempt }>(
         '/api/language/listening/check',
