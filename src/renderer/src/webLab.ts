@@ -52,6 +52,7 @@ import type {
   LanguageReviewResult,
   LanguageSettings,
   LanguageSnapshot,
+  LanguageState,
   LanguageToday,
   LanguageUnderstanding,
   LanguageWeekly,
@@ -383,6 +384,7 @@ export function createWebLab(): LabApi {
         body: JSON.stringify(input),
       }),
     getLanguage: () => request<LanguageSnapshot>('/api/language'),
+    getLanguageState: () => request<LanguageState>('/api/language/state'),
     saveLanguageSettings: (input: LanguageSettings) =>
       request<LanguageSnapshot>('/api/language/settings', {
         method: 'POST',

@@ -865,6 +865,19 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   // 统计只算当前词表（daily 12 词），不是全部词卡的 32 个。
   assert.equal(savedBody.stats.newCount, 12);
 
+  // 首屏 state：一次返回设置/词表/统计/队列/分组/今日/词库。
+  const state = await get<{
+    queue: unknown[];
+    groups: unknown[];
+    cards: unknown[];
+    today: { language: string };
+    settings: { deck: string };
+  }>('/api/language/state');
+  assert.equal(state.settings.deck, 'daily');
+  assert.equal(state.queue.length, 3);
+  assert.equal(state.today.language, 'en');
+  assert.ok(state.cards.length >= 12);
+
   const queue = await get<{ cards: Array<{ id: string; state: string }> }>('/api/language/queue');
   assert.equal(queue.cards.length, 3);
   assert.equal(queue.cards[0].state, 'new');
