@@ -671,9 +671,9 @@ interface NoteSnapshot {
 - `POST /api/language/writing/feedback`：`{ text, prompt? }` → `{ feedback }`；body 至少 40 字；**只有 `deck=ielts` 时开放**；需要 API Key 且非演示模式（否则 400 明确提示），调用模型返回四维 1–9 分、strengths、fixes、rewritten，存 `language_practice(kind='writing')`（最近 30 篇）。
 - `GET /api/language/writings?limit=` → `{ writings }`：最近批改（默认 5，最多 20）。
 - `GET /api/language/today` → `LanguageToday`：`{ language, dueCount, newCount, weakCount, reviewedToday, learnedToday, material, materialDone, outputPrompt, outputDone, serverNow }`。当天素材按日期轮换、标记后保持同一篇；`outputDone` 只算当前语言今天的输出。
-- `GET /api/language/materials?language=en|ja` → `{ materials }`：当前语言的输入库素材（内置英语 12 / 日语 12 段短对话），含 `body/translation/tags/understood（0 没懂/1 大意/2 全懂，null 表示今天没标记）`。
+- `GET /api/language/materials?language=en|ja` → `{ materials }`：当前语言的输入库素材（内置英语 40 / 日语 40 段短对话），含 `body/translation/tags/understood（0 没懂/1 大意/2 全懂，null 表示今天没标记）`。
 - `POST /api/language/materials/complete`：`{ id, understood: 0|1|2 }` → `{ material }`；按本地日期写 `language_material_logs`（同一天重复标记会覆盖），不写词卡。
-- `GET /api/language/output/prompt?language=en|ja&variant=` → `{ prompt }`：12 英 + 12 日输出题，按日期轮换；`variant` 用于“换一题”。
+- `GET /api/language/output/prompt?language=en|ja&variant=` → `{ prompt }`：30 英 + 30 日输出题，按日期轮换；`variant` 用于“换一题”。
 - `POST /api/language/output`：`{ language?, prompt?, text }` → `{ output, graded }`；英语至少 20 字符、日语至少 10 字符。有 Key 且非演示模式时调用模型返回 `{ corrected, praise[], fixes[] }`（只挑 1–3 处），存 `language_outputs`；没 Key/演示模式只存原文、`feedback=null`、`graded=false`，不假装批改。
 - `GET /api/language/outputs?language=en|ja&limit=` → `{ outputs }`：最近输出（默认 5，最多 50）。
 - `POST /api/language/errors`：`{ original, suggestion, reason? }` → `{ card, existed }`；把输出批改的一条 fix 写成“原句 → 改法（原因）”卡，tags `output-error`，同词表同原句去重。

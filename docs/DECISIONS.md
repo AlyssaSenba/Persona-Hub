@@ -855,3 +855,10 @@
 - 决定：`LanguageRoom.tsx` 拆成房间编排 + `components/language/InputPanel/OutputPanel/ReviewPanel/IeltsPanels/shared`，房间文件从约 2,500 行降到约 1,400 行。新增 `GET /api/language/state`，首屏一次返回 settings/decks/stats/queue/groups/today/cards，旧接口保留。`language_decks` 加 `builtin/sort`，启动时把内置四套 seed 进表，`decks()` 只读 `deckRows()`；旧库自动补列，自定义词表默认 builtin=0/sort=100。
 - 理由：上一轮加了输入/输出/复盘后，`LanguageRoom` 已经难维护；继续加功能前先把“每块面板一个文件”和“首屏一次请求”做掉，成本低、行为不变。词表双路径（静态数组 + 自定义表）是很多 `if builtin` 的来源，统一到表里后改名/删除/排序/语言读取只有一条路径。
 - 后果：`LanguageRoom` 仍有词汇主区和右栏设置/导入（约 1,400 行），下一步可再拆 `VocabPanel`/`DeckSidebar`；state 只用于首屏，切表/复习后仍用细粒度接口；内置/自定义同表后 `decks()` 的 count 仍对内置取 max(词表长度, 实卡数)；旧库首次启动会 seed 四行内置词表并补 `builtin/sort` 列。`npm test` 132 条（+1 旧库自定义词表补列/seed/改名删除；HTTP 补 `/api/language/state`）。
+
+## D110 内容扩容：输入库 40+40、输出题 30+30、前端筛选
+
+- 状态：accepted（2026-11-06）
+- 决定：输入库从英语/日语各 12 段扩到各 40 段（生活场景为主，4–6 行短对话）；输出本从各 12 题扩到各 30 题；输入页加难度/场景两个下拉和“N 段”计数，详情加“下一段”（按当前筛选循环）。素材/题目仍手写在 `server/language-materials.ts` / `server/language-output.ts`，不引外部课程包。
+- 理由：学习闭环机制已经齐了，但 24 段素材/24 个题很快会用完；用户每天读一段，40 段才够一个多月。筛选让用户能按“退款/点餐/问路/看病”补弱项，而不是从头顺读。内容仍是本地手写，不做版权/联网依赖。
+- 后果：仍是小样不是完整课程；筛选是前端过滤（40 条量级足够，不做服务端分页）；新增素材会在启动时 upsert，老库已读标记保留；`language_materials` 的 count/测试断言从 12 改 40。`npm test` 132 条（数量断言更新，不新增用例）。
