@@ -14,6 +14,10 @@ import {
   parseWritingFeedback,
   pickWritingPrompt,
 } from '../server/language-practice.ts';
+import {
+  parseOutputFeedback,
+  pickOutputPrompt,
+} from '../server/language-output.ts';
 import { xlsxRows, xlsxToTsv } from '../server/xlsx.ts';
 
 function configured(overrides: Partial<LanguageSettings> = {}): LanguageSettings {
@@ -236,4 +240,82 @@ test('.xlsx：读取第一个工作表、保留中文与音标、转 TSV', () =>
   assert.equal(tsv.text.split('\n').length, 4);
   assert.ok(tsv.text.includes('banana\t香蕉'));
   assert.throws(() => xlsxRows(Buffer.from('not a zip')), /不是有效的 .xlsx/);
+});
+
+test('输入库与今日：素材按语言隔离，标记后今日完成，输出计入今天', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'ja-n5', dailyNew: 2 }));
+    const now = new Date('2026-11-06T10:00:00');
+    const ja = f.store.materials('ja', now);
+    const en = f.store.materials('en', now);
+    assert.equal(ja.length, 12);
+    assert.equal(en.length, 12);
+    assert.ok(ja.every((item) => item.language === 'ja'));
+    assert.ok(en.every((item) => item.language === 'en'));
+
+    const today = f.store.today(now);
+    assert.equal(today.language, 'ja');
+    assert.equal(today.material?.language, 'ja');
+    assert.equal(today.materialDone, false);
+    assert.equal(today.outputPrompt.language, 'ja');
+    assert.equal(today.outputDone, false);
+
+    const marked = f.store.markMaterial(today.material!.id, 2, now);
+    assert.equal(marked.understood, 2);
+    assert.equal(f.store.today(now).materialDone, true);
+    assert.throws(() => f.store.markMaterial('missing', 2, now), /没有找到/);
+
+    const prompt = pickOutputPrompt('ja', 0, now);
+    f.store.saveOutput({
+      id: 'out-1',
+      language: 'ja',
+      prompt,
+      text: '今日は雨でした。家で本を読みました。',
+      feedback: null,
+      createdAt: now.toISOString(),
+    });
+    assert.equal(f.store.today(now).outputDone, true);
+    const outputs = f.store.listOutputs('ja', 5);
+    assert.equal(outputs.length, 1);
+    assert.equal(outputs[0].feedback, null);
+    assert.equal(f.store.listOutputs('en', 5).length, 0);
+  } finally {
+    f.close();
+  }
+});
+
+test('卡点重练：忘记过的已学卡进入 weak 队列，新卡不混进来', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'daily', dailyNew: 2, dailyReview: 10 }));
+    const first = f.store.queue();
+    assert.equal(first.length, 2);
+    f.store.review(first[0].id, 3);
+    f.store.review(first[0].id, 1);
+    const weak = f.store.queue(new Date(), 'weak');
+    assert.equal(weak.length, 1);
+    assert.equal(weak[0].id, first[0].id);
+    assert.ok(weak[0].state === 'relearning' || weak[0].lapses > 0);
+    assert.equal(f.store.today().weakCount, 1);
+  } finally {
+    f.close();
+  }
+});
+
+test('输出反馈解析：只取 1–3 条修改，保留自然版本和优点', () => {
+  const feedback = parseOutputFeedback(
+    JSON.stringify({
+      corrected: 'I went to the store yesterday.',
+      praise: ['时态用对了'],
+      fixes: [
+        { original: 'I go to store', suggestion: 'I went to the store', reason: '过去时 + 冠词' },
+        { original: '', suggestion: 'x', reason: '' },
+      ],
+    }),
+  );
+  assert.equal(feedback.corrected, 'I went to the store yesterday.');
+  assert.equal(feedback.fixes.length, 1);
+  assert.equal(feedback.praise[0], '时态用对了');
+  assert.throws(() => parseOutputFeedback('{}'), /没有给出可用的批改/);
 });
