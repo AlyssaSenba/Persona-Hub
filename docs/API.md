@@ -644,7 +644,7 @@ interface NoteSnapshot {
 - CSV 导入：纯前端解析 + 可编辑预览（最多 200 行），确认后逐条 `POST /api/calendar/create`；没有新增批量接口。
 - 验证：`tests/calendar.test.mts` 新增 4 条；`npm test` 88 条；CDP 验证单次例外与 CSV 预览/导入。
 
-## A11.6 外语（英语/日语词汇 + 阅读/写作，2026-11-05/06）
+## A11.6 外语（英语/日语词汇 + 输入/听力 + 阅读/写作，2026-11-05/06）
 
 - `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false, jaDisplay=kanji, chatCorrection=off, balanceNew=true`）；`decks` 内置四套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，11 个主题分类 + 1,585 词音标）、`ja-n5`（60 词，`language=ja`），再加自定义词表。GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
 - `GET /api/language/state` → `LanguageState`：在 snapshot 基础上一次返回 `queue`（due）、`groups`、`today`、`cards`（当前词表），供房间首屏一次加载；旧接口保留。
@@ -671,16 +671,18 @@ interface NoteSnapshot {
 - `POST /api/language/writing/feedback`：`{ text, prompt? }` → `{ feedback }`；body 至少 40 字；**只有 `deck=ielts` 时开放**；需要 API Key 且非演示模式（否则 400 明确提示），调用模型返回四维 1–9 分、strengths、fixes、rewritten，存 `language_practice(kind='writing')`（最近 30 篇）。
 - `GET /api/language/writings?limit=` → `{ writings }`：最近批改（默认 5，最多 20）。
 - `GET /api/language/today` → `LanguageToday`：`{ language, dueCount, newCount, weakCount, reviewedToday, learnedToday, material, materialDone, outputPrompt, outputDone, serverNow }`。当天素材按日期轮换、标记后保持同一篇；`outputDone` 只算当前语言今天的输出。
-- `GET /api/language/materials?language=en|ja` → `{ materials }`：当前语言的输入库素材（内置英语 40 / 日语 40 段短对话），含 `body/translation/tags/understood（0 没懂/1 大意/2 全懂，null 表示今天没标记）`。
-- `POST /api/language/materials/complete`：`{ id, understood: 0|1|2 }` → `{ material }`；按本地日期写 `language_material_logs`（同一天重复标记会覆盖），不写词卡。
+- `GET /api/language/materials?language=en|ja` → `{ materials }`：当前语言的输入库素材（内置英语 40 / 日语 40 段短对话），含 `body/translation/tags/understood（0 没懂/1 大意/2 全懂，null 表示今天没标记）/read（今天是否标记过读过）/listened（今天是否听过）`。
+- `POST /api/language/materials/complete`：`{ id, understood?: 0|1|2, listened?: boolean }` → `{ material }`；按本地日期写 `language_material_logs`（同一天重复标记会覆盖）。`understood` 与 `listened` 至少给一个；只给 `listened=true` 时 `read=false`、`understood=null`，今天输入仍算完成；两个都给时分别写 `read=1` 与 `listened=1`。不写词卡。
+- `GET /api/language/listening` → `{ drills, attempts, serverNow }`：**仅 `ielts` 词表**；`drills` 是 6 套 Section 1–4 仿真题（`id/title/section/kind/instruction/script/questions[{id,prompt,options?,hint?}]/tips`，不含答案和 `transcript`；`script` 只用于 TTS，UI 交卷前不展示），`attempts` 是最近 10 次练习。其他词表 400。
+- `POST /api/language/listening/check`：`{ drillId, answers: Record<questionId,string> }` → `{ result, attempt }`。文字题忽略大小写/全半角/标点/空格，可接受多个答案；选择题 `answers` 传选项下标字符串（`"0"`–`"3"`）。`result` 含 `score/total/items[{given,expected,correct}]/transcript`；`attempt` 写入 `language_practice(kind='listening')`，留最近 50 次。未知 drillId 400。
 - `GET /api/language/output/prompt?language=en|ja&variant=` → `{ prompt }`：30 英 + 30 日输出题，按日期轮换；`variant` 用于“换一题”。
 - `POST /api/language/output`：`{ language?, prompt?, text }` → `{ output, graded }`；英语至少 20 字符、日语至少 10 字符。有 Key 且非演示模式时调用模型返回 `{ corrected, praise[], fixes[] }`（只挑 1–3 处），存 `language_outputs`；没 Key/演示模式只存原文、`feedback=null`、`graded=false`，不假装批改。
 - `GET /api/language/outputs?language=en|ja&limit=` → `{ outputs }`：最近输出（默认 5，最多 50）。
 - `POST /api/language/errors`：`{ original, suggestion, reason? }` → `{ card, existed }`；把输出批改的一条 fix 写成“原句 → 改法（原因）”卡，tags `output-error`，同词表同原句去重。
 - `GET /api/language/errors` → `{ errors: Array<{ kind: 'output'|'weak', card }> }`：当前词表的输出错句 + 忘记过/重学的卡，最多 80 条。
-- `GET /api/language/weekly?language=en|ja` → `LanguageWeekly`：最近 7 天（含今天）的 `reviewed/newWords/accuracy/inputs/outputs/fixes/weakCount/topErrors`，不持久化。
+- `GET /api/language/weekly?language=en|ja` → `LanguageWeekly`：最近 7 天（含今天）的 `reviewed/newWords/accuracy/inputs/readInputs/listenInputs/outputs/fixes/weakCount/topErrors`，不持久化。
 - `POST /api/language/weekly/archive` → `{ saved, message }`：把当前语言周报入队 `language.weekly`，worker 在 `rooms/language` 生成/更新同周一张候选卡。
-- 数据：`language_cards` / `language_reviews` / `language_decks` / `language_materials` / `language_material_logs` / `language_outputs` / `language_practice` / `language_meta` 在 `memory.sqlite`；`language_decks` 现在包含内置 + 自定义（`builtin/sort` 区分），`language_cards.deck` 标明词表、`language_cards.language` 是 en/ja、`kana/romaji` 存日语读音，唯一索引是 `(language, deck, lower(lemma))`；设置 `config/language.json`；雅思词表 `server/decks/ielts.json`（MIT，11 分类）和音标 `server/decks/ielts-phonetics.json`（MIT ipa-dict，见 `THIRD_PARTY_NOTICES.md`）；日语 `server/decks/ja-n5.ts`。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“英语（雅思）：今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）；日语写“日语（日语 N5）”。周复盘 `language.weekly` 写同周一张候选卡（复习/输入/输出/修改/卡点，不写具体句子）。提示词只加一行今日进度（`languageStore.summaryLines()`）+ 可选聊天纠错规则（`chatCorrectionLines()`）；导出 JSON 的 `language` 含设置、自定义词表和全部词卡。
+- 数据：`language_cards` / `language_reviews` / `language_decks` / `language_materials` / `language_material_logs` / `language_outputs` / `language_practice` / `language_meta` 在 `memory.sqlite`；`language_decks` 现在包含内置 + 自定义（`builtin/sort` 区分），`language_cards.deck` 标明词表、`language_cards.language` 是 en/ja、`kana/romaji` 存日语读音，唯一索引是 `(language, deck, lower(lemma))`；设置 `config/language.json`；雅思词表 `server/decks/ielts.json`（MIT，11 分类）和音标 `server/decks/ielts-phonetics.json`（MIT ipa-dict，见 `THIRD_PARTY_NOTICES.md`）；日语 `server/decks/ja-n5.ts`。听力仿真题和判分在 `server/language-listening.ts`，答案/transcript 只留服务端；练习记录在 `language_practice(kind='listening')`。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“英语（雅思）：今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）；日语写“日语（日语 N5）”。周复盘 `language.weekly` 写同周一张候选卡（复习/输入/输出/修改/卡点，不写具体句子）。提示词只加一行今日进度（`languageStore.summaryLines()`）+ 可选聊天纠错规则（`chatCorrectionLines()`）；导出 JSON 的 `language` 含设置、自定义词表和全部词卡。
 
 ---
 

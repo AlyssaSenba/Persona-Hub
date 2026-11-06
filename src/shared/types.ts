@@ -849,6 +849,61 @@ export interface LanguageMaterial {
   source: 'builtin' | 'import';
   /** 今天读到什么程度；null 表示今天没标记过。 */
   understood: LanguageUnderstanding | null;
+  /** 今天是否标记过“读过”。 */
+  read: boolean;
+  /** 今天是否听过（盲听/逐句/听写/跟读后标记）。 */
+  listened: boolean;
+  createdAt: string;
+}
+
+/** 雅思听力专项的 section（1–4）。 */
+export type LanguageListeningSection = 1 | 2 | 3 | 4;
+/** form/notes 是填空，choice 是单选，dictation 是逐句拼写。 */
+export type LanguageListeningKind = 'form' | 'notes' | 'choice' | 'dictation';
+
+export interface LanguageListeningQuestion {
+  id: string;
+  prompt: string;
+  options?: string[];
+  hint?: string;
+}
+
+/** 发给前端的题面：不含 answer/transcript 字段；script 只用于 TTS，UI 交卷前不展示。 */
+export interface LanguageListeningDrill {
+  id: string;
+  title: string;
+  section: LanguageListeningSection;
+  kind: LanguageListeningKind;
+  instruction: string;
+  /** TTS 朗读用；UI 在交卷前不显示。 */
+  script: string;
+  questions: LanguageListeningQuestion[];
+  tips: string[];
+}
+
+export interface LanguageListeningResultItem {
+  id: string;
+  prompt: string;
+  given: string;
+  expected: string;
+  correct: boolean;
+}
+
+export interface LanguageListeningCheckResult {
+  drillId: string;
+  title: string;
+  score: number;
+  total: number;
+  items: LanguageListeningResultItem[];
+  transcript: string;
+}
+
+export interface LanguageListeningAttempt {
+  id: string;
+  drillId: string;
+  title: string;
+  score: number;
+  total: number;
   createdAt: string;
 }
 
@@ -914,6 +969,10 @@ export interface LanguageWeekly {
   /** 0–1 */
   accuracy: number;
   inputs: number;
+  /** 其中标记过“读过”的段数。 */
+  readInputs: number;
+  /** 其中标记过“听过”的段数。 */
+  listenInputs: number;
   outputs: number;
   fixes: number;
   weakCount: number;
@@ -1261,8 +1320,18 @@ export interface LabApi {
   getLanguageMaterials(language?: LanguageId): Promise<{ materials: LanguageMaterial[] }>;
   markLanguageMaterial(input: {
     id: string;
-    understood: LanguageUnderstanding;
+    understood?: LanguageUnderstanding;
+    listened?: boolean;
   }): Promise<{ material: LanguageMaterial }>;
+  getLanguageListening(): Promise<{
+    drills: LanguageListeningDrill[];
+    attempts: LanguageListeningAttempt[];
+    serverNow: string;
+  }>;
+  checkLanguageListening(input: {
+    drillId: string;
+    answers: Record<string, string>;
+  }): Promise<{ result: LanguageListeningCheckResult; attempt: LanguageListeningAttempt }>;
   getLanguageOutputPrompt(
     language?: LanguageId,
     variant?: number,

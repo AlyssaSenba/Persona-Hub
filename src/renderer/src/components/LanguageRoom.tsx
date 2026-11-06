@@ -17,6 +17,7 @@ import { InputPanel } from './language/InputPanel';
 import { OutputPanel } from './language/OutputPanel';
 import { ReviewPanel } from './language/ReviewPanel';
 import { ReadingPanel, WritingPanel } from './language/IeltsPanels';
+import { ListeningPanel } from './language/ListeningPanel';
 import { errorText, speak } from './language/shared';
 
 interface Props {
@@ -92,7 +93,9 @@ function cardFront(
 
 /** 外语房间：今日编排 + 词汇（英语/日语）+ 输入/输出 + 雅思专项。 */
 export function LanguageRoom({ onNotice }: Props) {
-  const [tab, setTab] = useState<'vocab' | 'input' | 'output' | 'review' | 'reading' | 'writing'>('vocab');
+  const [tab, setTab] = useState<
+    'vocab' | 'input' | 'output' | 'review' | 'listening' | 'reading' | 'writing'
+  >('vocab');
   const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
   const [today, setToday] = useState<LanguageToday | null>(null);
   const [queue, setQueue] = useState<LanguageCard[]>([]);
@@ -126,13 +129,15 @@ export function LanguageRoom({ onNotice }: Props) {
   const current = queue[index] ?? null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
   const isJapanese = currentDeck?.language === 'ja';
-  // 阅读/写作目前只做了雅思；其他词表不显示入口，避免选了日语还看到写作页。
+  // 听力/阅读/写作目前只做了雅思；其他词表不显示入口，避免选了日语还看到写作页。
   const skillsEnabled = currentDeck?.id === 'ielts';
   const activeTab =
-    (tab === 'reading' || tab === 'writing') && !skillsEnabled ? 'vocab' : tab;
+    (tab === 'listening' || tab === 'reading' || tab === 'writing') && !skillsEnabled ? 'vocab' : tab;
 
   useEffect(() => {
-    if (!skillsEnabled && (tab === 'reading' || tab === 'writing')) setTab('vocab');
+    if (!skillsEnabled && (tab === 'listening' || tab === 'reading' || tab === 'writing')) {
+      setTab('vocab');
+    }
   }, [skillsEnabled, tab]);
 
   const refreshToday = useCallback(async () => {
@@ -588,7 +593,9 @@ export function LanguageRoom({ onNotice }: Props) {
                       ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
                       : activeTab === 'reading'
                         ? '雅思阅读：生成短文和单选题；没配 Key 时用内置短文。'
-                        : '雅思写作：按四个维度批改，需要 API Key。'}
+                        : activeTab === 'listening'
+                          ? '雅思听力：Section 1–4 仿真专项 + 官方真人样题外链。'
+                          : '雅思写作：按四个维度批改，需要 API Key。'}
             </p>
           </div>
           {activeTab === 'vocab' ? (
@@ -622,6 +629,7 @@ export function LanguageRoom({ onNotice }: Props) {
               ['review', '复盘'],
               ...(skillsEnabled
                 ? ([
+                    ['listening', '听力'],
                     ['reading', '阅读'],
                     ['writing', '写作'],
                   ] as Array<[string, string]>)
@@ -665,6 +673,8 @@ export function LanguageRoom({ onNotice }: Props) {
           />
         ) : activeTab === 'reading' ? (
           <ReadingPanel onNotice={onNotice} />
+        ) : activeTab === 'listening' ? (
+          <ListeningPanel onNotice={onNotice} />
         ) : activeTab === 'writing' ? (
           <WritingPanel onNotice={onNotice} />
         ) : (
@@ -721,7 +731,7 @@ export function LanguageRoom({ onNotice }: Props) {
                       onClick={() => setTab('input')}
                       disabled={busy || !today.material}
                     >
-                      {today.materialDone ? '再看' : '去读'}
+                      {today.materialDone ? '再看/听' : '去读/听'}
                     </button>
                   </div>
                   <div className={`lang-today-row${today.outputDone ? ' is-done' : ''}`}>
@@ -1131,7 +1141,7 @@ export function LanguageRoom({ onNotice }: Props) {
             </select>
           </label>
           <p className="muted lang-hint">
-            选词表会立即切换左边；每个词表各自记进度，切回来不会丢。阅读/写作目前只对雅思词表开放。
+            选词表会立即切换左边；每个词表各自记进度，切回来不会丢。听力/阅读/写作目前只对雅思词表开放。
           </p>
           {currentDeck && !currentDeck.builtin ? (
             <div className="lang-deck-manage">

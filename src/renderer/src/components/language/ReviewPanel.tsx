@@ -83,7 +83,9 @@ export function ReviewPanel({
             <div className="lang-review-stat">
               <small>输入</small>
               <b>{weekly.inputs}</b>
-              <span>段</span>
+              <span>
+                读 {weekly.readInputs} / 听 {weekly.listenInputs}
+              </span>
             </div>
             <div className="lang-review-stat">
               <small>输出</small>
