@@ -98,6 +98,11 @@ export function LanguageRoom({ onNotice }: Props) {
   const [tab, setTab] = useState<
     'vocab' | 'input' | 'output' | 'review' | 'listening' | 'ielts' | 'reading' | 'writing'
   >('vocab');
+  const [ieltsTarget, setIeltsTarget] = useState<{
+    book: number;
+    test: number;
+    number: number;
+  } | null>(null);
   const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
   const [today, setToday] = useState<LanguageToday | null>(null);
   const [queue, setQueue] = useState<LanguageCard[]>([]);
@@ -665,7 +670,13 @@ export function LanguageRoom({ onNotice }: Props) {
           />
         ) : activeTab === 'review' ? (
           skillsEnabled ? (
-            <IeltsReviewPanel onListening={() => setTab('ielts')} />
+            <IeltsReviewPanel
+              onListening={() => setTab('ielts')}
+              onOpenWrong={(book, test, number) => {
+                setIeltsTarget({ book, test, number });
+                setTab('ielts');
+              }}
+            />
           ) : (
             <ReviewPanel
               language={currentDeck?.language ?? 'en'}
@@ -681,7 +692,11 @@ export function LanguageRoom({ onNotice }: Props) {
         ) : activeTab === 'listening' ? (
           <ListeningPanel onNotice={onNotice} />
         ) : activeTab === 'ielts' ? (
-          <IeltsLibraryPanel onNotice={onNotice} />
+          <IeltsLibraryPanel
+            onNotice={onNotice}
+            target={ieltsTarget}
+            onTargetConsumed={() => setIeltsTarget(null)}
+          />
         ) : activeTab === 'writing' ? (
           <WritingPanel onNotice={onNotice} />
         ) : (

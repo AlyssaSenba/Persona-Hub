@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { IeltsAttempt } from '@shared/types';
+import type { IeltsAttempt, IeltsWrongQuestion } from '@shared/types';
 import { errorText } from './shared';
+import {
+  loadIeltsWrong,
+  markWrongReviewed,
+  removeWrong,
+  saveIeltsWrong,
+  updateWrong,
+  WRONG_REASONS,
+  type WrongReason,
+} from './ieltsWrong';
 
 const BAND_TABLE: Array<[number, string]> = [
   [39, '9.0'],
@@ -44,10 +53,13 @@ function formatTime(iso: string): string {
 /** 雅思听力复盘：最近模考、Band 趋势、S1–S4 分节正确率、最弱项。 */
 export function IeltsReviewPanel({
   onListening,
+  onOpenWrong,
 }: {
   onListening: () => void;
+  onOpenWrong?: (book: number, test: number, number: number) => void;
 }) {
   const [attempts, setAttempts] = useState<IeltsAttempt[]>([]);
+  const [wrongList, setWrongList] = useState<IeltsWrongQuestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -55,8 +67,12 @@ export function IeltsReviewPanel({
     setBusy(true);
     setError('');
     try {
-      const result = await window.lab.getIeltsAttempts();
+      const [result, wrongs] = await Promise.all([
+        window.lab.getIeltsAttempts(),
+        loadIeltsWrong(),
+      ]);
       setAttempts(result.attempts);
+      setWrongList(wrongs);
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -91,12 +107,35 @@ export function IeltsReviewPanel({
         weakest = index;
       }
     });
-    const allStrong =
-      sectionAverages.some((value) => value !== null) &&
-      sectionAverages.every((value) => value === null || value >= 9.5);
-    if (allStrong) weakest = -1;
+    const presentValues = sectionAverages.filter((value): value is number => value !== null);
+    const allEqual =
+      presentValues.length > 0 &&
+      presentValues.every((value) => Math.abs(value - presentValues[0]) < 0.05);
+    if (allEqual) weakest = -1;
     return { averageBand, bestBand, sectionAverages, weakest, gradedCount: graded.length };
   }, [attempts]);
+  const dueWrongs = useMemo(
+    () => wrongList.filter((item) => new Date(item.dueAt).getTime() <= Date.now()),
+    [wrongList],
+  );
+
+  function setWrongReason(key: string, reason: WrongReason): void {
+    const next = updateWrong(wrongList, key, { reason });
+    setWrongList(next);
+    void saveIeltsWrong(next).catch(() => undefined);
+  }
+
+  function markReviewed(key: string): void {
+    const next = markWrongReviewed(wrongList, key);
+    setWrongList(next);
+    void saveIeltsWrong(next).catch(() => undefined);
+  }
+
+  function removeQuestion(key: string): void {
+    const next = removeWrong(wrongList, key);
+    setWrongList(next);
+    void saveIeltsWrong(next).catch(() => undefined);
+  }
 
   return (
     <div className="lang-skill">
@@ -164,9 +203,76 @@ export function IeltsReviewPanel({
                 （平均 {stats.sectionAverages[stats.weakest]}/10）。建议先做一套完整听力，再单独精听这一节。
               </p>
             ) : stats.gradedCount ? (
-              <p className="muted">四项分节都在 9+/10，没有明显弱项；保持完整套题节奏，重点练拼写和同义替换。</p>
+              <p className="muted">四项分节平均相同，没有明显弱项；保持完整套题节奏，重点练拼写和同义替换。</p>
             ) : (
               <p className="muted">再做一套并交卷，就能看到分节正确率和最弱项。</p>
+            )}
+          </div>
+
+          <div className="ielts-review-wrong">
+            <div className="ielts-review-wrong-head">
+              <h4>听力错题本</h4>
+              <span className="muted">
+                {dueWrongs.length} 道到期 · 共 {wrongList.length} 道
+              </span>
+            </div>
+            {wrongList.length ? (
+              <ul>
+                {wrongList.slice(0, 12).map((item) => {
+                  const due = new Date(item.dueAt).getTime() <= Date.now();
+                  return (
+                    <li key={item.key}>
+                      <span className={due ? 'ielts-wrong-due' : 'muted'}>
+                        剑 {item.book} · Test {item.test} · Q{item.number} · S{item.section}
+                      </span>
+                      <span className="ielts-wrong-answer">
+                        你：{item.given || '空'} · 对：{item.expected}
+                      </span>
+                      <select
+                        value={item.reason}
+                        onChange={(event) =>
+                          setWrongReason(item.key, event.target.value as WrongReason)
+                        }
+                        aria-label={`Q${item.number} 错因`}
+                      >
+                        <option value="">错因</option>
+                        {WRONG_REASONS.map((value) => (
+                          <option key={value} value={value}>
+                            {value}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() =>
+                          onOpenWrong
+                            ? onOpenWrong(item.book, item.test, item.number)
+                            : onListening()
+                        }
+                      >
+                        重听
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() => markReviewed(item.key)}
+                      >
+                        听完
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost small"
+                        onClick={() => removeQuestion(item.key)}
+                      >
+                        移除
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="muted">还没有错题。做完一套听力交卷后，错题会自动进来。</p>
             )}
           </div>
 

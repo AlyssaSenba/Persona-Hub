@@ -43,6 +43,7 @@ import {
   type LanguageListeningAttempt,
   type IeltsAttempt,
   type IeltsCheckResult,
+  type IeltsWrongQuestion,
   type LanguageOutput,
   type LanguageQueueMode,
   type LanguageRating,
@@ -94,6 +95,7 @@ import { LanguageStore } from './language-store.ts';
 import { xlsxToTsv } from './xlsx.ts';
 import { checkListeningDrill, listListeningDrills } from './language-listening.ts';
 import { IeltsLibrary } from './ielts-library.ts';
+import { IeltsWrongStore } from './ielts-wrong.ts';
 import { gradeIeltsAnswers } from './ielts-answers.ts';
 import {
   builtinReading,
@@ -210,6 +212,7 @@ const languageStore = new LanguageStore(memoryStore, CONFIG_DIR, (summary) => {
 });
 const actionStore = new ActionStore(memoryStore);
 const ieltsLibrary = new IeltsLibrary(CONFIG_DIR);
+const ieltsWrong = new IeltsWrongStore(path.join(DATA_DIR, 'ielts-wrong.json'));
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
@@ -2494,6 +2497,20 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (method === 'GET' && p === '/api/ielts/attempts') {
     json(res, 200, { attempts: languageStore.listIeltsAttempts(20) });
+    return;
+  }
+  if (method === 'GET' && p === '/api/ielts/wrong') {
+    json(res, 200, { wrongs: ieltsWrong.list() });
+    return;
+  }
+  if (method === 'POST' && p === '/api/ielts/wrong') {
+    const input = (await readBody(req)) as { wrongs?: unknown };
+    if (!Array.isArray(input.wrongs)) {
+      json(res, 400, { error: 'wrongs 必须是数组。' });
+      return;
+    }
+    const wrongs = ieltsWrong.save(input.wrongs as IeltsWrongQuestion[]);
+    json(res, 200, { wrongs });
     return;
   }
   if (method === 'GET' && p === '/api/language/output/prompt') {

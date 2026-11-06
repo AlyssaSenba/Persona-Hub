@@ -1284,6 +1284,43 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
   const pageBad = await raw('GET', '/api/ielts/page?book=99&test=1&page=12', {}, '');
   assert.equal(pageBad.status, 400);
 
+  const wrongEmpty = await raw('GET', '/api/ielts/wrong', {}, '');
+  assert.equal(wrongEmpty.status, 200);
+  assert.equal((JSON.parse(wrongEmpty.text) as { wrongs: unknown[] }).wrongs.length, 0);
+  const wrongSaved = await raw(
+    'POST',
+    '/api/ielts/wrong',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({
+      wrongs: [
+        {
+          key: '15-1-1',
+          book: 15,
+          test: 1,
+          number: 1,
+          section: 1,
+          given: 'Jamieson',
+          expected: 'jamieson',
+          reason: '拼写',
+          stage: 0,
+          dueAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          lastSeenAt: new Date().toISOString(),
+        },
+      ],
+    }),
+  );
+  assert.equal(wrongSaved.status, 200);
+  const wrongLoaded = await raw('GET', '/api/ielts/wrong', {}, '');
+  assert.equal((JSON.parse(wrongLoaded.text) as { wrongs: unknown[] }).wrongs.length, 1);
+  const wrongCleared = await raw(
+    'POST',
+    '/api/ielts/wrong',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ wrongs: [] }),
+  );
+  assert.equal(wrongCleared.status, 200);
+
   const traversal = await raw('GET', '/api/ielts/audio/..%2F..%2FWindows%2Fwin.ini', {}, '');
   assert.equal(traversal.status, 404);
   const badRoot = await raw(
