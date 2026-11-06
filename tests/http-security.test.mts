@@ -1279,6 +1279,24 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
   );
   assert.equal((JSON.parse(caseSensitive.text) as { result: { score: number } }).result.score, 0);
 
+  const readingChecked = await raw(
+    'POST',
+    '/api/ielts/reading/check',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({
+      book: 15,
+      test: 1,
+      answers: { 1: 'OVAL', 5: 'FALSE', 23: 'D', 24: 'C' },
+    }),
+  );
+  assert.equal(readingChecked.status, 200);
+  const readingBody = JSON.parse(readingChecked.text) as {
+    result: { score: number; sectionScores: number[]; band: string };
+  };
+  assert.equal(readingBody.result.score, 4);
+  assert.deepEqual(readingBody.result.sectionScores, [2, 2, 0]);
+  assert.equal(readingBody.result.band, '2.5');
+
   const pageMissing = await raw('GET', '/api/ielts/page?book=15&test=1&page=12', {}, '');
   assert.equal(pageMissing.status, 404);
   const pageBad = await raw('GET', '/api/ielts/page?book=99&test=1&page=12', {}, '');

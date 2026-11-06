@@ -64,6 +64,7 @@ import type {
   LanguageWritingPrompt,
   IeltsAttempt,
   IeltsCheckResult,
+  IeltsReadingCheckResult,
   IeltsWrongQuestion,
   IeltsLibrarySnapshot,
   LearningConsolidateResult,
@@ -518,6 +519,15 @@ export function createWebLab(): LabApi {
       answers: Record<string, string>;
     }) =>
       request<{ result: IeltsCheckResult; attempt: IeltsAttempt }>('/api/ielts/check', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    checkIeltsReading: (input: {
+      book: number;
+      test: number;
+      answers: Record<string, string>;
+    }) =>
+      request<{ result: IeltsReadingCheckResult }>('/api/ielts/reading/check', {
         method: 'POST',
         body: JSON.stringify(input),
       }),

@@ -5,6 +5,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { IeltsLibrary } from '../server/ielts-library.ts';
 import { gradeIeltsAnswers, hasIeltsAnswerKey } from '../server/ielts-answers.ts';
+import {
+  gradeIeltsReading,
+  hasIeltsReadingAnswerKey,
+} from '../server/ielts-reading-answers.ts';
 
 function touch(file: string, content = 'x'): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -132,4 +136,77 @@ test('雅思判分：填空题区分大小写、选择题不区分、29&30 多�
   assert.equal(duplicated.score, 38);
   assert.equal(duplicated.items[28].correct, false);
   assert.equal(duplicated.items[29].correct, false);
+});
+
+test('雅思阅读判分：大小写不敏感、T/F/NG 缩写、23&24 可换序', () => {
+  for (const book of [15, 16, 17, 18, 19, 20]) {
+    for (const test of [1, 2, 3, 4]) {
+      assert.equal(hasIeltsReadingAnswerKey(book, test), true, `${book}-${test} 缺阅读答案键`);
+      assert.equal(gradeIeltsReading(book, test, {}).items.length, 40);
+    }
+  }
+
+  const answers: Record<string, string> = {
+    1: 'oval',
+    2: 'husk',
+    3: 'seed',
+    4: 'mace',
+    5: 'false',
+    6: 'not given',
+    7: 'true',
+    8: 'arabs',
+    9: 'plague',
+    10: 'lime',
+    11: 'run',
+    12: 'mauritius',
+    13: 'tsunami',
+    14: 'c',
+    15: 'b',
+    16: 'e',
+    17: 'g',
+    18: 'd',
+    19: 'human error',
+    20: 'car sharing',
+    21: 'ownership',
+    22: 'mileage',
+    23: 'c',
+    24: 'd',
+    25: 'a',
+    26: 'e',
+    27: 'a',
+    28: 'c',
+    29: 'c',
+    30: 'd',
+    31: 'a',
+    32: 'b',
+    33: 'e',
+    34: 'a',
+    35: 'd',
+    36: 'e',
+    37: 'b',
+    38: 'unique expeditions',
+    39: 'uncontacted',
+    40: 'land surface',
+  };
+  const full = gradeIeltsReading(15, 1, answers);
+  assert.equal(full.score, 40);
+  assert.equal(full.band, '9.0');
+  assert.deepEqual(full.sectionScores, [13, 13, 14]);
+
+  const insensitive = gradeIeltsReading(15, 1, {
+    ...answers,
+    1: 'OVAL',
+    6: 'NG',
+    7: 'T',
+    20: 'car-sharing',
+  });
+  assert.equal(insensitive.score, 40);
+
+  const swapped = gradeIeltsReading(15, 1, { ...answers, 23: 'D', 24: 'C' });
+  assert.equal(swapped.score, 40);
+
+  const duplicated = gradeIeltsReading(15, 1, { ...answers, 23: 'C', 24: 'C' });
+  assert.equal(duplicated.score, 38);
+  assert.equal(duplicated.items[22].correct, false);
+  assert.equal(duplicated.items[23].correct, false);
 });

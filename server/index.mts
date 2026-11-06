@@ -43,6 +43,7 @@ import {
   type LanguageListeningAttempt,
   type IeltsAttempt,
   type IeltsCheckResult,
+  type IeltsReadingCheckResult,
   type IeltsWrongQuestion,
   type LanguageOutput,
   type LanguageQueueMode,
@@ -97,6 +98,7 @@ import { checkListeningDrill, listListeningDrills } from './language-listening.t
 import { IeltsLibrary } from './ielts-library.ts';
 import { IeltsWrongStore } from './ielts-wrong.ts';
 import { gradeIeltsAnswers } from './ielts-answers.ts';
+import { gradeIeltsReading } from './ielts-reading-answers.ts';
 import {
   builtinReading,
   checkReading,
@@ -2448,6 +2450,30 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       };
       languageStore.saveIeltsAttempt(attempt);
       json(res, 200, { result, attempt });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/ielts/reading/check') {
+    const input = (await readBody(req)) as {
+      book?: unknown;
+      test?: unknown;
+      answers?: unknown;
+    };
+    const book = Number(input.book);
+    const test = Number(input.test);
+    if (![15, 16, 17, 18, 19, 20].includes(book) || ![1, 2, 3, 4].includes(test)) {
+      json(res, 400, { error: '册号或 Test 号不对。' });
+      return;
+    }
+    const answers =
+      input.answers && typeof input.answers === 'object' && !Array.isArray(input.answers)
+        ? (input.answers as Record<string, unknown>)
+        : {};
+    try {
+      const result: IeltsReadingCheckResult = gradeIeltsReading(book, test, answers);
+      json(res, 200, { result });
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
