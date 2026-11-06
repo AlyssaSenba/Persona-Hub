@@ -6,6 +6,7 @@ import type {
   LanguageListeningKind,
 } from '@shared/types';
 import { errorText, speakSequence, stopSpeaking, type LanguagePanelProps } from './shared';
+import { ExternalLink } from './ExternalLink';
 
 const KIND_LABEL: Record<LanguageListeningKind, string> = {
   form: '表单填空',
@@ -154,30 +155,24 @@ export function ListeningPanel({ onNotice }: LanguagePanelProps) {
           </p>
         </div>
         <div className="lang-listen-link-row">
-          <a
+          <ExternalLink
             className="lang-listen-link"
             href="https://ielts.org/take-a-test/preparation-resources/sample-test-questions/academic-test"
-            target="_blank"
-            rel="noreferrer"
           >
             IELTS 官方样题
-          </a>
-          <a
+          </ExternalLink>
+          <ExternalLink
             className="lang-listen-link"
             href="https://takeielts.britishcouncil.org/take-ielts/prepare/free-ielts-english-practice-tests/listening"
-            target="_blank"
-            rel="noreferrer"
           >
             British Council
-          </a>
-          <a
+          </ExternalLink>
+          <ExternalLink
             className="lang-listen-link"
             href="https://ielts.idp.com/prepare/free-practice-tests"
-            target="_blank"
-            rel="noreferrer"
           >
             IDP
-          </a>
+          </ExternalLink>
         </div>
       </div>
 

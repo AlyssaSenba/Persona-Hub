@@ -8,6 +8,30 @@ export function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
+/** Tauri 主窗口里 target=_blank 不一定能拉起系统浏览器，统一走自定义命令。 */
+export function isTauriRuntime(): boolean {
+  return Boolean(
+    (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__,
+  );
+}
+
+export function openExternal(url: string): void {
+  const internals = (
+    window as unknown as {
+      __TAURI_INTERNALS__?: {
+        invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+      };
+    }
+  ).__TAURI_INTERNALS__;
+  if (internals) {
+    void internals
+      .invoke('open_external', { url })
+      .catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 /** 去掉对话里的“A:”“B：”，TTS 不读角色名。 */
 export function stripSpeaker(line: string): string {
   return line.replace(/^[A-Za-zＡ-Ｚａ-ｚ][:：]\s*/, '').trim();

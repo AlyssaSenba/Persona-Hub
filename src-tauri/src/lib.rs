@@ -688,6 +688,46 @@ fn watch_sidecar(app: tauri::AppHandle, data_dir: PathBuf) {
 }
 
 #[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    let url = url.trim().to_string();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("只允许打开 http/https 地址。".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // rundll32 不经过 cmd，URL 里的 #page=... 不会被当成命令分隔符。
+        Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url.as_str()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(&url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn show_main(app: tauri::AppHandle) {
     hide_bubble_window(&app);
     if let Some(window) = app.get_webview_window("main") {
@@ -775,6 +815,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             show_main,
             api_base,
+            open_external,
             show_bubble,
             show_focus_bubble,
             hide_focus_bubble,

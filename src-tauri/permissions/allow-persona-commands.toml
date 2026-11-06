@@ -4,6 +4,7 @@ description = "Allow the pet and bubble windows to use the Persona Hub app comma
 commands.allow = [
   "show_main",
   "api_base",
+  "open_external",
   "resize_bubble",
   "hide_bubble",
   "bubble_state",
