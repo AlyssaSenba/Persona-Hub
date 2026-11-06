@@ -927,6 +927,7 @@ export interface IeltsTestInfo {
   writingPages: number[];
   readingAnswerPages: number[];
   hasAnswerKey: boolean;
+  hasReadingAnswerKey: boolean;
   sections: IeltsSectionInfo[];
 }
 
@@ -967,6 +968,17 @@ export interface IeltsCheckResult {
   test: number;
   score: number;
   total: number;
+  sectionScores: number[];
+  band: string;
+  items: IeltsResultItem[];
+}
+
+export interface IeltsReadingCheckResult {
+  book: number;
+  test: number;
+  score: number;
+  total: number;
+  /** Passage 1 / 2 / 3 各对几题（13/13/14）。 */
   sectionScores: number[];
   band: string;
   items: IeltsResultItem[];
@@ -1436,6 +1448,11 @@ export interface LabApi {
     test: number;
     answers: Record<string, string>;
   }): Promise<{ result: IeltsCheckResult; attempt: IeltsAttempt }>;
+  checkIeltsReading(input: {
+    book: number;
+    test: number;
+    answers: Record<string, string>;
+  }): Promise<{ result: IeltsReadingCheckResult }>;
   getIeltsAttempts(): Promise<{ attempts: IeltsAttempt[] }>;
   getIeltsWrong(): Promise<{ wrongs: IeltsWrongQuestion[] }>;
   saveIeltsWrong(wrongs: IeltsWrongQuestion[]): Promise<{ wrongs: IeltsWrongQuestion[] }>;

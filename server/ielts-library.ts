@@ -8,6 +8,7 @@ import type {
 } from '../src/shared/types.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { hasIeltsAnswerKey } from './ielts-answers.ts';
+import { hasIeltsReadingAnswerKey } from './ielts-reading-answers.ts';
 
 /**
  * 本地剑桥雅思真题库：只索引用户机器上的 mp3/pdf，不复制、不上传。
@@ -56,7 +57,7 @@ const READING_ANSWER_PAGES: Record<number, Record<number, number[]>> = {
   17: { 1: [120], 2: [122], 3: [124], 4: [126] },
   18: { 1: [122], 2: [124], 3: [126], 4: [128] },
   19: { 1: [123], 2: [125], 3: [127], 4: [129] },
-  20: { 1: [21], 2: [24], 3: [22], 4: [22] },
+  20: { 1: [21, 22], 2: [24], 3: [22], 4: [21, 22] },
 };
 
 interface PdfEntry {
@@ -250,6 +251,7 @@ function scanRoot(root: string): ScanResult {
         writingPages: WRITING_PAGES[book]?.[test] ?? [],
         readingAnswerPages: READING_ANSWER_PAGES[book]?.[test] ?? [],
         hasAnswerKey: hasIeltsAnswerKey(book, test),
+        hasReadingAnswerKey: hasIeltsReadingAnswerKey(book, test),
         sections: item.sections.sort((a, b) => a.section - b.section),
       });
     }

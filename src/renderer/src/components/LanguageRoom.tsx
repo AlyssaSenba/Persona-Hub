@@ -611,7 +611,7 @@ export function LanguageRoom({ onNotice }: Props) {
                     : activeTab === 'review'
                       ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
                       : activeTab === 'reading'
-                        ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；答案页自评。'
+                        ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
                         : activeTab === 'listening'
                           ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
                           : activeTab === 'ielts'

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { IeltsLibrarySnapshot, IeltsTestInfo } from '@shared/types';
+import type {
+  IeltsLibrarySnapshot,
+  IeltsReadingCheckResult,
+  IeltsTestInfo,
+} from '@shared/types';
 import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
 
@@ -47,6 +51,7 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
   const [remaining, setRemaining] = useState(60 * 60);
   const [running, setRunning] = useState(false);
   const [showAnswers, setShowAnswers] = useState(false);
+  const [result, setResult] = useState<IeltsReadingCheckResult | null>(null);
   const [selfScore, setSelfScore] = useState('');
   const [pagesError, setPagesError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -99,8 +104,15 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
     ? `/api/ielts/pdf/${encodeURIComponent(currentTest.pdfId)}`
     : '';
   const absolutePdfUrl = pdfUrl ? new URL(pdfUrl, window.location.origin).href : '';
-  const score = Number(selfScore);
-  const validScore = selfScore.trim() !== '' && Number.isInteger(score) && score >= 0 && score <= 40;
+  const resultByNumber = useMemo(() => {
+    const map = new Map<number, IeltsReadingCheckResult['items'][number]>();
+    for (const item of result?.items ?? []) map.set(item.number, item);
+    return map;
+  }, [result]);
+  const score = result?.score ?? Number(selfScore);
+  const validScore = result
+    ? true
+    : selfScore.trim() !== '' && Number.isInteger(score) && score >= 0 && score <= 40;
 
   function openTest(test: IeltsTestInfo): void {
     setActiveTest(test);
@@ -108,6 +120,7 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
     setRemaining(60 * 60);
     setRunning(false);
     setShowAnswers(false);
+    setResult(null);
     setSelfScore('');
     setPagesError(false);
   }
@@ -116,6 +129,7 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
     setActiveTest(null);
     setRunning(false);
     setShowAnswers(false);
+    setResult(null);
   }
 
   function updateAnswer(number: number, value: string): void {
@@ -127,7 +141,32 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
     setRemaining(60 * 60);
     setRunning(false);
     setShowAnswers(false);
+    setResult(null);
     setSelfScore('');
+  }
+
+  async function submit(): Promise<void> {
+    if (!currentTest || book === null || !currentTest.hasReadingAnswerKey) return;
+    setBusy(true);
+    setError('');
+    try {
+      const payload: Record<string, string> = {};
+      for (let number = 1; number <= 40; number += 1) {
+        payload[String(number)] = answers[number] ?? '';
+      }
+      const response = await window.lab.checkIeltsReading({
+        book,
+        test: currentTest.test,
+        answers: payload,
+      });
+      setResult(response.result);
+      setRunning(false);
+      onNotice(`阅读判分：${response.result.score}/40，Band ${response.result.band}。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -136,7 +175,7 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
         <div>
           <h3>雅思阅读（本地真题）</h3>
           <p className="muted">
-            剑 15–20 的 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷后显示答案页、自评分数和 Band。不加载听力/写作页。
+            剑 15–20 的 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分（填空不区分大小写），答案页仍可对照。不加载听力/写作页。
           </p>
         </div>
         <div className="lang-skill-actions">
@@ -288,16 +327,19 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
                     <div className="ielts-cbt-grid">
                       {Array.from({ length: group.to - group.from + 1 }, (_, index) => {
                         const number = group.from + index;
+                        const item = resultByNumber.get(number);
+                        const state = item ? (item.correct ? ' is-correct' : ' is-wrong') : '';
                         return (
-                          <label className="ielts-cbt-row" key={number}>
+                          <label className={`ielts-cbt-row${state}`} key={number}>
                             <span className="ielts-cbt-number">{number}</span>
                             <input
                               value={answers[number] ?? ''}
                               onChange={(event) => updateAnswer(number, event.target.value)}
-                              disabled={showAnswers}
+                              disabled={showAnswers || Boolean(result)}
                               spellCheck={false}
                               autoComplete="off"
                             />
+                            {item && !item.correct ? <small>答案：{item.expected}</small> : null}
                           </label>
                         );
                       })}
@@ -306,7 +348,35 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
                 ))}
               </div>
 
-              {showAnswers ? (
+              {result ? (
+                <div className="ielts-result">
+                  <div className="ielts-result-top">
+                    <b>
+                      {result.score}/{result.total}
+                    </b>
+                    <span>Band {result.band}</span>
+                  </div>
+                  <div className="ielts-section-scores">
+                    <span>
+                      Passage 1 <b>{result.sectionScores[0] ?? 0}</b>/13
+                    </span>
+                    <span>
+                      Passage 2 <b>{result.sectionScores[1] ?? 0}</b>/13
+                    </span>
+                    <span>
+                      Passage 3 <b>{result.sectionScores[2] ?? 0}</b>/14
+                    </span>
+                  </div>
+                  <div className="lang-skill-actions">
+                    <button type="button" className="ghost small" onClick={() => setShowAnswers(true)}>
+                      看答案页
+                    </button>
+                    <button type="button" className="primary small" onClick={reset}>
+                      再做一次
+                    </button>
+                  </div>
+                </div>
+              ) : showAnswers ? (
                 <div className="ielts-reading-answers">
                   <div className="ielts-answer-head">
                     <b>自评</b>
@@ -340,18 +410,33 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
                 </div>
               ) : (
                 <div className="lang-skill-footer">
-                  <span className="muted">做完点“对答案”显示答案页；阅读先做自评，自动判分下一步接答案键。</span>
-                  <button
-                    type="button"
-                    className="primary small"
-                    onClick={() => {
-                      setRunning(false);
-                      setShowAnswers(true);
-                      onNotice('已显示阅读答案页，请对照自评。');
-                    }}
-                  >
-                    对答案
-                  </button>
+                  <span className="muted">
+                    {currentTest.hasReadingAnswerKey
+                      ? '交卷自动判分；也可以先看答案页。'
+                      : '这套阅读答案键还没录入；先看答案页自评。'}
+                  </span>
+                  <div className="lang-skill-actions">
+                    {currentTest.hasReadingAnswerKey ? (
+                      <button
+                        type="button"
+                        className="primary small"
+                        onClick={() => void submit()}
+                        disabled={busy}
+                      >
+                        {busy ? '判分中…' : '交卷判分'}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ghost small"
+                      onClick={() => {
+                        setRunning(false);
+                        setShowAnswers(true);
+                      }}
+                    >
+                      看答案页
+                    </button>
+                  </div>
                 </div>
               )}
             </aside>
