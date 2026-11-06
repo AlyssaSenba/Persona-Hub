@@ -923,6 +923,9 @@ export interface IeltsTestInfo {
   pdfName: string;
   pdfSize: number;
   pages: number[];
+  readingPages: number[];
+  writingPages: number[];
+  readingAnswerPages: number[];
   hasAnswerKey: boolean;
   sections: IeltsSectionInfo[];
 }

@@ -41,6 +41,9 @@ test('本地真题库：按剑 N/Test N/Section N 推断，缺册不伪造，路
     assert.deepEqual(snapshot.missingBooks, [21, 22]);
     assert.equal(snapshot.books[0].tests[0].pdfName, '【15】剑桥雅思真题15.pdf');
     assert.equal(snapshot.books[0].tests[0].sections.length, 2);
+    assert.equal(snapshot.books[0].tests[0].readingPages.length, 12);
+    assert.deepEqual(snapshot.books[0].tests[0].writingPages, [30, 31]);
+    assert.deepEqual(snapshot.books[0].tests[0].readingAnswerPages, [122]);
     assert.equal(snapshot.books[1].tests[0].sections[0].fileName, 'Test 1 Part 1.mp3');
     assert.equal(snapshot.books[2].tests[0].sections[0].fileName, 'C17-T1-P1.mp3');
     assert.equal(snapshot.books[3].tests[0].test, 2);
