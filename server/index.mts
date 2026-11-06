@@ -2274,6 +2274,58 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, { outputs: languageStore.listOutputs(language, limit) });
     return;
   }
+  if (method === 'POST' && p === '/api/language/errors') {
+    const input = (await readBody(req)) as {
+      original?: unknown;
+      suggestion?: unknown;
+      reason?: unknown;
+    };
+    try {
+      const result = languageStore.addError({
+        original: String(input.original ?? ''),
+        suggestion: String(input.suggestion ?? ''),
+        reason: input.reason === undefined ? '' : String(input.reason),
+      });
+      json(res, 200, result);
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/errors') {
+    json(res, 200, { errors: languageStore.errors() });
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/weekly') {
+    const language: LanguageId =
+      url.searchParams.get('language') === 'ja'
+        ? 'ja'
+        : url.searchParams.get('language') === 'en'
+          ? 'en'
+          : languageStore.settings().language;
+    json(res, 200, languageStore.weekly(language));
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/weekly/archive') {
+    const settings = languageStore.settings();
+    const summary = languageStore.weekly(settings.language);
+    const languageName = settings.language === 'ja' ? '日语' : '英语';
+    try {
+      languageMemoryClient.ingest({
+        id: `language.weekly:${randomUUID()}`,
+        kind: 'language.weekly',
+        occurredAt: new Date().toISOString(),
+        payload: { ...summary, languageName },
+      });
+      json(res, 200, {
+        saved: true,
+        message: `本周${languageName}复盘已写入记忆候选；到设置 → 记忆里批准后才会被检索。`,
+      });
+    } catch (error) {
+      json(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
 
   if (method === 'POST' && p === '/api/language/reading/generate') {
     const input = (await readBody(req)) as { level?: unknown };

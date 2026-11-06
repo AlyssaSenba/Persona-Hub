@@ -889,6 +889,30 @@ export interface LanguageToday {
   serverNow: string;
 }
 
+/** 错误本里的一条：output = 输出批改里收下的错句；weak = 忘记过/重学中的词。 */
+export interface LanguageErrorItem {
+  kind: 'output' | 'weak';
+  card: LanguageCard;
+}
+
+/** 最近 7 天（含今天）的复盘数据，不持久化，按需计算。 */
+export interface LanguageWeekly {
+  language: LanguageId;
+  /** YYYY-MM-DD */
+  weekStart: string;
+  weekEnd: string;
+  reviewed: number;
+  newWords: number;
+  /** 0–1 */
+  accuracy: number;
+  inputs: number;
+  outputs: number;
+  fixes: number;
+  weakCount: number;
+  topErrors: Array<{ label: string; count: number }>;
+  serverNow: string;
+}
+
 export type TaskStatus = 'open' | 'done' | 'cancelled';
 export type TaskPriority = 0 | 1 | 2 | 3;
 
@@ -1243,6 +1267,14 @@ export interface LabApi {
     language?: LanguageId,
     limit?: number,
   ): Promise<{ outputs: LanguageOutput[] }>;
+  addLanguageError(input: {
+    original: string;
+    suggestion: string;
+    reason?: string;
+  }): Promise<{ card: LanguageCard; existed: boolean }>;
+  getLanguageErrors(): Promise<{ errors: LanguageErrorItem[] }>;
+  getLanguageWeekly(language?: LanguageId): Promise<LanguageWeekly>;
+  archiveLanguageWeekly(): Promise<{ saved: boolean; message: string }>;
   getSchedule(): Promise<ScheduleSnapshot>;
   createTask(input: TaskCreateInput): Promise<ScheduleSnapshot>;
   updateTask(input: TaskUpdateInput): Promise<ScheduleSnapshot>;

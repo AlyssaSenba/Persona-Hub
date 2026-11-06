@@ -30,6 +30,7 @@ import type {
   LabApi,
   LanguageAddInput,
   LanguageCardsResponse,
+  LanguageCard,
   LanguageDeck,
   LanguageDeckCreateInput,
   LanguageDeckId,
@@ -39,6 +40,7 @@ import type {
   LanguageImportPreview,
   LanguageImportResult,
   LanguageGroupsResponse,
+  LanguageErrorItem,
   LanguageMaterial,
   LanguageOutput,
   LanguageOutputPrompt,
@@ -52,6 +54,7 @@ import type {
   LanguageSnapshot,
   LanguageToday,
   LanguageUnderstanding,
+  LanguageWeekly,
   LanguageWritingFeedback,
   LanguageWritingFeedbackInput,
   LanguageWritingPrompt,
@@ -488,6 +491,26 @@ export function createWebLab(): LabApi {
       request<{ outputs: LanguageOutput[] }>(
         `/api/language/outputs?${language ? `language=${language}&` : ''}limit=${limit}`,
       ),
+    addLanguageError: (input: {
+      original: string;
+      suggestion: string;
+      reason?: string;
+    }) =>
+      request<{ card: LanguageCard; existed: boolean }>('/api/language/errors', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getLanguageErrors: () =>
+      request<{ errors: LanguageErrorItem[] }>('/api/language/errors'),
+    getLanguageWeekly: (language?: LanguageId) =>
+      request<LanguageWeekly>(
+        `/api/language/weekly${language ? `?language=${language}` : ''}`,
+      ),
+    archiveLanguageWeekly: () =>
+      request<{ saved: boolean; message: string }>('/api/language/weekly/archive', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
     getSchedule: () => request<ScheduleSnapshot>('/api/schedule'),
     createTask: (input: TaskCreateInput) =>
       request<ScheduleSnapshot>('/api/schedule/create', {
