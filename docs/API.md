@@ -663,10 +663,10 @@ interface NoteSnapshot {
 - `POST /api/language/import`：`{ words?: LanguageAddInput[], text?: string, deck? }`；`text` 与 `words` 二选一（`words` 用于前端勾选部分行后提交）；`deck` 默认当前词表；最多 2000 条，重复/缺字段跳过；返回 `{ added, skipped, snapshot }`。`text` 会先走同样的解析/去重规则，只导入 `ok` 行。
 - `GET /api/language/cards?query=` → `{ cards, serverNow }`：只返回**当前词表**的卡（空查询返回全部），按单词/释义/假名/罗马音过滤，用于词库列表。
 - `POST /api/language/delete`：`{ id }`；只删词卡，保留 `language_reviews`（全局统计历史不清零）；返回最新 `LanguageSnapshot`。
-- `POST /api/language/reading/generate`：`{ level?: A2|B1|B2 }` → `{ exercise }`（`title/passage/questions[{prompt,options,answer,explanation}]/source`）。有 Key 且非演示模式时调用模型（JSON 模式）；否则回退 3 篇内置短文（`source=builtin`）。题目存 `language_practice(kind='reading')`，最近 30 篇。
-- `POST /api/language/reading/check`：`{ id, answers: Array<number|null> }` → `{ exercise, score, total, items[{prompt,options,answer,chosen,correct,explanation}] }`；题不存在 404。
-- `GET /api/language/writing/prompt?topic=` → `{ prompt: { id,title,prompt,tips,minWords } }`；6 个本地雅思 Task 2 题目，不调模型。
-- `POST /api/language/writing/feedback`：`{ text, prompt? }` → `{ feedback }`；body 至少 40 字；需要 API Key 且非演示模式（否则 400 明确提示），调用模型返回四维 1–9 分、strengths、fixes、rewritten，存 `language_practice(kind='writing')`（最近 30 篇）。
+- `POST /api/language/reading/generate`：`{ level?: A2|B1|B2 }` → `{ exercise }`（`title/passage/questions[{prompt,options,answer,explanation}]/source`）。**只有当前词表是 `ielts` 时才开放，否则 400**；有 Key 且非演示模式时调用模型（JSON 模式），否则回退 3 篇内置短文（`source=builtin`）。题目存 `language_practice(kind='reading')`，最近 30 篇。
+- `POST /api/language/reading/check`：`{ id, answers: Array<number|null> }` → `{ exercise, score, total, items[{prompt,options,answer,chosen,correct,explanation}] }`；题不存在 404。判分只按服务端保存的题，切词表后仍可回看已生成的题。
+- `GET /api/language/writing/prompt?topic=` → `{ prompt: { id,title,prompt,tips,minWords } }`；6 个本地雅思 Task 2 题目，不调模型；**只有 `deck=ielts` 时开放**，否则 400。
+- `POST /api/language/writing/feedback`：`{ text, prompt? }` → `{ feedback }`；body 至少 40 字；**只有 `deck=ielts` 时开放**；需要 API Key 且非演示模式（否则 400 明确提示），调用模型返回四维 1–9 分、strengths、fixes、rewritten，存 `language_practice(kind='writing')`（最近 30 篇）。
 - `GET /api/language/writings?limit=` → `{ writings }`：最近批改（默认 5，最多 20）。
 - 数据：`language_cards` / `language_reviews` / `language_decks` / `language_practice` / `language_meta` 在 `memory.sqlite`；`language_cards.deck` 标明词表、`language_cards.language` 是 en/ja、`kana/romaji` 存日语读音，唯一索引是 `(language, deck, lower(lemma))`；设置 `config/language.json`；雅思词表 `server/decks/ielts.json`（MIT，11 分类）和音标 `server/decks/ielts-phonetics.json`（MIT ipa-dict，见 `THIRD_PARTY_NOTICES.md`）；日语 `server/decks/ja-n5.ts`。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“英语（雅思）：今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）；日语写“日语（日语 N5）”。提示词只加一行今日进度（`languageStore.summaryLines()`）+ 可选聊天纠错规则（`chatCorrectionLines()`）；导出 JSON 的 `language` 含设置、自定义词表和全部词卡。
 
