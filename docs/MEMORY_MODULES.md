@@ -108,7 +108,7 @@ interface MemoryContextPack {
 | 专注 | session、计时、打断 | “喜欢 50 分钟块；下午更容易分心” | room |
 | 日程 | 任务、截止、重复 | “难任务放上午；周五容易拖” | room |
 | 日历 | 事件、分类、提醒、重复 | “完成/重要/纪念日事件”摘要 | room |
-| 外语 | 单词卡、FSRS、复习 | “听力弱；晚上正确率高；易混词” | room |
+| 外语 | 单词卡、FSRS、复习、阅读/写作记录 | 现在只做每日汇总（复习 N/新学 M/连续 Z）；“听力弱/易混词”待做 | room |
 | 咨询 | 原文、情绪日志、安全计划 | “触发点/应对/边界”摘要 | private |
 | 技能 | 计划、练习、里程碑 | “先看例子再练；每周 3 次” | room |
 | 游戏 | 局面、角色状态 | “游戏内设定/角色关系” | game |
@@ -147,9 +147,9 @@ interface MemoryContextPack {
 
 ## 11. 当前 M1 范围
 
-- 已做：namespace 字段、M0 迁移、`memory_events` outbox、worker、manifest、`MemoryClient`、demo 模块、`contextPack`、设置页“验证模块接入”；专注/日程/日历三个真实模块（`focus.completed`/`task.completed`/`calendar.event.*` + `contextPack.moduleState`）。
-- 已验证：demo 事件 → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；global/core、global/profile、rooms/focus、private/counseling 不串房；M0 SQLite 自动补 7 列；安装版已重装且已有卡片保留；专注/任务/日历完成或重要 → candidate；calendar contextPack 可见、chat 不可见。
-- 未做：外语/咨询/技能/游戏模块、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺；日程导入/条件任务仍待做。日历拖拽/单次例外/CSV 已做（2026-11-05）。
+- 已做：namespace 字段、M0 迁移、`memory_events` outbox、worker、manifest、`MemoryClient`、demo 模块、`contextPack`、设置页“验证模块接入”；专注/日程/日历/外语四个真实模块（`focus.completed`/`task.completed`/`calendar.event.*`/`language.reviewed` + `contextPack.moduleState`）。外语只写每日汇总候选卡，不写单词/释义。
+- 已验证：demo 事件 → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；global/core、global/profile、rooms/focus、private/counseling 不串房；M0 SQLite 自动补 7 列；安装版已重装且已有卡片保留；专注/任务/日历完成或重要 → candidate；calendar contextPack 可见、chat 不可见；外语复习 → `rooms/language` 同日同词表只更新一张汇总卡（英语/日语前缀不同）。
+- 未做：咨询/技能/游戏模块、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺；日程导入/条件任务仍待做。外语汇总卡仍是 candidate，需要在设置 → 记忆里批准。
 
 ## 12. 接下来（按优先级）
 

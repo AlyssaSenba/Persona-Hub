@@ -799,3 +799,38 @@
 - 决定：新增 `server/modules/language.ts`（module `language`、room `rooms/language`、event `language.reviewed`）；`LanguageStore` 构造时接收 `onReviewed` 回调，每次复习后把 `{deck, deckName, day, reviewed, newWords, streak}` 交给 `MemoryClient.ingest`。`memory-worker` 处理事件时，用 `lang-<YYYYMMDD>-<deck hash>` tag 找同词表同日的汇总卡：存在就 `updateCard(edit)` 更新文本，不存在才 `addCard(candidate)`。文本只写“英语（XX）：今天复习了 N 个词、新学 M 个，连续 Z 天”，不写具体单词/释义。
 - 理由：记忆层应该记住“学习习惯/进度”，而不是把词表灌进记忆；单词本身已经在 `language_cards`，写进记忆只会重复且泄露释义。每天一张卡能回答“最近在背什么、坚持了多久”，又不会因为每次复习刷屏。
 - 后果：每次复习都会入队一个事件（worker 2 秒 tick，更新同一张卡）；记忆总开关关闭时 `MemoryClient.ingest` 直接 no-op；汇总卡是 `candidate`，要在设置 → 记忆里批准才会变成 active；删除该卡后当天再复习会新建一张；自定义词表的显示名来自 `decks()`，改名（未实现）不会回填旧卡。`npm test` 118 条（+1 记忆汇总更新用例）。
+
+## D102 日语入口并入“外语”房间：加词表 + 显示切换，不拆独立房间
+
+- 状态：accepted（2026-11-06）
+- 决定：`LanguageId` 扩为 `'en' | 'ja'`；`language_cards` 加 `kana/romaji`，`language_decks` 加 `language`；内置 `ja-n5`（60 个 N5 常见词，手写汉字/假名/罗马音/中文释义）。左侧和顶栏从“英语”改为“外语”，房间内用词表下拉切换英语/日语；日语卡正面可切汉字/假名/罗马音，设置存 `jaDisplay`。导入按目标词表语言解析列：英语“单词,释义,音标,例句”，日语“单词,释义,假名,罗马音,例句”。
+- 理由：PRD 写的是“每个语种独立入口”，但当前只有一个 `LanguageRoom`，拆两个入口会复制队列/统计/导入/设置全部 UI；先让日语作为一套词表跑通同一套 FSRS 和导入，成本最低，也不会破坏已有英语进度。`kana/romaji` 放词卡而不是另建表，保持“一词一卡”；日语的 `language` 由词表决定，不信任设置里的旧字段。
+- 后果：日语只是 60 词小样，不是完整 JLPT N5；日语和英语共用组号/FSRS/每日上限，切词表才隔离；自定义词表支持 `language=ja`，但 UI 的新建入口只提供英语/日语两种；`settings.language` 每次由 `deckLanguage()` 覆盖，旧配置里的 `en` 不会把日语词表带错；日语的 `phonetic` 仍为空，读音显示在 `kana/romaji`。`npm test` 126 条（含日语字段/显示切换）。
+
+## D103 `.xlsx` 直接解析：自研最小 zip+XML 读取器，只读第一个工作表
+
+- 状态：accepted（2026-11-06）
+- 决定：新增 `server/xlsx.ts`，用 `node:zlib.inflateRawSync` 解析 .xlsx 的 zip 中央目录，读 `sharedStrings.xml` 和第一个工作表 XML，转成制表符文本后复用现有导入预览；`POST /api/language/import/preview` 接受 `file: { name, base64 }`，前端用 `FileReader` 转 base64。只支持 `.xlsx`（`.xls` 明确提示另存），只读第一个工作表，最多 2000 行；单文件解压 12MB、总量 48MB 上限；不处理公式、日期格式、合并单元格。
+- 理由：用户明确要求 `.xlsx` 直接导入；为一个词表导入引入 SheetJS 等依赖不值得（体积、供应链、许可证）。Excel/WPS/Numbers 导出的 .xlsx 都是标准 zip+XML，最小读取器足够覆盖“单词/释义/音标/例句”这种简单表格；解析后仍走同一套预览/勾选/去重，不新增写库路径。
+- 后果：多工作表文件只读第一个；公式读缓存值（没有缓存就是空）；日期读成序列号（词表用不到）；加密/损坏/超大文件会报错；压缩方式只支持 stored/deflate；文件 base64 会膨胀约 33%，所以上限比 5MB body 小。`npm test` 新增 `.xlsx` 夹具与解析测试，HTTP 也覆盖 base64 预览。
+
+## D104 阅读/写作：读用“模型 + 内置短文兜底”，写必须 Key，不假装批改
+
+- 状态：accepted（2026-11-06）
+- 决定：`server/language-practice.ts` 只放纯函数（提示词、JSON 解析、判分、1–9 分归一化），模型调用在 `server/index.mts` 复用 `completeDeepSeek`（JSON 模式、用量/预算/记账）。阅读 `POST /api/language/reading/generate`：有 Key 且非演示模式时生成 CEFR 短文 120–180 词 + 3 题；否则回退 3 篇内置短文（A2/B1/B2 各一篇），仍可判分。写作 `GET /api/language/writing/prompt` 用 6 个本地雅思 Task 2 题目（不调模型）；`POST /api/language/writing/feedback` 必须 Key，按任务完成/连贯/词汇/语法 1–9 分、strengths、fixes、rewritten 返回，存 `language_practice` 最近 30 篇。
+- 理由：阅读可以没有 Key 也先能用，避免整个页签空白；写作批改没有模型就只能给假分数，宁可明确报错也不假装。题目/评分提示词放服务端，前端只渲染结构化结果，避免把模型输出当 HTML；JSON 解析失败/评分缺失时 502，让用户重试。
+- 后果：阅读每次生成会消耗约 ¥0.01–0.03；题目/短文存本地 SQLite（明文），作文也会存最近 30 篇；模型评分不是官方雅思分数，只作练习参考；阅读正确答案会随 `exercise` 返回前端（本地自用，未做防作弊）；写作最短 40 字，低于 20 词前端不给提交。`npm test` 覆盖解析/判分/缺失评分报错，模型调用本身不在测试里跑。
+
+## D105 英语聊天纠错：四种模式只注入提示词，不额外调用、不改写消息
+
+- 状态：accepted（2026-11-06）
+- 决定：`config/language.json` 增加 `chatCorrection=off|recast|summary|strict`；`LanguageStore.chatCorrectionLines()` 在已配置且非 off 时返回规则，聊天 handler 把它单独拼在 `buildSystemPrompt()` 之后（不混进【今天的状态】）。规则要求：只纠用户用英语写的句子、中文不纠错/不翻译；recast 只在句末给“更自然：整句”，summary 最多两条“原句 → 改法”，strict 逐条指出并给自然改写；不打断聊天、不写成批改卷。
+- 理由：聊天纠错本质是提示词策略，不需要第二遍模型调用；放在提示词末尾比混在模块状态里更不容易被“只作背景”的指令削弱。关闭时完全不注入，避免用户不想学英语时被纠错。
+- 后果：纠错质量依赖模型服从规则；模式切换只影响下一轮聊天，不改历史消息；提示词长度增加约 4–6 行；没有单独的纠错记录/统计。`npm test` 覆盖四种模式的注入文本。
+
+## D106 新词均衡 + 雅思音标：按标签分桶/词长兜底，音频用系统 TTS
+
+- 状态：accepted（2026-11-06）
+- 决定：`ielts.json` 从源项目补回 11 个主题分类（`scripts/build-ielts-deck.mjs`，保留原词义/例句/顺序），词卡 tags 变成 `[分类, ielts]`；`balanceNew=true` 时新词按第一个标签分桶轮流取，只有一种标签时按词长 ≤5/6–8/≥9 分短/中/长三桶。音标用 MIT `ipa-dict` en_US 生成 `ielts-phonetics.json`（1,585/1,625 词），`language_meta` 版本 2 在老库启动时给已灌入的雅思卡补音标/主题标签（不动 FSRS）。不内置音频文件，词卡 🔊 走 `speechSynthesis`（en-US/ja-JP）。
+- 理由：纯随机在雅思里会连续抽到同一主题的长难词；按标签分桶能保证“每天各类都碰一点”，没有分类的日语/自定义词表用词长做难度代理。音标数据用 MIT 词典最省事；音频文件体积/许可/口音都麻烦，系统 TTS 零体积、不联网、不泄露文本。
+- 后果：词长只是难度代理，不是真实词频；分类均衡会降低“完全随机”的惊喜感，可在设置关掉；系统 TTS 依赖操作系统语音包，没有语音包时按钮无反应；雅思音标是美式，40 个词没匹配（含源词表拼写变体）；老库首次启动会多 1,625 次 UPDATE（一次事务），之后由 `language_meta` 跳过。`npm test` 覆盖分类/词长均衡、音标非空、主题多样性。

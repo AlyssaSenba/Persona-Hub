@@ -644,24 +644,31 @@ interface NoteSnapshot {
 - CSV 导入：纯前端解析 + 可编辑预览（最多 200 行），确认后逐条 `POST /api/calendar/create`；没有新增批量接口。
 - 验证：`tests/calendar.test.mts` 新增 4 条；`npm test` 88 条；CDP 验证单次例外与 CSV 预览/导入。
 
-## A11.6 外语（英语词汇，2026-11-05）
+## A11.6 外语（英语/日语词汇 + 阅读/写作，2026-11-05/06）
 
-- `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false`）；`decks` 固定三套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，内置 MIT 词表）；GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
-- `POST /api/language/settings`：body `LanguageSettings`（`deck` 只能是 `cet4|daily|ielts`；服务端强制 `configured=true`）；返回最新 `LanguageSnapshot`。切换词表只补该词表，不删旧词；各词表进度独立保存。
+- `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false, jaDisplay=kanji, chatCorrection=off, balanceNew=true`）；`decks` 内置四套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，11 个主题分类 + 1,585 词音标）、`ja-n5`（60 词，`language=ja`），再加自定义词表。GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
+- `POST /api/language/settings`：body `LanguageSettings`（`deck` 必须是存在的词表；`language` 由词表决定，服务端强制 `configured=true`；`jaDisplay=kanji|kana|romaji`；`chatCorrection=off|recast|summary|strict`；`balanceNew` 布尔）；返回最新 `LanguageSnapshot`。切换词表只补该词表，不删旧词；各词表进度独立保存。
 - `GET /api/language/queue?mode=due|extra|review&group=` → `{ cards, stats, serverNow }`：只取**当前词表**的卡。
-  - `due`（默认）：先取到期复习卡（`state != 'new' and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），再取新词。新词优先续完**最近一组没学完的组**（不另开组）；没有未完成组时随机抽 `dailyNew - 今日新词数` 个新词，并写成新的一组（第一组/第二组…）。
+  - `due`（默认）：先取到期复习卡（`state != 'new' and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），再取新词。新词优先续完**最近一组没学完的组**（不另开组）；没有未完成组时抽 `dailyNew - 今日新词数` 个新词，并写成新的一组（第一组/第二组…）。
   - `extra`（加练）：新词不受今日上限，按 `dailyNew` 再抽一组（新组）；到期的仍按剩余复习额度。
   - `review`（复习往期）：不带 `group` 时随机抽 `reps > 0` 的已学卡（上限 `dailyReview`，为 0 时按 20）；带 `group=N` 时取第 N 组的**全部卡片**（包括还没学的新词），用于整组复习。
-- `GET /api/language/groups` → `{ groups, serverNow }`：当前词表的组列表，每组包含 `number / label（第一组…）/ deck / total / learned / due`；按组号升序。组是“发新词时一起发下来的那批”，默认大小等于 `dailyNew`；旧库启动时会把已学过的词按首次复习时间、每 `dailyNew` 个补成组。
-- 新词顺序是 `order by random()`，不是按字母/创建顺序；每次点“重新取一组”会重新抽。发新词时会写 `language_cards.group_no`（GET 也会写，只写这一批新词的分组号）。
+  - 新词顺序：`balanceNew=true` 时按第一个标签分桶轮流取（雅思 11 个主题）；只有一种标签时按词长短/中/长分桶；`false` 时纯随机。每次点“重新取一组”会重新抽。
+- `GET /api/language/groups` → `{ groups, serverNow }`：当前词表的组列表，每组包含 `number / label（第一组…）/ deck / total / learned / due`；按组号升序。
 - `POST /api/language/review`：`{ cardId, rating }`，`rating` 只能是 `1 忘记 / 2 模糊 / 3 正确`。服务端用 FSRS-5 计算下一次（忘记固定 +10 分钟），写 `language_reviews`，返回 `{ card, stats, scheduledDays }`；非法评分/未知卡 400。**时间由服务端决定，请求里没有时间字段。**
-- `POST /api/language/add`：`{ lemma, meaning, phonetic?, example?, tags? }`；重复（忽略大小写）或空字段 400；返回最新 `LanguageSnapshot`。
-- `POST /api/language/decks`：`{ name, description? }`；新建自定义词表（名称 1–40 字、不能重名），返回 `{ deck, snapshot }`。自定义词表 id 形如 `custom-xxxxxxxx`，内置三套不能删。
-- `POST /api/language/import/preview`：`{ text, deck? }`；解析粘贴/上传的 CSV/TSV（逗号或制表符分隔，列：单词, 释义, 音标, 例句；自动跳过表头），**不写库**，返回 `{ deck, deckName, rows, summary }`。每行 `status=ok|duplicate|invalid`（重复包括词表已有和本次重复；缺单词/释义为 invalid），最多 2000 行。
-- `POST /api/language/import`：`{ words?: LanguageAddInput[], text?: string, deck? }`；`text` 与 `words` 二选一；`deck` 默认当前词表；最多 2000 条，重复/缺字段跳过；返回 `{ added, skipped, snapshot }`。`text` 会先走同样的解析/去重规则，只导入 `ok` 行。
-- `GET /api/language/cards?query=` → `{ cards, serverNow }`：只返回**当前词表**的卡（空查询返回全部），按单词/释义过滤，用于词库列表。
+- `POST /api/language/add`：`{ lemma, meaning, kana?, romaji?, phonetic?, example?, tags? }`；重复（忽略大小写）或空字段 400；返回最新 `LanguageSnapshot`。日语卡可以不带假名/罗马音，但 UI 会按当前词表语言显示对应输入框。
+- `POST /api/language/decks`：`{ name, description?, language? }`；新建自定义词表（名称 1–40 字、不能重名；`language=en|ja`，默认 en），返回 `{ deck, snapshot }`。自定义词表 id 形如 `custom-xxxxxxxx`。
+- `POST /api/language/decks/update`：`{ id, name?, description? }`；只允许自定义词表，名称仍去重；返回 `{ deck, snapshot }`。内置四套 400。
+- `POST /api/language/decks/delete`：`{ id }`；只允许自定义词表；删除该词表及其词卡（复习历史保留，全局统计不回退）；如果删的是当前词表，设置落回 `cet4`；返回最新 `LanguageSnapshot`。内置 400。
+- `POST /api/language/import/preview`：`{ text? , deck?, file?: { name, base64 } }`；解析粘贴/上传的 CSV/TSV 或 `.xlsx`（逗号/制表符分隔；英语列：单词, 释义, 音标, 例句；日语列：单词, 释义, 假名, 罗马音, 例句；自动跳过表头），**不写库**，返回 `{ deck, deckName, rows, summary }`。每行 `status=ok|duplicate|invalid`（重复包括词表已有和本次重复；缺单词/释义为 invalid），最多 2000 行；`.xlsx` 只读第一个工作表、不处理公式/日期格式，文件 base64 上限约 4MB（body 5MB）。
+- `POST /api/language/import`：`{ words?: LanguageAddInput[], text?: string, deck? }`；`text` 与 `words` 二选一（`words` 用于前端勾选部分行后提交）；`deck` 默认当前词表；最多 2000 条，重复/缺字段跳过；返回 `{ added, skipped, snapshot }`。`text` 会先走同样的解析/去重规则，只导入 `ok` 行。
+- `GET /api/language/cards?query=` → `{ cards, serverNow }`：只返回**当前词表**的卡（空查询返回全部），按单词/释义/假名/罗马音过滤，用于词库列表。
 - `POST /api/language/delete`：`{ id }`；只删词卡，保留 `language_reviews`（全局统计历史不清零）；返回最新 `LanguageSnapshot`。
-- 数据：`language_cards` / `language_reviews` / `language_decks` 在 `memory.sqlite`；`language_cards.deck` 标明词表，唯一索引是 `(language, deck, lower(lemma))`（同一词可在不同词表各有一张卡）；设置 `config/language.json`；雅思词表数据在 `server/decks/ielts.json`（MIT，见 `THIRD_PARTY_NOTICES.md`）。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）。提示词只加一行今日进度（`languageStore.summaryLines()`）；导出 JSON 的 `language.cards` 包含所有词表的卡。
+- `POST /api/language/reading/generate`：`{ level?: A2|B1|B2 }` → `{ exercise }`（`title/passage/questions[{prompt,options,answer,explanation}]/source`）。有 Key 且非演示模式时调用模型（JSON 模式）；否则回退 3 篇内置短文（`source=builtin`）。题目存 `language_practice(kind='reading')`，最近 30 篇。
+- `POST /api/language/reading/check`：`{ id, answers: Array<number|null> }` → `{ exercise, score, total, items[{prompt,options,answer,chosen,correct,explanation}] }`；题不存在 404。
+- `GET /api/language/writing/prompt?topic=` → `{ prompt: { id,title,prompt,tips,minWords } }`；6 个本地雅思 Task 2 题目，不调模型。
+- `POST /api/language/writing/feedback`：`{ text, prompt? }` → `{ feedback }`；body 至少 40 字；需要 API Key 且非演示模式（否则 400 明确提示），调用模型返回四维 1–9 分、strengths、fixes、rewritten，存 `language_practice(kind='writing')`（最近 30 篇）。
+- `GET /api/language/writings?limit=` → `{ writings }`：最近批改（默认 5，最多 20）。
+- 数据：`language_cards` / `language_reviews` / `language_decks` / `language_practice` / `language_meta` 在 `memory.sqlite`；`language_cards.deck` 标明词表、`language_cards.language` 是 en/ja、`kana/romaji` 存日语读音，唯一索引是 `(language, deck, lower(lemma))`；设置 `config/language.json`；雅思词表 `server/decks/ielts.json`（MIT，11 分类）和音标 `server/decks/ielts-phonetics.json`（MIT ipa-dict，见 `THIRD_PARTY_NOTICES.md`）；日语 `server/decks/ja-n5.ts`。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“英语（雅思）：今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）；日语写“日语（日语 N5）”。提示词只加一行今日进度（`languageStore.summaryLines()`）+ 可选聊天纠错规则（`chatCorrectionLines()`）；导出 JSON 的 `language` 含设置、自定义词表和全部词卡。
 
 ---
 
