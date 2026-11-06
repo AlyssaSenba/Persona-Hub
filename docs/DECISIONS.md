@@ -805,7 +805,7 @@
 - 状态：accepted（2026-11-06）
 - 决定：`LanguageId` 扩为 `'en' | 'ja'`；`language_cards` 加 `kana/romaji`，`language_decks` 加 `language`；内置 `ja-n5`（60 个 N5 常见词，手写汉字/假名/罗马音/中文释义）。左侧和顶栏从“英语”改为“外语”，房间内用词表下拉切换英语/日语；日语卡正面可切汉字/假名/罗马音，设置存 `jaDisplay`。导入按目标词表语言解析列：英语“单词,释义,音标,例句”，日语“单词,释义,假名,罗马音,例句”。
 - 理由：PRD 写的是“每个语种独立入口”，但当前只有一个 `LanguageRoom`，拆两个入口会复制队列/统计/导入/设置全部 UI；先让日语作为一套词表跑通同一套 FSRS 和导入，成本最低，也不会破坏已有英语进度。`kana/romaji` 放词卡而不是另建表，保持“一词一卡”；日语的 `language` 由词表决定，不信任设置里的旧字段。
-- 后果：日语只是 60 词小样，不是完整 JLPT N5；日语和英语共用组号/FSRS/每日上限，切词表才隔离；自定义词表支持 `language=ja`，但 UI 的新建入口只提供英语/日语两种；`settings.language` 每次由 `deckLanguage()` 覆盖，旧配置里的 `en` 不会把日语词表带错；日语的 `phonetic` 仍为空，读音显示在 `kana/romaji`。`npm test` 131 条（含日语字段/显示切换）。
+- 后果：日语只是 60 词小样，不是完整 JLPT N5；日语和英语共用组号/FSRS/每日上限，切词表才隔离；自定义词表支持 `language=ja`，但 UI 的新建入口只提供英语/日语两种；`settings.language` 每次由 `deckLanguage()` 覆盖，旧配置里的 `en` 不会把日语词表带错；日语的 `phonetic` 仍为空，读音显示在 `kana/romaji`。`npm test` 132 条（含日语字段/显示切换）。
 
 ## D103 `.xlsx` 直接解析：自研最小 zip+XML 读取器，只读第一个工作表
 
@@ -847,4 +847,11 @@
 - 状态：accepted（2026-11-06）
 - 决定：输出批改的每条 fix 可“加入错误本”，`POST /api/language/errors` 生成一张 `原句 → 改：改法（原因）` 卡（tags `output-error`，同词表同原句去重）。`weak` 队列同时抽 `lapses>0`/`relearning` 和 `output-error` 卡，错句卡复习 3 次且无新 lapse 后移出。新增 **复盘页**：`GET /api/language/weekly` 统计最近 7 天复习/新学/正确率、输入段数、输出次数、fix 总数、卡点数、topErrors（按 fixes.reason 聚合），不持久化；`POST /api/language/weekly/archive` 入队 `language.weekly`，worker 写同周一张 `rooms/language` 候选卡（只含数量/正确率/输入输出/卡点，不写具体句子）。
 - 理由：输出批改如果不回流，用户只是“看过”；把错句变成可复习的卡，才能让同一个错误在之后几天被重新检索。周复盘复用记忆模块写候选卡，不新建报表系统；用户批准后才进检索，符合“记忆不自动生效”的原则。
-- 后果：错误本只按原句去重，不按错误类型合并；topErrors 用完整 reason 字符串，相近表述会算两类；周报不含“下周目标/连续输入天数”；错误本暂不能手动编辑/删除（可到词库删卡）；`output-error` 卡是普通新卡，会占当日新词额度（但它优先出现在 weak 队列）；记忆周报是 candidate，要手动批准。`npm test` 131 条（+2：错误本/周复盘、周复盘写记忆；HTTP 补 errors/weekly/archive）。
+- 后果：错误本只按原句去重，不按错误类型合并；topErrors 用完整 reason 字符串，相近表述会算两类；周报不含“下周目标/连续输入天数”；错误本暂不能手动编辑/删除（可到词库删卡）；`output-error` 卡是普通新卡，会占当日新词额度（但它优先出现在 weak 队列）；记忆周报是 candidate，要手动批准。`npm test` 132 条（+2：错误本/周复盘、周复盘写记忆；HTTP 补 errors/weekly/archive）。
+
+## D109 架构精简：拆面板、state 首屏、内置/自定义词表同表
+
+- 状态：accepted（2026-11-06）
+- 决定：`LanguageRoom.tsx` 拆成房间编排 + `components/language/InputPanel/OutputPanel/ReviewPanel/IeltsPanels/shared`，房间文件从约 2,500 行降到约 1,400 行。新增 `GET /api/language/state`，首屏一次返回 settings/decks/stats/queue/groups/today/cards，旧接口保留。`language_decks` 加 `builtin/sort`，启动时把内置四套 seed 进表，`decks()` 只读 `deckRows()`；旧库自动补列，自定义词表默认 builtin=0/sort=100。
+- 理由：上一轮加了输入/输出/复盘后，`LanguageRoom` 已经难维护；继续加功能前先把“每块面板一个文件”和“首屏一次请求”做掉，成本低、行为不变。词表双路径（静态数组 + 自定义表）是很多 `if builtin` 的来源，统一到表里后改名/删除/排序/语言读取只有一条路径。
+- 后果：`LanguageRoom` 仍有词汇主区和右栏设置/导入（约 1,400 行），下一步可再拆 `VocabPanel`/`DeckSidebar`；state 只用于首屏，切表/复习后仍用细粒度接口；内置/自定义同表后 `decks()` 的 count 仍对内置取 max(词表长度, 实卡数)；旧库首次启动会 seed 四行内置词表并补 `builtin/sort` 列。`npm test` 132 条（+1 旧库自定义词表补列/seed/改名删除；HTTP 补 `/api/language/state`）。
