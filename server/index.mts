@@ -2008,6 +2008,19 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, languageStore.snapshot());
     return;
   }
+  if (method === 'GET' && p === '/api/language/state') {
+    const now = new Date();
+    const snapshot = languageStore.snapshot(now);
+    json(res, 200, {
+      ...snapshot,
+      queue: languageStore.queue(now, 'due'),
+      groups: languageStore.groups(now),
+      today: languageStore.today(now),
+      cards: languageStore.listCards('', snapshot.settings.deck),
+      serverNow: now.toISOString(),
+    });
+    return;
+  }
   if (method === 'POST' && p === '/api/language/settings') {
     const input = (await readBody(req)) as LanguageSettings;
     try {

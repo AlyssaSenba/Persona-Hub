@@ -297,6 +297,8 @@ export class LanguageStore {
         name text not null,
         description text not null default '',
         language text not null default 'en',
+        builtin integer not null default 0,
+        sort integer not null default 100,
         created_at text not null
       );
       create table if not exists language_practice(
@@ -347,6 +349,8 @@ export class LanguageStore {
     this.migrateDeckColumn();
     this.migrateCardColumns();
     this.migrateDeckLanguage();
+    this.migrateDeckFlags();
+    this.seedBuiltinDecks();
     this.seedMaterials();
     this.syncBuiltinMetadata();
     this.memory.connection.exec(`
@@ -413,7 +417,68 @@ export class LanguageStore {
     });
   }
 
-  /** 旧版自定义词表没有 language 列：补上，默认英语。 */
+  /** 旧版自定义词表没有 builtin/sort 列：补上；内置词表由 seedBuiltinDecks 写入。 */
+  private migrateDeckFlags(): void {
+    const columns = this.memory.connection
+      .prepare('pragma table_info(language_decks)')
+      .all() as unknown as Array<{ name: string }>;
+    const names = new Set(columns.map((column) => column.name));
+    if (!names.has('builtin')) {
+      this.memory.connection.exec(
+        'alter table language_decks add column builtin integer not null default 0',
+      );
+    }
+    if (!names.has('sort')) {
+      this.memory.connection.exec(
+        'alter table language_decks add column sort integer not null default 100',
+      );
+    }
+  }
+
+  /** 内置词表也写进 language_decks（builtin=1），之后读取只有一条路径。 */
+  private seedBuiltinDecks(): void {
+    const upsert = this.memory.connection.prepare(
+      `insert into language_decks(id, name, description, language, builtin, sort, created_at)
+       values (?, ?, ?, ?, 1, ?, ?)
+       on conflict(id) do update set
+         name = excluded.name,
+         description = excluded.description,
+         language = excluded.language,
+         builtin = 1,
+         sort = excluded.sort`,
+    );
+    const now = new Date().toISOString();
+    this.memory.transaction(() => {
+      LANGUAGE_DECKS.forEach((deck, index) => {
+        upsert.run(deck.id, deck.name, deck.description, deck.language, index, now);
+      });
+    });
+  }
+
+  /** 所有词表（内置 + 自定义）都从 language_decks 读。 */
+  private deckRows(): Array<{
+    id: string;
+    name: string;
+    description: string;
+    language: string;
+    builtin: number;
+    sort: number;
+    created_at: string;
+  }> {
+    return this.memory.connection
+      .prepare(
+        'select id, name, description, language, builtin, sort, created_at from language_decks order by sort asc, created_at asc',
+      )
+      .all() as unknown as Array<{
+      id: string;
+      name: string;
+      description: string;
+      language: string;
+      builtin: number;
+      sort: number;
+      created_at: string;
+    }>;
+  }
   private migrateDeckLanguage(): void {
     const columns = this.memory.connection
       .prepare('pragma table_info(language_decks)')
@@ -531,33 +596,17 @@ export class LanguageStore {
     return path.join(this.configDir, 'language.json');
   }
 
-  private customDecks(): Array<{
-    id: string;
-    name: string;
-    description: string;
-    language: string;
-  }> {
-    return this.memory.connection
-      .prepare('select id, name, description, language from language_decks order by created_at asc')
-      .all() as unknown as Array<{
-      id: string;
-      name: string;
-      description: string;
-      language: string;
-    }>;
-  }
-
   deckExists(deckId: string): boolean {
     const id = clean(deckId, 60);
     if (!id) return false;
-    return Boolean(languageDeck(id)) || this.customDecks().some((deck) => deck.id === id);
+    return this.deckRows().some((deck) => deck.id === id);
   }
 
   /** 词表语言由词表本身决定，不是设置里的 language 字段。 */
   deckLanguage(deckId: string): 'en' | 'ja' {
-    const builtin = languageDeck(deckId);
-    if (builtin) return builtin.language;
-    return this.customDecks().find((deck) => deck.id === deckId)?.language === 'ja' ? 'ja' : 'en';
+    const row = this.deckRows().find((deck) => deck.id === deckId);
+    if (row) return row.language === 'ja' ? 'ja' : 'en';
+    return languageDeck(deckId)?.language ?? 'en';
   }
 
   createDeck(input: { name?: unknown; description?: unknown; language?: unknown }): LanguageDeck {
@@ -570,7 +619,8 @@ export class LanguageStore {
     const now = new Date().toISOString();
     this.memory.connection
       .prepare(
-        'insert into language_decks(id, name, description, language, created_at) values (?, ?, ?, ?, ?)',
+        `insert into language_decks(id, name, description, language, builtin, sort, created_at)
+         values (?, ?, ?, ?, 0, 100, ?)`,
       )
       .run(id, name, clean(input?.description, 120), language, now);
     return {
@@ -586,16 +636,16 @@ export class LanguageStore {
   /** 只允许改自定义词表；内置词表名和卡片由安装包维护。 */
   updateDeck(input: { id?: unknown; name?: unknown; description?: unknown }): LanguageDeck {
     const id = clean(input?.id, 60);
-    const custom = this.customDecks().find((deck) => deck.id === id);
-    if (!custom) throw new Error('没有找到这个词表，可能已经被删除了。');
-    const name = input?.name === undefined ? custom.name : clean(input.name, 40);
+    const row = this.deckRows().find((deck) => deck.id === id);
+    if (!row || row.builtin) throw new Error('没有找到这个词表，可能已经被删除了。');
+    const name = input?.name === undefined ? row.name : clean(input.name, 40);
     if (!name) throw new Error('词表名不能为空。');
     const duplicate = this.decks().some(
       (deck) => deck.id !== id && deck.name.toLowerCase() === name.toLowerCase(),
     );
     if (duplicate) throw new Error(`已经有叫「${name}」的词表了。`);
     const description =
-      input?.description === undefined ? custom.description : clean(input.description, 120);
+      input?.description === undefined ? row.description : clean(input.description, 120);
     this.memory.connection
       .prepare('update language_decks set name = ?, description = ? where id = ?')
       .run(name, description, id);
@@ -612,8 +662,8 @@ export class LanguageStore {
   /** 删除自定义词表及其词卡；复习历史保留，统计不清零。 */
   removeDeck(id: string): void {
     const deck = clean(id, 60);
-    const custom = this.customDecks().find((item) => item.id === deck);
-    if (!custom) throw new Error('内置词表不能删除，或这个词表已经不存在了。');
+    const row = this.deckRows().find((item) => item.id === deck);
+    if (!row || row.builtin) throw new Error('内置词表不能删除，或这个词表已经不存在了。');
     const wasCurrent = this.settings().deck === deck;
     this.memory.transaction(() => {
       this.memory.connection.prepare('delete from language_cards where deck = ?').run(deck);
@@ -730,25 +780,19 @@ export class LanguageStore {
       const row = countIn.get(deck) as { count?: number } | undefined;
       return Number(row?.count) || 0;
     };
-    return [
-      ...LANGUAGE_DECKS.map((deck) => ({
-        id: deck.id,
-        name: deck.name,
-        description: deck.description,
-        language: deck.language,
-        // 内置词表可能被继续导入，显示实际卡数（至少是词表本身的数量）。
-        count: Math.max(deck.words.length, countOf(deck.id)),
-        builtin: true,
-      })),
-      ...this.customDecks().map((deck) => ({
+    return this.deckRows().map((deck) => {
+      const builtin = Boolean(deck.builtin);
+      const definition = builtin ? languageDeck(deck.id) : null;
+      return {
         id: deck.id,
         name: deck.name,
         description: deck.description,
         language: deck.language === 'ja' ? ('ja' as const) : ('en' as const),
-        count: countOf(deck.id),
-        builtin: false,
-      })),
-    ];
+        // 内置词表可能被继续导入，显示实际卡数（至少是词表本身的数量）。
+        count: builtin ? Math.max(definition?.words.length ?? 0, countOf(deck.id)) : countOf(deck.id),
+        builtin,
+      };
+    });
   }
 
   /** 当前词表的分组列表；组号在发新词时写死，用于“复习往期”。 */

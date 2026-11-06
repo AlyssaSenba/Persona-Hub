@@ -651,6 +651,14 @@ export interface LanguageSnapshot {
   serverNow: string;
 }
 
+/** 房间首屏一次拉齐：设置/词表/统计/队列/分组/今日/词库。 */
+export interface LanguageState extends LanguageSnapshot {
+  queue: LanguageCard[];
+  groups: LanguageGroup[];
+  today: LanguageToday;
+  cards: LanguageCard[];
+}
+
 export interface LanguageQueue {
   cards: LanguageCard[];
   stats: LanguageStats;
@@ -1211,6 +1219,7 @@ export interface LabApi {
   resumeFocus(): Promise<FocusSnapshot>;
   finishFocus(input: FocusFinishInput): Promise<FocusFinishResult>;
   getLanguage(): Promise<LanguageSnapshot>;
+  getLanguageState(): Promise<LanguageState>;
   saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;
   getLanguageQueue(mode?: LanguageQueueMode, group?: number): Promise<LanguageQueue>;
   getLanguageGroups(): Promise<LanguageGroupsResponse>;

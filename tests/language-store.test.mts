@@ -452,6 +452,38 @@ test('提示词摘要：未配置时不注入；配置后有英语这一行', ()
   }
 });
 
+test('旧库自定义词表：补 builtin/sort 列，内置词表 seed 后仍可改自定义', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-decklegacy-'));
+  const configDir = path.join(dir, 'config');
+  fs.mkdirSync(configDir, { recursive: true });
+  const memory = new MemoryStore(dir);
+  try {
+    memory.connection.exec(`
+      create table language_decks(
+        id text primary key,
+        name text not null,
+        description text not null default '',
+        language text not null default 'en',
+        created_at text not null
+      );
+      insert into language_decks(id, name, description, language, created_at)
+      values ('custom-old', '旧词表', '', 'en', '2026-10-01T00:00:00.000Z');
+    `);
+    const store = new LanguageStore(memory, configDir);
+    const decks = store.decks();
+    assert.equal(decks.length, 5);
+    assert.equal(decks.find((deck) => deck.id === 'custom-old')?.builtin, false);
+    assert.equal(decks.find((deck) => deck.id === 'cet4')?.builtin, true);
+    const renamed = store.updateDeck({ id: 'custom-old', name: '旧词表改名' });
+    assert.equal(renamed.name, '旧词表改名');
+    store.removeDeck('custom-old');
+    assert.equal(store.decks().length, 4);
+  } finally {
+    memory.connection.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('旧库内置雅思卡：启动时补音标/主题标签，但保留复习状态', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-meta-'));
   const configDir = path.join(dir, 'config');
