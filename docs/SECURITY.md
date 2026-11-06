@@ -47,8 +47,8 @@
 - 静态文件托管用 `path.relative` 拒绝越出 `out/renderer` 的路径；畸形 `%` 返回 400；请求体按字节上限 5 MB，用 `Buffer.concat` 统一解码 UTF-8。
 - 前端 CSP 写在 `src/renderer/index.html`：`default-src 'self'`，`connect-src` 仅同源和 `localhost`；模型调用在后端发出，浏览器不直连 DeepSeek。
 - 前端不接触文件系统，不持有 Key（只知道 `hasApiKey`）。
-- 本地真题：`/api/ielts/audio/:id` / `/api/ielts/pdf/:id` 只能取扫描结果里的文件，且用 `path.relative` 再次确认在 `IELTS_ROOT` 下；支持 `Range` 但只读，不允许列目录/任意路径。`/api/ielts/page` 只接受 15–20/Test 1–4/页码整数，固定从 `DATA_DIR/ielts-pages/<book>-<test>/<page>.png` 取预渲染图，不接受任意路径；前端只显示听力页图，完整 PDF 通过 `open_external` 交系统浏览器。
-- 没有远程脚本；本地真题音频/页图只从同源 `/api/ielts/...` 读取，答案键 `server/ielts-answers.ts` 只在服务端，交卷前不下发；`POST /api/ielts/check` 判分后才返回逐题 `expected`，记录只存分数/分节/时间，不存用户答案。
+- 本地真题：`/api/ielts/audio/:id` / `/api/ielts/pdf/:id` 只能取扫描结果里的文件，且用 `path.relative` 再次确认在 `IELTS_ROOT` 下；支持 `Range` 但只读，不允许列目录/任意路径。`/api/ielts/page` 只接受 15–20/Test 1–4/页码整数，固定从 `DATA_DIR/ielts-pages/<book>-<test>/<page>.png` 取预渲染图，不接受任意路径；前端只显示需要的听力/阅读/写作页，阅读答案页只在“对答案”后显示，完整 PDF 通过 `open_external` 交系统浏览器。
+- 没有远程脚本；本地真题音频/页图只从同源 `/api/ielts/...` 读取，答案键 `server/ielts-answers.ts` 只在服务端，交卷前不下发；`POST /api/ielts/check` 判分后才返回逐题 `expected`，记录只存分数/分节/时间，不存用户答案。阅读目前只显示答案页自评，没有结构化阅读答案键；写作真题页不发送到模型，只有切“AI 练习”时把用户作文/题目文本发给模型。
 
 ### 2.2 桌面壳基线（P1 选定壳之后适用）
 

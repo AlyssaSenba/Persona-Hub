@@ -17,7 +17,8 @@ import { InputPanel } from './language/InputPanel';
 import { OutputPanel } from './language/OutputPanel';
 import { ReviewPanel } from './language/ReviewPanel';
 import { IeltsReviewPanel } from './language/IeltsReviewPanel';
-import { ReadingPanel, WritingPanel } from './language/IeltsPanels';
+import { IeltsReadingPanel } from './language/IeltsReadingPanel';
+import { IeltsWritingPanel } from './language/IeltsWritingPanel';
 import { ListeningPanel } from './language/ListeningPanel';
 import { IeltsLibraryPanel } from './language/IeltsLibraryPanel';
 import { errorText, speak } from './language/shared';
@@ -610,12 +611,12 @@ export function LanguageRoom({ onNotice }: Props) {
                     : activeTab === 'review'
                       ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
                       : activeTab === 'reading'
-                        ? '雅思阅读：生成短文和单选题；没配 Key 时用内置短文。'
+                        ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；答案页自评。'
                         : activeTab === 'listening'
                           ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
                           : activeTab === 'ielts'
                             ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
-                            : '雅思写作：按四个维度批改，需要 API Key。'}
+                            : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
             </p>
           </div>
           {activeTab === 'vocab' ? (
@@ -688,7 +689,7 @@ export function LanguageRoom({ onNotice }: Props) {
             />
           )
         ) : activeTab === 'reading' ? (
-          <ReadingPanel onNotice={onNotice} />
+          <IeltsReadingPanel onNotice={onNotice} />
         ) : activeTab === 'listening' ? (
           <ListeningPanel onNotice={onNotice} />
         ) : activeTab === 'ielts' ? (
@@ -698,7 +699,7 @@ export function LanguageRoom({ onNotice }: Props) {
             onTargetConsumed={() => setIeltsTarget(null)}
           />
         ) : activeTab === 'writing' ? (
-          <WritingPanel onNotice={onNotice} />
+          <IeltsWritingPanel onNotice={onNotice} />
         ) : (
           <>
             {configured && today ? (
