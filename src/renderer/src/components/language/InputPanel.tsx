@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { LanguageId, LanguageMaterial, LanguageUnderstanding } from '@shared/types';
 import { errorText, speak } from './shared';
 
@@ -24,6 +24,8 @@ export function InputPanel({
   const [activeId, setActiveId] = useState('');
   const [showTranslation, setShowTranslation] = useState(false);
   const [selection, setSelection] = useState('');
+  const [levelFilter, setLevelFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -47,6 +49,33 @@ export function InputPanel({
   }, [load]);
 
   const active = materials.find((item) => item.id === activeId) ?? null;
+  const levels = useMemo(
+    () => [...new Set(materials.map((item) => item.level).filter(Boolean))].sort(),
+    [materials],
+  );
+  const tags = useMemo(
+    () => [...new Set(materials.flatMap((item) => item.tags))].sort((a, b) => a.localeCompare(b, 'zh')),
+    [materials],
+  );
+  const filtered = useMemo(
+    () =>
+      materials.filter(
+        (item) =>
+          (!levelFilter || item.level === levelFilter) &&
+          (!tagFilter || item.tags.includes(tagFilter)),
+      ),
+    [levelFilter, materials, tagFilter],
+  );
+
+  function nextMaterial(): void {
+    const list = filtered.length ? filtered : materials;
+    if (!list.length) return;
+    const index = list.findIndex((item) => item.id === activeId);
+    const next = list[(index + 1 + list.length) % list.length];
+    setActiveId(next.id);
+    setShowTranslation(false);
+    setSelection('');
+  }
 
   function pickSelection(): void {
     const selected = window.getSelection()?.toString().replace(/\s+/g, ' ').trim() ?? '';
@@ -111,6 +140,26 @@ export function InputPanel({
         </div>
       </div>
 
+      <div className="lang-material-filters">
+        <select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)} aria-label="难度筛选">
+          <option value="">全部难度</option>
+          {levels.map((level) => (
+            <option key={level} value={level}>
+              {level}
+            </option>
+          ))}
+        </select>
+        <select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)} aria-label="场景筛选">
+          <option value="">全部场景</option>
+          {tags.map((tag) => (
+            <option key={tag} value={tag}>
+              {tag}
+            </option>
+          ))}
+        </select>
+        <span className="muted">{filtered.length} 段</span>
+      </div>
+
       {active ? (
         <article className="lang-material">
           <div className="lang-reading-top">
@@ -135,6 +184,9 @@ export function InputPanel({
                 onClick={() => setShowTranslation((value) => !value)}
               >
                 {showTranslation ? '隐藏翻译' : '看翻译'}
+              </button>
+              <button type="button" className="ghost small" onClick={nextMaterial} disabled={busy}>
+                下一段
               </button>
               <button type="button" className="ghost small" onClick={() => setActiveId('')}>
                 素材列表
@@ -195,8 +247,8 @@ export function InputPanel({
         </article>
       ) : (
         <div className="lang-material-list">
-          {materials.length ? (
-            materials.map((material) => (
+          {filtered.length ? (
+            filtered.map((material) => (
               <button
                 key={material.id}
                 type="button"
@@ -217,7 +269,9 @@ export function InputPanel({
               </button>
             ))
           ) : (
-            <p className="notes-empty">这个语言还没有输入素材。</p>
+            <p className="notes-empty">
+              {materials.length ? '没有符合筛选的素材。' : '这个语言还没有输入素材。'}
+            </p>
           )}
         </div>
       )}
