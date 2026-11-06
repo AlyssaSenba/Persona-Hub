@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import type { LanguageSettings } from '../src/shared/types.ts';
+import { LanguageStore } from '../server/language-store.ts';
+import { MemoryStore } from '../server/memory.ts';
+import {
+  builtinReading,
+  checkReading,
+  countEnglishWords,
+  parseReading,
+  parseWritingFeedback,
+  pickWritingPrompt,
+} from '../server/language-practice.ts';
+import { xlsxRows, xlsxToTsv } from '../server/xlsx.ts';
+
+function configured(overrides: Partial<LanguageSettings> = {}): LanguageSettings {
+  return {
+    language: 'en',
+    deck: 'cet4',
+    dailyNew: 8,
+    dailyReview: 30,
+    showPhonetic: true,
+    configured: true,
+    jaDisplay: 'kanji',
+    chatCorrection: 'off',
+    balanceNew: true,
+    ...overrides,
+  };
+}
+
+function fixture(): { store: LanguageStore; close: () => void } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-followup-'));
+  const configDir = path.join(dir, 'config');
+  fs.mkdirSync(configDir, { recursive: true });
+  const memory = new MemoryStore(dir);
+  const store = new LanguageStore(memory, configDir);
+  return {
+    store,
+    close: () => {
+      memory.connection.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+test('日语：内置 N5 词表带假名/罗马音，显示方式可保存', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'ja-n5', dailyNew: 3 }));
+    const settings = f.store.settings();
+    assert.equal(settings.language, 'ja');
+    assert.equal(settings.jaDisplay, 'kanji');
+    const queue = f.store.queue();
+    assert.equal(queue.length, 3);
+    assert.ok(queue.every((card) => card.language === 'ja'));
+    assert.ok(queue.every((card) => card.kana.length > 0 && card.romaji.length > 0));
+    const saved = f.store.saveSettings({ ...settings, jaDisplay: 'romaji' });
+    assert.equal(saved.jaDisplay, 'romaji');
+    assert.equal(f.store.settings().jaDisplay, 'romaji');
+    // 切换回英语词表时 language 跟着词表走，而不是沿用 jaDisplay 的状态。
+    f.store.saveSettings(configured({ deck: 'cet4' }));
+    assert.equal(f.store.settings().language, 'en');
+  } finally {
+    f.close();
+  }
+});
+
+test('自定义词表：可重命名、可删除；内置词表不能改名/删除', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'cet4', dailyNew: 2 }));
+    const deck = f.store.createDeck({ name: '旧名字' });
+    f.store.importWords({ words: [{ lemma: 'alpha', meaning: '阿尔法' }], deck: deck.id });
+    assert.equal(f.store.decks().find((item) => item.id === deck.id)?.count, 1);
+
+    const renamed = f.store.updateDeck({ id: deck.id, name: '新名字' });
+    assert.equal(renamed.name, '新名字');
+    assert.equal(f.store.decks().find((item) => item.id === deck.id)?.name, '新名字');
+    assert.throws(() => f.store.createDeck({ name: '新名字' }), /已经有叫/);
+    assert.throws(() => f.store.updateDeck({ id: 'ielts', name: '不能改' }), /没有找到/);
+    assert.throws(() => f.store.removeDeck('ielts'), /内置词表/);
+
+    f.store.removeDeck(deck.id);
+    assert.ok(!f.store.decks().some((item) => item.id === deck.id));
+    assert.equal(f.store.listCards('alpha', deck.id).length, 0);
+
+    // 删除当前正在用的自定义词表：设置自动回落到四级，房间不会打不开。
+    const current = f.store.createDeck({ name: '当前词表' });
+    f.store.importWords({ words: [{ lemma: 'beta', meaning: '贝塔' }], deck: current.id });
+    f.store.saveSettings(configured({ deck: current.id, dailyNew: 1 }));
+    assert.equal(f.store.settings().deck, current.id);
+    f.store.removeDeck(current.id);
+    assert.equal(f.store.settings().deck, 'cet4');
+  } finally {
+    f.close();
+  }
+});
+
+test('新词均衡：多标签按分类轮流抽，单一标签按词长分桶', () => {
+  const f = fixture();
+  try {
+    const deck = f.store.createDeck({ name: '均衡测试' });
+    const words = Array.from({ length: 12 }, (_, index) => ({
+      lemma: `word${index}`,
+      meaning: `词${index}`,
+      tags: [index % 2 ? 'odd' : 'even'],
+    }));
+    f.store.importWords({ words, deck: deck.id });
+    f.store.saveSettings(configured({ deck: deck.id, dailyNew: 6, balanceNew: true }));
+    const queue = f.store.queue();
+    assert.equal(queue.length, 6);
+    assert.equal(queue.filter((card) => card.tags.includes('even')).length, 3);
+    assert.equal(queue.filter((card) => card.tags.includes('odd')).length, 3);
+
+    const japanese = f.store.createDeck({ name: '日语均衡', language: 'ja' });
+    f.store.importWords({
+      deck: japanese.id,
+      words: [
+        { lemma: '日', meaning: '天', kana: 'ひ', romaji: 'hi' },
+        { lemma: '学生', meaning: '学生', kana: 'がくせい', romaji: 'gakusei' },
+        { lemma: 'ありがとう', meaning: '谢谢', kana: 'ありがとう', romaji: 'arigatou' },
+        { lemma: '食べる', meaning: '吃', kana: 'たべる', romaji: 'taberu' },
+        {
+          lemma: 'ありがとうございます',
+          meaning: '非常感谢',
+          kana: 'ありがとうございます',
+          romaji: 'arigatougozaimasu',
+        },
+      ],
+    });
+    f.store.saveSettings(configured({ deck: japanese.id, dailyNew: 4 }));
+    assert.equal(f.store.deckLanguage(japanese.id), 'ja');
+    const japaneseQueue = f.store.queue();
+    assert.equal(japaneseQueue.length, 4);
+    assert.ok(japaneseQueue.every((card) => card.language === 'ja'));
+    // 短词（日）和中/长词都会被抽到，不会只拿一类。
+    const lengths = japaneseQueue.map((card) => card.lemma.length);
+    assert.ok(Math.min(...lengths) <= 5);
+    assert.ok(Math.max(...lengths) > 5);
+  } finally {
+    f.close();
+  }
+});
+
+test('阅读：解析模型 JSON、答案越界归 0、判分与内置短文', () => {
+  const raw = JSON.stringify({
+    title: 'A Test Passage',
+    passage: 'This is a short passage for testing.',
+    questions: [
+      {
+        prompt: 'What is this?',
+        options: ['A test', 'A book', 'A ship', 'A city'],
+        answer: 0,
+        explanation: '第一句说明了。',
+      },
+      {
+        prompt: 'Why?',
+        options: ['Because', 'No'],
+        answer: 9,
+        explanation: '越界归 0。',
+      },
+    ],
+  });
+  const exercise = parseReading(raw, 'B1');
+  assert.equal(exercise.source, 'model');
+  assert.equal(exercise.questions.length, 2);
+  assert.equal(exercise.questions[1].answer, 0);
+  assert.throws(() => parseReading('{}', 'B1'), /不完整/);
+
+  const checked = checkReading(exercise, [0, 1]);
+  assert.equal(checked.score, 1);
+  assert.equal(checked.items[1].chosen, 1);
+  assert.equal(checked.items[1].correct, false);
+
+  const builtin = builtinReading('A2');
+  assert.equal(builtin.source, 'builtin');
+  assert.equal(builtin.level, 'A2');
+  const perfect = checkReading(
+    builtin,
+    builtin.questions.map((question) => question.answer),
+  );
+  assert.equal(perfect.score, perfect.total);
+});
+
+test('写作：题目本地生成，反馈解析评分/总分/修改点', () => {
+  const prompt = pickWritingPrompt();
+  assert.ok(prompt.title && prompt.prompt);
+  assert.equal(
+    countEnglishWords('  This is   a test.  '),
+    4,
+  );
+  const feedback = parseWritingFeedback(
+    JSON.stringify({
+      scores: { task: 6.5, coherence: 6, lexical: 7.25, grammar: 5.5 },
+      strengths: ['结构清楚', '例子具体'],
+      fixes: [
+        { original: 'I am agree', suggestion: 'I agree', reason: 'agree 是动词' },
+        { original: '', suggestion: 'x', reason: '' },
+      ],
+      rewritten: 'I agree with this view.',
+    }),
+    prompt,
+    'This is a short essay for testing the writing feedback parser.',
+  );
+  assert.equal(feedback.scores.lexical, 7.5);
+  assert.equal(feedback.overall, 6.5);
+  assert.equal(feedback.fixes.length, 1);
+  assert.equal(feedback.fixes[0].suggestion, 'I agree');
+  assert.equal(feedback.wordCount, 11);
+  assert.throws(
+    () => parseWritingFeedback('{"scores":{}}', prompt, 'text'),
+    /没有给出评分/,
+  );
+  assert.throws(
+    () =>
+      parseWritingFeedback(
+        '{"scores":{"task":6,"coherence":6}}',
+        prompt,
+        'text',
+      ),
+    /评分不完整/,
+  );
+});
+
+test('.xlsx：读取第一个工作表、保留中文与音标、转 TSV', () => {
+  const buffer = fs.readFileSync('tests/fixtures/words.xlsx');
+  const rows = xlsxRows(buffer);
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows[0], ['单词', '释义', '音标', '例句']);
+  assert.deepEqual(rows[1], ['apple', '苹果', '/ˈæpl/', 'An apple a day.']);
+  const tsv = xlsxToTsv(buffer);
+  assert.equal(tsv.truncated, false);
+  assert.equal(tsv.text.split('\n').length, 4);
+  assert.ok(tsv.text.includes('banana\t香蕉'));
+  assert.throws(() => xlsxRows(Buffer.from('not a zip')), /不是有效的 .xlsx/);
+});

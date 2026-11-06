@@ -162,13 +162,14 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
   if (event.module === languageModule.id && event.kind === 'language.reviewed') {
     const payload = payloadOf(event);
     const deckName = String(payload.deckName ?? '').trim();
+    const languageName = String(payload.languageName ?? '').trim() === '日语' ? '日语' : '英语';
     const deck = String(payload.deck ?? '').trim();
     const day = String(payload.day ?? '').replace(/[^0-9]/g, '');
     const reviewed = Number(payload.reviewed) || 0;
     const newWords = Number(payload.newWords) || 0;
     const streak = Number(payload.streak) || 0;
     if (!deckName || !day) return;
-    const text = `英语（${deckName}）：今天复习了 ${reviewed} 个词${
+    const text = `${languageName}（${deckName}）：今天复习了 ${reviewed} 个词${
       newWords ? `、新学 ${newWords} 个` : ''
     }，连续 ${streak} 天。`;
     // 同词表同一天只保留一张汇总卡，后续事件更新它的计数而不是堆新卡。
@@ -191,7 +192,7 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       text,
       subject: 'user',
       tags: ['language', tag],
-      context: '来自英语词汇模块的每日复习汇总',
+      context: '来自外语词汇模块的每日复习汇总',
       confidence: 0.9,
       sourceRefs: [event.id],
       visibility: 'visible',

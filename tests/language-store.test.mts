@@ -40,6 +40,9 @@ function configured(overrides: Partial<LanguageSettings> = {}): LanguageSettings
     dailyReview: 30,
     showPhonetic: true,
     configured: true,
+    jaDisplay: 'kanji',
+    chatCorrection: 'off',
+    balanceNew: true,
     ...overrides,
   };
 }
@@ -58,8 +61,9 @@ test('设置：默认未配置；保存后灌入词表并给出新词队列', ()
 
     const snapshot = f.store.snapshot();
     assert.equal(snapshot.stats.newCount, 12);
-    assert.equal(snapshot.decks.length, 3);
+    assert.equal(snapshot.decks.length, 4);
     assert.equal(snapshot.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
+    assert.equal(snapshot.decks.find((deck) => deck.id === 'ja-n5')?.language, 'ja');
 
     const queue = f.store.queue();
     assert.equal(queue.length, 5);
@@ -81,6 +85,12 @@ test('雅思词表：内置 1625 词，选它后可以直接开始', () => {
     assert.ok(queue.every((card) => card.state === 'new'));
     assert.ok(queue.every((card) => card.deck === 'ielts'));
     assert.ok(queue.every((card) => card.meaning.length > 0 && card.lemma.length > 0));
+    // 雅思词表补了音标（来自 MIT 的 ipa-dict），不是全部留空。
+    const withPhonetic = f.store.listCards('', 'ielts').filter((card) => card.phonetic);
+    assert.ok(withPhonetic.length > 1500);
+    // 新词按 11 个主题分类轮流取，不会 5 个全来自同一类。
+    const categories = new Set(queue.map((card) => card.tags[0]));
+    assert.ok(categories.size >= 4);
   } finally {
     f.close();
   }
@@ -437,6 +447,81 @@ test('提示词摘要：未配置时不注入；配置后有英语这一行', ()
     assert.equal(lines.length, 1);
     assert.match(lines[0], /英语/);
     assert.match(lines[0], /今天还没复习/);
+  } finally {
+    f.close();
+  }
+});
+
+test('旧库内置雅思卡：启动时补音标/主题标签，但保留复习状态', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-meta-'));
+  const configDir = path.join(dir, 'config');
+  fs.mkdirSync(configDir, { recursive: true });
+  const memory = new MemoryStore(dir);
+  try {
+    memory.connection.exec(`
+      create table language_cards(
+        id text primary key,
+        language text not null default 'en',
+        lemma text not null,
+        phonetic text not null default '',
+        meaning text not null,
+        example text not null default '',
+        tags text not null default '',
+        source text not null default 'manual',
+        state text not null default 'new',
+        due_at text not null,
+        stability real not null default 0,
+        difficulty real not null default 0,
+        reps integer not null default 0,
+        lapses integer not null default 0,
+        last_review_at text,
+        created_at text not null,
+        updated_at text not null
+      );
+      insert into language_cards(
+        id, language, lemma, phonetic, meaning, tags, source, state, due_at,
+        stability, difficulty, reps, lapses, last_review_at, created_at, updated_at
+      ) values (
+        'legacy-ielts', 'en', 'abbreviation', '', 'n. 缩写形式', 'ielts', 'builtin', 'review',
+        '2026-12-01T00:00:00.000Z', 5, 4, 3, 1, '2026-11-01T00:00:00.000Z',
+        '2026-10-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'
+      );
+    `);
+    const store = new LanguageStore(memory, configDir);
+    const card = store.listCards('abbreviation', 'ielts')[0];
+    assert.ok(card);
+    assert.ok(card.phonetic.startsWith('/'));
+    assert.equal(card.tags[0] === 'ielts', false);
+    assert.ok(card.tags.includes('ielts'));
+    assert.equal(card.state, 'review');
+    assert.equal(card.reps, 3);
+    assert.equal(card.stability, 5);
+    const meta = memory.connection
+      .prepare("select value from language_meta where key = 'builtin-metadata-version'")
+      .get() as { value?: string };
+    assert.equal(meta.value, '2');
+  } finally {
+    memory.connection.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('英语聊天纠错：关闭时不注入；三种模式各自给出规则；切日语词表不误报', () => {
+  const f = fixture();
+  try {
+    assert.deepEqual(f.store.chatCorrectionLines(), []);
+    f.store.saveSettings(configured({ chatCorrection: 'off' }));
+    assert.deepEqual(f.store.chatCorrectionLines(), []);
+    f.store.saveSettings(configured({ chatCorrection: 'recast' }));
+    assert.match(f.store.chatCorrectionLines().join('\n'), /更自然/);
+    f.store.saveSettings(configured({ chatCorrection: 'summary' }));
+    assert.match(f.store.chatCorrectionLines().join('\n'), /纠错：/);
+    f.store.saveSettings(configured({ chatCorrection: 'strict' }));
+    assert.match(f.store.chatCorrectionLines().join('\n'), /逐条指出/);
+    assert.match(f.store.chatCorrectionLines()[0], /严格/);
+    // 纠错只针对用户用英语写的句子，跟当前背的是不是日语词表无关。
+    f.store.saveSettings(configured({ deck: 'ja-n5', chatCorrection: 'strict' }));
+    assert.match(f.store.chatCorrectionLines().join('\n'), /只纠正用户用英语写的句子/);
   } finally {
     f.close();
   }

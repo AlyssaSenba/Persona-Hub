@@ -38,9 +38,12 @@ import {
   type TaskCreateInput,
   type TaskUpdateInput,
   type LanguageAddInput,
+  type LanguageDeckUpdateInput,
   type LanguageQueueMode,
   type LanguageRating,
+  type LanguageReadingLevel,
   type LanguageSettings,
+  type LanguageWritingFeedbackInput,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
@@ -82,6 +85,17 @@ import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
 import { NoteStore } from './note-store.ts';
 import { LanguageStore } from './language-store.ts';
+import { xlsxToTsv } from './xlsx.ts';
+import {
+  builtinReading,
+  checkReading,
+  normalizeReadingLevel,
+  parseReading,
+  parseWritingFeedback,
+  pickWritingPrompt,
+  readingPrompt,
+  writingPromptForModel,
+} from './language-practice.ts';
 import { notePromptLines } from './notes.ts';
 import { ActionStore } from './action-store.ts';
 import {
@@ -1194,6 +1208,7 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
     notes: noteSnapshot(),
     language: {
       settings: languageStore.settings(),
+      decks: languageStore.decks().filter((deck) => !deck.builtin),
       cards: languageStore.listCards(),
     },
     actions: actionSnapshot(100),
@@ -1354,21 +1369,26 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
       const noteLines = notePromptLines(noteStore.visible(), input.text);
       const actionLines = actionStore.recentConfirmed(5).map(actionLedgerLine);
       const tools = chatToolDefinitions(settings);
+      const correctionLines = languageStore.chatCorrectionLines();
+      const systemPrompt = [
+        buildSystemPrompt(
+          persona,
+          settings,
+          activePatches(),
+          topicHint,
+          weatherLines,
+          experienceLines,
+          memoryLines,
+          moduleLines,
+          noteLines,
+          actionLines,
+        ),
+        ...(correctionLines.length ? ['', ...correctionLines] : []),
+      ].join('\n');
       const messages = [
         {
           role: 'system',
-          content: buildSystemPrompt(
-            persona,
-            settings,
-            activePatches(),
-            topicHint,
-            weatherLines,
-            experienceLines,
-            memoryLines,
-            moduleLines,
-            noteLines,
-            actionLines,
-          ),
+          content: systemPrompt,
         },
         ...toHistory(input.history),
         { role: 'user', content: input.text },
@@ -2040,9 +2060,36 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
 
   if (method === 'POST' && p === '/api/language/import/preview') {
-    const input = (await readBody(req)) as { text?: unknown; deck?: unknown };
+    const input = (await readBody(req)) as {
+      text?: unknown;
+      deck?: unknown;
+      file?: { name?: unknown; base64?: unknown };
+    };
     try {
-      const text = String(input.text ?? '');
+      let text = String(input.text ?? '');
+      if (!text.trim() && input.file) {
+        const name = String(input.file.name ?? '').toLowerCase();
+        if (!name.endsWith('.xlsx')) {
+          json(res, 400, { error: '只支持 .xlsx；.xls 请先另存为 .xlsx 或 CSV。' });
+          return;
+        }
+        const base64 = String(input.file.base64 ?? '');
+        if (!base64) {
+          json(res, 400, { error: '没有读到文件内容。' });
+          return;
+        }
+        if (base64.length > 4_000_000) {
+          json(res, 400, { error: '这个 .xlsx 太大了（超过约 3MB）；请缩小表格或另存 CSV。' });
+          return;
+        }
+        const buffer = Buffer.from(base64, 'base64');
+        const parsed = xlsxToTsv(buffer);
+        text = parsed.text;
+        if (parsed.truncated) {
+          json(res, 400, { error: '表格超过 2000 行，请先拆分或另存 CSV 再导入。' });
+          return;
+        }
+      }
       if (!text.trim()) {
         json(res, 400, { error: '没有可预览的内容。' });
         return;
@@ -2055,10 +2102,38 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
 
   if (method === 'POST' && p === '/api/language/decks') {
-    const input = (await readBody(req)) as { name?: unknown; description?: unknown };
+    const input = (await readBody(req)) as {
+      name?: unknown;
+      description?: unknown;
+      language?: unknown;
+    };
     try {
       const deck = languageStore.createDeck(input);
       json(res, 200, { deck, snapshot: languageStore.snapshot() });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/decks/update') {
+    const input = (await readBody(req)) as {
+      id?: unknown;
+      name?: unknown;
+      description?: unknown;
+    };
+    try {
+      const deck = languageStore.updateDeck(input);
+      json(res, 200, { deck, snapshot: languageStore.snapshot() });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/decks/delete') {
+    const input = (await readBody(req)) as { id?: unknown };
+    try {
+      languageStore.removeDeck(String(input.id ?? ''));
+      json(res, 200, languageStore.snapshot());
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
@@ -2085,6 +2160,109 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/reading/generate') {
+    const input = (await readBody(req)) as { level?: unknown };
+    const level = normalizeReadingLevel(input.level);
+    const settings = loadSettings();
+    const key = resolveApiKey().key;
+    if (!key || settings.demoMode) {
+      const exercise = builtinReading(level);
+      languageStore.saveReading(exercise);
+      json(res, 200, { exercise });
+      return;
+    }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
+      return;
+    }
+    try {
+      const prompt = readingPrompt(level);
+      const raw = await completeDeepSeek(
+        key,
+        [
+          { role: 'system', content: prompt.system },
+          { role: 'user', content: prompt.user },
+        ],
+        { jsonMode: true, maxTokens: 1400, temperature: 0.8, usageKind: 'language.reading' },
+      );
+      const exercise = parseReading(raw, level);
+      languageStore.saveReading(exercise);
+      json(res, 200, { exercise });
+    } catch (error) {
+      json(res, 502, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/reading/check') {
+    const input = (await readBody(req)) as { id?: unknown; answers?: unknown };
+    const exercise = languageStore.getReading(String(input.id ?? ''));
+    if (!exercise) {
+      json(res, 404, { error: '这篇阅读题已经不在了，请重新生成。' });
+      return;
+    }
+    const answers = Array.isArray(input.answers) ? input.answers : [];
+    json(res, 200, checkReading(exercise, answers as Array<number | null>));
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/writing/prompt') {
+    json(res, 200, { prompt: pickWritingPrompt(url.searchParams.get('topic') ?? undefined) });
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/writing/feedback') {
+    const input = (await readBody(req)) as LanguageWritingFeedbackInput;
+    const text = clampText(input.text, 20_000).trim();
+    if (!text || text.length < 40) {
+      json(res, 400, { error: '至少写一两句完整的英文再提交。' });
+      return;
+    }
+    const rawPrompt = (input.prompt ?? {}) as Partial<LanguageWritingFeedbackInput['prompt']>;
+    const prompt =
+      rawPrompt && typeof rawPrompt.prompt === 'string' && rawPrompt.prompt.trim()
+        ? {
+            id: String(rawPrompt.id ?? 'custom').slice(0, 60),
+            title: String(rawPrompt.title ?? '自定义题目').slice(0, 80),
+            prompt: rawPrompt.prompt.slice(0, 2000),
+            tips: Array.isArray(rawPrompt.tips)
+              ? rawPrompt.tips.map((tip) => String(tip).slice(0, 120)).slice(0, 5)
+              : [],
+            minWords: Math.max(40, Math.min(800, Number(rawPrompt.minWords) || 250)),
+          }
+        : pickWritingPrompt();
+    const settings = loadSettings();
+    const key = resolveApiKey().key;
+    if (!key || settings.demoMode) {
+      json(res, 400, {
+        error: '写作批改要调用模型，先在设置里填 API Key（并关闭演示模式）；阅读可以先看内置短文。',
+      });
+      return;
+    }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
+      return;
+    }
+    try {
+      const modelPrompt = writingPromptForModel(prompt, text);
+      const raw = await completeDeepSeek(
+        key,
+        [
+          { role: 'system', content: modelPrompt.system },
+          { role: 'user', content: modelPrompt.user },
+        ],
+        { jsonMode: true, maxTokens: 2200, temperature: 0.4, usageKind: 'language.writing' },
+      );
+      const feedback = parseWritingFeedback(raw, prompt, text);
+      languageStore.saveWriting(feedback);
+      json(res, 200, { feedback });
+    } catch (error) {
+      json(res, 502, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/writings') {
+    const limit = Number(url.searchParams.get('limit')) || 5;
+    json(res, 200, { writings: languageStore.listWritings(limit) });
     return;
   }
   if (method === 'GET' && p === '/api/actions') {

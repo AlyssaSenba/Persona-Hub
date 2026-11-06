@@ -1,9 +1,14 @@
 import fs from 'node:fs';
 import type { LanguageDeckId, LanguageId } from '../src/shared/types.ts';
+import { JA_N5_WORDS } from './decks/ja-n5.ts';
 
 export interface DeckWord {
   lemma: string;
   phonetic: string;
+  /** 日语假名读音；英语为空。 */
+  kana?: string;
+  /** 日语罗马音；英语为空。 */
+  romaji?: string;
   meaning: string;
   example: string;
   tags: string[];
@@ -19,7 +24,22 @@ export interface LanguageDeckDef {
 
 interface DeckDataFile {
   description?: string;
-  words?: Array<[string, string, string?]>;
+  words?: Array<[string, string, string?, string?]>;
+}
+
+interface PhoneticDataFile {
+  phonetics?: Record<string, string>;
+}
+
+/** 雅思音标由 `scripts/build-ielts-phonetics.mjs` 生成（MIT，见 THIRD_PARTY_NOTICES.md）。 */
+function readIeltsPhonetics(): Record<string, string> {
+  try {
+    const raw = fs.readFileSync(new URL('./decks/ielts-phonetics.json', import.meta.url), 'utf8');
+    const data = JSON.parse(raw) as PhoneticDataFile;
+    return data.phonetics ?? {};
+  } catch {
+    return {};
+  }
 }
 
 /** 雅思词表来自 `server/decks/ielts.json`（MIT，见 THIRD_PARTY_NOTICES.md）。 */
@@ -27,13 +47,15 @@ function readIeltsDeck(): { description: string; words: DeckWord[] } {
   try {
     const raw = fs.readFileSync(new URL('./decks/ielts.json', import.meta.url), 'utf8');
     const data = JSON.parse(raw) as DeckDataFile;
+    const phonetics = readIeltsPhonetics();
     const words = (data.words ?? [])
-      .map(([lemma, meaning, example]) => ({
+      .map(([lemma, meaning, example, category]) => ({
         lemma: String(lemma ?? '').trim(),
-        phonetic: '',
+        phonetic: phonetics[String(lemma ?? '').trim()] ?? '',
         meaning: String(meaning ?? '').trim(),
         example: String(example ?? '').trim(),
-        tags: ['ielts'],
+        // 第一个标签是主题分类，第二个固定 ielts；新词均衡会按第一个标签分桶。
+        tags: [String(category ?? '').trim() || '未分类', 'ielts'],
       }))
       .filter((word) => word.lemma && word.meaning);
     return {
@@ -48,8 +70,8 @@ function readIeltsDeck(): { description: string; words: DeckWord[] } {
 const IELTS_DECK = readIeltsDeck();
 
 /**
- * 内置词表：四级/日常是手写小样，雅思是从 MIT 词表转来的完整主题词表。
- * 更大的考试词表（JLPT/托福等）继续走导入，不把音频/大词库塞进安装包。
+ * 内置词表：四级/日常是手写小样，雅思是从 MIT 词表转来的完整主题词表，
+ * 日语是 JLPT N5 的 60 词小样。更大的考试词表继续走导入，不把音频/大词库塞进安装包。
  */
 export const LANGUAGE_DECKS: LanguageDeckDef[] = [
   {
@@ -106,6 +128,21 @@ export const LANGUAGE_DECKS: LanguageDeckDef[] = [
     description: IELTS_DECK.description,
     language: 'en',
     words: IELTS_DECK.words,
+  },
+  {
+    id: 'ja-n5',
+    name: '日语 N5',
+    description: `JLPT N5 常见词小样（${JA_N5_WORDS.length} 个）；支持汉字/假名/罗马音切换。`,
+    language: 'ja',
+    words: JA_N5_WORDS.map((word) => ({
+      lemma: word.kanji,
+      phonetic: '',
+      kana: word.kana,
+      romaji: word.romaji,
+      meaning: word.meaning,
+      example: '',
+      tags: ['ja', 'n5'],
+    })),
   },
 ];
 

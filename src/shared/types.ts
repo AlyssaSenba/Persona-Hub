@@ -564,14 +564,18 @@ export interface FocusFinishResult {
   finished: FocusSession | null;
 }
 
-/** 外语模块首版只做英语词汇。 */
-export type LanguageId = 'en';
+/** 外语模块：英语词汇 + 日语词汇；阅读/写作目前只做英语。 */
+export type LanguageId = 'en' | 'ja';
 export type LanguageDeckId = string;
 export type LanguageCardState = 'new' | 'learning' | 'review' | 'relearning';
 /** 1 忘记 / 2 模糊 / 3 正确。 */
 export type LanguageRating = 1 | 2 | 3;
 /** due 正常队列；extra 加练（新词可超过今日上限）；review 复习已学过的词。 */
 export type LanguageQueueMode = 'due' | 'extra' | 'review';
+/** 日语词卡正面显示：汉字 / 假名 / 罗马音。 */
+export type LanguageJaDisplay = 'kanji' | 'kana' | 'romaji';
+/** 英语聊天纠错：关闭 / 只给自然改写 / 每轮小结 / 严格逐条。 */
+export type LanguageChatCorrection = 'off' | 'recast' | 'summary' | 'strict';
 
 export interface LanguageSettings {
   language: LanguageId;
@@ -583,6 +587,12 @@ export interface LanguageSettings {
   showPhonetic: boolean;
   /** 是否已经在房间里选过目标/上限（只用于首次引导文案）。 */
   configured: boolean;
+  /** 日语卡正面默认显示哪种写法；英语无效。 */
+  jaDisplay: LanguageJaDisplay;
+  /** 英语聊天纠错模式。 */
+  chatCorrection: LanguageChatCorrection;
+  /** 新词按分类（有多个标签时）或词长难度均衡抽取；关闭后纯随机。 */
+  balanceNew: boolean;
 }
 
 export interface LanguageDeck {
@@ -592,6 +602,7 @@ export interface LanguageDeck {
   count: number;
   /** 内置词表不能删；自定义词表由用户创建。 */
   builtin: boolean;
+  language: LanguageId;
 }
 
 export interface LanguageCard {
@@ -601,6 +612,10 @@ export interface LanguageCard {
   /** 0 表示还没分组。 */
   groupNo: number;
   lemma: string;
+  /** 日语假名读音；英语为空。 */
+  kana: string;
+  /** 日语罗马音；英语为空。 */
+  romaji: string;
   phonetic: string;
   meaning: string;
   example: string;
@@ -668,6 +683,10 @@ export interface LanguageReviewResult {
 export interface LanguageAddInput {
   lemma: string;
   meaning: string;
+  /** 日语假名读音；英语忽略。 */
+  kana?: string;
+  /** 日语罗马音；英语忽略。 */
+  romaji?: string;
   phonetic?: string;
   example?: string;
   tags?: string[];
@@ -685,6 +704,8 @@ export interface LanguageImportRow {
   line: number;
   lemma: string;
   meaning: string;
+  kana: string;
+  romaji: string;
   phonetic: string;
   example: string;
   status: 'ok' | 'duplicate' | 'invalid';
@@ -701,6 +722,14 @@ export interface LanguageImportPreview {
 export interface LanguageDeckCreateInput {
   name: string;
   description?: string;
+  /** 默认英语；日语自定义词表导入时按假名/罗马音列解析。 */
+  language?: LanguageId;
+}
+
+export interface LanguageDeckUpdateInput {
+  id: LanguageDeckId;
+  name?: string;
+  description?: string;
 }
 
 export interface LanguageCardsResponse {
@@ -712,6 +741,88 @@ export interface LanguageImportResult {
   added: number;
   skipped: number;
   snapshot: LanguageSnapshot;
+}
+
+export type LanguageReadingLevel = 'A2' | 'B1' | 'B2';
+
+export interface LanguageReadingQuestion {
+  prompt: string;
+  options: string[];
+  /** 正确选项下标。 */
+  answer: number;
+  explanation: string;
+}
+
+export interface LanguageReadingExercise {
+  id: string;
+  title: string;
+  passage: string;
+  level: LanguageReadingLevel;
+  questions: LanguageReadingQuestion[];
+  /** model = 本次用模型生成；builtin = 没配 Key/演示模式下的内置短文。 */
+  source: 'model' | 'builtin';
+  createdAt: string;
+}
+
+export interface LanguageReadingCheckItem {
+  prompt: string;
+  options: string[];
+  answer: number;
+  /** 用户选择的下标；没选为 null。 */
+  chosen: number | null;
+  correct: boolean;
+  explanation: string;
+}
+
+export interface LanguageReadingCheckResult {
+  exercise: LanguageReadingExercise;
+  score: number;
+  total: number;
+  items: LanguageReadingCheckItem[];
+}
+
+export interface LanguageWritingPrompt {
+  id: string;
+  title: string;
+  prompt: string;
+  tips: string[];
+  minWords: number;
+}
+
+export interface LanguageWritingScores {
+  /** 任务完成 1–9。 */
+  task: number;
+  /** 连贯衔接 1–9。 */
+  coherence: number;
+  /** 词汇资源 1–9。 */
+  lexical: number;
+  /** 语法多样性与准确性 1–9。 */
+  grammar: number;
+}
+
+export interface LanguageWritingFix {
+  original: string;
+  suggestion: string;
+  reason: string;
+}
+
+export interface LanguageWritingFeedback {
+  id: string;
+  prompt: LanguageWritingPrompt;
+  text: string;
+  wordCount: number;
+  scores: LanguageWritingScores;
+  overall: number;
+  strengths: string[];
+  fixes: LanguageWritingFix[];
+  rewritten: string;
+  createdAt: string;
+}
+
+export interface LanguageWritingFeedbackInput {
+  text: string;
+  /** 当前题目；不传则用服务端保存/默认题目。 */
+  prompt?: LanguageWritingPrompt;
 }
 
 export type TaskStatus = 'open' | 'done' | 'cancelled';
@@ -1021,13 +1132,34 @@ export interface LabApi {
   }): Promise<LanguageReviewResult>;
   addLanguageWord(input: LanguageAddInput): Promise<LanguageSnapshot>;
   importLanguageWords(input: LanguageImportInput): Promise<LanguageImportResult>;
-  previewLanguageImport(input: { text: string; deck?: LanguageDeckId }): Promise<LanguageImportPreview>;
+  previewLanguageImport(input: {
+    text?: string;
+    deck?: LanguageDeckId;
+    file?: { name: string; base64: string };
+  }): Promise<LanguageImportPreview>;
   createLanguageDeck(input: LanguageDeckCreateInput): Promise<{
     deck: LanguageDeck;
     snapshot: LanguageSnapshot;
   }>;
+  updateLanguageDeck(input: LanguageDeckUpdateInput): Promise<{
+    deck: LanguageDeck;
+    snapshot: LanguageSnapshot;
+  }>;
+  deleteLanguageDeck(id: LanguageDeckId): Promise<LanguageSnapshot>;
   getLanguageCards(query?: string): Promise<LanguageCardsResponse>;
   deleteLanguageCard(id: string): Promise<LanguageSnapshot>;
+  generateLanguageReading(input: {
+    level?: LanguageReadingLevel;
+  }): Promise<{ exercise: LanguageReadingExercise }>;
+  checkLanguageReading(input: {
+    id: string;
+    answers: Array<number | null>;
+  }): Promise<LanguageReadingCheckResult>;
+  getLanguageWritingPrompt(topic?: string): Promise<{ prompt: LanguageWritingPrompt }>;
+  submitLanguageWriting(input: LanguageWritingFeedbackInput): Promise<{
+    feedback: LanguageWritingFeedback;
+  }>;
+  getLanguageWritings(limit?: number): Promise<{ writings: LanguageWritingFeedback[] }>;
   getSchedule(): Promise<ScheduleSnapshot>;
   createTask(input: TaskCreateInput): Promise<ScheduleSnapshot>;
   updateTask(input: TaskUpdateInput): Promise<ScheduleSnapshot>;
