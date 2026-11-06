@@ -5002,6 +5002,27 @@ button.small {
   gap: 7px;
 }
 
+.lang-material-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lang-material-filters select {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.lang-material-filters .muted {
+  margin-left: auto;
+  font-size: 10.5px;
+}
+
 .lang-material-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

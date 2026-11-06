@@ -250,8 +250,8 @@ test('输入库与今日：素材按语言隔离，标记后今日完成，输�
     const now = new Date('2026-11-06T10:00:00');
     const ja = f.store.materials('ja', now);
     const en = f.store.materials('en', now);
-    assert.equal(ja.length, 12);
-    assert.equal(en.length, 12);
+    assert.equal(ja.length, 40);
+    assert.equal(en.length, 40);
     assert.ok(ja.every((item) => item.language === 'ja'));
     assert.ok(en.every((item) => item.language === 'en'));
 

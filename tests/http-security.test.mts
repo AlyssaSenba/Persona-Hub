@@ -1083,7 +1083,7 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   const materials = await get<{ materials: Array<{ id: string; language: string }> }>(
     '/api/language/materials?language=en',
   );
-  assert.equal(materials.materials.length, 12);
+  assert.equal(materials.materials.length, 40);
   assert.ok(materials.materials.every((item) => item.language === 'en'));
   const marked = await post('/api/language/materials/complete', {
     id: today.material.id,
