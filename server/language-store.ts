@@ -11,6 +11,7 @@ import type {
   LanguageId,
   LanguageImportPreview,
   LanguageJaDisplay,
+  LanguageListeningAttempt,
   LanguageMaterial,
   LanguageOutput,
   LanguageQueueMode,
@@ -330,6 +331,8 @@ export class LanguageStore {
         material_id text not null,
         day text not null,
         understood integer not null default 0,
+        read integer not null default 0,
+        listened integer not null default 0,
         created_at text not null,
         primary key(material_id, day)
       );
@@ -358,6 +361,30 @@ export class LanguageStore {
         on language_cards(language, deck, lower(lemma));
     `);
     this.migrateGroupColumn();
+    this.migrateMaterialLogs();
+  }
+
+  /** 旧版输入库只记 understood；补 read/listened 两列，旧记录视为已读。 */
+  private migrateMaterialLogs(): void {
+    const columns = this.memory.connection
+      .prepare('pragma table_info(language_material_logs)')
+      .all() as unknown as Array<{ name: string }>;
+    const hasRead = columns.some((column) => column.name === 'read');
+    const hasListened = columns.some((column) => column.name === 'listened');
+    if (!hasRead) {
+      this.memory.connection.exec(
+        'alter table language_material_logs add column read integer not null default 0',
+      );
+    }
+    if (!hasListened) {
+      this.memory.connection.exec(
+        'alter table language_material_logs add column listened integer not null default 0',
+      );
+    }
+    // 迁移前的行只会在用户点过“没懂/大意/全懂”时产生，所以统一补成已读。
+    if (!hasRead) {
+      this.memory.connection.exec('update language_material_logs set read = 1');
+    }
   }
 
   /** 旧版没有 deck 列：加上后按 tags 归回词表，迁移前的手动词默认算四级。 */
@@ -1247,7 +1274,10 @@ export class LanguageStore {
     this.memory.connection.prepare('delete from language_cards where id = ?').run(row.id);
   }
 
-  private savePractice(kind: 'reading' | 'writing', payload: { id: string; createdAt: string }): void {
+  private savePractice(
+    kind: 'reading' | 'writing' | 'listening',
+    payload: { id: string; createdAt: string },
+  ): void {
     this.memory.connection
       .prepare(
         `insert into language_practice(id, kind, payload, created_at) values (?, ?, ?, ?)
@@ -1256,7 +1286,7 @@ export class LanguageStore {
       .run(payload.id, kind, JSON.stringify(payload), payload.createdAt);
   }
 
-  private getPractice<T>(kind: 'reading' | 'writing', id: string): T | null {
+  private getPractice<T>(kind: 'reading' | 'writing' | 'listening', id: string): T | null {
     const row = this.memory.connection
       .prepare('select payload from language_practice where id = ? and kind = ?')
       .get(String(id ?? ''), kind) as { payload?: string } | undefined;
@@ -1316,7 +1346,39 @@ export class LanguageStore {
       .filter((item): item is LanguageWritingFeedback => Boolean(item));
   }
 
+  saveListeningAttempt(attempt: LanguageListeningAttempt): void {
+    this.savePractice('listening', attempt);
+    // 练习记录只用于趋势回看，留最近 50 次。
+    this.memory.connection
+      .prepare(
+        `delete from language_practice
+         where kind = 'listening' and id not in (
+           select id from language_practice where kind = 'listening' order by created_at desc limit 50
+         )`,
+      )
+      .run();
+  }
+
+  listListeningAttempts(limit = 10): LanguageListeningAttempt[] {
+    const rows = this.memory.connection
+      .prepare(
+        `select payload from language_practice
+         where kind = 'listening' order by created_at desc limit ?`,
+      )
+      .all(Math.max(1, Math.min(50, Math.round(limit)))) as unknown as Array<{ payload: string }>;
+    return rows
+      .map((row) => {
+        try {
+          return JSON.parse(row.payload) as LanguageListeningAttempt;
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is LanguageListeningAttempt => Boolean(item));
+  }
+
   private rowToMaterial(row: Record<string, unknown>): LanguageMaterial {
+    const read = Boolean(row.read);
     const understood = row.understood;
     return {
       id: String(row.id ?? ''),
@@ -1333,9 +1395,13 @@ export class LanguageStore {
         .filter(Boolean),
       source: row.source === 'import' ? 'import' : 'builtin',
       understood:
-        understood === null || understood === undefined
+        !read || understood === null || understood === undefined
           ? null
-          : ([0, 1, 2].includes(Number(understood)) ? (Number(understood) as LanguageUnderstanding) : null),
+          : [0, 1, 2].includes(Number(understood))
+            ? (Number(understood) as LanguageUnderstanding)
+            : null,
+      read,
+      listened: Boolean(row.listened),
       createdAt: String(row.created_at ?? ''),
     };
   }
@@ -1344,7 +1410,7 @@ export class LanguageStore {
     const day = localDateKey(now.toISOString());
     const rows = this.memory.connection
       .prepare(
-        `select m.*, l.understood as understood
+        `select m.*, l.understood as understood, l.read as read, l.listened as listened
          from language_materials m
          left join language_material_logs l
            on l.material_id = m.id and l.day = ?
@@ -1366,11 +1432,26 @@ export class LanguageStore {
     const day = localDateKey(now.toISOString());
     this.memory.connection
       .prepare(
-        `insert into language_material_logs(material_id, day, understood, created_at)
-         values (?, ?, ?, ?)
-         on conflict(material_id, day) do update set understood = excluded.understood`,
+        `insert into language_material_logs(material_id, day, understood, read, listened, created_at)
+         values (?, ?, ?, 1, 0, ?)
+         on conflict(material_id, day) do update set understood = excluded.understood, read = 1`,
       )
       .run(material.id, day, Number(understood), now.toISOString());
+    return this.material(material.id, now)!;
+  }
+
+  /** 只记“今天听过”，不改变已读/理解程度。 */
+  markListened(id: string, now = new Date()): LanguageMaterial {
+    const material = this.material(id, now);
+    if (!material) throw new Error('没有找到这段材料。');
+    const day = localDateKey(now.toISOString());
+    this.memory.connection
+      .prepare(
+        `insert into language_material_logs(material_id, day, understood, read, listened, created_at)
+         values (?, ?, 0, 0, 1, ?)
+         on conflict(material_id, day) do update set listened = 1`,
+      )
+      .run(material.id, day, now.toISOString());
     return this.material(material.id, now)!;
   }
 
@@ -1526,12 +1607,18 @@ export class LanguageStore {
     };
     const inputs = this.memory.connection
       .prepare(
-        `select count(*) as total
+        `select count(*) as total,
+                sum(case when l.read = 1 then 1 else 0 end) as read_total,
+                sum(case when l.listened = 1 then 1 else 0 end) as listen_total
          from language_material_logs l
          join language_materials m on m.id = l.material_id
          where m.language = ? and l.day >= ?`,
       )
-      .get(language, localDateKey(start.toISOString())) as { total?: number };
+      .get(language, localDateKey(start.toISOString())) as {
+      total?: number;
+      read_total?: number;
+      listen_total?: number;
+    };
     const outputRows = this.memory.connection
       .prepare(
         `select feedback from language_outputs
@@ -1567,6 +1654,8 @@ export class LanguageStore {
       newWords: Number(reviews.fresh) || 0,
       accuracy: total ? Math.round((ok / total) * 100) / 100 : 0,
       inputs: Number(inputs.total) || 0,
+      readInputs: Number(inputs.read_total) || 0,
+      listenInputs: Number(inputs.listen_total) || 0,
       outputs: outputRows.length,
       fixes,
       weakCount: this.weakCount(this.settings().deck),
@@ -1613,7 +1702,7 @@ export class LanguageStore {
       reviewedToday: stats.todayReviewed,
       learnedToday: stats.todayNew,
       material,
-      materialDone: material?.understood !== null && material?.understood !== undefined,
+      materialDone: Boolean(material?.read || material?.listened),
       outputPrompt,
       outputDone: Boolean(output?.found),
       serverNow: now.toISOString(),

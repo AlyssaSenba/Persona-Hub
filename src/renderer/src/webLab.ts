@@ -41,6 +41,9 @@ import type {
   LanguageImportResult,
   LanguageGroupsResponse,
   LanguageErrorItem,
+  LanguageListeningAttempt,
+  LanguageListeningCheckResult,
+  LanguageListeningDrill,
   LanguageMaterial,
   LanguageOutput,
   LanguageOutputPrompt,
@@ -471,11 +474,29 @@ export function createWebLab(): LabApi {
       request<{ materials: LanguageMaterial[] }>(
         `/api/language/materials${language ? `?language=${language}` : ''}`,
       ),
-    markLanguageMaterial: (input: { id: string; understood: LanguageUnderstanding }) =>
+    markLanguageMaterial: (input: {
+      id: string;
+      understood?: LanguageUnderstanding;
+      listened?: boolean;
+    }) =>
       request<{ material: LanguageMaterial }>('/api/language/materials/complete', {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    getLanguageListening: () =>
+      request<{
+        drills: LanguageListeningDrill[];
+        attempts: LanguageListeningAttempt[];
+        serverNow: string;
+      }>('/api/language/listening'),
+    checkLanguageListening: (input: { drillId: string; answers: Record<string, string> }) =>
+      request<{ result: LanguageListeningCheckResult; attempt: LanguageListeningAttempt }>(
+        '/api/language/listening/check',
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+      ),
     getLanguageOutputPrompt: (language?: LanguageId, variant = 0) =>
       request<{ prompt: LanguageOutputPrompt }>(
         `/api/language/output/prompt?${language ? `language=${language}&` : ''}variant=${variant}`,

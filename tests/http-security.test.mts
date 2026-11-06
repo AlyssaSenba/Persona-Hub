@@ -1026,6 +1026,36 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   });
   assert.equal(toIelts.status, 200);
 
+  // 听力专项：题面 + 判分 + 练习记录。
+  const listening = await get<{
+    drills: Array<{ id: string; section: number; questions: Array<{ id: string }> }>;
+    attempts: unknown[];
+  }>('/api/language/listening');
+  assert.equal(listening.drills.length, 6);
+  assert.equal(listening.drills[0].questions.length > 0, true);
+  const listeningCheck = await post('/api/language/listening/check', {
+    drillId: 'lis-s3-project',
+    answers: { q1: '1', q2: '1', q3: '1', q4: '0', q5: '1', q6: '0' },
+  });
+  assert.equal(listeningCheck.status, 200);
+  const listeningBody = (await listeningCheck.json()) as {
+    result: { score: number; total: number; transcript: string };
+    attempt: { id: string; title: string };
+  };
+  assert.equal(listeningBody.result.score, 6);
+  assert.equal(listeningBody.result.total, 6);
+  assert.match(listeningBody.result.transcript, /background research/);
+  assert.ok(listeningBody.attempt.id);
+  assert.equal(
+    (await get<{ attempts: unknown[] }>('/api/language/listening')).attempts.length,
+    1,
+  );
+  const missingListening = await post('/api/language/listening/check', {
+    drillId: 'missing',
+    answers: {},
+  });
+  assert.equal(missingListening.status, 400);
+
   // 阅读：演示模式走内置短文；判分只依赖服务端保存的题。
   const reading = await post('/api/language/reading/generate', { level: 'B1' });
   assert.equal(reading.status, 200);
@@ -1092,6 +1122,29 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   assert.equal(marked.status, 200);
   assert.equal((await get<{ materialDone: boolean }>('/api/language/today')).materialDone, true);
 
+  // 只标记“听过”也算输入完成；read 仍为 false。
+  const todayMaterial = today.material;
+  assert.ok(todayMaterial);
+  const otherMaterial = materials.materials.find((item) => item.id !== todayMaterial.id);
+  assert.ok(otherMaterial);
+  const listenedOnly = await post('/api/language/materials/complete', {
+    id: otherMaterial.id,
+    listened: true,
+  });
+  assert.equal(listenedOnly.status, 200);
+  const listenedBody = (await listenedOnly.json()) as {
+    material: { listened: boolean; read: boolean; understood: number | null };
+  };
+  assert.equal(listenedBody.material.listened, true);
+  assert.equal(listenedBody.material.read, false);
+  assert.equal(listenedBody.material.understood, null);
+  const emptyMark = await post('/api/language/materials/complete', { id: otherMaterial.id });
+  assert.equal(emptyMark.status, 400);
+
+  // 听力专项只对雅思开放；当前是 daily，应该被拒绝。
+  const blockedListening = await get<{ error?: string }>('/api/language/listening');
+  assert.match(blockedListening.error ?? '', /只对雅思/);
+
   const outputPrompt = await get<{ prompt: Record<string, unknown> }>(
     '/api/language/output/prompt?language=en',
   );
@@ -1130,11 +1183,15 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   assert.ok(errors.errors.some((item) => item.kind === 'output' && item.card.id === errorBody.card.id));
   const weekly = await get<{
     inputs: number;
+    readInputs: number;
+    listenInputs: number;
     outputs: number;
     reviewed: number;
     weakCount: number;
   }>('/api/language/weekly?language=en');
-  assert.equal(weekly.inputs, 1);
+  assert.equal(weekly.inputs, 2);
+  assert.equal(weekly.readInputs, 1);
+  assert.equal(weekly.listenInputs, 1);
   assert.equal(weekly.outputs, 1);
   assert.ok(weekly.weakCount >= 1);
   const archived = await post('/api/language/weekly/archive', {});

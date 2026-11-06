@@ -40,6 +40,7 @@ import {
   type LanguageAddInput,
   type LanguageDeckUpdateInput,
   type LanguageId,
+  type LanguageListeningAttempt,
   type LanguageOutput,
   type LanguageQueueMode,
   type LanguageRating,
@@ -89,6 +90,7 @@ import { CycleStore } from './cycle-store.ts';
 import { NoteStore } from './note-store.ts';
 import { LanguageStore } from './language-store.ts';
 import { xlsxToTsv } from './xlsx.ts';
+import { checkListeningDrill, listListeningDrills } from './language-listening.ts';
 import {
   builtinReading,
   checkReading,
@@ -2199,13 +2201,69 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/language/materials/complete') {
-    const input = (await readBody(req)) as { id?: unknown; understood?: unknown };
+    const input = (await readBody(req)) as {
+      id?: unknown;
+      understood?: unknown;
+      listened?: unknown;
+    };
+    const hasUnderstood = input.understood !== undefined && input.understood !== null;
+    const listened = input.listened === true;
+    if (!hasUnderstood && !listened) {
+      json(res, 400, { error: '至少要标记“听过”或理解程度。' });
+      return;
+    }
+    if (hasUnderstood && ![0, 1, 2].includes(Number(input.understood))) {
+      json(res, 400, { error: '理解程度只能是 0/1/2。' });
+      return;
+    }
     try {
-      const material = languageStore.markMaterial(
-        String(input.id ?? ''),
-        Number(input.understood) as LanguageUnderstanding,
-      );
+      const id = String(input.id ?? '');
+      let material = languageStore.material(id);
+      if (!material) throw new Error('没有找到这段材料。');
+      if (listened) material = languageStore.markListened(id);
+      if (hasUnderstood) {
+        material = languageStore.markMaterial(id, Number(input.understood) as LanguageUnderstanding);
+      }
       json(res, 200, { material });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/listening') {
+    if (languageStore.settings().deck !== 'ielts') {
+      json(res, 400, { error: '听力专项目前只对雅思词表开放。' });
+      return;
+    }
+    json(res, 200, {
+      drills: listListeningDrills(),
+      attempts: languageStore.listListeningAttempts(10),
+      serverNow: new Date().toISOString(),
+    });
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/listening/check') {
+    const input = (await readBody(req)) as { drillId?: unknown; answers?: unknown };
+    if (languageStore.settings().deck !== 'ielts') {
+      json(res, 400, { error: '听力专项目前只对雅思词表开放。' });
+      return;
+    }
+    const answers =
+      input.answers && typeof input.answers === 'object' && !Array.isArray(input.answers)
+        ? (input.answers as Record<string, unknown>)
+        : {};
+    try {
+      const result = checkListeningDrill(String(input.drillId ?? ''), answers);
+      const attempt: LanguageListeningAttempt = {
+        id: randomUUID(),
+        drillId: result.drillId,
+        title: result.title,
+        score: result.score,
+        total: result.total,
+        createdAt: new Date().toISOString(),
+      };
+      languageStore.saveListeningAttempt(attempt);
+      json(res, 200, { result, attempt });
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }

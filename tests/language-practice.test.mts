@@ -19,6 +19,11 @@ import {
   parseOutputFeedback,
   pickOutputPrompt,
 } from '../server/language-output.ts';
+import {
+  checkListeningDrill,
+  listListeningDrills,
+  normalizeListeningAnswer,
+} from '../server/language-listening.ts';
 import { xlsxRows, xlsxToTsv } from '../server/xlsx.ts';
 
 function configured(overrides: Partial<LanguageSettings> = {}): LanguageSettings {
@@ -281,6 +286,103 @@ test('输入库与今日：素材按语言隔离，标记后今日完成，输�
     assert.equal(outputs.length, 1);
     assert.equal(outputs[0].feedback, null);
     assert.equal(f.store.listOutputs('en', 5).length, 0);
+  } finally {
+    f.close();
+  }
+});
+
+test('听力日志：只听过也算今日完成，周统计分开读/听', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'cet4', dailyNew: 2 }));
+    const now = new Date('2026-11-06T10:00:00');
+    const today = f.store.today(now);
+    const materialId = today.material!.id;
+    assert.equal(today.materialDone, false);
+    assert.equal(f.store.material(materialId, now)!.listened, false);
+
+    const listened = f.store.markListened(materialId, now);
+    assert.equal(listened.listened, true);
+    assert.equal(listened.read, false);
+    assert.equal(listened.understood, null);
+    assert.equal(f.store.today(now).materialDone, true);
+
+    const read = f.store.markMaterial(materialId, 2, now);
+    assert.equal(read.read, true);
+    assert.equal(read.understood, 2);
+    assert.equal(read.listened, true);
+
+    const weekly = f.store.weekly('en', now);
+    assert.equal(weekly.inputs, 1);
+    assert.equal(weekly.readInputs, 1);
+    assert.equal(weekly.listenInputs, 1);
+    assert.throws(() => f.store.markListened('missing', now), /没有找到/);
+  } finally {
+    f.close();
+  }
+});
+
+test('雅思听力：题面不泄答案，判分忽略大小写/标点，听力记录可回读', () => {
+  const drills = listListeningDrills();
+  assert.equal(drills.length, 6);
+  assert.ok(drills.every((drill) => drill.questions.length > 0));
+  assert.equal('answer' in drills[0].questions[0], false);
+  assert.equal('answerIndex' in drills[0].questions[0], false);
+
+  const spelling = checkListeningDrill('lis-s1-spelling', {
+    q1: 'thornton',
+    q2: 'gl8 4qj',
+    q3: '27th September',
+    q4: '£16.50',
+    q5: '7:45',
+    q6: 'Bramble Lane',
+    q7: 'ext. 204',
+    q8: 'Monday & Thursday',
+  });
+  assert.equal(spelling.score, 8);
+  assert.equal(spelling.total, 8);
+
+  const hall = checkListeningDrill('lis-s1-hall', {
+    q1: 'Kowalski',
+    q2: '07734215908',
+    q3: '18 May',
+    q4: 'Oak Room',
+    q5: '85',
+    q6: '20',
+  });
+  assert.equal(hall.score, 6);
+
+  const choice = checkListeningDrill('lis-s3-project', {
+    q1: '1',
+    q2: '1',
+    q3: '1',
+    q4: '0',
+    q5: '1',
+    q6: '0',
+  });
+  assert.equal(choice.score, 6);
+  const blankChoice = checkListeningDrill('lis-s3-project', { q4: '' });
+  assert.equal(blankChoice.items[3].correct, false);
+
+  const wrong = checkListeningDrill('lis-s1-spelling', { q1: 'Watson' });
+  assert.equal(wrong.score, 0);
+  assert.equal(wrong.items[0].expected, 'Thornton');
+  assert.equal(normalizeListeningAnswer(' £16.50 '), normalizeListeningAnswer('16.50'));
+  assert.throws(() => checkListeningDrill('missing', {}), /没有找到/);
+
+  const f = fixture();
+  try {
+    f.store.saveListeningAttempt({
+      id: 'attempt-1',
+      drillId: 'lis-s1-hall',
+      title: '预订社区活动室',
+      score: 5,
+      total: 6,
+      createdAt: '2026-11-06T10:00:00.000Z',
+    });
+    const attempts = f.store.listListeningAttempts(10);
+    assert.equal(attempts.length, 1);
+    assert.equal(attempts[0].score, 5);
   } finally {
     f.close();
   }
