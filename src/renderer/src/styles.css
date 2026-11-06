@@ -4866,17 +4866,16 @@ button.small {
 
 .lang-today-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
 }
 
 .lang-today-row {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: 2px 8px;
+  gap: 8px;
   min-width: 0;
-  padding: 8px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: color-mix(in srgb, var(--panel) 45%, transparent);
@@ -4888,6 +4887,7 @@ button.small {
 
 .lang-today-index {
   display: inline-grid;
+  flex: 0 0 auto;
   place-items: center;
   width: 20px;
   height: 20px;
@@ -4895,7 +4895,6 @@ button.small {
   border-radius: 50%;
   color: var(--faint);
   font-size: 10px;
-  grid-row: 1 / span 2;
 }
 
 .lang-today-row.is-done .lang-today-index {
@@ -4905,7 +4904,7 @@ button.small {
 
 .lang-today-main {
   display: grid;
-  grid-column: 2;
+  flex: 1 1 auto;
   min-width: 0;
   gap: 1px;
 }
@@ -4916,19 +4915,19 @@ button.small {
 }
 
 .lang-today-main small {
-  overflow: hidden;
   color: var(--muted);
   font-size: 10.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .lang-today-row button {
-  grid-column: 2;
-  justify-self: start;
-  margin-left: 0;
-  padding: 2px 7px;
+  flex: 0 0 auto;
+  justify-self: auto;
+  margin-left: auto;
+  padding: 2px 8px;
   font-size: 10.5px;
+  white-space: nowrap;
 }
 
 .lang-today-weak {
