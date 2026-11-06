@@ -7,6 +7,7 @@ import type {
   LanguageChatCorrection,
   LanguageDeck,
   LanguageDeckId,
+  LanguageErrorItem,
   LanguageId,
   LanguageImportPreview,
   LanguageJaDisplay,
@@ -22,6 +23,7 @@ import type {
   LanguageStats,
   LanguageToday,
   LanguageUnderstanding,
+  LanguageWeekly,
   LanguageWritingFeedback,
 } from '../src/shared/types.ts';
 import type { MemoryStore } from './memory.ts';
@@ -871,8 +873,13 @@ export class LanguageStore {
       const weak = this.memory.connection
         .prepare(
           `select * from language_cards
-           where deck = ? and reps > 0 and (lapses > 0 or state = 'relearning')
-           order by lapses desc, random() limit ?`,
+           where deck = ? and (
+             (reps > 0 and (lapses > 0 or state = 'relearning'))
+             or (tags like '%output-error%' and (reps < 3 or lapses > 0 or state = 'relearning'))
+           )
+           order by case when tags like '%output-error%' then 0 else 1 end,
+                    lapses desc, random()
+           limit ?`,
         )
         .all(settings.deck, limit) as unknown as CardRow[];
       return weak.map((row) => this.rowToCard(row));
@@ -1394,11 +1401,144 @@ export class LanguageStore {
     });
   }
 
+  /** 把输出批改里的一条 fix 收进错误本：写成一张“原句 → 改法”的卡。 */
+  addError(input: { original: string; suggestion: string; reason?: string }): {
+    card: LanguageCard;
+    existed: boolean;
+  } {
+    const settings = this.settings();
+    const deck = settings.deck;
+    const language = this.deckLanguage(deck);
+    const original = clean(input?.original, 240);
+    const suggestion = clean(input?.suggestion, 240);
+    const reason = clean(input?.reason, 160);
+    if (!original || !suggestion) throw new Error('原句和改法都要有。');
+    const existing = this.memory.connection
+      .prepare(
+        'select id from language_cards where language = ? and deck = ? and lower(lemma) = lower(?)',
+      )
+      .get(language, deck, original) as { id?: string } | undefined;
+    if (existing?.id) return { card: this.get(existing.id)!, existed: true };
+    const now = new Date().toISOString();
+    const id = randomUUID();
+    this.memory.connection
+      .prepare(
+        `insert into language_cards(
+          id, language, deck, lemma, kana, romaji, phonetic, meaning, example, tags, source, state, due_at,
+          stability, difficulty, reps, lapses, last_review_at, created_at, updated_at
+        ) values (?, ?, ?, ?, '', '', '', ?, '', ?, 'manual', 'new', ?, 0, 0, 0, 0, null, ?, ?)`,
+      )
+      .run(
+        id,
+        language,
+        deck,
+        original,
+        `改：${suggestion}${reason ? `（${reason}）` : ''}`.slice(0, 240),
+        `output-error, ${language}`,
+        now,
+        now,
+        now,
+      );
+    return { card: this.get(id)!, existed: false };
+  }
+
+  errors(): LanguageErrorItem[] {
+    const deck = this.settings().deck;
+    const rows = this.memory.connection
+      .prepare(
+        `select * from language_cards
+         where deck = ? and (
+           tags like '%output-error%'
+           or (reps > 0 and (lapses > 0 or state = 'relearning'))
+         )
+         order by case when tags like '%output-error%' then 0 else 1 end,
+                  created_at desc
+         limit 80`,
+      )
+      .all(deck) as unknown as CardRow[];
+    return rows.map((row) => ({
+      kind: row.tags.includes('output-error') ? 'output' : 'weak',
+      card: this.rowToCard(row),
+    }));
+  }
+
+  weekly(language: LanguageId, now = new Date()): LanguageWeekly {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 6);
+    start.setHours(0, 0, 0, 0);
+    const reviews = this.memory.connection
+      .prepare(
+        `select count(*) as total,
+                sum(case when r.rating >= 2 then 1 else 0 end) as ok,
+                sum(case when r.state_before = 'new' then 1 else 0 end) as fresh
+         from language_reviews r
+         join language_cards c on c.id = r.card_id
+         where c.language = ? and r.reviewed_at >= ?`,
+      )
+      .get(language, start.toISOString()) as {
+      total?: number;
+      ok?: number;
+      fresh?: number;
+    };
+    const inputs = this.memory.connection
+      .prepare(
+        `select count(*) as total
+         from language_material_logs l
+         join language_materials m on m.id = l.material_id
+         where m.language = ? and l.day >= ?`,
+      )
+      .get(language, localDateKey(start.toISOString())) as { total?: number };
+    const outputRows = this.memory.connection
+      .prepare(
+        `select feedback from language_outputs
+         where language = ? and created_at >= ?`,
+      )
+      .all(language, start.toISOString()) as unknown as Array<{ feedback: string | null }>;
+    let fixes = 0;
+    const errorCounts = new Map<string, number>();
+    for (const row of outputRows) {
+      if (!row.feedback) continue;
+      try {
+        const parsed = JSON.parse(row.feedback) as LanguageOutput['feedback'];
+        for (const fix of parsed?.fixes ?? []) {
+          fixes += 1;
+          const label = clean(fix.reason || fix.original, 80);
+          if (label) errorCounts.set(label, (errorCounts.get(label) ?? 0) + 1);
+        }
+      } catch {
+        // 坏 JSON 不计入修改数。
+      }
+    }
+    const topErrors = [...errorCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([label, count]) => ({ label, count }));
+    const total = Number(reviews.total) || 0;
+    const ok = Number(reviews.ok) || 0;
+    return {
+      language,
+      weekStart: localDateKey(start.toISOString()),
+      weekEnd: localDateKey(now.toISOString()),
+      reviewed: total,
+      newWords: Number(reviews.fresh) || 0,
+      accuracy: total ? Math.round((ok / total) * 100) / 100 : 0,
+      inputs: Number(inputs.total) || 0,
+      outputs: outputRows.length,
+      fixes,
+      weakCount: this.weakCount(this.settings().deck),
+      topErrors,
+      serverNow: now.toISOString(),
+    };
+  }
+
   private weakCount(deck: LanguageDeckId): number {
     const row = this.memory.connection
       .prepare(
         `select count(*) as count from language_cards
-         where deck = ? and reps > 0 and (lapses > 0 or state = 'relearning')`,
+         where deck = ? and (
+           (reps > 0 and (lapses > 0 or state = 'relearning'))
+           or (tags like '%output-error%' and (reps < 3 or lapses > 0 or state = 'relearning'))
+         )`,
       )
       .get(deck) as { count?: number };
     return Number(row.count) || 0;

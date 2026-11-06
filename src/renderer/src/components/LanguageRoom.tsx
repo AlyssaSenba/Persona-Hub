@@ -20,6 +20,7 @@ import type {
   LanguageSnapshot,
   LanguageToday,
   LanguageUnderstanding,
+  LanguageWeekly,
   LanguageWritingFeedback,
   LanguageWritingPrompt,
 } from '@shared/types';
@@ -772,6 +773,7 @@ function OutputPanel({
   const [text, setText] = useState('');
   const [output, setOutput] = useState<LanguageOutput | null>(null);
   const [history, setHistory] = useState<LanguageOutput[]>([]);
+  const [addedFixes, setAddedFixes] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -800,6 +802,7 @@ function OutputPanel({
   useEffect(() => {
     setOutput(null);
     setText('');
+    setAddedFixes(new Set());
     void loadPrompt(0);
     void loadHistory();
   }, [loadHistory, loadPrompt]);
@@ -829,6 +832,27 @@ function OutputPanel({
   }
 
   const feedback = output?.feedback ?? null;
+
+  async function addFix(index: number): Promise<void> {
+    const fix = feedback?.fixes[index];
+    if (!fix) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.lab.addLanguageError({
+        original: fix.original,
+        suggestion: fix.suggestion,
+        reason: fix.reason,
+      });
+      setAddedFixes((previous) => new Set(previous).add(index));
+      onNotice(result.existed ? '这条已经在错误本里了。' : '已加入错误本，之后可以在“复盘”里重练。');
+      onChanged();
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="lang-skill">
@@ -930,6 +954,14 @@ function OutputPanel({
                     <p className="lang-fix-original">{fix.original}</p>
                     <p className="lang-fix-suggestion">{fix.suggestion}</p>
                     {fix.reason ? <p className="muted lang-fix-reason">{fix.reason}</p> : null}
+                    <button
+                      type="button"
+                      className="ghost small lang-fix-add"
+                      onClick={() => void addFix(index)}
+                      disabled={busy || addedFixes.has(index)}
+                    >
+                      {addedFixes.has(index) ? '已加入错误本' : '加入错误本'}
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -960,9 +992,161 @@ function OutputPanel({
   );
 }
 
+/** 复盘：最近 7 天数据 + 错误本 + 重练入口。 */
+function ReviewPanel({
+  language,
+  onNotice,
+  onPractice,
+}: {
+  language: LanguageId;
+  onNotice: (text: string) => void;
+  onPractice: () => void;
+}) {
+  const [weekly, setWeekly] = useState<LanguageWeekly | null>(null);
+  const [errors, setErrors] = useState<Array<{ kind: 'output' | 'weak'; card: LanguageCard }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const [report, list] = await Promise.all([
+        window.lab.getLanguageWeekly(language),
+        window.lab.getLanguageErrors(),
+      ]);
+      setWeekly(report);
+      setErrors(list.errors);
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+  }, [language]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function archive(): Promise<void> {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.lab.archiveLanguageWeekly();
+      onNotice(result.message);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="lang-skill">
+      <div className="lang-skill-head">
+        <div>
+          <h3>复盘</h3>
+          <p className="muted">
+            最近 7 天的复习、输入、输出和卡点；错句可以在这里重练，也可以写入记忆候选。
+          </p>
+        </div>
+        <div className="lang-skill-actions">
+          <button type="button" className="ghost small" onClick={() => void load()} disabled={busy}>
+            刷新
+          </button>
+          <button type="button" className="primary small" onClick={() => void archive()} disabled={busy}>
+            {busy ? '写入中…' : '写入记忆'}
+          </button>
+        </div>
+      </div>
+
+      {weekly ? (
+        <>
+          <div className="lang-review-grid">
+            <div className="lang-review-stat">
+              <small>复习</small>
+              <b>{weekly.reviewed}</b>
+              <span>新学 {weekly.newWords}</span>
+            </div>
+            <div className="lang-review-stat">
+              <small>正确率</small>
+              <b>{Math.round(weekly.accuracy * 100)}%</b>
+              <span>{weekly.weekStart}–{weekly.weekEnd}</span>
+            </div>
+            <div className="lang-review-stat">
+              <small>输入</small>
+              <b>{weekly.inputs}</b>
+              <span>段</span>
+            </div>
+            <div className="lang-review-stat">
+              <small>输出</small>
+              <b>{weekly.outputs}</b>
+              <span>改 {weekly.fixes} 处</span>
+            </div>
+            <div className="lang-review-stat">
+              <small>卡点</small>
+              <b>{weekly.weakCount}</b>
+              <span>可重练</span>
+            </div>
+          </div>
+
+          {weekly.topErrors.length ? (
+            <div className="lang-feedback-block">
+              <h4>这周最常出现的错误</h4>
+              <ul>
+                {weekly.topErrors.map((item, index) => (
+                  <li key={index}>
+                    {item.label} × {item.count}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="muted lang-hint">这周还没有输出批改记录；写几次输出后会出现错误排行。</p>
+          )}
+
+          <div className="lang-skill-footer">
+            <span className="muted">
+              错误本 {errors.length} 条（输出错句 + 忘记过的词）
+            </span>
+            <div className="lang-skill-actions">
+              <button
+                type="button"
+                className="ghost small"
+                onClick={onPractice}
+                disabled={busy || !errors.length}
+              >
+                重练这些
+              </button>
+            </div>
+          </div>
+
+          {errors.length ? (
+            <ul className="lang-error-list">
+              {errors.slice(0, 40).map((item) => (
+                <li key={item.card.id}>
+                  <div>
+                    <b>{item.card.lemma}</b>
+                    <small>{item.card.meaning}</small>
+                  </div>
+                  <span className={`lang-error-kind is-${item.kind}`}>
+                    {item.kind === 'output' ? '错句' : '忘记过'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="notes-empty">错误本还是空的；输出批改里点“加入错误本”，或复习时点“忘记”。</p>
+          )}
+        </>
+      ) : (
+        <p className="notes-empty">正在读复盘…</p>
+      )}
+      {error ? <p className="notes-error">{error}</p> : null}
+    </div>
+  );
+}
+
 /** 外语房间：今日编排 + 词汇（英语/日语）+ 输入/输出 + 雅思专项。 */
 export function LanguageRoom({ onNotice }: Props) {
-  const [tab, setTab] = useState<'vocab' | 'input' | 'output' | 'reading' | 'writing'>('vocab');
+  const [tab, setTab] = useState<'vocab' | 'input' | 'output' | 'review' | 'reading' | 'writing'>('vocab');
   const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
   const [today, setToday] = useState<LanguageToday | null>(null);
   const [queue, setQueue] = useState<LanguageCard[]>([]);
@@ -1449,9 +1633,11 @@ export function LanguageRoom({ onNotice }: Props) {
                   ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
                   : activeTab === 'output'
                     ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
-                    : activeTab === 'reading'
-                      ? '雅思阅读：生成短文和单选题；没配 Key 时用内置短文。'
-                      : '雅思写作：按四个维度批改，需要 API Key。'}
+                    : activeTab === 'review'
+                      ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
+                      : activeTab === 'reading'
+                        ? '雅思阅读：生成短文和单选题；没配 Key 时用内置短文。'
+                        : '雅思写作：按四个维度批改，需要 API Key。'}
             </p>
           </div>
           {activeTab === 'vocab' ? (
@@ -1482,6 +1668,7 @@ export function LanguageRoom({ onNotice }: Props) {
               ['vocab', '词汇'],
               ['input', '输入'],
               ['output', '输出'],
+              ['review', '复盘'],
               ...(skillsEnabled
                 ? ([
                     ['reading', '阅读'],
@@ -1516,6 +1703,15 @@ export function LanguageRoom({ onNotice }: Props) {
             onNotice={onNotice}
             onChanged={() => void refreshToday()}
           />
+        ) : activeTab === 'review' ? (
+          <ReviewPanel
+            language={currentDeck?.language ?? 'en'}
+            onNotice={onNotice}
+            onPractice={() => {
+              setTab('vocab');
+              void loadQueue('weak', true);
+            }}
+          />
         ) : activeTab === 'reading' ? (
           <ReadingPanel onNotice={onNotice} />
         ) : activeTab === 'writing' ? (
@@ -1526,15 +1722,20 @@ export function LanguageRoom({ onNotice }: Props) {
               <div className="lang-today">
                 <div className="lang-today-head">
                   <h3>今天的三件事</h3>
-                  <span className="muted">
-                    {today.materialDone &&
-                    today.outputDone &&
-                    today.reviewedToday + today.learnedToday > 0
-                      ? '今天三件都做了'
-                      : today.reviewedToday + today.learnedToday > 0
-                        ? '已经开始了'
-                        : '从最短的一件开始'}
-                  </span>
+                  <div className="lang-today-head-right">
+                    <span className="muted">
+                      {today.materialDone &&
+                      today.outputDone &&
+                      today.reviewedToday + today.learnedToday > 0
+                        ? '今天三件都做了'
+                        : today.reviewedToday + today.learnedToday > 0
+                          ? '已经开始了'
+                          : '从最短的一件开始'}
+                    </span>
+                    <button type="button" className="ghost small" onClick={() => setTab('review')}>
+                      复盘
+                    </button>
+                  </div>
                 </div>
                 <div className="lang-today-grid">
                   <div className={`lang-today-row${today.reviewedToday + today.learnedToday > 0 ? ' is-done' : ''}`}>

@@ -159,6 +159,50 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
     return;
   }
 
+  if (event.module === languageModule.id && event.kind === 'language.weekly') {
+    const payload = payloadOf(event);
+    const languageName = String(payload.languageName ?? '').trim() === '日语' ? '日语' : '英语';
+    const weekStart = String(payload.weekStart ?? '').trim();
+    const weekEnd = String(payload.weekEnd ?? '').trim();
+    const reviewed = Number(payload.reviewed) || 0;
+    const newWords = Number(payload.newWords) || 0;
+    const inputs = Number(payload.inputs) || 0;
+    const outputs = Number(payload.outputs) || 0;
+    const fixes = Number(payload.fixes) || 0;
+    const weakCount = Number(payload.weakCount) || 0;
+    const accuracy = Math.round((Number(payload.accuracy) || 0) * 100);
+    if (!weekStart || !weekEnd) return;
+    const text = `${languageName}本周（${weekStart}–${weekEnd}）：复习 ${reviewed} 个、新学 ${newWords} 个、正确率 ${accuracy}%；输入 ${inputs} 段、输出 ${outputs} 次、改 ${fixes} 处；卡点 ${weakCount} 个。`;
+    const tag = `lang-week-${weekStart}`;
+    const existing = store
+      .listCards()
+      .find((card) => card.module === languageModule.id && card.tags.includes(tag));
+    if (existing) {
+      store.updateCard(existing.id, 'edit', { text });
+      return;
+    }
+    store.addCard({
+      namespace: languageModule.namespace,
+      module: languageModule.id,
+      room: languageModule.rooms[0],
+      sharePolicy: languageModule.defaultShare,
+      origin: event.id,
+      layer: 'semantic',
+      kind: 'habit',
+      text,
+      subject: 'user',
+      tags: ['language', tag],
+      context: '来自外语模块的每周复盘',
+      confidence: 0.9,
+      sourceRefs: [event.id],
+      visibility: 'visible',
+      sensitivity: 'normal',
+      r18: false,
+      status: 'candidate',
+    });
+    return;
+  }
+
   if (event.module === languageModule.id && event.kind === 'language.reviewed') {
     const payload = payloadOf(event);
     const deckName = String(payload.deckName ?? '').trim();

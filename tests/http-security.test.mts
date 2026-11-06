@@ -1098,6 +1098,36 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   assert.equal(outputs.outputs.length, 1);
   assert.equal((await get<{ outputDone: boolean }>('/api/language/today')).outputDone, true);
 
+  // 错误本：输出错句入卡，周复盘统计输入/输出，写入记忆候选。
+  const errorCard = await post('/api/language/errors', {
+    original: 'I go to store yesterday.',
+    suggestion: 'I went to the store yesterday.',
+    reason: '时态',
+  });
+  assert.equal(errorCard.status, 200);
+  const errorBody = (await errorCard.json()) as {
+    card: { id: string; tags: string[] };
+    existed: boolean;
+  };
+  assert.equal(errorBody.existed, false);
+  assert.ok(errorBody.card.tags.includes('output-error'));
+  const errors = await get<{ errors: Array<{ kind: string; card: { id: string } }> }>(
+    '/api/language/errors',
+  );
+  assert.ok(errors.errors.some((item) => item.kind === 'output' && item.card.id === errorBody.card.id));
+  const weekly = await get<{
+    inputs: number;
+    outputs: number;
+    reviewed: number;
+    weakCount: number;
+  }>('/api/language/weekly?language=en');
+  assert.equal(weekly.inputs, 1);
+  assert.equal(weekly.outputs, 1);
+  assert.ok(weekly.weakCount >= 1);
+  const archived = await post('/api/language/weekly/archive', {});
+  assert.equal(archived.status, 200);
+  assert.equal(((await archived.json()) as { saved: boolean }).saved, true);
+
 
   const deletedDeck = await post('/api/language/decks/delete', { id: deckBody.deck.id });
   assert.equal(deletedDeck.status, 200);

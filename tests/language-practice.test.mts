@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import type { LanguageSettings } from '../src/shared/types.ts';
+import type { LanguageSettings, MemoryEvent } from '../src/shared/types.ts';
 import { LanguageStore } from '../server/language-store.ts';
 import { MemoryStore } from '../server/memory.ts';
+import { processMemoryEvent } from '../server/memory-worker.ts';
 import {
   builtinReading,
   checkReading,
@@ -318,4 +319,103 @@ test('输出反馈解析：只取 1–3 条修改，保留自然版本和优点'
   assert.equal(feedback.fixes.length, 1);
   assert.equal(feedback.praise[0], '时态用对了');
   assert.throws(() => parseOutputFeedback('{}'), /没有给出可用的批改/);
+});
+
+test('错误本与周复盘：错句入卡、weak 能抽到、周报统计输入/输出/修改', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ deck: 'daily', dailyNew: 2, dailyReview: 10 }));
+    const now = new Date('2026-11-06T10:00:00');
+    const added = f.store.addError({
+      original: 'I go to store yesterday.',
+      suggestion: 'I went to the store yesterday.',
+      reason: '过去时 + 冠词',
+    });
+    assert.equal(added.existed, false);
+    assert.ok(added.card.tags.includes('output-error'));
+    assert.match(added.card.meaning, /I went to the store/);
+    const duplicate = f.store.addError({
+      original: 'I go to store yesterday.',
+      suggestion: 'I went to the store yesterday.',
+    });
+    assert.equal(duplicate.existed, true);
+    assert.equal(f.store.errors().filter((item) => item.kind === 'output').length, 1);
+
+    // 新加的错句卡还没复习，也应该进 weak。
+    const weak = f.store.queue(now, 'weak');
+    assert.ok(weak.some((card) => card.id === added.card.id));
+
+    f.store.review(added.card.id, 3, now);
+    f.store.markMaterial(f.store.materials('en', now)[0].id, 2, now);
+    f.store.saveOutput({
+      id: 'out-weekly',
+      language: 'en',
+      prompt: pickOutputPrompt('en', 0, now),
+      text: 'I go to store yesterday.',
+      feedback: {
+        corrected: 'I went to the store yesterday.',
+        praise: ['意思清楚'],
+        fixes: [
+          {
+            original: 'I go to store yesterday.',
+            suggestion: 'I went to the store yesterday.',
+            reason: '时态',
+          },
+        ],
+      },
+      createdAt: now.toISOString(),
+    });
+
+    const weekly = f.store.weekly('en', now);
+    assert.equal(weekly.reviewed, 1);
+    assert.equal(weekly.newWords, 1);
+    assert.equal(weekly.accuracy, 1);
+    assert.equal(weekly.inputs, 1);
+    assert.equal(weekly.outputs, 1);
+    assert.equal(weekly.fixes, 1);
+    assert.equal(weekly.topErrors[0]?.label, '时态');
+    assert.equal(weekly.weakCount >= 1, true);
+  } finally {
+    f.close();
+  }
+});
+
+test('周复盘写记忆：同周只保留一张候选卡，文本含复习/输入/输出/卡点', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-language-weekly-'));
+  const memory = new MemoryStore(dir);
+  try {
+    const event = (id: string): MemoryEvent => ({
+      id,
+      module: 'language',
+      kind: 'language.weekly',
+      namespace: 'rooms/language',
+      occurredAt: '2026-11-06T10:00:00.000Z',
+      payload: {
+        languageName: '英语',
+        weekStart: '2026-10-31',
+        weekEnd: '2026-11-06',
+        reviewed: 20,
+        newWords: 8,
+        accuracy: 0.8,
+        inputs: 3,
+        outputs: 2,
+        fixes: 4,
+        weakCount: 2,
+      },
+      status: 'pending',
+      attempts: 0,
+      createdAt: '2026-11-06T10:00:00.000Z',
+    });
+    processMemoryEvent(memory, event('w1'));
+    let cards = memory.listCards().filter((card) => card.module === 'language');
+    assert.equal(cards.length, 1);
+    assert.match(cards[0].text, /英语本周（2026-10-31–2026-11-06）/);
+    assert.match(cards[0].text, /输入 3 段、输出 2 次、改 4 处/);
+    processMemoryEvent(memory, event('w2'));
+    cards = memory.listCards().filter((card) => card.module === 'language');
+    assert.equal(cards.length, 1);
+  } finally {
+    memory.connection.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

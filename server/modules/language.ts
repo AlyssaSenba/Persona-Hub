@@ -5,7 +5,10 @@ export const languageModule: MemoryModuleManifest = {
   id: 'language',
   rooms: ['language'],
   namespace: 'rooms/language',
-  events: [{ kind: 'language.reviewed', summarize: 'deterministic' }],
+  events: [
+    { kind: 'language.reviewed', summarize: 'deterministic' },
+    { kind: 'language.weekly', summarize: 'deterministic' },
+  ],
   defaultShare: 'room',
   defaultSensitivity: 'normal',
   allowedReadScopes: ['global/core', 'global/profile', 'rooms/language'],
