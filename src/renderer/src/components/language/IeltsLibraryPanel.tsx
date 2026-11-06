@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IeltsAttempt, IeltsLibrarySnapshot, IeltsTestInfo } from '@shared/types';
 import { errorText, type LanguagePanelProps } from './shared';
+import { ExternalLink } from './ExternalLink';
 
 const BAND_TABLE: Array<[number, string]> = [
   [39, '9.0'],
@@ -166,6 +167,7 @@ export function IeltsLibraryPanel({ onNotice }: LanguagePanelProps) {
   const pdfUrl = currentTest?.pdfId
     ? `/api/ielts/pdf/${encodeURIComponent(currentTest.pdfId)}`
     : '';
+  const absolutePdfUrl = pdfUrl ? new URL(pdfUrl, window.location.origin).href : '';
   const pdfSrc = pdfUrl ? `${pdfUrl}#page=${Math.max(1, pdfPage)}&zoom=page-width` : '';
   const listeningPage = currentTest
     ? (LISTENING_PAGE_HINTS[book ?? 0]?.[currentTest.test] ?? 1)
@@ -361,9 +363,9 @@ export function IeltsLibraryPanel({ onNotice }: LanguagePanelProps) {
               </p>
             </div>
             {pdfUrl ? (
-              <a className="ielts-link" href={pdfUrl} target="_blank" rel="noreferrer">
+              <ExternalLink className="ielts-link" href={absolutePdfUrl}>
                 新窗口打开 PDF
-              </a>
+              </ExternalLink>
             ) : null}
           </div>
 
@@ -418,18 +420,16 @@ export function IeltsLibraryPanel({ onNotice }: LanguagePanelProps) {
                     避免把整本书塞进页面。
                   </p>
                   <div className="lang-skill-actions">
-                    <a className="ielts-link" href={pdfUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink className="ielts-link" href={absolutePdfUrl}>
                       打开题目 PDF
-                    </a>
+                    </ExternalLink>
                     {answerPage ? (
-                      <a
+                      <ExternalLink
                         className="ielts-link"
-                        href={`${pdfUrl}#page=${answerPage}`}
-                        target="_blank"
-                        rel="noreferrer"
+                        href={`${absolutePdfUrl}#page=${answerPage}`}
                       >
                         打开答案页
-                      </a>
+                      </ExternalLink>
                     ) : null}
                   </div>
                   <p className="muted">

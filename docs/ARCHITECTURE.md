@@ -240,7 +240,7 @@ out/                       构建产物（git 忽略）
 
 ## A12. 2026-11-04 修复与验证
 
-- **Tauri ACL**：`capabilities/default.json` 增加 `allow-persona-commands`，放行 `show_main/api_base/resize_bubble/hide_bubble/bubble_state`；否则 app 自定义命令被 Tauri 拒绝，桌宠/气泡静默失效。
+- **Tauri ACL**：`capabilities/default.json` 增加 `allow-persona-commands`，放行 `show_main/api_base/open_external/resize_bubble/hide_bubble/bubble_state`；否则 app 自定义命令被 Tauri 拒绝，桌宠/气泡静默失效。`open_external` 只接受 http/https，用系统默认浏览器打开本地 PDF/官方样题，避免 Tauri 里 `target=_blank` 没反应。
 - **本地 API**：Host/Origin/Content-Type 校验；`/api/events` 动态回显允许的 Origin；`/api/chat` 先发 SSE 头、先登记 controller，天气请求期间也能取消；天气失败 60 秒负缓存。
 - **数据**：设置/聊天/preferences/proactive/scheduled/scheduler-state 原子写；损坏文件隔离；记忆删除先删文件；memory worker 兜底 catch；`memoryEnabled` 关闭时模块事件不再入 outbox。
 - **时间/输入**：任务 dueAt 和日历 occurrence 一律用本地日期；定时消息支持“周五/下周二”并拒绝“每天/每周”；重复日程本地展开；倒计时停机只记到计划值，超 5 分钟记 abandoned；IME 回车不发送。

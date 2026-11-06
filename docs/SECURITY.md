@@ -53,7 +53,7 @@
 ### 2.2 桌面壳基线（P1 选定壳之后适用）
 
 - 渲染层隔离：禁用 Node 集成，开启上下文隔离与沙箱。
-- Tauri IPC：主窗口加载 `http://127.0.0.1:<随机端口>`，capability 只对 `http://127.0.0.1:*` / `http://localhost:*` 开 `remote.urls`；app 命令按白名单放行（`allow-persona-commands`：`show_main/api_base/resize_bubble/hide_bubble/bubble_state`；另有 `allow-set-bubble-theme`、`allow-show-bubble`），不开文件/命令/任意 shell 权限。`set_bubble_theme` 只接收四个颜色字符串，不执行代码；主题初始化脚本只接受 `dark/light` + 固定 accent 白名单。
+- Tauri IPC：主窗口加载 `http://127.0.0.1:<随机端口>`，capability 只对 `http://127.0.0.1:*` / `http://localhost:*` 开 `remote.urls`；app 命令按白名单放行（`allow-persona-commands`：`show_main/api_base/open_external/resize_bubble/hide_bubble/bubble_state`；另有 `allow-set-bubble-theme`、`allow-show-bubble`），不开文件/命令/任意 shell 权限。`set_bubble_theme` 只接收四个颜色字符串，不执行代码；主题初始化脚本只接受 `dark/light` + 固定 accent 白名单。`open_external` 只接受 http/https 并在系统浏览器打开，用于本地真题 PDF/官方样题，不做任意协议或本地文件启动。
 - 拒绝外部导航；外链走系统浏览器，协议白名单。
 - CSP：只允许自身脚本；`connect-src` 仅允许自身和模型域名。
 - 单实例锁；第二实例聚焦已有窗口。
