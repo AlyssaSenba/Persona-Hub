@@ -41,6 +41,7 @@ import {
   type LanguageDeckUpdateInput,
   type LanguageId,
   type LanguageListeningAttempt,
+  type IeltsAttempt,
   type LanguageOutput,
   type LanguageQueueMode,
   type LanguageRating,
@@ -91,6 +92,7 @@ import { NoteStore } from './note-store.ts';
 import { LanguageStore } from './language-store.ts';
 import { xlsxToTsv } from './xlsx.ts';
 import { checkListeningDrill, listListeningDrills } from './language-listening.ts';
+import { IeltsLibrary } from './ielts-library.ts';
 import {
   builtinReading,
   checkReading,
@@ -205,6 +207,7 @@ const languageStore = new LanguageStore(memoryStore, CONFIG_DIR, (summary) => {
   }
 });
 const actionStore = new ActionStore(memoryStore);
+const ieltsLibrary = new IeltsLibrary(CONFIG_DIR);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
@@ -1312,6 +1315,86 @@ function serveStatic(res: http.ServerResponse, pathname: string): void {
   fs.createReadStream(file).pipe(res);
 }
 
+function localMimeType(file: string): string {
+  const ext = path.extname(file).toLowerCase();
+  if (ext === '.mp3') return 'audio/mpeg';
+  if (ext === '.m4a') return 'audio/mp4';
+  if (ext === '.wav') return 'audio/wav';
+  if (ext === '.pdf') return 'application/pdf';
+  return 'application/octet-stream';
+}
+
+/** 只允许访问真题根目录下的文件，防止把任意本地路径当静态资源。 */
+function isUnderRoot(file: string, root: string): boolean {
+  const relative = path.relative(path.resolve(root), path.resolve(file));
+  return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+/** 本地真题音频/PDF：只读、支持 Range，播放器才能拖动进度。 */
+function serveLocalFile(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  file: string,
+): void {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    json(res, 404, { error: '文件不存在，可能移动了目录。' });
+    return;
+  }
+  if (!stat.isFile()) {
+    json(res, 404, { error: '不是一个文件。' });
+    return;
+  }
+  const size = stat.size;
+  const headers: http.OutgoingHttpHeaders = {
+    'Content-Type': localMimeType(file),
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=0',
+  };
+  const range = typeof req.headers.range === 'string' ? req.headers.range : '';
+  if (!range) {
+    res.writeHead(200, { ...headers, 'Content-Length': size });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!match) {
+    res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` });
+    res.end();
+    return;
+  }
+  const start = match[1] ? Number(match[1]) : 0;
+  const end = match[2] ? Number(match[2]) : size - 1;
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    start < 0 ||
+    end < start ||
+    start >= size
+  ) {
+    res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` });
+    res.end();
+    return;
+  }
+  const safeEnd = Math.min(end, size - 1);
+  res.writeHead(206, {
+    ...headers,
+    'Content-Length': safeEnd - start + 1,
+    'Content-Range': `bytes ${start}-${safeEnd}/${size}`,
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  fs.createReadStream(file, { start, end: safeEnd }).pipe(res);
+}
+
 async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, input: ChatSendInput): Promise<void> {
   // 时间/日期问题本地直接答，不把“现在几点”交给模型推断。
   const timeReply = localTimeReply(input.text);
@@ -2267,6 +2350,78 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
+    return;
+  }
+  if (method === 'GET' && p === '/api/ielts/library') {
+    try {
+      json(res, 200, ieltsLibrary.snapshot(url.searchParams.get('refresh') === '1'));
+    } catch (error) {
+      json(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'POST' && p === '/api/ielts/root') {
+    const input = (await readBody(req)) as { root?: unknown };
+    try {
+      json(res, 200, ieltsLibrary.setRoot(String(input.root ?? '')));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p.startsWith('/api/ielts/audio/')) {
+    const id = decodeURIComponent(p.slice('/api/ielts/audio/'.length));
+    const file = ieltsLibrary.audioFile(id);
+    if (!file || !isUnderRoot(file, ieltsLibrary.rootDir())) {
+      json(res, 404, { error: '没有找到这段音频。' });
+      return;
+    }
+    serveLocalFile(req, res, file);
+    return;
+  }
+  if (method === 'GET' && p.startsWith('/api/ielts/pdf/')) {
+    const id = decodeURIComponent(p.slice('/api/ielts/pdf/'.length));
+    const file = ieltsLibrary.pdfFile(id);
+    if (!file || !isUnderRoot(file, ieltsLibrary.rootDir())) {
+      json(res, 404, { error: '没有找到这份 PDF。' });
+      return;
+    }
+    serveLocalFile(req, res, file);
+    return;
+  }
+  if (method === 'POST' && p === '/api/ielts/attempts') {
+    const input = (await readBody(req)) as {
+      book?: unknown;
+      test?: unknown;
+      score?: unknown;
+      note?: unknown;
+    };
+    const book = Number(input.book);
+    const test = Number(input.test);
+    const score = Number(input.score);
+    if (![15, 16, 17, 18, 19, 20, 21, 22].includes(book) || ![1, 2, 3, 4].includes(test)) {
+      json(res, 400, { error: '册号或 Test 号不对。' });
+      return;
+    }
+    if (!Number.isFinite(score) || score < 0 || score > 40) {
+      json(res, 400, { error: '听力分数只能是 0–40。' });
+      return;
+    }
+    const attempt: IeltsAttempt = {
+      id: randomUUID(),
+      book,
+      test,
+      score: Math.round(score),
+      total: 40,
+      note: clampText(input.note, 300),
+      createdAt: new Date().toISOString(),
+    };
+    languageStore.saveIeltsAttempt(attempt);
+    json(res, 200, { attempt });
+    return;
+  }
+  if (method === 'GET' && p === '/api/ielts/attempts') {
+    json(res, 200, { attempts: languageStore.listIeltsAttempts(20) });
     return;
   }
   if (method === 'GET' && p === '/api/language/output/prompt') {

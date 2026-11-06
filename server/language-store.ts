@@ -13,6 +13,7 @@ import type {
   LanguageJaDisplay,
   LanguageListeningAttempt,
   LanguageMaterial,
+  IeltsAttempt,
   LanguageOutput,
   LanguageQueueMode,
   LanguageRating,
@@ -1275,7 +1276,7 @@ export class LanguageStore {
   }
 
   private savePractice(
-    kind: 'reading' | 'writing' | 'listening',
+    kind: 'reading' | 'writing' | 'listening' | 'ielts-listening',
     payload: { id: string; createdAt: string },
   ): void {
     this.memory.connection
@@ -1286,7 +1287,7 @@ export class LanguageStore {
       .run(payload.id, kind, JSON.stringify(payload), payload.createdAt);
   }
 
-  private getPractice<T>(kind: 'reading' | 'writing' | 'listening', id: string): T | null {
+  private getPractice<T>(kind: 'reading' | 'writing' | 'listening' | 'ielts-listening', id: string): T | null {
     const row = this.memory.connection
       .prepare('select payload from language_practice where id = ? and kind = ?')
       .get(String(id ?? ''), kind) as { payload?: string } | undefined;
@@ -1375,6 +1376,36 @@ export class LanguageStore {
         }
       })
       .filter((item): item is LanguageListeningAttempt => Boolean(item));
+  }
+
+  saveIeltsAttempt(attempt: IeltsAttempt): void {
+    this.savePractice('ielts-listening', attempt);
+    this.memory.connection
+      .prepare(
+        `delete from language_practice
+         where kind = 'ielts-listening' and id not in (
+           select id from language_practice where kind = 'ielts-listening' order by created_at desc limit 100
+         )`,
+      )
+      .run();
+  }
+
+  listIeltsAttempts(limit = 20): IeltsAttempt[] {
+    const rows = this.memory.connection
+      .prepare(
+        `select payload from language_practice
+         where kind = 'ielts-listening' order by created_at desc limit ?`,
+      )
+      .all(Math.max(1, Math.min(100, Math.round(limit)))) as unknown as Array<{ payload: string }>;
+    return rows
+      .map((row) => {
+        try {
+          return JSON.parse(row.payload) as IeltsAttempt;
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is IeltsAttempt => Boolean(item));
   }
 
   private rowToMaterial(row: Record<string, unknown>): LanguageMaterial {

@@ -11,6 +11,7 @@ import test, { after, before } from 'node:test';
 let child: ChildProcess;
 let dir: string;
 let port: number;
+let ieltsRoot: string;
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -69,6 +70,10 @@ before(async () => {
   port = await freePort();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-security-'));
   fs.writeFileSync(path.join(dir, '.env'), 'DEEPSEEK_API_KEY=sk-test-should-not-export\n');
+  ieltsRoot = path.join(dir, 'ielts-fixture');
+  fs.mkdirSync(path.join(ieltsRoot, '剑15'), { recursive: true });
+  fs.writeFileSync(path.join(ieltsRoot, '剑15', 'IELTS15_test1_audio1.mp3'), Buffer.from('abcd'));
+  fs.writeFileSync(path.join(ieltsRoot, '剑15', '剑桥雅思真题15.pdf'), Buffer.from('%PDF-1.4\n'));
   child = spawn(
     process.execPath,
     ['--experimental-strip-types', '--no-warnings', path.join(process.cwd(), 'server', 'index.mts')],
@@ -78,6 +83,7 @@ before(async () => {
         ...process.env,
         PORT: String(port),
         PERSONA_DATA_DIR: dir,
+        IELTS_ROOT: ieltsRoot,
         NO_OPEN: '1',
       },
       stdio: 'ignore',
@@ -1216,6 +1222,49 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   assert.equal(removed.status, 200);
   const after = await get<{ cards: unknown[] }>('/api/language/cards?query=hello');
   assert.equal(after.cards.length, 0);
+});
+
+test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async () => {
+  const library = await raw('GET', '/api/ielts/library', {}, '');
+  assert.equal(library.status, 200);
+  const snapshot = JSON.parse(library.text) as {
+    root: string;
+    books: Array<{ book: number; tests: Array<{ sections: Array<{ id: string }> }> }>;
+  };
+  assert.equal(snapshot.books[0].book, 15);
+  assert.equal(snapshot.books[0].tests[0].sections[0].id, 'c15-t1-s1');
+
+  const audio = await raw('GET', '/api/ielts/audio/c15-t1-s1', { Range: 'bytes=0-3' }, '');
+  assert.equal(audio.status, 206);
+  assert.equal(audio.text, 'abcd');
+  assert.match(String(audio.headers['content-range']), /^bytes 0-3\//);
+  assert.equal(audio.headers['content-type'], 'audio/mpeg');
+
+  const pdf = await raw('GET', '/api/ielts/pdf/pdf-c15', { Range: 'bytes=0-3' }, '');
+  assert.equal(pdf.status, 206);
+  assert.equal(pdf.text, '%PDF');
+  assert.equal(pdf.headers['content-type'], 'application/pdf');
+
+  const attempt = await raw(
+    'POST',
+    '/api/ielts/attempts',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ book: 15, test: 1, score: 32, note: 'range test' }),
+  );
+  assert.equal(attempt.status, 200);
+  const attempts = await raw('GET', '/api/ielts/attempts', {}, '');
+  assert.equal(attempts.status, 200);
+  assert.equal((JSON.parse(attempts.text) as { attempts: unknown[] }).attempts.length, 1);
+
+  const traversal = await raw('GET', '/api/ielts/audio/..%2F..%2FWindows%2Fwin.ini', {}, '');
+  assert.equal(traversal.status, 404);
+  const badRoot = await raw(
+    'POST',
+    '/api/ielts/root',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ root: path.join(dir, 'missing') }),
+  );
+  assert.equal(badRoot.status, 400);
 });
 
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {

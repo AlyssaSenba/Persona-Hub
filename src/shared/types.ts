@@ -907,6 +907,46 @@ export interface LanguageListeningAttempt {
   createdAt: string;
 }
 
+/** 本地剑桥雅思真题库：只索引本机文件，不复制音频/PDF。 */
+export interface IeltsSectionInfo {
+  id: string;
+  section: 1 | 2 | 3 | 4;
+  fileName: string;
+  size: number;
+}
+
+export interface IeltsTestInfo {
+  id: string;
+  book: number;
+  test: 1 | 2 | 3 | 4;
+  pdfId: string;
+  pdfName: string;
+  pdfSize: number;
+  sections: IeltsSectionInfo[];
+}
+
+export interface IeltsBookInfo {
+  book: number;
+  tests: IeltsTestInfo[];
+}
+
+export interface IeltsLibrarySnapshot {
+  root: string;
+  books: IeltsBookInfo[];
+  missingBooks: number[];
+  scannedAt: string;
+}
+
+export interface IeltsAttempt {
+  id: string;
+  book: number;
+  test: number;
+  score: number;
+  total: number;
+  note: string;
+  createdAt: string;
+}
+
 export interface LanguageOutputPrompt {
   id: string;
   language: LanguageId;
@@ -1332,6 +1372,15 @@ export interface LabApi {
     drillId: string;
     answers: Record<string, string>;
   }): Promise<{ result: LanguageListeningCheckResult; attempt: LanguageListeningAttempt }>;
+  getIeltsLibrary(refresh?: boolean): Promise<IeltsLibrarySnapshot>;
+  setIeltsRoot(root: string): Promise<IeltsLibrarySnapshot>;
+  saveIeltsAttempt(input: {
+    book: number;
+    test: number;
+    score: number;
+    note?: string;
+  }): Promise<{ attempt: IeltsAttempt }>;
+  getIeltsAttempts(): Promise<{ attempts: IeltsAttempt[] }>;
   getLanguageOutputPrompt(
     language?: LanguageId,
     variant?: number,
