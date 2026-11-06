@@ -1147,9 +1147,9 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   const emptyMark = await post('/api/language/materials/complete', { id: otherMaterial.id });
   assert.equal(emptyMark.status, 400);
 
-  // 听力专项只对雅思开放；当前是 daily，应该被拒绝。
-  const blockedListening = await get<{ error?: string }>('/api/language/listening');
-  assert.match(blockedListening.error ?? '', /只对雅思/);
+  // 听力仿真已挪到日常英语；当前是 daily，应该能拿到 6 套。
+  const dailyListening = await get<{ drills: unknown[] }>('/api/language/listening');
+  assert.equal(dailyListening.drills.length, 6);
 
   const outputPrompt = await get<{ prompt: Record<string, unknown> }>(
     '/api/language/output/prompt?language=en',
@@ -1255,6 +1255,34 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
   const attempts = await raw('GET', '/api/ielts/attempts', {}, '');
   assert.equal(attempts.status, 200);
   assert.equal((JSON.parse(attempts.text) as { attempts: unknown[] }).attempts.length, 1);
+
+  const checked = await raw(
+    'POST',
+    '/api/ielts/check',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ book: 15, test: 1, answers: { 1: 'jamieson', 11: 'A' } }),
+  );
+  assert.equal(checked.status, 200);
+  const checkedBody = JSON.parse(checked.text) as {
+    result: { score: number; sectionScores: number[]; band: string };
+    attempt: { autoGraded: boolean };
+  };
+  assert.equal(checkedBody.result.score, 2);
+  assert.deepEqual(checkedBody.result.sectionScores, [1, 1, 0, 0]);
+  assert.equal(checkedBody.attempt.autoGraded, true);
+
+  const caseSensitive = await raw(
+    'POST',
+    '/api/ielts/check',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ book: 15, test: 1, answers: { 1: 'Jamieson' } }),
+  );
+  assert.equal((JSON.parse(caseSensitive.text) as { result: { score: number } }).result.score, 0);
+
+  const pageMissing = await raw('GET', '/api/ielts/page?book=15&test=1&page=12', {}, '');
+  assert.equal(pageMissing.status, 404);
+  const pageBad = await raw('GET', '/api/ielts/page?book=99&test=1&page=12', {}, '');
+  assert.equal(pageBad.status, 400);
 
   const traversal = await raw('GET', '/api/ielts/audio/..%2F..%2FWindows%2Fwin.ini', {}, '');
   assert.equal(traversal.status, 404);

@@ -16,6 +16,7 @@ import type {
 import { InputPanel } from './language/InputPanel';
 import { OutputPanel } from './language/OutputPanel';
 import { ReviewPanel } from './language/ReviewPanel';
+import { IeltsReviewPanel } from './language/IeltsReviewPanel';
 import { ReadingPanel, WritingPanel } from './language/IeltsPanels';
 import { ListeningPanel } from './language/ListeningPanel';
 import { IeltsLibraryPanel } from './language/IeltsLibraryPanel';
@@ -130,21 +131,27 @@ export function LanguageRoom({ onNotice }: Props) {
   const current = queue[index] ?? null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
   const isJapanese = currentDeck?.language === 'ja';
-  // 听力/真题/阅读/写作目前只做了雅思；其他词表不显示入口，避免选了日语还看到写作页。
+  // 雅思只保留 词汇/听力(真题)/阅读/写作/复盘；日常英语保留输入/输出/听力仿真；日语不显示听力。
   const skillsEnabled = currentDeck?.id === 'ielts';
-  const activeTab =
-    (tab === 'listening' || tab === 'ielts' || tab === 'reading' || tab === 'writing') && !skillsEnabled
-      ? 'vocab'
-      : tab;
+  const dailyListeningEnabled = !isJapanese && !skillsEnabled;
+  const tabItems = useMemo(() => {
+    const items: Array<[string, string]> = [['vocab', '词汇']];
+    if (skillsEnabled) {
+      items.push(['ielts', '听力'], ['reading', '阅读'], ['writing', '写作'], ['review', '复盘']);
+    } else {
+      items.push(['input', '输入'], ['output', '输出']);
+      if (dailyListeningEnabled) items.push(['listening', '听力']);
+      items.push(['review', '复盘']);
+    }
+    return items;
+  }, [dailyListeningEnabled, skillsEnabled]);
+  const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
+  const cbtMode =
+    skillsEnabled && (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing');
 
   useEffect(() => {
-    if (
-      !skillsEnabled &&
-      (tab === 'listening' || tab === 'ielts' || tab === 'reading' || tab === 'writing')
-    ) {
-      setTab('vocab');
-    }
-  }, [skillsEnabled, tab]);
+    if (activeTab !== tab) setTab('vocab');
+  }, [activeTab, tab]);
 
   const refreshToday = useCallback(async () => {
     try {
@@ -581,7 +588,7 @@ export function LanguageRoom({ onNotice }: Props) {
     : 0;
 
   return (
-    <div className="language-room">
+    <div className={`language-room${cbtMode ? ' is-cbt' : ''}`}>
       <section className="lang-main" aria-label="外语练习">
         <div className="lang-head">
           <div>
@@ -600,9 +607,9 @@ export function LanguageRoom({ onNotice }: Props) {
                       : activeTab === 'reading'
                         ? '雅思阅读：生成短文和单选题；没配 Key 时用内置短文。'
                         : activeTab === 'listening'
-                          ? '雅思听力：Section 1–4 仿真专项 + 官方真人样题外链。'
+                          ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
                           : activeTab === 'ielts'
-                            ? '本地剑雅真题：播放本机音频、打开题目 PDF、填答题卡。'
+                            ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
                             : '雅思写作：按四个维度批改，需要 API Key。'}
             </p>
           </div>
@@ -629,22 +636,7 @@ export function LanguageRoom({ onNotice }: Props) {
         </div>
 
         <div className="lang-tabs" role="tablist" aria-label="练习类型">
-          {(
-            [
-              ['vocab', '词汇'],
-              ['input', '输入'],
-              ['output', '输出'],
-              ['review', '复盘'],
-              ...(skillsEnabled
-                ? ([
-                    ['listening', '听力'],
-                    ['ielts', '真题'],
-                    ['reading', '阅读'],
-                    ['writing', '写作'],
-                  ] as Array<[string, string]>)
-                : []),
-            ] as Array<[string, string]>
-          ).map(([key, label]) => (
+          {tabItems.map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -672,14 +664,18 @@ export function LanguageRoom({ onNotice }: Props) {
             onChanged={() => void refreshToday()}
           />
         ) : activeTab === 'review' ? (
-          <ReviewPanel
-            language={currentDeck?.language ?? 'en'}
-            onNotice={onNotice}
-            onPractice={() => {
-              setTab('vocab');
-              void loadQueue('weak', true);
-            }}
-          />
+          skillsEnabled ? (
+            <IeltsReviewPanel onListening={() => setTab('ielts')} />
+          ) : (
+            <ReviewPanel
+              language={currentDeck?.language ?? 'en'}
+              onNotice={onNotice}
+              onPractice={() => {
+                setTab('vocab');
+                void loadQueue('weak', true);
+              }}
+            />
+          )
         ) : activeTab === 'reading' ? (
           <ReadingPanel onNotice={onNotice} />
         ) : activeTab === 'listening' ? (
@@ -696,13 +692,17 @@ export function LanguageRoom({ onNotice }: Props) {
                   <h3>今天的三件事</h3>
                   <div className="lang-today-head-right">
                     <span className="muted">
-                      {today.materialDone &&
-                      today.outputDone &&
-                      today.reviewedToday + today.learnedToday > 0
-                        ? '今天三件都做了'
-                        : today.reviewedToday + today.learnedToday > 0
+                      {skillsEnabled
+                        ? today.reviewedToday + today.learnedToday > 0
                           ? '已经开始了'
-                          : '从最短的一件开始'}
+                          : '从真题听力开始'
+                        : today.materialDone &&
+                            today.outputDone &&
+                            today.reviewedToday + today.learnedToday > 0
+                          ? '今天三件都做了'
+                          : today.reviewedToday + today.learnedToday > 0
+                            ? '已经开始了'
+                            : '从最短的一件开始'}
                     </span>
                     <button type="button" className="ghost small" onClick={() => setTab('review')}>
                       复盘
@@ -730,36 +730,73 @@ export function LanguageRoom({ onNotice }: Props) {
                       {today.reviewedToday + today.learnedToday > 0 ? '继续' : '开始'}
                     </button>
                   </div>
-                  <div className={`lang-today-row${today.materialDone ? ' is-done' : ''}`}>
-                    <span className="lang-today-index">2</span>
-                    <div className="lang-today-main">
-                      <b>输入</b>
-                      <small>{today.material?.title ?? '还没有素材'}</small>
-                    </div>
-                    <button
-                      type="button"
-                      className="ghost small"
-                      onClick={() => setTab('input')}
-                      disabled={busy || !today.material}
-                    >
-                      {today.materialDone ? '再看/听' : '去读/听'}
-                    </button>
-                  </div>
-                  <div className={`lang-today-row${today.outputDone ? ' is-done' : ''}`}>
-                    <span className="lang-today-index">3</span>
-                    <div className="lang-today-main">
-                      <b>输出</b>
-                      <small>{today.outputPrompt.title}</small>
-                    </div>
-                    <button
-                      type="button"
-                      className="ghost small"
-                      onClick={() => setTab('output')}
-                      disabled={busy}
-                    >
-                      {today.outputDone ? '再写一句' : '去写'}
-                    </button>
-                  </div>
+                  {skillsEnabled ? (
+                    <>
+                      <div className="lang-today-row">
+                        <span className="lang-today-index">2</span>
+                        <div className="lang-today-main">
+                          <b>听力</b>
+                          <small>剑 15–20 本地真题 · 题面 / 音频 / 答题卡</small>
+                        </div>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => setTab('ielts')}
+                          disabled={busy}
+                        >
+                          去听
+                        </button>
+                      </div>
+                      <div className="lang-today-row">
+                        <span className="lang-today-index">3</span>
+                        <div className="lang-today-main">
+                          <b>复盘</b>
+                          <small>最近模考 · Band / 分节正确率</small>
+                        </div>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => setTab('review')}
+                          disabled={busy}
+                        >
+                          去复盘
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className={`lang-today-row${today.materialDone ? ' is-done' : ''}`}>
+                        <span className="lang-today-index">2</span>
+                        <div className="lang-today-main">
+                          <b>输入</b>
+                          <small>{today.material?.title ?? '还没有素材'}</small>
+                        </div>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => setTab('input')}
+                          disabled={busy || !today.material}
+                        >
+                          {today.materialDone ? '再看/听' : '去读/听'}
+                        </button>
+                      </div>
+                      <div className={`lang-today-row${today.outputDone ? ' is-done' : ''}`}>
+                        <span className="lang-today-index">3</span>
+                        <div className="lang-today-main">
+                          <b>输出</b>
+                          <small>{today.outputPrompt.title}</small>
+                        </div>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => setTab('output')}
+                          disabled={busy}
+                        >
+                          {today.outputDone ? '再写一句' : '去写'}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
                 {today.weakCount > 0 ? (
                   <button
@@ -1133,7 +1170,7 @@ export function LanguageRoom({ onNotice }: Props) {
         {error ? <p className="notes-error">{error}</p> : null}
       </section>
 
-      <aside className="lang-side" aria-label="词库与设置">
+      <aside className={`lang-side${cbtMode ? ' is-hidden' : ''}`} aria-label="词库与设置">
         <div className="lang-side-block">
           <h3>设置</h3>
           <label className="field">
@@ -1152,7 +1189,7 @@ export function LanguageRoom({ onNotice }: Props) {
             </select>
           </label>
           <p className="muted lang-hint">
-            选词表会立即切换左边；每个词表各自记进度，切回来不会丢。听力/真题/阅读/写作目前只对雅思词表开放。
+            选词表会立即切换左边；每个词表各自记进度，切回来不会丢。真题/阅读/写作只对雅思词表开放；听力仿真在日常英语。
           </p>
           {currentDeck && !currentDeck.builtin ? (
             <div className="lang-deck-manage">

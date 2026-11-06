@@ -135,9 +135,9 @@ export function ListeningPanel({ onNotice }: LanguagePanelProps) {
     <div className="lang-skill">
       <div className="lang-skill-head">
         <div>
-          <h3>雅思听力</h3>
+          <h3>听力专项（仿真）</h3>
           <p className="muted">
-            Section 1–4 仿真专项：TTS 朗读，交卷后给分、原文和错题。仿真题不是剑桥真题，分数只作练习参考；真人录音用下面的官方免费样题。
+            Section 1–4 风格仿真：TTS 朗读，交卷后给分、原文和错题。仿真题不是剑桥真题，分数只作日常练习参考；想练本地真题去雅思词表的“听力”，想考雅思可看下面的官方样题。
           </p>
         </div>
         <div className="lang-skill-actions">

@@ -42,6 +42,7 @@ import {
   type LanguageId,
   type LanguageListeningAttempt,
   type IeltsAttempt,
+  type IeltsCheckResult,
   type LanguageOutput,
   type LanguageQueueMode,
   type LanguageRating,
@@ -93,6 +94,7 @@ import { LanguageStore } from './language-store.ts';
 import { xlsxToTsv } from './xlsx.ts';
 import { checkListeningDrill, listListeningDrills } from './language-listening.ts';
 import { IeltsLibrary } from './ielts-library.ts';
+import { gradeIeltsAnswers } from './ielts-answers.ts';
 import {
   builtinReading,
   checkReading,
@@ -1321,6 +1323,7 @@ function localMimeType(file: string): string {
   if (ext === '.m4a') return 'audio/mp4';
   if (ext === '.wav') return 'audio/wav';
   if (ext === '.pdf') return 'application/pdf';
+  if (ext === '.png') return 'image/png';
   return 'application/octet-stream';
 }
 
@@ -2314,8 +2317,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'GET' && p === '/api/language/listening') {
-    if (languageStore.settings().deck !== 'ielts') {
-      json(res, 400, { error: '听力专项目前只对雅思词表开放。' });
+    if (languageStore.settings().language !== 'en') {
+      json(res, 400, { error: '听力仿真只对英语词表开放。' });
       return;
     }
     json(res, 200, {
@@ -2327,8 +2330,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (method === 'POST' && p === '/api/language/listening/check') {
     const input = (await readBody(req)) as { drillId?: unknown; answers?: unknown };
-    if (languageStore.settings().deck !== 'ielts') {
-      json(res, 400, { error: '听力专项目前只对雅思词表开放。' });
+    if (languageStore.settings().language !== 'en') {
+      json(res, 400, { error: '听力仿真只对英语词表开放。' });
       return;
     }
     const answers =
@@ -2389,12 +2392,72 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     serveLocalFile(req, res, file);
     return;
   }
+  if (method === 'GET' && p === '/api/ielts/page') {
+    const book = Number(url.searchParams.get('book'));
+    const test = Number(url.searchParams.get('test'));
+    const page = Number(url.searchParams.get('page'));
+    if (
+      ![15, 16, 17, 18, 19, 20].includes(book) ||
+      ![1, 2, 3, 4].includes(test) ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > 200
+    ) {
+      json(res, 400, { error: '页码参数不对。' });
+      return;
+    }
+    const file = path.join(DATA_DIR, 'ielts-pages', `${book}-${test}`, `${page}.png`);
+    if (!fs.existsSync(file)) {
+      json(res, 404, { error: '这页图还没生成；请先运行雅思页导入脚本。' });
+      return;
+    }
+    serveLocalFile(req, res, file);
+    return;
+  }
+  if (method === 'POST' && p === '/api/ielts/check') {
+    const input = (await readBody(req)) as {
+      book?: unknown;
+      test?: unknown;
+      answers?: unknown;
+    };
+    const book = Number(input.book);
+    const test = Number(input.test);
+    if (![15, 16, 17, 18, 19, 20].includes(book) || ![1, 2, 3, 4].includes(test)) {
+      json(res, 400, { error: '册号或 Test 号不对。' });
+      return;
+    }
+    const answers =
+      input.answers && typeof input.answers === 'object' && !Array.isArray(input.answers)
+        ? (input.answers as Record<string, unknown>)
+        : {};
+    try {
+      const result: IeltsCheckResult = gradeIeltsAnswers(book, test, answers);
+      const attempt: IeltsAttempt = {
+        id: randomUUID(),
+        book,
+        test,
+        score: result.score,
+        total: 40,
+        note: '',
+        sections: result.sectionScores,
+        autoGraded: true,
+        createdAt: new Date().toISOString(),
+      };
+      languageStore.saveIeltsAttempt(attempt);
+      json(res, 200, { result, attempt });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
   if (method === 'POST' && p === '/api/ielts/attempts') {
     const input = (await readBody(req)) as {
       book?: unknown;
       test?: unknown;
       score?: unknown;
       note?: unknown;
+      sections?: unknown;
+      autoGraded?: unknown;
     };
     const book = Number(input.book);
     const test = Number(input.test);
@@ -2407,6 +2470,13 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       json(res, 400, { error: '听力分数只能是 0–40。' });
       return;
     }
+    const sections =
+      Array.isArray(input.sections) && input.sections.length === 4
+        ? input.sections.map((value) => {
+            const number = Number(value);
+            return Number.isFinite(number) ? Math.max(0, Math.min(10, Math.round(number))) : 0;
+          })
+        : undefined;
     const attempt: IeltsAttempt = {
       id: randomUUID(),
       book,
@@ -2414,6 +2484,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       score: Math.round(score),
       total: 40,
       note: clampText(input.note, 300),
+      sections,
+      autoGraded: input.autoGraded === true,
       createdAt: new Date().toISOString(),
     };
     languageStore.saveIeltsAttempt(attempt);

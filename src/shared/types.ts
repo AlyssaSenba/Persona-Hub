@@ -922,6 +922,8 @@ export interface IeltsTestInfo {
   pdfId: string;
   pdfName: string;
   pdfSize: number;
+  pages: number[];
+  hasAnswerKey: boolean;
   sections: IeltsSectionInfo[];
 }
 
@@ -944,7 +946,27 @@ export interface IeltsAttempt {
   score: number;
   total: number;
   note: string;
+  /** 四个 Section 各对几题；自评记录可能没有。 */
+  sections?: number[];
+  autoGraded?: boolean;
   createdAt: string;
+}
+
+export interface IeltsResultItem {
+  number: number;
+  given: string;
+  expected: string;
+  correct: boolean;
+}
+
+export interface IeltsCheckResult {
+  book: number;
+  test: number;
+  score: number;
+  total: number;
+  sectionScores: number[];
+  band: string;
+  items: IeltsResultItem[];
 }
 
 export interface LanguageOutputPrompt {
@@ -1379,7 +1401,14 @@ export interface LabApi {
     test: number;
     score: number;
     note?: string;
+    sections?: number[];
+    autoGraded?: boolean;
   }): Promise<{ attempt: IeltsAttempt }>;
+  checkIeltsListening(input: {
+    book: number;
+    test: number;
+    answers: Record<string, string>;
+  }): Promise<{ result: IeltsCheckResult; attempt: IeltsAttempt }>;
   getIeltsAttempts(): Promise<{ attempts: IeltsAttempt[] }>;
   getLanguageOutputPrompt(
     language?: LanguageId,
