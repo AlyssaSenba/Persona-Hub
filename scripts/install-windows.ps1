@@ -14,8 +14,8 @@ $data = Join-Path $localRoot 'data'
 # Accept either cargo output location: the workspace-external build dir or the
 # repository's default src-tauri\target.
 $releaseCandidates = @(
-    (Join-Path $localRoot 'build\release\persona-hub.exe'),
-    (Join-Path $root 'src-tauri\target\release\persona-hub.exe')
+    (Join-Path $root 'src-tauri\target\release\persona-hub.exe'),
+    (Join-Path $localRoot 'build\release\persona-hub.exe')
 )
 $releaseExe = $releaseCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $releaseExe) {
