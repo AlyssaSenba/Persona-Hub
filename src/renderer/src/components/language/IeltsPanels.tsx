@@ -106,6 +106,7 @@ export function ReadingPanel({ onNotice }: LanguagePanelProps) {
         </div>
       ) : (
         <>
+          <div className="lang-reading-cbt">
           <article className="lang-reading">
             <div className="lang-reading-top">
               <h4>{exercise.title}</h4>
@@ -118,6 +119,7 @@ export function ReadingPanel({ onNotice }: LanguagePanelProps) {
             ))}
           </article>
 
+          <div className="lang-reading-side">
           <ol className="lang-questions">
             {exercise.questions.map((question, questionIndex) => (
               <li key={questionIndex}>
@@ -194,6 +196,8 @@ export function ReadingPanel({ onNotice }: LanguagePanelProps) {
                 </button>
               )}
             </div>
+          </div>
+          </div>
           </div>
         </>
       )}
@@ -365,6 +369,7 @@ export function WritingPanel({ onNotice }: LanguagePanelProps) {
         </div>
       </div>
 
+      <div className="lang-writing-cbt">
       {prompt ? (
         <div className="lang-prompt-card">
           <div className="lang-reading-top">
@@ -406,6 +411,7 @@ export function WritingPanel({ onNotice }: LanguagePanelProps) {
             {busy ? '批改中…' : '提交批改'}
           </button>
         </div>
+      </div>
       </div>
       {error ? <p className="notes-error">{error}</p> : null}
 

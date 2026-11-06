@@ -7,6 +7,7 @@ import type {
   IeltsTestInfo,
 } from '../src/shared/types.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
+import { hasIeltsAnswerKey } from './ielts-answers.ts';
 
 /**
  * 本地剑桥雅思真题库：只索引用户机器上的 mp3/pdf，不复制、不上传。
@@ -20,6 +21,16 @@ const BOOKS = [15, 16, 17, 18, 19, 20, 21, 22];
 const AUDIO_EXT = new Set(['.mp3', '.m4a', '.wav']);
 const PDF_EXT = new Set(['.pdf']);
 const MAX_DEPTH = 6;
+
+/** 只渲染听力题页；页码已按各书目录/试读页核对。 */
+const LISTENING_PAGES: Record<number, Record<number, number[]>> = {
+  15: { 1: [12, 13, 14, 15, 16, 17], 2: [33, 34, 35, 36, 37, 38], 3: [54, 55, 56, 57, 58, 59], 4: [76, 77, 78, 79, 80, 81] },
+  16: { 1: [10, 11, 12, 13, 14, 15], 2: [32, 33, 34, 35, 36, 37], 3: [55, 56, 57, 58, 59, 60], 4: [76, 77, 78, 79, 80, 81] },
+  17: { 1: [10, 11, 12, 13, 14, 15], 2: [31, 32, 33, 34, 35, 36], 3: [52, 53, 54, 55, 56, 57], 4: [74, 75, 76, 77, 78, 79] },
+  18: { 1: [12, 13, 14, 15, 16, 17], 2: [34, 35, 36, 37, 38, 39], 3: [57, 58, 59, 60, 61, 62], 4: [80, 81, 82, 83, 84, 85] },
+  19: { 1: [12, 13, 14, 15, 16, 17], 2: [35, 36, 37, 38, 39, 40], 3: [57, 58, 59, 60, 61, 62], 4: [80, 81, 82, 83, 84, 85] },
+  20: { 1: [2, 3, 4, 5], 2: [2, 3, 4, 5, 6], 3: [2, 3, 4, 5, 6], 4: [2, 3, 4, 5, 6] },
+};
 
 interface PdfEntry {
   id: string;
@@ -207,6 +218,8 @@ function scanRoot(root: string): ScanResult {
         pdfId: pdf?.id ?? '',
         pdfName: pdf?.name ?? '',
         pdfSize: pdf?.size ?? 0,
+        pages: LISTENING_PAGES[book]?.[test] ?? [],
+        hasAnswerKey: hasIeltsAnswerKey(book, test),
         sections: item.sections.sort((a, b) => a.section - b.section),
       });
     }

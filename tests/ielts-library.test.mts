@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { IeltsLibrary } from '../server/ielts-library.ts';
+import { gradeIeltsAnswers, hasIeltsAnswerKey } from '../server/ielts-answers.ts';
 
 function touch(file: string, content = 'x'): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -56,4 +57,76 @@ test('本地真题库：按剑 N/Test N/Section N 推断，缺册不伪造，路
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('雅思判分：填空题区分大小写、选择题不区分、29&30 多选可换序', () => {
+  for (const book of [15, 16, 17, 18, 19, 20]) {
+    for (const test of [1, 2, 3, 4]) {
+      assert.equal(hasIeltsAnswerKey(book, test), true, `${book}-${test} 缺答案键`);
+      assert.equal(gradeIeltsAnswers(book, test, {}).items.length, 40);
+    }
+  }
+  assert.equal(hasIeltsAnswerKey(20, 4), true);
+  const answers: Record<string, string> = {
+    1: 'jamieson',
+    2: 'afternoon',
+    3: 'communication',
+    4: 'week',
+    5: 'ten',
+    6: 'suit',
+    7: 'passport',
+    8: 'personality',
+    9: 'feedback',
+    10: 'time',
+    11: 'a',
+    12: 'b',
+    13: 'a',
+    14: 'c',
+    15: 'river',
+    16: '1422',
+    17: 'top',
+    18: 'pass',
+    19: 'steam',
+    20: 'capital',
+    21: 'g',
+    22: 'f',
+    23: 'a',
+    24: 'e',
+    25: 'b',
+    26: 'c',
+    27: 'c',
+    28: 'a',
+    29: 'd',
+    30: 'b',
+    31: 'shelter',
+    32: 'oil',
+    33: 'roads',
+    34: 'insects',
+    35: 'grass',
+    36: 'water',
+    37: 'soil',
+    38: 'dry',
+    39: 'simple',
+    40: 'nest',
+  };
+  const full = gradeIeltsAnswers(15, 1, answers);
+  assert.equal(full.score, 40);
+  assert.equal(full.band, '9.0');
+  assert.deepEqual(full.sectionScores, [10, 10, 10, 10]);
+
+  const caseMismatch = gradeIeltsAnswers(15, 1, { ...answers, 1: 'Jamieson', 5: 'Ten' });
+  assert.equal(caseMismatch.score, 38);
+  assert.equal(caseMismatch.items[0].correct, false);
+  assert.equal(caseMismatch.items[4].correct, false);
+
+  const choiceCase = gradeIeltsAnswers(15, 1, { ...answers, 11: 'A' });
+  assert.equal(choiceCase.score, 40);
+
+  const swapped = gradeIeltsAnswers(15, 1, { ...answers, 29: 'B', 30: 'D' });
+  assert.equal(swapped.score, 40);
+
+  const duplicated = gradeIeltsAnswers(15, 1, { ...answers, 29: 'B', 30: 'B' });
+  assert.equal(duplicated.score, 38);
+  assert.equal(duplicated.items[28].correct, false);
+  assert.equal(duplicated.items[29].correct, false);
 });

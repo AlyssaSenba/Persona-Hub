@@ -63,6 +63,7 @@ import type {
   LanguageWritingFeedbackInput,
   LanguageWritingPrompt,
   IeltsAttempt,
+  IeltsCheckResult,
   IeltsLibrarySnapshot,
   LearningConsolidateResult,
   LearningSnapshot,
@@ -498,8 +499,24 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify({ root }),
       }),
-    saveIeltsAttempt: (input: { book: number; test: number; score: number; note?: string }) =>
+    saveIeltsAttempt: (input: {
+      book: number;
+      test: number;
+      score: number;
+      note?: string;
+      sections?: number[];
+      autoGraded?: boolean;
+    }) =>
       request<{ attempt: IeltsAttempt }>('/api/ielts/attempts', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    checkIeltsListening: (input: {
+      book: number;
+      test: number;
+      answers: Record<string, string>;
+    }) =>
+      request<{ result: IeltsCheckResult; attempt: IeltsAttempt }>('/api/ielts/check', {
         method: 'POST',
         body: JSON.stringify(input),
       }),

@@ -3748,6 +3748,15 @@ button.small {
   padding: 14px 20px 18px;
 }
 
+/* 雅思机考页把右侧词库栏收掉，把宽度让给题面 + 答题卡。 */
+.language-room.is-cbt {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lang-side.is-hidden {
+  display: none;
+}
+
 .lang-main,
 .lang-side {
   display: flex;
@@ -4374,6 +4383,55 @@ button.small {
   margin: 0;
   font-size: 13.5px;
   line-height: 1.85;
+}
+
+/* 阅读/写作也按机考做成左右两栏。 */
+.lang-reading-cbt {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(340px, 0.95fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.lang-reading-side {
+  position: sticky;
+  top: 8px;
+  display: grid;
+  gap: 10px;
+  max-height: calc(100vh - 28px);
+  overflow: auto;
+}
+
+.lang-writing-cbt {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.lang-writing-cbt .lang-skill-footer {
+  grid-column: 1 / -1;
+}
+
+.lang-writing-cbt .lang-writing-input {
+  min-height: 58vh;
+}
+
+@media (max-width: 1100px) {
+  .lang-reading-cbt,
+  .lang-writing-cbt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lang-reading-side {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .lang-writing-cbt .lang-writing-input {
+    min-height: 38vh;
+  }
 }
 
 .lang-questions {
@@ -5831,14 +5889,367 @@ button.small {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- 雅思机考：题面页 + CBT 答题卡 ---------- */
+
+.ielts-cbt {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(360px, 0.88fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.ielts-cbt-paper {
+  display: grid;
+  gap: 8px;
+  max-height: 78vh;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+}
+
+.ielts-cbt-paper-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ielts-question-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.ielts-cbt-side {
+  position: sticky;
+  top: 8px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  max-height: calc(100vh - 28px);
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.ielts-audio-clock {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.ielts-audio-clock small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.ielts-audio-clock b {
+  color: var(--accent-text);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ielts-audio-clock span {
+  margin-left: 2px;
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.ielts-auto-next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ielts-auto-next input {
+  accent-color: var(--accent-text);
+}
+
+.ielts-answer-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+
+.ielts-answer-section h5 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 5px;
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ielts-answer-section h5 span {
+  color: var(--faint);
+  font-size: 9.5px;
+  font-weight: 400;
+}
+
+.ielts-cbt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ielts-cbt-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 4px 6px;
+  align-items: center;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel-2) 50%, transparent);
+}
+
+.ielts-cbt-number {
+  color: var(--faint);
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ielts-cbt-row input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+}
+
+.ielts-cbt-row input:focus {
+  outline: none;
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+
+.ielts-cbt-row small {
+  grid-column: 2;
+  color: rgb(220, 135, 120);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.ielts-cbt-row.is-correct {
+  border-color: rgba(120, 190, 140, 0.5);
+  background: rgba(120, 190, 140, 0.06);
+}
+
+.ielts-cbt-row.is-wrong {
+  border-color: rgba(224, 138, 122, 0.5);
+  background: rgba(224, 138, 122, 0.06);
+}
+
+.ielts-result {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.ielts-result-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.ielts-result-top b {
+  color: var(--accent-text);
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ielts-result-top span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ielts-section-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.ielts-section-scores span {
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.ielts-section-scores b {
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ielts-review-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ielts-review-summary > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-2) 45%, transparent);
+}
+
+.ielts-review-summary small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.ielts-review-summary b {
+  color: var(--accent-text);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ielts-review-summary span {
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.ielts-review-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ielts-review-section {
+  display: grid;
+  gap: 5px;
+}
+
+.ielts-review-section > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.ielts-review-section b {
+  color: var(--accent-text);
+}
+
+.ielts-review-section span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ielts-review-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.ielts-review-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-text);
+}
+
+.ielts-review-note p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.ielts-review-list {
+  display: grid;
+  gap: 5px;
+}
+
+.ielts-review-list h4 {
+  margin: 0;
+  font-size: 12px;
+}
+
+.ielts-review-list ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ielts-review-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.ielts-review-list li b {
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 700px) {
+  .ielts-review-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ielts-review-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 1100px) {
-  .ielts-workbench {
+  .ielts-cbt {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .ielts-pdf {
-    height: 60vh;
-    min-height: 420px;
+  .ielts-cbt-side {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .ielts-cbt-paper {
+    max-height: 60vh;
+  }
+}
+
+@media (max-width: 700px) {
+  .ielts-cbt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ielts-cbt-paper {
+    max-height: 55vh;
   }
 }
 
