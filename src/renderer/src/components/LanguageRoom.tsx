@@ -5,10 +5,17 @@ import type {
   LanguageDeckId,
   LanguageGroup,
   LanguageImportPreview,
+  LanguageImportRow,
+  LanguageJaDisplay,
   LanguageQueueMode,
   LanguageRating,
+  LanguageReadingCheckResult,
+  LanguageReadingExercise,
+  LanguageReadingLevel,
   LanguageSettings,
   LanguageSnapshot,
+  LanguageWritingFeedback,
+  LanguageWritingPrompt,
 } from '@shared/types';
 
 interface Props {
@@ -27,6 +34,19 @@ const RATING_LABEL: Record<LanguageRating, string> = {
   2: '模糊',
   3: '正确',
 };
+
+const READING_LEVELS: LanguageReadingLevel[] = ['A2', 'B1', 'B2'];
+
+const WRITING_DIMENSIONS: Array<{
+  key: keyof LanguageWritingFeedback['scores'];
+  label: string;
+  hint: string;
+}> = [
+  { key: 'task', label: '任务完成', hint: '是否切题、观点是否展开' },
+  { key: 'coherence', label: '连贯衔接', hint: '段落与连接是否自然' },
+  { key: 'lexical', label: '词汇资源', hint: '用词是否准确、多样' },
+  { key: 'grammar', label: '语法', hint: '句式与准确性' },
+];
 
 function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
@@ -58,9 +78,458 @@ function groupLabel(number: number): string {
   return `第${number}组`;
 }
 
-/** 今天：把 CSV/TSV 解析交给服务端做预览；这里只保留文件读取。 */
+function readFileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result ?? '');
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('读取文件失败。'));
+    reader.readAsDataURL(file);
+  });
+}
 
+function speak(text: string, language: 'en' | 'ja'): void {
+  if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = language === 'ja' ? 'ja-JP' : 'en-US';
+    utterance.rate = 0.9;
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // 系统没有语音包时静默失败，不影响复习。
+  }
+}
+
+function cardFront(
+  card: LanguageCard,
+  display: LanguageJaDisplay,
+): { main: string; sub: string } {
+  if (card.language === 'ja') {
+    const kanji = card.lemma;
+    const kana = card.kana || card.lemma;
+    const romaji = card.romaji;
+    if (display === 'kana') return { main: kana, sub: romaji };
+    if (display === 'romaji') return { main: romaji || kana, sub: kana };
+    return { main: kanji, sub: [kana !== kanji ? kana : '', romaji].filter(Boolean).join(' · ') };
+  }
+  return { main: card.lemma, sub: card.phonetic };
+}
+
+/** 阅读：生成 → 做题 → 判分；没配 Key 时服务端回退到内置短文。 */
+function ReadingPanel({ onNotice }: Props) {
+  const [level, setLevel] = useState<LanguageReadingLevel>('B1');
+  const [exercise, setExercise] = useState<LanguageReadingExercise | null>(null);
+  const [answers, setAnswers] = useState<Array<number | null>>([]);
+  const [result, setResult] = useState<LanguageReadingCheckResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function generate(): Promise<void> {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await window.lab.generateLanguageReading({ level });
+      setExercise(response.exercise);
+      setAnswers(response.exercise.questions.map(() => null));
+      setResult(null);
+      onNotice(
+        response.exercise.source === 'builtin'
+          ? '没配 API Key，先用内置短文；配好后可以生成新的。'
+          : '新阅读生成好了。',
+      );
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function check(): Promise<void> {
+    if (!exercise) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await window.lab.checkLanguageReading({
+        id: exercise.id,
+        answers,
+      });
+      setResult(response);
+      onNotice(`阅读判分：${response.score}/${response.total}。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const allAnswered = exercise ? answers.every((answer) => answer !== null) : false;
+
+  return (
+    <div className="lang-skill">
+      <div className="lang-skill-head">
+        <div>
+          <h3>阅读</h3>
+          <p className="muted">
+            生成一篇 CEFR 短文 + 3 道单选题；难度来自题目等级，解析用中文。阅读目前只做英语。
+          </p>
+        </div>
+        <div className="lang-skill-actions">
+          <select
+            value={level}
+            onChange={(event) => setLevel(event.target.value as LanguageReadingLevel)}
+            disabled={busy}
+            aria-label="阅读难度"
+          >
+            {READING_LEVELS.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="ghost small" onClick={() => void generate()} disabled={busy}>
+            {busy ? '生成中…' : exercise ? '换一篇' : '生成一篇'}
+          </button>
+        </div>
+      </div>
+
+      {!exercise ? (
+        <div className="lang-skill-empty">
+          <p className="muted">
+            点“生成一篇”会调用模型（会记进每日预算）；演示模式或没配 Key 时用内置短文。
+          </p>
+        </div>
+      ) : (
+        <>
+          <article className="lang-reading">
+            <div className="lang-reading-top">
+              <h4>{exercise.title}</h4>
+              <span className="lang-level">
+                {exercise.level} · {exercise.source === 'builtin' ? '内置' : '模型生成'}
+              </span>
+            </div>
+            {exercise.passage.split(/\n+/).map((paragraph, index) => (
+              <p key={index}>{paragraph}</p>
+            ))}
+          </article>
+
+          <ol className="lang-questions">
+            {exercise.questions.map((question, questionIndex) => (
+              <li key={questionIndex}>
+                <p className="lang-question">{question.prompt}</p>
+                <div className="lang-options">
+                  {question.options.map((option, optionIndex) => {
+                    const chosen = answers[questionIndex] === optionIndex;
+                    const item = result?.items[questionIndex];
+                    const className = [
+                      'lang-option',
+                      chosen ? 'is-chosen' : '',
+                      item && item.answer === optionIndex ? 'is-answer' : '',
+                      item && chosen && !item.correct ? 'is-wrong' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ');
+                    return (
+                      <label key={optionIndex} className={className}>
+                        <input
+                          type="radio"
+                          name={`reading-${questionIndex}`}
+                          checked={chosen}
+                          disabled={busy || Boolean(result)}
+                          onChange={() => {
+                            setAnswers((previous) => {
+                              const next = [...previous];
+                              next[questionIndex] = optionIndex;
+                              return next;
+                            });
+                            setResult(null);
+                          }}
+                        />
+                        <span className="lang-option-letter">
+                          {String.fromCharCode(65 + optionIndex)}
+                        </span>
+                        <span>{option}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {result?.items[questionIndex] ? (
+                  <p className="lang-explain">
+                    {result.items[questionIndex].correct ? '答对了。' : '答错了。'}
+                    {result.items[questionIndex].explanation}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+
+          <div className="lang-skill-footer">
+            {result ? (
+              <div className="lang-score">
+                得分 <b>{result.score}</b> / {result.total}
+              </div>
+            ) : (
+              <span className="muted">
+                {allAnswered ? '都选好了。' : '每题选一个答案后提交。'}
+              </span>
+            )}
+            <div className="lang-skill-actions">
+              {result ? (
+                <button type="button" className="ghost small" onClick={() => setResult(null)} disabled={busy}>
+                  重看题目
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => void check()}
+                  disabled={busy || !allAnswered}
+                >
+                  提交答案
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+      {error ? <p className="notes-error">{error}</p> : null}
+    </div>
+  );
+}
+
+function WritingPanel({ onNotice }: Props) {
+  const [prompt, setPrompt] = useState<LanguageWritingPrompt | null>(null);
+  const [text, setText] = useState('');
+  const [feedback, setFeedback] = useState<LanguageWritingFeedback | null>(null);
+  const [history, setHistory] = useState<LanguageWritingFeedback[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const wordCount = useMemo(
+    () =>
+      text
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length,
+    [text],
+  );
+
+  const loadPrompt = useCallback(async () => {
+    try {
+      const response = await window.lab.getLanguageWritingPrompt();
+      setPrompt(response.prompt);
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const response = await window.lab.getLanguageWritings(5);
+      setHistory(response.writings);
+    } catch {
+      // 历史读不到不影响写作。
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPrompt();
+    void loadHistory();
+  }, [loadHistory, loadPrompt]);
+
+  async function submit(): Promise<void> {
+    if (!prompt) return;
+    if (wordCount < 20) {
+      setError('至少写 20 个英文单词再提交。');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const response = await window.lab.submitLanguageWriting({ text, prompt });
+      setFeedback(response.feedback);
+      await loadHistory();
+      onNotice(`写作批改完成：总分 ${response.feedback.overall}。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (feedback) {
+    return (
+      <div className="lang-skill">
+        <div className="lang-skill-head">
+          <div>
+            <h3>写作批改</h3>
+            <p className="muted">{feedback.prompt.title} · {feedback.wordCount} 词</p>
+          </div>
+          <div className="lang-skill-actions">
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => {
+                setFeedback(null);
+                setText('');
+                void loadPrompt();
+              }}
+            >
+              再写一篇
+            </button>
+          </div>
+        </div>
+
+        <div className="lang-writing-score">
+          <div className="lang-overall">
+            <small>总分</small>
+            <b>{feedback.overall}</b>
+            <span>/ 9</span>
+          </div>
+          <div className="lang-dimensions">
+            {WRITING_DIMENSIONS.map((dimension) => (
+              <div className="lang-dimension" key={dimension.key}>
+                <div className="lang-dimension-top">
+                  <span>{dimension.label}</span>
+                  <b>{feedback.scores[dimension.key]}</b>
+                </div>
+                <div className="lang-dimension-bar">
+                  <i style={{ width: `${(feedback.scores[dimension.key] / 9) * 100}%` }} />
+                </div>
+                <small>{dimension.hint}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {feedback.strengths.length ? (
+          <div className="lang-feedback-block">
+            <h4>做得好的</h4>
+            <ul>
+              {feedback.strengths.map((item, index) => (
+                <li key={index}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {feedback.fixes.length ? (
+          <div className="lang-feedback-block">
+            <h4>优先改这几处</h4>
+            <ul className="lang-fixes">
+              {feedback.fixes.map((fix, index) => (
+                <li key={index}>
+                  <p className="lang-fix-original">{fix.original}</p>
+                  <p className="lang-fix-suggestion">{fix.suggestion}</p>
+                  {fix.reason ? <p className="muted lang-fix-reason">{fix.reason}</p> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {feedback.rewritten ? (
+          <div className="lang-feedback-block">
+            <h4>示范改写</h4>
+            <p className="lang-rewrite">{feedback.rewritten}</p>
+          </div>
+        ) : null}
+
+        <div className="lang-feedback-block">
+          <h4>你的原文</h4>
+          <p className="lang-original">{feedback.text}</p>
+        </div>
+        {error ? <p className="notes-error">{error}</p> : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="lang-skill">
+      <div className="lang-skill-head">
+        <div>
+          <h3>写作</h3>
+          <p className="muted">
+            雅思 Task 2 风格的题目；按任务完成/连贯/词汇/语法四个维度给 1–9 分，并挑最值得改的句子。
+          </p>
+        </div>
+        <div className="lang-skill-actions">
+          <button type="button" className="ghost small" onClick={() => void loadPrompt()} disabled={busy}>
+            换一题
+          </button>
+        </div>
+      </div>
+
+      {prompt ? (
+        <div className="lang-prompt-card">
+          <div className="lang-reading-top">
+            <h4>{prompt.title}</h4>
+            <span className="lang-level">建议 {prompt.minWords} 词</span>
+          </div>
+          <p>{prompt.prompt}</p>
+          {prompt.tips.length ? (
+            <ul className="lang-tips">
+              {prompt.tips.map((tip, index) => (
+                <li key={index}>{tip}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : (
+        <p className="notes-empty">正在选题…</p>
+      )}
+
+      <textarea
+        className="lang-writing-input"
+        rows={12}
+        value={text}
+        placeholder="Write your answer here..."
+        onChange={(event) => setText(event.target.value)}
+        maxLength={20000}
+      />
+      <div className="lang-skill-footer">
+        <span className={wordCount < 20 ? 'muted' : 'lang-wordcount'}>
+          {wordCount} 词{wordCount < 20 ? '（至少 20 词）' : ''}
+        </span>
+        <div className="lang-skill-actions">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void submit()}
+            disabled={busy || !prompt || wordCount < 20}
+          >
+            {busy ? '批改中…' : '提交批改'}
+          </button>
+        </div>
+      </div>
+      {error ? <p className="notes-error">{error}</p> : null}
+
+      {history.length ? (
+        <div className="lang-feedback-block">
+          <h4>最近批改</h4>
+          <ul className="lang-writing-history">
+            {history.map((item) => (
+              <li key={item.id}>
+                <button type="button" onClick={() => setFeedback(item)}>
+                  <span>{item.prompt.title}</span>
+                  <span>{item.overall} 分 · {item.wordCount} 词</span>
+                  <span className="muted">{new Date(item.createdAt).toLocaleDateString()}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** 外语房间：词汇（英语/日语）+ 阅读/写作（英语）。 */
 export function LanguageRoom({ onNotice }: Props) {
+  const [tab, setTab] = useState<'vocab' | 'reading' | 'writing'>('vocab');
   const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
   const [queue, setQueue] = useState<LanguageCard[]>([]);
   const [queueMode, setQueueMode] = useState<LanguageQueueMode>('due');
@@ -78,14 +547,21 @@ export function LanguageRoom({ onNotice }: Props) {
   const [form, setForm] = useState<LanguageSettings | null>(null);
   const [lemma, setLemma] = useState('');
   const [meaning, setMeaning] = useState('');
+  const [kana, setKana] = useState('');
+  const [romaji, setRomaji] = useState('');
   const [phonetic, setPhonetic] = useState('');
   const [example, setExample] = useState('');
   const [importText, setImportText] = useState('');
+  const [importFile, setImportFile] = useState<{ name: string; base64: string } | null>(null);
   const [importDeck, setImportDeck] = useState('');
   const [importPreview, setImportPreview] = useState<LanguageImportPreview | null>(null);
+  const [selectedLines, setSelectedLines] = useState<Set<number>>(new Set());
   const [newDeckName, setNewDeckName] = useState('');
+  const [newDeckLanguage, setNewDeckLanguage] = useState<'en' | 'ja'>('en');
 
   const current = queue[index] ?? null;
+  const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
+  const isJapanese = currentDeck?.language === 'ja';
 
   const refreshCards = useCallback(async () => {
     try {
@@ -163,7 +639,10 @@ export function LanguageRoom({ onNotice }: Props) {
     if (!needle) return cards;
     return cards.filter(
       (card) =>
-        card.lemma.toLowerCase().includes(needle) || card.meaning.toLowerCase().includes(needle),
+        card.lemma.toLowerCase().includes(needle) ||
+        card.meaning.toLowerCase().includes(needle) ||
+        card.kana.toLowerCase().includes(needle) ||
+        card.romaji.toLowerCase().includes(needle),
     );
   }, [cards, query]);
 
@@ -181,7 +660,9 @@ export function LanguageRoom({ onNotice }: Props) {
       setImportDeck('');
       await loadQueue();
       await refreshCards();
-      onNotice(configured ? '英语设置已保存，开始背今天的词。' : '设置已保存。');
+      const savedName =
+        snapshot?.decks.find((deck) => deck.id === form.deck)?.language === 'ja' ? '日语' : '英语';
+      onNotice(configured ? `${savedName}设置已保存，开始背今天的词。` : '设置已保存。');
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -210,6 +691,8 @@ export function LanguageRoom({ onNotice }: Props) {
       setGroupsOpen(false);
       setActiveGroup(null);
       setImportDeck('');
+      setImportPreview(null);
+      setSelectedLines(new Set());
       await loadQueue();
       await refreshCards();
       onNotice(
@@ -220,6 +703,19 @@ export function LanguageRoom({ onNotice }: Props) {
       setError(errorText(reason));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function changeJaDisplay(display: LanguageJaDisplay): Promise<void> {
+    if (!form || form.jaDisplay === display) return;
+    const nextForm = { ...form, jaDisplay: display };
+    setForm(nextForm);
+    try {
+      const next = await window.lab.saveLanguageSettings(nextForm);
+      setSnapshot(next);
+      setForm(next.settings);
+    } catch (reason) {
+      setError(errorText(reason));
     }
   }
 
@@ -256,12 +752,16 @@ export function LanguageRoom({ onNotice }: Props) {
       const next = await window.lab.addLanguageWord({
         lemma: lemma.trim(),
         meaning: meaning.trim(),
+        kana: kana.trim(),
+        romaji: romaji.trim(),
         phonetic: phonetic.trim(),
         example: example.trim(),
       });
       setSnapshot(next);
       setLemma('');
       setMeaning('');
+      setKana('');
+      setRomaji('');
       setPhonetic('');
       setExample('');
       await refreshCards();
@@ -273,9 +773,26 @@ export function LanguageRoom({ onNotice }: Props) {
     }
   }
 
+  function applyPreview(preview: LanguageImportPreview): void {
+    setImportPreview(preview);
+    setSelectedLines(
+      new Set(preview.rows.filter((row) => row.status === 'ok').map((row) => row.line)),
+    );
+  }
+
+  function toggleLine(row: LanguageImportRow): void {
+    if (row.status !== 'ok') return;
+    setSelectedLines((previous) => {
+      const next = new Set(previous);
+      if (next.has(row.line)) next.delete(row.line);
+      else next.add(row.line);
+      return next;
+    });
+  }
+
   async function previewImport(): Promise<void> {
-    if (!importText.trim()) {
-      setError('先粘贴词表，或选择一个 CSV/TXT 文件。');
+    if (!importText.trim() && !importFile) {
+      setError('先粘贴词表，或选择一个 CSV/TXT/XLSX 文件。');
       return;
     }
     setBusy(true);
@@ -283,9 +800,10 @@ export function LanguageRoom({ onNotice }: Props) {
     try {
       const preview = await window.lab.previewLanguageImport({
         text: importText,
+        file: importFile ?? undefined,
         deck: importDeck || snapshot?.settings.deck,
       });
-      setImportPreview(preview);
+      applyPreview(preview);
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -295,27 +813,41 @@ export function LanguageRoom({ onNotice }: Props) {
 
   async function confirmImport(): Promise<void> {
     if (!importPreview) return;
-    if (!importPreview.summary.ok) {
-      setError('没有可导入的行。');
+    const rows = importPreview.rows.filter(
+      (row) => row.status === 'ok' && selectedLines.has(row.line),
+    );
+    if (!rows.length) {
+      setError('没有勾选可导入的行。');
       return;
     }
     setBusy(true);
     setError('');
     try {
       const result = await window.lab.importLanguageWords({
-        text: importText,
+        words: rows.map((row) => ({
+          lemma: row.lemma,
+          meaning: row.meaning,
+          kana: row.kana,
+          romaji: row.romaji,
+          phonetic: row.phonetic,
+          example: row.example,
+        })),
         deck: importPreview.deck,
       });
       const next = await window.lab.getLanguage();
       setSnapshot(next);
       setForm(next.settings);
-      const deckName = next.decks.find((deck) => deck.id === importPreview.deck)?.name ??
-        importPreview.deckName;
+      const deckName =
+        next.decks.find((deck) => deck.id === importPreview.deck)?.name ?? importPreview.deckName;
       setImportPreview(null);
       setImportText('');
+      setImportFile(null);
+      setSelectedLines(new Set());
       await refreshCards();
       if (next.settings.deck === importPreview.deck) await loadQueue();
-      onNotice(`已导入 ${result.added} 条到「${deckName}」，跳过 ${result.skipped} 条。`);
+      onNotice(
+        `已导入 ${result.added} 条到「${deckName}」，跳过 ${importPreview.summary.total - rows.length + result.skipped} 条。`,
+      );
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -332,12 +864,65 @@ export function LanguageRoom({ onNotice }: Props) {
     setBusy(true);
     setError('');
     try {
-      const result = await window.lab.createLanguageDeck({ name });
+      const result = await window.lab.createLanguageDeck({
+        name,
+        language: newDeckLanguage,
+      });
       setSnapshot(result.snapshot);
       setImportDeck(result.deck.id);
       setImportPreview(null);
+      setSelectedLines(new Set());
       setNewDeckName('');
       onNotice(`已创建「${result.deck.name}」，导入目标已切到它；在词表下拉里可以切换过去。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function renameDeck(): Promise<void> {
+    if (!currentDeck || currentDeck.builtin) return;
+    const name = window.prompt('新的词表名', currentDeck.name);
+    if (!name || !name.trim() || name.trim() === currentDeck.name) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.lab.updateLanguageDeck({
+        id: currentDeck.id,
+        name: name.trim(),
+      });
+      setSnapshot(result.snapshot);
+      setForm(result.snapshot.settings);
+      onNotice(`词表已改名为「${result.deck.name}」。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteDeck(): Promise<void> {
+    if (!currentDeck || currentDeck.builtin) return;
+    const ok = window.confirm(
+      `删除词表「${currentDeck.name}」？会删掉它的 ${currentDeck.count} 张词卡，复习历史保留在统计里；内置词表不能删。`,
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError('');
+    try {
+      const next = await window.lab.deleteLanguageDeck(currentDeck.id);
+      setSnapshot(next);
+      setForm(next.settings);
+      setGroups([]);
+      setGroupsOpen(false);
+      setActiveGroup(null);
+      setImportDeck('');
+      setImportPreview(null);
+      setSelectedLines(new Set());
+      await loadQueue();
+      await refreshCards();
+      onNotice('词表已删除。');
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -348,8 +933,16 @@ export function LanguageRoom({ onNotice }: Props) {
   async function loadImportFile(file?: File): Promise<void> {
     if (!file) return;
     try {
-      setImportText(await file.text());
+      if (file.name.toLowerCase().endsWith('.xlsx')) {
+        const base64 = await readFileBase64(file);
+        setImportFile({ name: file.name, base64 });
+        setImportText('');
+      } else {
+        setImportFile(null);
+        setImportText(await file.text());
+      }
       setImportPreview(null);
+      setSelectedLines(new Set());
     } catch (reason) {
       setError(errorText(reason));
     }
@@ -377,296 +970,396 @@ export function LanguageRoom({ onNotice }: Props) {
 
   const stats = snapshot?.stats;
   const configured = snapshot?.settings.configured ?? false;
+  const front = current ? cardFront(current, form?.jaDisplay ?? 'kanji') : null;
+  const selectedCount = importPreview
+    ? importPreview.rows.filter((row) => row.status === 'ok' && selectedLines.has(row.line)).length
+    : 0;
 
   return (
     <div className="language-room">
-      <section className="lang-main" aria-label="复习">
+      <section className="lang-main" aria-label="外语练习">
         <div className="lang-head">
           <div>
-            <h2>英语练习</h2>
-            <p className="muted">词汇优先；到期的先复习，再补新词。复习结果按 FSRS 排下一次。</p>
+            <h2>外语练习</h2>
+            <p className="muted">
+              {tab === 'vocab'
+                ? isJapanese
+                  ? '词汇优先；卡片可切换汉字/假名/罗马音，复习结果按 FSRS 排下一次。'
+                  : '词汇优先；到期的先复习，再补新词。复习结果按 FSRS 排下一次。'
+                : tab === 'reading'
+                  ? '阅读用模型生成短文和单选题；没配 Key 时用内置短文。'
+                  : '写作按雅思四个维度批改，需要 API Key。'}
+            </p>
           </div>
-          <div className="lang-head-actions">
-            <button
-              type="button"
-              className="ghost small"
-              onClick={() => void openGroups()}
-              disabled={busy}
-            >
-              复习往期
-            </button>
-            <button
-              type="button"
-              className="ghost small"
-              onClick={() => void loadQueue('due', true)}
-              disabled={busy}
-            >
-              重新取一组
-            </button>
-          </div>
-        </div>
-
-        <div className="lang-stats">
-          <div className="lang-stat">
-            <small>待复习</small>
-            <b>{stats?.dueCount ?? 0}</b>
-          </div>
-          <div className="lang-stat">
-            <small>新词</small>
-            <b>{stats?.newCount ?? 0}</b>
-          </div>
-          <div className="lang-stat">
-            <small>今天学习</small>
-            <b>{(stats?.todayReviewed ?? 0) + (stats?.todayNew ?? 0)}</b>
-          </div>
-          <div className="lang-stat">
-            <small>连续</small>
-            <b>{stats?.streakDays ?? 0} 天</b>
-          </div>
-          <div className="lang-stat">
-            <small>正确率</small>
-            <b>{Math.round((stats?.accuracy ?? 0) * 100)}%</b>
-          </div>
-        </div>
-
-        {loading ? (
-          <p className="notes-empty">正在读取词库…</p>
-        ) : groupsOpen ? (
-          <div className="lang-groups">
-            <div className="lang-groups-head">
-              <div>
-                <h3>复习往期</h3>
-                <p className="muted">
-                  按当时发下来的一组一组复习；一组默认 {snapshot?.settings.dailyNew ?? 8} 个词。
-                </p>
-              </div>
+          {tab === 'vocab' ? (
+            <div className="lang-head-actions">
               <button
                 type="button"
                 className="ghost small"
-                onClick={() => setGroupsOpen(false)}
+                onClick={() => void openGroups()}
                 disabled={busy}
               >
-                返回
+                复习往期
+              </button>
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => void loadQueue('due', true)}
+                disabled={busy}
+              >
+                重新取一组
               </button>
             </div>
-            {groups.length ? (
-              <>
-                <ul className="lang-group-list">
-                  {groups.map((group) => (
-                    <li key={group.number}>
-                      <button
-                        type="button"
-                        className="lang-group-item"
-                        onClick={() => void loadQueue('review', true, group)}
-                        disabled={busy}
-                      >
-                        <span className="lang-group-name">{group.label}</span>
-                        <span className="lang-group-meta">
-                          {group.total} 词 · 已学 {group.learned}/{group.total}
-                          {group.due ? ` · 到期 ${group.due}` : ''}
-                        </span>
-                        <span className="lang-group-cta">
-                          {group.learned < group.total ? '继续这组' : '复习'}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className="ghost small"
-                  onClick={() => void loadQueue('review', true)}
-                  disabled={busy}
-                >
-                  随机复习全部往期
-                </button>
-              </>
-            ) : (
-              <p className="notes-empty">还没有背过的词组；先学一组新词。</p>
-            )}
-          </div>
-        ) : !configured ? (
-          <div className="lang-setup">
-            <h3>先设一下</h3>
-            <p className="muted">
-              选一个词表，定每天的新词和复习上限；之后都能在右边改。词表是小样，完整词表可以导入。
-            </p>
-            <div className="lang-setup-row">
-              <label className="field">
-                <span>词表</span>
-                <select
-                  value={form?.deck ?? 'cet4'}
-                  onChange={(event) => {
-                    if (!form) return;
-                    setForm({ ...form, deck: event.target.value as LanguageDeckId });
-                  }}
-                >
-                  {(snapshot?.decks ?? []).map((deck) => (
-                    <option key={deck.id} value={deck.id}>
-                      {deck.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>每日新词</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={50}
-                  value={form?.dailyNew ?? 8}
-                  onChange={(event) => form && setForm({ ...form, dailyNew: Number(event.target.value) })}
-                />
-              </label>
-              <label className="field">
-                <span>每日复习</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={200}
-                  value={form?.dailyReview ?? 30}
-                  onChange={(event) =>
-                    form && setForm({ ...form, dailyReview: Number(event.target.value) })
-                  }
-                />
-              </label>
-            </div>
-            <button type="button" className="primary" onClick={() => void saveSettings(true)} disabled={busy}>
-              {busy ? '保存中…' : '保存并开始'}
+          ) : null}
+        </div>
+
+        <div className="lang-tabs" role="tablist" aria-label="练习类型">
+          {(
+            [
+              ['vocab', '词汇'],
+              ['reading', '阅读'],
+              ['writing', '写作'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              className={tab === key ? 'active' : ''}
+              onClick={() => setTab(key)}
+            >
+              {label}
             </button>
-          </div>
-        ) : current ? (
-          <div className="lang-card">
-            <div className="lang-card-top">
-              <span className={`lang-badge is-${current.state}`}>
-                {activeGroup
-                  ? `${activeGroup.label} · ${STATE_LABEL[current.state]}`
-                  : current.groupNo
-                    ? `${groupLabel(current.groupNo)} · ${STATE_LABEL[current.state]}`
-                    : STATE_LABEL[current.state]}
-              </span>
-              <span className="muted">
-                第 {index + 1} / {queue.length} 个
-              </span>
+          ))}
+        </div>
+
+        {tab === 'reading' ? (
+          <ReadingPanel onNotice={onNotice} />
+        ) : tab === 'writing' ? (
+          <WritingPanel onNotice={onNotice} />
+        ) : (
+          <>
+            <div className="lang-stats">
+              <div className="lang-stat">
+                <small>待复习</small>
+                <b>{stats?.dueCount ?? 0}</b>
+              </div>
+              <div className="lang-stat">
+                <small>新词</small>
+                <b>{stats?.newCount ?? 0}</b>
+              </div>
+              <div className="lang-stat">
+                <small>今天学习</small>
+                <b>{(stats?.todayReviewed ?? 0) + (stats?.todayNew ?? 0)}</b>
+              </div>
+              <div className="lang-stat">
+                <small>连续</small>
+                <b>{stats?.streakDays ?? 0} 天</b>
+              </div>
+              <div className="lang-stat">
+                <small>正确率</small>
+                <b>{Math.round((stats?.accuracy ?? 0) * 100)}%</b>
+              </div>
             </div>
-            <div className="lang-lemma">{current.lemma}</div>
-            {snapshot?.settings.showPhonetic && current.phonetic ? (
-              <div className="lang-phonetic">{current.phonetic}</div>
-            ) : null}
-            {revealed ? (
-              <>
-                <div className="lang-meaning">{current.meaning}</div>
-                {current.example ? <p className="lang-example">{current.example}</p> : null}
-                <div className="lang-rating">
-                  {([1, 2, 3] as LanguageRating[]).map((rating) => (
+
+            {loading ? (
+              <p className="notes-empty">正在读取词库…</p>
+            ) : groupsOpen ? (
+              <div className="lang-groups">
+                <div className="lang-groups-head">
+                  <div>
+                    <h3>复习往期</h3>
+                    <p className="muted">
+                      按当时发下来的一组一组复习；一组默认 {snapshot?.settings.dailyNew ?? 8} 个词。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => setGroupsOpen(false)}
+                    disabled={busy}
+                  >
+                    返回
+                  </button>
+                </div>
+                {groups.length ? (
+                  <>
+                    <ul className="lang-group-list">
+                      {groups.map((group) => (
+                        <li key={group.number}>
+                          <button
+                            type="button"
+                            className="lang-group-item"
+                            onClick={() => void loadQueue('review', true, group)}
+                            disabled={busy}
+                          >
+                            <span className="lang-group-name">{group.label}</span>
+                            <span className="lang-group-meta">
+                              {group.total} 词 · 已学 {group.learned}/{group.total}
+                              {group.due ? ` · 到期 ${group.due}` : ''}
+                            </span>
+                            <span className="lang-group-cta">
+                              {group.learned < group.total ? '继续这组' : '复习'}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                     <button
-                      key={rating}
                       type="button"
-                      className={`lang-rating-btn is-${rating}`}
-                      onClick={() => void rate(rating)}
+                      className="ghost small"
+                      onClick={() => void loadQueue('review', true)}
                       disabled={busy}
                     >
-                      {RATING_LABEL[rating]}
-                      <small>{rating === 1 ? '10 分钟后' : rating === 2 ? '短一点' : '长一点'}</small>
+                      随机复习全部往期
                     </button>
-                  ))}
+                  </>
+                ) : (
+                  <p className="notes-empty">还没有背过的词组；先学一组新词。</p>
+                )}
+              </div>
+            ) : !configured ? (
+              <div className="lang-setup">
+                <h3>先设一下</h3>
+                <p className="muted">
+                  选一个词表，定每天的新词和复习上限；之后都能在右边改。英语/日语各自记进度，完整词表可以导入。
+                </p>
+                <div className="lang-setup-row">
+                  <label className="field">
+                    <span>词表</span>
+                    <select
+                      value={form?.deck ?? 'cet4'}
+                      onChange={(event) => {
+                        if (!form) return;
+                        setForm({ ...form, deck: event.target.value as LanguageDeckId });
+                      }}
+                    >
+                      {(snapshot?.decks ?? []).map((deck) => (
+                        <option key={deck.id} value={deck.id}>
+                          {deck.language === 'ja' ? '日语 · ' : ''}
+                          {deck.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>每日新词</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={form?.dailyNew ?? 8}
+                      onChange={(event) =>
+                        form && setForm({ ...form, dailyNew: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>每日复习</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      value={form?.dailyReview ?? 30}
+                      onChange={(event) =>
+                        form && setForm({ ...form, dailyReview: Number(event.target.value) })
+                      }
+                    />
+                  </label>
                 </div>
-              </>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => void saveSettings(true)}
+                  disabled={busy}
+                >
+                  {busy ? '保存中…' : '保存并开始'}
+                </button>
+              </div>
+            ) : current && front ? (
+              <div className="lang-card">
+                <div className="lang-card-top">
+                  <span className={`lang-badge is-${current.state}`}>
+                    {activeGroup
+                      ? `${activeGroup.label} · ${STATE_LABEL[current.state]}`
+                      : current.groupNo
+                        ? `${groupLabel(current.groupNo)} · ${STATE_LABEL[current.state]}`
+                        : STATE_LABEL[current.state]}
+                  </span>
+                  <span className="muted">
+                    第 {index + 1} / {queue.length} 个
+                  </span>
+                </div>
+                {isJapanese ? (
+                  <div className="lang-script-toggle" role="group" aria-label="日语显示方式">
+                    {(
+                      [
+                        ['kanji', '汉字'],
+                        ['kana', '假名'],
+                        ['romaji', '罗马音'],
+                      ] as Array<[LanguageJaDisplay, string]>
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={form?.jaDisplay === value ? 'active' : ''}
+                        onClick={() => void changeJaDisplay(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="lang-word-line">
+                  <div className={`lang-lemma${isJapanese ? ' is-ja' : ''}`}>{front.main}</div>
+                  <button
+                    type="button"
+                    className="lang-speak"
+                    aria-label="朗读"
+                    title="朗读"
+                    onClick={() =>
+                      speak(
+                        current.language === 'ja' ? current.kana || current.lemma : current.lemma,
+                        current.language,
+                      )
+                    }
+                  >
+                    🔊
+                  </button>
+                </div>
+                {isJapanese
+                  ? front.sub
+                    ? <div className="lang-phonetic">{front.sub}</div>
+                    : null
+                  : snapshot?.settings.showPhonetic && current.phonetic
+                    ? <div className="lang-phonetic">{current.phonetic}</div>
+                    : null}
+                {revealed ? (
+                  <>
+                    <div className="lang-meaning">{current.meaning}</div>
+                    {isJapanese &&
+                    (current.lemma !== current.kana || current.romaji) ? (
+                      <p className="lang-forms">
+                        汉字：{current.lemma || '—'} · 假名：{current.kana || '—'} · 罗马音：
+                        {current.romaji || '—'}
+                      </p>
+                    ) : null}
+                    {current.example ? <p className="lang-example">{current.example}</p> : null}
+                    <div className="lang-rating">
+                      {([1, 2, 3] as LanguageRating[]).map((rating) => (
+                        <button
+                          key={rating}
+                          type="button"
+                          className={`lang-rating-btn is-${rating}`}
+                          onClick={() => void rate(rating)}
+                          disabled={busy}
+                        >
+                          {RATING_LABEL[rating]}
+                          <small>
+                            {rating === 1 ? '10 分钟后' : rating === 2 ? '短一点' : '长一点'}
+                          </small>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <button type="button" className="primary" onClick={() => setRevealed(true)}>
+                    显示答案
+                  </button>
+                )}
+              </div>
             ) : (
-              <button type="button" className="primary" onClick={() => setRevealed(true)}>
-                显示答案
-              </button>
+              <div className="lang-done">
+                <h3>
+                  {activeGroup
+                    ? `${activeGroup.label}复习完成`
+                    : queueMode === 'review'
+                      ? '这一轮复习完成'
+                      : queueMode === 'extra'
+                        ? '这一组加练完成'
+                        : '今天的这一组完成了'}
+                </h3>
+                <p className="muted">
+                  {activeGroup
+                    ? `这一组 ${activeGroup.total} 个词过了一轮；复习也按 FSRS 排了下一次。`
+                    : queueMode === 'review'
+                      ? '往期词过了一轮；这些复习也按 FSRS 排了下一次。'
+                      : `今天已学 ${stats?.todayNew ?? 0} 个新词（每日上限 ${
+                          snapshot?.settings.dailyNew ?? 0
+                        }），还剩 ${stats?.newCount ?? 0} 个新词。再来一组会超过每日上限。`}
+                </p>
+                <div className="lang-done-actions">
+                  {activeGroup ? (
+                    <>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => void loadQueue('review', true, activeGroup)}
+                        disabled={busy}
+                      >
+                        再复习这组
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost"
+                        onClick={() => void openGroups()}
+                        disabled={busy}
+                      >
+                        复习往期
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost"
+                        onClick={() => void loadQueue('due', true)}
+                        disabled={busy}
+                      >
+                        背新词
+                      </button>
+                    </>
+                  ) : queueMode === 'review' ? (
+                    <>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => void loadQueue('review', true)}
+                        disabled={busy}
+                      >
+                        再来一组复习
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost"
+                        onClick={() => void openGroups()}
+                        disabled={busy}
+                      >
+                        复习往期
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => void loadQueue('extra', true)}
+                        disabled={busy}
+                      >
+                        再来一组新词
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost"
+                        onClick={() => void openGroups()}
+                        disabled={busy}
+                      >
+                        复习往期
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
             )}
-          </div>
-        ) : (
-          <div className="lang-done">
-            <h3>
-              {activeGroup
-                ? `${activeGroup.label}复习完成`
-                : queueMode === 'review'
-                  ? '这一轮复习完成'
-                  : queueMode === 'extra'
-                    ? '这一组加练完成'
-                    : '今天的这一组完成了'}
-            </h3>
-            <p className="muted">
-              {activeGroup
-                ? `这一组 ${activeGroup.total} 个词过了一轮；复习也按 FSRS 排了下一次。`
-                : queueMode === 'review'
-                  ? '往期词过了一轮；这些复习也按 FSRS 排了下一次。'
-                  : `今天已学 ${stats?.todayNew ?? 0} 个新词（每日上限 ${
-                      snapshot?.settings.dailyNew ?? 0
-                    }），还剩 ${stats?.newCount ?? 0} 个新词。再来一组会超过每日上限。`}
-            </p>
-            <div className="lang-done-actions">
-              {activeGroup ? (
-                <>
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => void loadQueue('review', true, activeGroup)}
-                    disabled={busy}
-                  >
-                    再复习这组
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => void openGroups()}
-                    disabled={busy}
-                  >
-                    复习往期
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => void loadQueue('due', true)}
-                    disabled={busy}
-                  >
-                    背新词
-                  </button>
-                </>
-              ) : queueMode === 'review' ? (
-                <>
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => void loadQueue('review', true)}
-                    disabled={busy}
-                  >
-                    再来一组复习
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => void openGroups()}
-                    disabled={busy}
-                  >
-                    复习往期
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => void loadQueue('extra', true)}
-                    disabled={busy}
-                  >
-                    再来一组新词
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => void openGroups()}
-                    disabled={busy}
-                  >
-                    复习往期
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
+          </>
         )}
 
         {error ? <p className="notes-error">{error}</p> : null}
@@ -684,6 +1377,7 @@ export function LanguageRoom({ onNotice }: Props) {
             >
               {(snapshot?.decks ?? []).map((deck) => (
                 <option key={deck.id} value={deck.id}>
+                  {deck.language === 'ja' ? '日语 · ' : ''}
                   {deck.name}（{deck.count}）
                 </option>
               ))}
@@ -692,6 +1386,29 @@ export function LanguageRoom({ onNotice }: Props) {
           <p className="muted lang-hint">
             选词表会立即切换左边；每个词表各自记进度，切回来不会丢。
           </p>
+          {currentDeck && !currentDeck.builtin ? (
+            <div className="lang-deck-manage">
+              <span className="muted lang-hint">自定义词表：{currentDeck.count} 词</span>
+              <div className="lang-inline">
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => void renameDeck()}
+                  disabled={busy}
+                >
+                  重命名
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => void deleteDeck()}
+                  disabled={busy}
+                >
+                  删除词表
+                </button>
+              </div>
+            </div>
+          ) : null}
           <div className="lang-two">
             <label className="field">
               <span>每日新词</span>
@@ -700,7 +1417,9 @@ export function LanguageRoom({ onNotice }: Props) {
                 min={0}
                 max={50}
                 value={form?.dailyNew ?? 8}
-                onChange={(event) => form && setForm({ ...form, dailyNew: Number(event.target.value) })}
+                onChange={(event) =>
+                  form && setForm({ ...form, dailyNew: Number(event.target.value) })
+                }
               />
             </label>
             <label className="field">
@@ -720,10 +1439,43 @@ export function LanguageRoom({ onNotice }: Props) {
             <input
               type="checkbox"
               checked={form?.showPhonetic ?? true}
-              onChange={(event) => form && setForm({ ...form, showPhonetic: event.target.checked })}
+              onChange={(event) =>
+                form && setForm({ ...form, showPhonetic: event.target.checked })
+              }
             />
-            显示音标
+            显示音标/读音
           </label>
+          <label className="lang-check">
+            <input
+              type="checkbox"
+              checked={form?.balanceNew ?? true}
+              onChange={(event) =>
+                form && setForm({ ...form, balanceNew: event.target.checked })
+              }
+            />
+            新词按分类/难度均衡
+          </label>
+          <label className="field">
+            <span>英语聊天纠错</span>
+            <select
+              value={form?.chatCorrection ?? 'off'}
+              onChange={(event) =>
+                form &&
+                setForm({
+                  ...form,
+                  chatCorrection: event.target.value as LanguageSettings['chatCorrection'],
+                })
+              }
+            >
+              <option value="off">关闭</option>
+              <option value="recast">只给自然改写</option>
+              <option value="summary">每轮小结</option>
+              <option value="strict">严格逐条</option>
+            </select>
+          </label>
+          <p className="muted lang-hint">
+            纠错只在你用英语聊天时生效，规则会进聊天提示词；不会改写你的消息。
+          </p>
           <button
             type="button"
             className="ghost small"
@@ -738,14 +1490,26 @@ export function LanguageRoom({ onNotice }: Props) {
           <h3>加一个词</h3>
           <div className="lang-two">
             <label className="field">
-              <span>单词</span>
+              <span>{isJapanese ? '汉字/词形' : '单词'}</span>
               <input value={lemma} onChange={(event) => setLemma(event.target.value)} maxLength={60} />
             </label>
             <label className="field">
-              <span>音标（可选）</span>
-              <input value={phonetic} onChange={(event) => setPhonetic(event.target.value)} maxLength={60} />
+              <span>{isJapanese ? '假名' : '音标（可选）'}</span>
+              <input
+                value={isJapanese ? kana : phonetic}
+                onChange={(event) =>
+                  isJapanese ? setKana(event.target.value) : setPhonetic(event.target.value)
+                }
+                maxLength={60}
+              />
             </label>
           </div>
+          {isJapanese ? (
+            <label className="field">
+              <span>罗马音（可选）</span>
+              <input value={romaji} onChange={(event) => setRomaji(event.target.value)} maxLength={60} />
+            </label>
+          ) : null}
           <label className="field">
             <span>释义</span>
             <input value={meaning} onChange={(event) => setMeaning(event.target.value)} maxLength={240} />
@@ -762,7 +1526,7 @@ export function LanguageRoom({ onNotice }: Props) {
         <div className="lang-side-block">
           <h3>新建词表</h3>
           <p className="muted lang-hint">
-            给要导入的词单独建一本；建好后在词表下拉里切换过去。
+            给要导入的词单独建一本；建好后在词表下拉里切换过去。日语词表按“单词/释义/假名/罗马音”解析。
           </p>
           <div className="lang-inline">
             <input
@@ -771,6 +1535,14 @@ export function LanguageRoom({ onNotice }: Props) {
               placeholder="例如：雅思 807"
               onChange={(event) => setNewDeckName(event.target.value)}
             />
+            <select
+              value={newDeckLanguage}
+              onChange={(event) => setNewDeckLanguage(event.target.value as 'en' | 'ja')}
+              aria-label="词表语言"
+            >
+              <option value="en">英语</option>
+              <option value="ja">日语</option>
+            </select>
             <button type="button" className="ghost small" onClick={() => void createDeck()} disabled={busy}>
               新建
             </button>
@@ -780,7 +1552,7 @@ export function LanguageRoom({ onNotice }: Props) {
         <div className="lang-side-block">
           <h3>导入词表</h3>
           <p className="muted lang-hint">
-            支持粘贴或 CSV/TXT（逗号/制表符分隔）：单词, 释义, 音标（可选）, 例句（可选）。Excel 可先复制成制表符文本。
+            支持粘贴、CSV/TXT 和 .xlsx：英语列“单词, 释义, 音标, 例句”，日语列“单词, 释义, 假名, 罗马音, 例句”。预览后可勾选要导入的行。
           </p>
           <label className="field">
             <span>导入到</span>
@@ -790,10 +1562,12 @@ export function LanguageRoom({ onNotice }: Props) {
               onChange={(event) => {
                 setImportDeck(event.target.value);
                 setImportPreview(null);
+                setSelectedLines(new Set());
               }}
             >
               {(snapshot?.decks ?? []).map((deck) => (
                 <option key={deck.id} value={deck.id}>
+                  {deck.language === 'ja' ? '日语 · ' : ''}
                   {deck.name}（{deck.count}）
                 </option>
               ))}
@@ -802,18 +1576,21 @@ export function LanguageRoom({ onNotice }: Props) {
           <div className="lang-inline">
             <input
               type="file"
-              accept=".csv,.txt,.tsv,text/csv,text/plain"
+              accept=".csv,.txt,.tsv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(event) => void loadImportFile(event.target.files?.[0])}
             />
             <button
               type="button"
               className="ghost small"
               onClick={() => void previewImport()}
-              disabled={busy || !importText.trim()}
+              disabled={busy || (!importText.trim() && !importFile)}
             >
               预览
             </button>
           </div>
+          {importFile ? (
+            <p className="muted lang-hint">已选择 {importFile.name}；预览会读取第一个工作表。</p>
+          ) : null}
           <textarea
             className="lang-import"
             rows={4}
@@ -821,21 +1598,59 @@ export function LanguageRoom({ onNotice }: Props) {
             placeholder={'abandon, 放弃；抛弃, /əˈbændən/\ntakeout, 外卖'}
             onChange={(event) => {
               setImportText(event.target.value);
+              setImportFile(null);
               setImportPreview(null);
+              setSelectedLines(new Set());
             }}
           />
           {importPreview ? (
             <div className="lang-preview">
               <p className="muted">
                 共 {importPreview.summary.total} 行：可导入 {importPreview.summary.ok}，重复{' '}
-                {importPreview.summary.duplicate}，无效 {importPreview.summary.invalid}（目标：
-                {importPreview.deckName}）
+                {importPreview.summary.duplicate}，无效 {importPreview.summary.invalid}；已选{' '}
+                {selectedCount} 行（目标：{importPreview.deckName}）
               </p>
+              {importPreview.summary.ok ? (
+                <div className="lang-preview-tools">
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() =>
+                      setSelectedLines(
+                        new Set(
+                          importPreview.rows
+                            .filter((row) => row.status === 'ok')
+                            .map((row) => row.line),
+                        ),
+                      )
+                    }
+                  >
+                    全选可导入
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => setSelectedLines(new Set())}
+                  >
+                    清空
+                  </button>
+                </div>
+              ) : null}
               <ul className="lang-preview-list">
                 {importPreview.rows.slice(0, 200).map((row) => (
                   <li key={row.line} className={`is-${row.status}`}>
+                    <input
+                      type="checkbox"
+                      checked={row.status === 'ok' && selectedLines.has(row.line)}
+                      disabled={row.status !== 'ok'}
+                      onChange={() => toggleLine(row)}
+                      aria-label={`选择第 ${row.line} 行`}
+                    />
                     <span className="lang-preview-word">{row.lemma || '—'}</span>
-                    <span className="lang-preview-meaning">{row.meaning || '—'}</span>
+                    <span className="lang-preview-meaning">
+                      {row.meaning || '—'}
+                      {row.kana ? `（${row.kana}${row.romaji ? ` / ${row.romaji}` : ''}）` : ''}
+                    </span>
                     <span className="lang-preview-status">
                       {row.status === 'ok' ? '可导入' : row.reason ?? row.status}
                     </span>
@@ -843,15 +1658,15 @@ export function LanguageRoom({ onNotice }: Props) {
                 ))}
               </ul>
               {importPreview.rows.length > 200 ? (
-                <p className="muted lang-hint">预览只显示前 200 行，导入会处理全部。</p>
+                <p className="muted lang-hint">预览只显示前 200 行，导入会处理全部勾选行。</p>
               ) : null}
               <button
                 type="button"
                 className="primary"
                 onClick={() => void confirmImport()}
-                disabled={busy || !importPreview.summary.ok}
+                disabled={busy || !selectedCount}
               >
-                确认导入 {importPreview.summary.ok} 条
+                确认导入 {selectedCount} 条
               </button>
             </div>
           ) : null}
@@ -862,7 +1677,7 @@ export function LanguageRoom({ onNotice }: Props) {
           <input
             className="lang-search"
             value={query}
-            placeholder="搜单词或释义"
+            placeholder="搜单词、假名或释义"
             onChange={(event) => setQuery(event.target.value)}
           />
           {filteredCards.length > shownCards.length ? (
@@ -875,7 +1690,10 @@ export function LanguageRoom({ onNotice }: Props) {
                   <div className="lang-card-row">
                     <div>
                       <b>{card.lemma}</b>
-                      <small>{card.meaning}</small>
+                      <small>
+                        {card.language === 'ja' && card.kana ? `${card.kana} · ` : ''}
+                        {card.meaning}
+                      </small>
                     </div>
                     <div className="lang-card-meta">
                       <span>{STATE_LABEL[card.state]}</span>

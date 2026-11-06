@@ -839,8 +839,13 @@ test('外语：设置、队列、复习、导入与删除', async () => {
     stats: { newCount: number };
   }>('/api/language');
   assert.equal(initial.settings.configured, false);
-  assert.equal(initial.decks.length, 3);
+  assert.equal(initial.decks.length, 4);
   assert.equal(initial.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
+  assert.equal(
+    (initial.decks.find((deck) => deck.id === 'ja-n5') as { language?: string } | undefined)
+      ?.language,
+    'ja',
+  );
   assert.equal(initial.stats.newCount, 20);
 
   const saved = await post('/api/language/settings', {
@@ -959,6 +964,78 @@ test('外语：设置、队列、复习、导入与删除', async () => {
     textImportBody.snapshot.decks.find((deck) => deck.id === deckBody.deck.id)?.count,
     2,
   );
+
+  // .xlsx 直接预览：走服务端最小解析器，不要求前端转 CSV。
+  const xlsxBase64 = fs.readFileSync('tests/fixtures/words.xlsx').toString('base64');
+  const xlsxPreview = await post('/api/language/import/preview', {
+    file: { name: 'words.xlsx', base64: xlsxBase64 },
+    deck: deckBody.deck.id,
+  });
+  assert.equal(xlsxPreview.status, 200);
+  const xlsxBody = (await xlsxPreview.json()) as {
+    summary: { total: number; ok: number };
+    rows: Array<{ lemma: string; phonetic: string }>;
+  };
+  assert.equal(xlsxBody.summary.total, 3);
+  assert.equal(xlsxBody.summary.ok, 3);
+  assert.equal(xlsxBody.rows.find((row) => row.lemma === 'apple')?.phonetic, '/ˈæpl/');
+
+  // 自定义词表重命名 / 删除。
+  const renamed = await post('/api/language/decks/update', {
+    id: deckBody.deck.id,
+    name: 'HTTP 词表改名',
+  });
+  assert.equal(renamed.status, 200);
+  const renamedBody = (await renamed.json()) as {
+    deck: { name: string };
+    snapshot: { decks: Array<{ id: string; name: string }> };
+  };
+  assert.equal(renamedBody.deck.name, 'HTTP 词表改名');
+  assert.ok(renamedBody.snapshot.decks.some((deck) => deck.name === 'HTTP 词表改名'));
+  const builtinRename = await post('/api/language/decks/update', {
+    id: 'ielts',
+    name: '不能改',
+  });
+  assert.equal(builtinRename.status, 400);
+
+  // 阅读：演示模式走内置短文；判分只依赖服务端保存的题。
+  const reading = await post('/api/language/reading/generate', { level: 'B1' });
+  assert.equal(reading.status, 200);
+  const readingBody = (await reading.json()) as {
+    exercise: {
+      id: string;
+      source: string;
+      questions: Array<{ answer: number }>;
+    };
+  };
+  assert.equal(readingBody.exercise.source, 'builtin');
+  const checked = await post('/api/language/reading/check', {
+    id: readingBody.exercise.id,
+    answers: readingBody.exercise.questions.map((question) => question.answer),
+  });
+  assert.equal(checked.status, 200);
+  const checkedBody = (await checked.json()) as { score: number; total: number };
+  assert.equal(checkedBody.total, readingBody.exercise.questions.length);
+  assert.equal(checkedBody.score, checkedBody.total);
+
+  // 写作：题目本地生成；批改在演示模式/无 Key 时明确报错，不假装批改。
+  const writingPrompt = await get<{ prompt: { title: string; prompt: string } }>(
+    '/api/language/writing/prompt',
+  );
+  assert.ok(writingPrompt.prompt.title);
+  assert.ok(writingPrompt.prompt.prompt.length > 20);
+  const writingFeedback = await post('/api/language/writing/feedback', {
+    text: 'This is a short essay about learning English. It has enough words to pass the minimum check.',
+    prompt: writingPrompt.prompt,
+  });
+  assert.equal(writingFeedback.status, 400);
+
+  const deletedDeck = await post('/api/language/decks/delete', { id: deckBody.deck.id });
+  assert.equal(deletedDeck.status, 200);
+  const decksAfterDelete = await get<{ decks: Array<{ id: string }> }>('/api/language');
+  assert.ok(!decksAfterDelete.decks.some((deck) => deck.id === deckBody.deck.id));
+  const builtinDelete = await post('/api/language/decks/delete', { id: 'ielts' });
+  assert.equal(builtinDelete.status, 400);
 
   const found = await get<{ cards: Array<{ id: string; lemma: string }> }>(
     '/api/language/cards?query=hello',

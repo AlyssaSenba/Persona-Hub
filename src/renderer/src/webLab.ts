@@ -33,15 +33,22 @@ import type {
   LanguageDeck,
   LanguageDeckCreateInput,
   LanguageDeckId,
+  LanguageDeckUpdateInput,
   LanguageImportInput,
   LanguageImportPreview,
   LanguageImportResult,
   LanguageGroupsResponse,
   LanguageQueue,
   LanguageRating,
+  LanguageReadingCheckResult,
+  LanguageReadingExercise,
+  LanguageReadingLevel,
   LanguageReviewResult,
   LanguageSettings,
   LanguageSnapshot,
+  LanguageWritingFeedback,
+  LanguageWritingFeedbackInput,
+  LanguageWritingPrompt,
   LearningConsolidateResult,
   LearningSnapshot,
   MemoryContextInput,
@@ -392,7 +399,11 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
-    previewLanguageImport: (input: { text: string; deck?: LanguageDeckId }) =>
+    previewLanguageImport: (input: {
+      text?: string;
+      deck?: LanguageDeckId;
+      file?: { name: string; base64: string };
+    }) =>
       request<LanguageImportPreview>('/api/language/import/preview', {
         method: 'POST',
         body: JSON.stringify(input),
@@ -401,6 +412,16 @@ export function createWebLab(): LabApi {
       request<{ deck: LanguageDeck; snapshot: LanguageSnapshot }>('/api/language/decks', {
         method: 'POST',
         body: JSON.stringify(input),
+      }),
+    updateLanguageDeck: (input: LanguageDeckUpdateInput) =>
+      request<{ deck: LanguageDeck; snapshot: LanguageSnapshot }>('/api/language/decks/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteLanguageDeck: (id: LanguageDeckId) =>
+      request<LanguageSnapshot>('/api/language/decks/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
       }),
     getLanguageCards: (query = '') =>
       request<LanguageCardsResponse>(
@@ -411,6 +432,29 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify({ id }),
       }),
+    generateLanguageReading: (input: { level?: LanguageReadingLevel }) =>
+      request<{ exercise: LanguageReadingExercise }>('/api/language/reading/generate', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    checkLanguageReading: (input: { id: string; answers: Array<number | null> }) =>
+      request<LanguageReadingCheckResult>('/api/language/reading/check', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getLanguageWritingPrompt: (topic?: string) =>
+      request<{ prompt: LanguageWritingPrompt }>(
+        `/api/language/writing/prompt${topic ? `?topic=${encodeURIComponent(topic)}` : ''}`,
+      ),
+    submitLanguageWriting: (input: LanguageWritingFeedbackInput) =>
+      request<{ feedback: LanguageWritingFeedback }>('/api/language/writing/feedback', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getLanguageWritings: (limit = 5) =>
+      request<{ writings: LanguageWritingFeedback[] }>(
+        `/api/language/writings?limit=${limit}`,
+      ),
     getSchedule: () => request<ScheduleSnapshot>('/api/schedule'),
     createTask: (input: TaskCreateInput) =>
       request<ScheduleSnapshot>('/api/schedule/create', {
