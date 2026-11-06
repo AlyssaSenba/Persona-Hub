@@ -998,6 +998,21 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   });
   assert.equal(builtinRename.status, 400);
 
+  // 阅读/写作只对雅思词表开放：当前是 daily，先确认会被拒绝。
+  const wrongDeckReading = await post('/api/language/reading/generate', { level: 'B1' });
+  assert.equal(wrongDeckReading.status, 400);
+  const wrongDeckWriting = await get<{ error?: string }>('/api/language/writing/prompt');
+  assert.match(wrongDeckWriting.error ?? '', /只对雅思/);
+
+  const toIelts = await post('/api/language/settings', {
+    deck: 'ielts',
+    dailyNew: 3,
+    dailyReview: 5,
+    showPhonetic: true,
+    configured: true,
+  });
+  assert.equal(toIelts.status, 200);
+
   // 阅读：演示模式走内置短文；判分只依赖服务端保存的题。
   const reading = await post('/api/language/reading/generate', { level: 'B1' });
   assert.equal(reading.status, 200);
@@ -1029,6 +1044,16 @@ test('外语：设置、队列、复习、导入与删除', async () => {
     prompt: writingPrompt.prompt,
   });
   assert.equal(writingFeedback.status, 400);
+
+  // 切回 daily，后续还按 daily 的词卡做删除断言。
+  const backToDaily = await post('/api/language/settings', {
+    deck: 'daily',
+    dailyNew: 3,
+    dailyReview: 5,
+    showPhonetic: true,
+    configured: true,
+  });
+  assert.equal(backToDaily.status, 200);
 
   const deletedDeck = await post('/api/language/decks/delete', { id: deckBody.deck.id });
   assert.equal(deletedDeck.status, 200);

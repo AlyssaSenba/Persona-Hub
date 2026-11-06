@@ -2165,6 +2165,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   if (method === 'POST' && p === '/api/language/reading/generate') {
     const input = (await readBody(req)) as { level?: unknown };
     const level = normalizeReadingLevel(input.level);
+    if (languageStore.settings().deck !== 'ielts') {
+      json(res, 400, { error: '阅读/写作目前只对雅思词表开放；先在右栏切到「雅思」。' });
+      return;
+    }
     const settings = loadSettings();
     const key = resolveApiKey().key;
     if (!key || settings.demoMode) {
@@ -2207,11 +2211,19 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'GET' && p === '/api/language/writing/prompt') {
+    if (languageStore.settings().deck !== 'ielts') {
+      json(res, 400, { error: '阅读/写作目前只对雅思词表开放；先在右栏切到「雅思」。' });
+      return;
+    }
     json(res, 200, { prompt: pickWritingPrompt(url.searchParams.get('topic') ?? undefined) });
     return;
   }
   if (method === 'POST' && p === '/api/language/writing/feedback') {
     const input = (await readBody(req)) as LanguageWritingFeedbackInput;
+    if (languageStore.settings().deck !== 'ielts') {
+      json(res, 400, { error: '阅读/写作目前只对雅思词表开放；先在右栏切到「雅思」。' });
+      return;
+    }
     const text = clampText(input.text, 20_000).trim();
     if (!text || text.length < 40) {
       json(res, 400, { error: '至少写一两句完整的英文再提交。' });

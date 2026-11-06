@@ -562,6 +562,13 @@ export function LanguageRoom({ onNotice }: Props) {
   const current = queue[index] ?? null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
   const isJapanese = currentDeck?.language === 'ja';
+  // 阅读/写作目前只做了雅思；其他词表不显示入口，避免选了日语还看到写作页。
+  const skillsEnabled = currentDeck?.id === 'ielts';
+  const activeTab = skillsEnabled ? tab : 'vocab';
+
+  useEffect(() => {
+    if (!skillsEnabled && tab !== 'vocab') setTab('vocab');
+  }, [skillsEnabled, tab]);
 
   const refreshCards = useCallback(async () => {
     try {
@@ -982,16 +989,16 @@ export function LanguageRoom({ onNotice }: Props) {
           <div>
             <h2>外语练习</h2>
             <p className="muted">
-              {tab === 'vocab'
+              {activeTab === 'vocab'
                 ? isJapanese
                   ? '词汇优先；卡片可切换汉字/假名/罗马音，复习结果按 FSRS 排下一次。'
                   : '词汇优先；到期的先复习，再补新词。复习结果按 FSRS 排下一次。'
-                : tab === 'reading'
-                  ? '阅读用模型生成短文和单选题；没配 Key 时用内置短文。'
-                  : '写作按雅思四个维度批改，需要 API Key。'}
+                : activeTab === 'reading'
+                  ? '雅思阅读：生成短文和单选题；没配 Key 时用内置短文。'
+                  : '雅思写作：按四个维度批改，需要 API Key。'}
             </p>
           </div>
-          {tab === 'vocab' ? (
+          {activeTab === 'vocab' ? (
             <div className="lang-head-actions">
               <button
                 type="button"
@@ -1013,30 +1020,32 @@ export function LanguageRoom({ onNotice }: Props) {
           ) : null}
         </div>
 
-        <div className="lang-tabs" role="tablist" aria-label="练习类型">
-          {(
-            [
-              ['vocab', '词汇'],
-              ['reading', '阅读'],
-              ['writing', '写作'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              className={tab === key ? 'active' : ''}
-              onClick={() => setTab(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {skillsEnabled ? (
+          <div className="lang-tabs" role="tablist" aria-label="练习类型">
+            {(
+              [
+                ['vocab', '词汇'],
+                ['reading', '阅读'],
+                ['writing', '写作'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === key}
+                className={activeTab === key ? 'active' : ''}
+                onClick={() => setTab(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
-        {tab === 'reading' ? (
+        {activeTab === 'reading' ? (
           <ReadingPanel onNotice={onNotice} />
-        ) : tab === 'writing' ? (
+        ) : activeTab === 'writing' ? (
           <WritingPanel onNotice={onNotice} />
         ) : (
           <>
@@ -1384,7 +1393,7 @@ export function LanguageRoom({ onNotice }: Props) {
             </select>
           </label>
           <p className="muted lang-hint">
-            选词表会立即切换左边；每个词表各自记进度，切回来不会丢。
+            选词表会立即切换左边；每个词表各自记进度，切回来不会丢。阅读/写作目前只对雅思词表开放。
           </p>
           {currentDeck && !currentDeck.builtin ? (
             <div className="lang-deck-manage">
