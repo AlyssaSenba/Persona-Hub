@@ -876,3 +876,10 @@
 - 决定：`server/language-listening.ts` 手写 6 套 Section 1–4 共 40 题（表单填空、笔记填空、单选、逐句听写），纯函数判分；`GET /api/language/listening` 只发题面和 TTS 用 `script`，答案/transcript 只在服务端，`POST /api/language/listening/check` 交卷后返回分数/逐题对错/原文，并写 `language_practice(kind='listening')` 最近 50 次；仅 `deck=ielts` 开放，前端只在雅思词表显示“听力”页。音频用系统 TTS（优先 `en-GB`），不下载/不打包剑桥或第三方音频；页面顶部放 IELTS / British Council / IDP 官方免费样题外链，并明确标“仿真题不是真题、分数只作练习参考”。
 - 理由：用户要“雅思听力和相关训练”，但手头没有剑桥音频，且剑桥音频有版权、不能随应用分发；官方免费样题可以合法外链，真人录音由用户在浏览器完成。App 内最值钱的是**题型动作 + 拼写/数字 + 同义替换 + 交卷反馈**，这些可以用 TTS 仿真练；TTS 不足以替代真实口音/语速，所以必须把“仿真”和“官方真人”分开标，不能假装模考分数。
 - 后果：仿真题只有 40 题、6 套，不是完整题库；TTS 口音/语速与真题有差距，不能作为真实 band 预测；没有本地音频导入/AB 循环/逐句时间轴，下一步再做；官方外链需要网络，打不开时不影响 App 内仿真题；`language_practice` 只存分数/题目 id，不存用户答案/transcript；`npm test` 新增 1 条题面不泄答案 + 判分/练习记录测试，HTTP 补 listening/check、非雅思 400、最近练习。
+
+## D113 本地剑雅真题：只索引不复制，大 PDF 外部打开，v1 自评不自动判分
+
+- 状态：accepted（2026-11-06）
+- 决定：新增 `server/ielts-library.ts`，扫描本机 `D:\BaiduNetdiskDownload`（`config/ielts.json` 可改，`IELTS_ROOT` 可覆盖），按父目录/文件名推断剑 15–20、Test 1–4、Section 1–4，索引 mp3 与 PDF，不复制/不上传；`GET /api/ielts/library` 只发元数据，`GET /api/ielts/audio/:id` / `pdf/:id` 只允许根目录下文件并支持 `Range`；`POST /api/ielts/attempts` 存 `{book,test,score,note}` 到 `language_practice(kind='ielts-listening')`。前端“真题”页：剑 15–20 → Test → 本地音频（倍速/30 分钟计时）+ 40 题答题卡 + 自评分数/band + 最近模考；剑 17/20 小 PDF 内嵌并跳 Test 听力页，剑 15/16/18/19 大 PDF 改为外部打开；答案页在 PDF 里自评，v1 不做自动判分。
+- 理由：用户已有剑 15–20 的音频/PDF，但版权内容不能随应用分发，也不该把 2–3GB 文件复制进数据目录；索引原路径最省空间，用户换目录只需改根目录。大 PDF（29–87MB）内嵌会让 WebView2 加载整本、页面卡顿，所以按大小分流：小 PDF 内嵌，大 PDF 用系统浏览器打开；App 保留音频/计时/答题卡，阅读题面交给 PDF。用户明确说“导入什么、怎么使用看你”，先做“真实音频 + 真实题面 + 答题卡 + 自评”的可用闭环，比把 960 道题硬抄进 JSON 更稳，也避免把非官方答案当标准。
+- 后果：目录里只有剑 15–20，21/22 进 `missingBooks`，不伪造；文件名推断是启发式，改文件名/换目录后需要“重新扫描”；剑 20 音频单节 100–180MB，首次加载/播放比别的册慢；大 PDF 不能内嵌，需并排窗口；v1 不自动判分，band 只是按自评分数估算；`language_practice` 只留最近 100 次自评；`config/ielts.json` 只存路径；HTTP 测试用 `IELTS_ROOT` 临时夹具，覆盖扫描/Range/attempts/路径拒绝；`npm test` 136 条。

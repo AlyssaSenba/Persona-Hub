@@ -62,6 +62,8 @@ import type {
   LanguageWritingFeedback,
   LanguageWritingFeedbackInput,
   LanguageWritingPrompt,
+  IeltsAttempt,
+  IeltsLibrarySnapshot,
   LearningConsolidateResult,
   LearningSnapshot,
   MemoryContextInput,
@@ -489,6 +491,20 @@ export function createWebLab(): LabApi {
         attempts: LanguageListeningAttempt[];
         serverNow: string;
       }>('/api/language/listening'),
+    getIeltsLibrary: (refresh = false) =>
+      request<IeltsLibrarySnapshot>(`/api/ielts/library${refresh ? '?refresh=1' : ''}`),
+    setIeltsRoot: (root: string) =>
+      request<IeltsLibrarySnapshot>('/api/ielts/root', {
+        method: 'POST',
+        body: JSON.stringify({ root }),
+      }),
+    saveIeltsAttempt: (input: { book: number; test: number; score: number; note?: string }) =>
+      request<{ attempt: IeltsAttempt }>('/api/ielts/attempts', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getIeltsAttempts: () =>
+      request<{ attempts: IeltsAttempt[] }>('/api/ielts/attempts'),
     checkLanguageListening: (input: { drillId: string; answers: Record<string, string> }) =>
       request<{ result: LanguageListeningCheckResult; attempt: LanguageListeningAttempt }>(
         '/api/language/listening/check',

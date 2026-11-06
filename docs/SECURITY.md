@@ -47,7 +47,8 @@
 - 静态文件托管用 `path.relative` 拒绝越出 `out/renderer` 的路径；畸形 `%` 返回 400；请求体按字节上限 5 MB，用 `Buffer.concat` 统一解码 UTF-8。
 - 前端 CSP 写在 `src/renderer/index.html`：`default-src 'self'`，`connect-src` 仅同源和 `localhost`；模型调用在后端发出，浏览器不直连 DeepSeek。
 - 前端不接触文件系统，不持有 Key（只知道 `hasApiKey`）。
-- 没有远程脚本，没有 iframe。
+- 本地真题：`/api/ielts/audio/:id` / `/api/ielts/pdf/:id` 只能取扫描结果里的文件，且用 `path.relative` 再次确认在 `IELTS_ROOT` 下；支持 `Range` 但只读，不允许列目录/任意路径；PDF 用同源 iframe 或新窗口打开，不嵌入第三方页面。
+- 没有远程脚本；真题 PDF 只通过同源 `/api/ielts/pdf/:id` 内嵌（同源 PDF viewer）。
 
 ### 2.2 桌面壳基线（P1 选定壳之后适用）
 
