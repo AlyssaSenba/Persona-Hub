@@ -5906,7 +5906,24 @@ button.small {
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 12px;
+  scrollbar-gutter: stable;
+  /* 页图会撑满宽度，滚动条要收在圆角内，否则会压住题面边角。 */
+  clip-path: inset(0 round 12px);
   background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+}
+
+.ielts-cbt-paper::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ielts-cbt-paper::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.ielts-cbt-paper::-webkit-scrollbar-track {
+  margin: 14px 0;
+  background: transparent;
 }
 
 .ielts-cbt-paper-head {
