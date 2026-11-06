@@ -1055,6 +1055,50 @@ test('外语：设置、队列、复习、导入与删除', async () => {
   });
   assert.equal(backToDaily.status, 200);
 
+  // 今日编排：输入素材 + 输出本。演示模式只记录、不批改。
+  const today = await get<{
+    material: { id: string; title: string } | null;
+    materialDone: boolean;
+    outputPrompt: { title: string };
+    outputDone: boolean;
+  }>('/api/language/today');
+  assert.ok(today.material);
+  assert.equal(today.materialDone, false);
+  assert.ok(today.outputPrompt.title);
+  assert.equal(today.outputDone, false);
+
+  const materials = await get<{ materials: Array<{ id: string; language: string }> }>(
+    '/api/language/materials?language=en',
+  );
+  assert.equal(materials.materials.length, 12);
+  assert.ok(materials.materials.every((item) => item.language === 'en'));
+  const marked = await post('/api/language/materials/complete', {
+    id: today.material.id,
+    understood: 2,
+  });
+  assert.equal(marked.status, 200);
+  assert.equal((await get<{ materialDone: boolean }>('/api/language/today')).materialDone, true);
+
+  const outputPrompt = await get<{ prompt: Record<string, unknown> }>(
+    '/api/language/output/prompt?language=en',
+  );
+  const savedOutput = await post('/api/language/output', {
+    language: 'en',
+    prompt: outputPrompt.prompt,
+    text: 'Today I stayed home and read a book. It was quiet.',
+  });
+  assert.equal(savedOutput.status, 200);
+  const savedOutputBody = (await savedOutput.json()) as {
+    graded: boolean;
+    output: { feedback: null };
+  };
+  assert.equal(savedOutputBody.graded, false);
+  assert.equal(savedOutputBody.output.feedback, null);
+  const outputs = await get<{ outputs: unknown[] }>('/api/language/outputs?language=en');
+  assert.equal(outputs.outputs.length, 1);
+  assert.equal((await get<{ outputDone: boolean }>('/api/language/today')).outputDone, true);
+
+
   const deletedDeck = await post('/api/language/decks/delete', { id: deckBody.deck.id });
   assert.equal(deletedDeck.status, 200);
   const decksAfterDelete = await get<{ decks: Array<{ id: string }> }>('/api/language');

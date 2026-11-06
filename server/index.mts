@@ -39,10 +39,13 @@ import {
   type TaskUpdateInput,
   type LanguageAddInput,
   type LanguageDeckUpdateInput,
+  type LanguageId,
+  type LanguageOutput,
   type LanguageQueueMode,
   type LanguageRating,
   type LanguageReadingLevel,
   type LanguageSettings,
+  type LanguageUnderstanding,
   type LanguageWritingFeedbackInput,
   type LabSettings,
   type PersonaPatch,
@@ -96,6 +99,12 @@ import {
   readingPrompt,
   writingPromptForModel,
 } from './language-practice.ts';
+import {
+  normalizeOutputPrompt,
+  outputPromptForModel,
+  parseOutputFeedback,
+  pickOutputPrompt,
+} from './language-output.ts';
 import { notePromptLines } from './notes.ts';
 import { ActionStore } from './action-store.ts';
 import {
@@ -2013,7 +2022,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     const now = new Date();
     const rawMode = url.searchParams.get('mode') ?? 'due';
     const mode: LanguageQueueMode =
-      rawMode === 'extra' || rawMode === 'review' ? rawMode : 'due';
+      rawMode === 'extra' || rawMode === 'review' || rawMode === 'weak' ? rawMode : 'due';
     const rawGroup = Number(url.searchParams.get('group'));
     const group = Number.isFinite(rawGroup) && rawGroup > 0 ? rawGroup : undefined;
     json(res, 200, {
@@ -2162,6 +2171,110 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     }
     return;
   }
+  if (method === 'GET' && p === '/api/language/today') {
+    json(res, 200, languageStore.today());
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/materials') {
+    const language: LanguageId =
+      url.searchParams.get('language') === 'ja'
+        ? 'ja'
+        : url.searchParams.get('language') === 'en'
+          ? 'en'
+          : languageStore.settings().language;
+    json(res, 200, { materials: languageStore.materials(language) });
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/materials/complete') {
+    const input = (await readBody(req)) as { id?: unknown; understood?: unknown };
+    try {
+      const material = languageStore.markMaterial(
+        String(input.id ?? ''),
+        Number(input.understood) as LanguageUnderstanding,
+      );
+      json(res, 200, { material });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/output/prompt') {
+    const language: LanguageId =
+      url.searchParams.get('language') === 'ja'
+        ? 'ja'
+        : url.searchParams.get('language') === 'en'
+          ? 'en'
+          : languageStore.settings().language;
+    const variant = Number(url.searchParams.get('variant')) || 0;
+    json(res, 200, { prompt: pickOutputPrompt(language, variant) });
+    return;
+  }
+  if (method === 'POST' && p === '/api/language/output') {
+    const input = (await readBody(req)) as {
+      language?: unknown;
+      prompt?: unknown;
+      text?: unknown;
+    };
+    const language: LanguageId = input.language === 'ja' ? 'ja' : 'en';
+    const text = clampText(input.text, 6000).trim();
+    if (!text || text.length < (language === 'ja' ? 10 : 20)) {
+      json(res, 400, {
+        error: language === 'ja' ? '至少写 10 个字符再提交。' : '至少写一两句完整的英文再提交。',
+      });
+      return;
+    }
+    const prompt =
+      normalizeOutputPrompt(input.prompt, language) ??
+      pickOutputPrompt(language, 0, new Date());
+    const base: LanguageOutput = {
+      id: randomUUID(),
+      language,
+      prompt,
+      text,
+      feedback: null,
+      createdAt: new Date().toISOString(),
+    };
+    const settings = loadSettings();
+    const key = resolveApiKey().key;
+    if (!key || settings.demoMode) {
+      languageStore.saveOutput(base);
+      json(res, 200, { output: base, graded: false });
+      return;
+    }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
+      return;
+    }
+    try {
+      const modelPrompt = outputPromptForModel(prompt, text);
+      const raw = await completeDeepSeek(
+        key,
+        [
+          { role: 'system', content: modelPrompt.system },
+          { role: 'user', content: modelPrompt.user },
+        ],
+        { jsonMode: true, maxTokens: 1000, temperature: 0.4, usageKind: 'language.output' },
+      );
+      const output: LanguageOutput = { ...base, feedback: parseOutputFeedback(raw) };
+      languageStore.saveOutput(output);
+      json(res, 200, { output, graded: true });
+    } catch (error) {
+      json(res, 502, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/outputs') {
+    const language: LanguageId =
+      url.searchParams.get('language') === 'ja'
+        ? 'ja'
+        : url.searchParams.get('language') === 'en'
+          ? 'en'
+          : languageStore.settings().language;
+    const limit = Number(url.searchParams.get('limit')) || 5;
+    json(res, 200, { outputs: languageStore.listOutputs(language, limit) });
+    return;
+  }
+
   if (method === 'POST' && p === '/api/language/reading/generate') {
     const input = (await readBody(req)) as { level?: unknown };
     const level = normalizeReadingLevel(input.level);

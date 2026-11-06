@@ -7,21 +7,28 @@ import type {
   LanguageChatCorrection,
   LanguageDeck,
   LanguageDeckId,
+  LanguageId,
   LanguageImportPreview,
   LanguageJaDisplay,
+  LanguageMaterial,
+  LanguageOutput,
+  LanguageQueueMode,
   LanguageRating,
   LanguageReadingExercise,
   LanguageReviewResult,
-  LanguageQueueMode,
   LanguageGroup,
   LanguageSettings,
   LanguageSnapshot,
   LanguageStats,
+  LanguageToday,
+  LanguageUnderstanding,
   LanguageWritingFeedback,
 } from '../src/shared/types.ts';
 import type { MemoryStore } from './memory.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { LANGUAGE_DECKS, languageDeck } from './language-decks.ts';
+import { LANGUAGE_MATERIALS } from './language-materials.ts';
+import { pickOutputPrompt } from './language-output.ts';
 import { scheduleReview, type SrsState } from './language-srs.ts';
 
 export interface LanguageReviewSummary {
@@ -301,11 +308,44 @@ export class LanguageStore {
         key text primary key,
         value text not null
       );
+      create table if not exists language_materials(
+        id text primary key,
+        language text not null,
+        level text not null default '',
+        kind text not null default 'dialogue',
+        title text not null,
+        body text not null,
+        translation text not null default '',
+        audio text not null default '',
+        tags text not null default '',
+        source text not null default 'builtin',
+        sort integer not null default 0,
+        created_at text not null
+      );
+      create table if not exists language_material_logs(
+        material_id text not null,
+        day text not null,
+        understood integer not null default 0,
+        created_at text not null,
+        primary key(material_id, day)
+      );
+      create table if not exists language_outputs(
+        id text primary key,
+        language text not null,
+        prompt_id text not null,
+        prompt_title text not null,
+        prompt_text text not null,
+        text text not null,
+        feedback text,
+        created_at text not null
+      );
+      create index if not exists language_outputs_time on language_outputs(created_at);
     `);
     // 旧库没有 deck 列时必须先补列，再建带 deck 的唯一索引，否则启动直接 SQL 报错。
     this.migrateDeckColumn();
     this.migrateCardColumns();
     this.migrateDeckLanguage();
+    this.seedMaterials();
     this.syncBuiltinMetadata();
     this.memory.connection.exec(`
       create unique index if not exists language_cards_lemma_deck
@@ -331,6 +371,44 @@ export class LanguageStore {
       end
       where deck = ''
     `);
+  }
+
+  /** 内置输入库：每次启动 upsert 文本，保留已读记录。 */
+  private seedMaterials(): void {
+    const now = new Date().toISOString();
+    const upsert = this.memory.connection.prepare(
+      `insert into language_materials(
+        id, language, level, kind, title, body, translation, audio, tags, source, sort, created_at
+      ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'builtin', ?, ?)
+      on conflict(id) do update set
+        language = excluded.language,
+        level = excluded.level,
+        kind = excluded.kind,
+        title = excluded.title,
+        body = excluded.body,
+        translation = excluded.translation,
+        audio = excluded.audio,
+        tags = excluded.tags,
+        sort = excluded.sort
+      `,
+    );
+    this.memory.transaction(() => {
+      LANGUAGE_MATERIALS.forEach((material, index) => {
+        upsert.run(
+          material.id,
+          material.language,
+          material.level,
+          material.kind,
+          material.title,
+          material.body,
+          material.translation,
+          '',
+          material.tags.join(', '),
+          index,
+          now,
+        );
+      });
+    });
   }
 
   /** 旧版自定义词表没有 language 列：补上，默认英语。 */
@@ -788,6 +866,18 @@ export class LanguageStore {
     const stats = this.stats(now);
     const rows: CardRow[] = [];
 
+    if (mode === 'weak') {
+      const limit = Math.max(1, settings.dailyReview || 20);
+      const weak = this.memory.connection
+        .prepare(
+          `select * from language_cards
+           where deck = ? and reps > 0 and (lapses > 0 or state = 'relearning')
+           order by lapses desc, random() limit ?`,
+        )
+        .all(settings.deck, limit) as unknown as CardRow[];
+      return weak.map((row) => this.rowToCard(row));
+    }
+
     if (mode === 'review') {
       const groupNo = Number(group) || 0;
       if (groupNo > 0) {
@@ -1173,6 +1263,177 @@ export class LanguageStore {
         }
       })
       .filter((item): item is LanguageWritingFeedback => Boolean(item));
+  }
+
+  private rowToMaterial(row: Record<string, unknown>): LanguageMaterial {
+    const understood = row.understood;
+    return {
+      id: String(row.id ?? ''),
+      language: row.language === 'ja' ? 'ja' : 'en',
+      level: String(row.level ?? ''),
+      kind: row.kind === 'passage' ? 'passage' : 'dialogue',
+      title: String(row.title ?? ''),
+      body: String(row.body ?? ''),
+      translation: String(row.translation ?? ''),
+      audio: String(row.audio ?? ''),
+      tags: String(row.tags ?? '')
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+      source: row.source === 'import' ? 'import' : 'builtin',
+      understood:
+        understood === null || understood === undefined
+          ? null
+          : ([0, 1, 2].includes(Number(understood)) ? (Number(understood) as LanguageUnderstanding) : null),
+      createdAt: String(row.created_at ?? ''),
+    };
+  }
+
+  materials(language: LanguageId, now = new Date()): LanguageMaterial[] {
+    const day = localDateKey(now.toISOString());
+    const rows = this.memory.connection
+      .prepare(
+        `select m.*, l.understood as understood
+         from language_materials m
+         left join language_material_logs l
+           on l.material_id = m.id and l.day = ?
+         where m.language = ?
+         order by m.sort asc, m.created_at asc`,
+      )
+      .all(day, language) as unknown as Array<Record<string, unknown>>;
+    return rows.map((row) => this.rowToMaterial(row));
+  }
+
+  material(id: string, now = new Date()): LanguageMaterial | null {
+    return this.materials('en', now).concat(this.materials('ja', now)).find((item) => item.id === id) ?? null;
+  }
+
+  markMaterial(id: string, understood: LanguageUnderstanding, now = new Date()): LanguageMaterial {
+    const material = this.material(id, now);
+    if (!material) throw new Error('没有找到这段材料。');
+    if (![0, 1, 2].includes(Number(understood))) throw new Error('理解程度只能是 0/1/2。');
+    const day = localDateKey(now.toISOString());
+    this.memory.connection
+      .prepare(
+        `insert into language_material_logs(material_id, day, understood, created_at)
+         values (?, ?, ?, ?)
+         on conflict(material_id, day) do update set understood = excluded.understood`,
+      )
+      .run(material.id, day, Number(understood), now.toISOString());
+    return this.material(material.id, now)!;
+  }
+
+  saveOutput(output: LanguageOutput): void {
+    this.memory.connection
+      .prepare(
+        `insert into language_outputs(
+          id, language, prompt_id, prompt_title, prompt_text, text, feedback, created_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        output.id,
+        output.language,
+        output.prompt.id,
+        output.prompt.title,
+        output.prompt.prompt,
+        output.text,
+        output.feedback ? JSON.stringify(output.feedback) : null,
+        output.createdAt,
+      );
+    // 每个语言只留最近 50 篇，避免作文无限占空间。
+    this.memory.connection
+      .prepare(
+        `delete from language_outputs
+         where language = ? and id not in (
+           select id from language_outputs where language = ? order by created_at desc limit 50
+         )`,
+      )
+      .run(output.language, output.language);
+  }
+
+  listOutputs(language: LanguageId, limit = 5): LanguageOutput[] {
+    const rows = this.memory.connection
+      .prepare(
+        `select * from language_outputs
+         where language = ? order by created_at desc limit ?`,
+      )
+      .all(language, Math.max(1, Math.min(50, Math.round(limit)))) as unknown as Array<{
+      id: string;
+      language: string;
+      prompt_id: string;
+      prompt_title: string;
+      prompt_text: string;
+      text: string;
+      feedback: string | null;
+      created_at: string;
+    }>;
+    return rows.map((row) => {
+      let feedback: LanguageOutput['feedback'] = null;
+      if (row.feedback) {
+        try {
+          feedback = JSON.parse(row.feedback) as LanguageOutput['feedback'];
+        } catch {
+          feedback = null;
+        }
+      }
+      return {
+        id: row.id,
+        language: row.language === 'ja' ? 'ja' : 'en',
+        prompt: {
+          id: row.prompt_id,
+          language: row.language === 'ja' ? 'ja' : 'en',
+          title: row.prompt_title,
+          prompt: row.prompt_text,
+          tips: [],
+          minWords: 0,
+        },
+        text: row.text,
+        feedback,
+        createdAt: row.created_at,
+      };
+    });
+  }
+
+  private weakCount(deck: LanguageDeckId): number {
+    const row = this.memory.connection
+      .prepare(
+        `select count(*) as count from language_cards
+         where deck = ? and reps > 0 and (lapses > 0 or state = 'relearning')`,
+      )
+      .get(deck) as { count?: number };
+    return Number(row.count) || 0;
+  }
+
+  today(now = new Date()): LanguageToday {
+    const settings = this.settings();
+    this.seedDeck(settings.deck);
+    const stats = this.stats(now);
+    const language = settings.language;
+    const materials = this.materials(language, now);
+    // 当天固定一篇（按日期轮换），标记后仍是这一篇，第二天才换。
+    const dayIndex = Math.floor(
+      Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000,
+    );
+    const material =
+      materials.length > 0 ? materials[dayIndex % materials.length] ?? materials[0] : null;
+    const outputPrompt = pickOutputPrompt(language, 0, now);
+    const todayStart = startOfTodayIso(now);
+    const output = this.memory.connection
+      .prepare('select 1 as found from language_outputs where language = ? and created_at >= ? limit 1')
+      .get(language, todayStart) as { found?: number } | undefined;
+    return {
+      language,
+      dueCount: stats.dueCount,
+      newCount: stats.newCount,
+      weakCount: this.weakCount(settings.deck),
+      reviewedToday: stats.todayReviewed,
+      learnedToday: stats.todayNew,
+      material,
+      materialDone: material?.understood !== null && material?.understood !== undefined,
+      outputPrompt,
+      outputDone: Boolean(output?.found),
+      serverNow: now.toISOString(),
+    };
   }
 
   stats(now = new Date()): LanguageStats {

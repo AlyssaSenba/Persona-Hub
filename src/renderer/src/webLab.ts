@@ -34,10 +34,14 @@ import type {
   LanguageDeckCreateInput,
   LanguageDeckId,
   LanguageDeckUpdateInput,
+  LanguageId,
   LanguageImportInput,
   LanguageImportPreview,
   LanguageImportResult,
   LanguageGroupsResponse,
+  LanguageMaterial,
+  LanguageOutput,
+  LanguageOutputPrompt,
   LanguageQueue,
   LanguageRating,
   LanguageReadingCheckResult,
@@ -46,6 +50,8 @@ import type {
   LanguageReviewResult,
   LanguageSettings,
   LanguageSnapshot,
+  LanguageToday,
+  LanguageUnderstanding,
   LanguageWritingFeedback,
   LanguageWritingFeedbackInput,
   LanguageWritingPrompt,
@@ -454,6 +460,33 @@ export function createWebLab(): LabApi {
     getLanguageWritings: (limit = 5) =>
       request<{ writings: LanguageWritingFeedback[] }>(
         `/api/language/writings?limit=${limit}`,
+      ),
+    getLanguageToday: () => request<LanguageToday>('/api/language/today'),
+    getLanguageMaterials: (language?: LanguageId) =>
+      request<{ materials: LanguageMaterial[] }>(
+        `/api/language/materials${language ? `?language=${language}` : ''}`,
+      ),
+    markLanguageMaterial: (input: { id: string; understood: LanguageUnderstanding }) =>
+      request<{ material: LanguageMaterial }>('/api/language/materials/complete', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getLanguageOutputPrompt: (language?: LanguageId, variant = 0) =>
+      request<{ prompt: LanguageOutputPrompt }>(
+        `/api/language/output/prompt?${language ? `language=${language}&` : ''}variant=${variant}`,
+      ),
+    saveLanguageOutput: (input: {
+      language?: LanguageId;
+      prompt?: LanguageOutputPrompt;
+      text: string;
+    }) =>
+      request<{ output: LanguageOutput; graded: boolean }>('/api/language/output', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getLanguageOutputs: (language?: LanguageId, limit = 5) =>
+      request<{ outputs: LanguageOutput[] }>(
+        `/api/language/outputs?${language ? `language=${language}&` : ''}limit=${limit}`,
       ),
     getSchedule: () => request<ScheduleSnapshot>('/api/schedule'),
     createTask: (input: TaskCreateInput) =>

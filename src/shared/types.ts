@@ -564,14 +564,14 @@ export interface FocusFinishResult {
   finished: FocusSession | null;
 }
 
-/** 外语模块：英语词汇 + 日语词汇；阅读/写作目前只做英语。 */
+/** 外语模块：英语/日语词汇；阅读/写作只做雅思。 */
 export type LanguageId = 'en' | 'ja';
 export type LanguageDeckId = string;
 export type LanguageCardState = 'new' | 'learning' | 'review' | 'relearning';
 /** 1 忘记 / 2 模糊 / 3 正确。 */
 export type LanguageRating = 1 | 2 | 3;
-/** due 正常队列；extra 加练（新词可超过今日上限）；review 复习已学过的词。 */
-export type LanguageQueueMode = 'due' | 'extra' | 'review';
+/** due 正常队列；extra 加练；review 复习已学；weak 只练卡点。 */
+export type LanguageQueueMode = 'due' | 'extra' | 'review' | 'weak';
 /** 日语词卡正面显示：汉字 / 假名 / 罗马音。 */
 export type LanguageJaDisplay = 'kanji' | 'kana' | 'romaji';
 /** 英语聊天纠错：关闭 / 只给自然改写 / 每轮小结 / 严格逐条。 */
@@ -823,6 +823,70 @@ export interface LanguageWritingFeedbackInput {
   text: string;
   /** 当前题目；不传则用服务端保存/默认题目。 */
   prompt?: LanguageWritingPrompt;
+}
+
+/** 0 = 没懂，1 = 大意，2 = 全懂；null = 今天还没读。 */
+export type LanguageUnderstanding = 0 | 1 | 2;
+
+export interface LanguageMaterial {
+  id: string;
+  language: LanguageId;
+  level: string;
+  kind: 'dialogue' | 'passage';
+  title: string;
+  body: string;
+  translation: string;
+  audio: string;
+  tags: string[];
+  source: 'builtin' | 'import';
+  /** 今天读到什么程度；null 表示今天没标记过。 */
+  understood: LanguageUnderstanding | null;
+  createdAt: string;
+}
+
+export interface LanguageOutputPrompt {
+  id: string;
+  language: LanguageId;
+  title: string;
+  prompt: string;
+  tips: string[];
+  minWords: number;
+}
+
+export interface LanguageOutputFix {
+  original: string;
+  suggestion: string;
+  reason: string;
+}
+
+export interface LanguageOutputFeedback {
+  corrected: string;
+  praise: string[];
+  fixes: LanguageOutputFix[];
+}
+
+export interface LanguageOutput {
+  id: string;
+  language: LanguageId;
+  prompt: LanguageOutputPrompt;
+  text: string;
+  /** null = 没配 Key/演示模式，只记录不批改。 */
+  feedback: LanguageOutputFeedback | null;
+  createdAt: string;
+}
+
+export interface LanguageToday {
+  language: LanguageId;
+  dueCount: number;
+  newCount: number;
+  weakCount: number;
+  reviewedToday: number;
+  learnedToday: number;
+  material: LanguageMaterial | null;
+  materialDone: boolean;
+  outputPrompt: LanguageOutputPrompt;
+  outputDone: boolean;
+  serverNow: string;
 }
 
 export type TaskStatus = 'open' | 'done' | 'cancelled';
@@ -1160,6 +1224,25 @@ export interface LabApi {
     feedback: LanguageWritingFeedback;
   }>;
   getLanguageWritings(limit?: number): Promise<{ writings: LanguageWritingFeedback[] }>;
+  getLanguageToday(): Promise<LanguageToday>;
+  getLanguageMaterials(language?: LanguageId): Promise<{ materials: LanguageMaterial[] }>;
+  markLanguageMaterial(input: {
+    id: string;
+    understood: LanguageUnderstanding;
+  }): Promise<{ material: LanguageMaterial }>;
+  getLanguageOutputPrompt(
+    language?: LanguageId,
+    variant?: number,
+  ): Promise<{ prompt: LanguageOutputPrompt }>;
+  saveLanguageOutput(input: {
+    language?: LanguageId;
+    prompt?: LanguageOutputPrompt;
+    text: string;
+  }): Promise<{ output: LanguageOutput; graded: boolean }>;
+  getLanguageOutputs(
+    language?: LanguageId,
+    limit?: number,
+  ): Promise<{ outputs: LanguageOutput[] }>;
   getSchedule(): Promise<ScheduleSnapshot>;
   createTask(input: TaskCreateInput): Promise<ScheduleSnapshot>;
   updateTask(input: TaskUpdateInput): Promise<ScheduleSnapshot>;
