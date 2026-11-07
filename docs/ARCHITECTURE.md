@@ -235,6 +235,7 @@ out/                       构建产物（git 忽略）
 - 中国日历：前端 `dayCellContent` 用 `chinese-days` 注入农历/节气/节假日/休班/大节；过滤逐日民俗噪声。
 - 任务：`tasks` 按 `dueAt` 投影成只读日历条目，任务 CRUD 仍走 `/api/schedule/*`；右侧可编辑任务。
 - 提醒：20 秒 tick 扫描未来 2 天，开始 + 提前 N 分钟，10 分钟补发窗口，写 `reminder` 主动消息；全天按 09:00。
+- 周视图滚动：`slotMinTime=06:00`、`slotMaxTime=22:00`、`scrollTime=06:00`（课程最晚 21:05）；1680×998 下 678/678 无需滚动，1100×760 下 634/439 可滚到 21:05；`.fc-scroller` 用 10px 稳定滚动条 + `overscroll-behavior:contain`，避免底部事件被裁或滚到页面。
 - 记忆：新增 `calendar` manifest；完成/重要/纪念日写 `calendar.event.completed`/`calendar.event.important`，worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
 - 边界：拖拽/缩放、单次例外/此后所有、CSV 已做；系统通知、搜索、私密日历锁未做；日历事件按本地明文存储。
 
@@ -871,7 +872,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 - 当前运行方式：浏览器版 + Tauri 2 发布版；发布版内置 Node sidecar（`resources/app`），数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - 安装版：`scripts/install-windows.ps1` 把 exe + `app/` 复制到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面/开始菜单快捷方式；快捷方式直接启动 exe，不依赖终端。
 - 打包规则：`npm run build:app` 把 `persona.md`、`server/`、`src/shared/`、`out/renderer`、Node 运行时**复制**到 `src-tauri/resources/app`（git 忽略），不改仓库源文件；`persona.md` 首次运行再复制到 data 供直接编辑。
-- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。有生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-08 02:07 重打，约 40.05MB / 67 项，解压可运行，含写作 Task 2 批改/草稿持久化/复查修复、海南学习 1–6 周 + MOS 模考）；`--no-bundle` 的 exe + `app/` 资源有验证。`scripts/install-windows.ps1` 会在仓库 `target` 与 `%LOCALAPPDATA%\PersonaHub\build` 两处产物里选时间最新的 exe，避免装到旧构建。
+- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。有生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-08 02:33 重打，约 40.05MB / 67 项，解压可运行，含写作 Task 2 批改/草稿持久化/复查修复、海南学习 1–6 周 + MOS 模考）；`--no-bundle` 的 exe + `app/` 资源有验证。`scripts/install-windows.ps1` 会在仓库 `target` 与 `%LOCALAPPDATA%\PersonaHub\build` 两处产物里选时间最新的 exe，避免装到旧构建。
 - 桌宠：Tauri 透明置顶窗口（初版图标），点它打开主窗口，拖动换位置；关闭主窗口隐藏到托盘，托盘菜单显示/退出。
 - 开机自启：发布版首次运行默认开启，托盘可勾选/取消；登录只启动桌宠/托盘。
 - 单实例：`tauri-plugin-single-instance`；第二次启动只唤起主窗口，避免两个 sidecar/端口。
