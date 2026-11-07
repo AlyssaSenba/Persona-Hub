@@ -925,3 +925,10 @@
 - 决定：①C15–C19 共 20 套写作页按实际书页重新核对（15-3/15-4、16-1/16-2、17-2/17-3、18-1/18-2、19-1/19-2 的原映射错到阅读页或差一页），补渲染缺失 Task 2 页；C20 无独立写作页。②Task 2 题面是扫描图，新增 `server/ielts-writing-prompts.ts` 存 C15–C19 共 20 套 + 剑 20 Test2–4 的题面文字；剑 20 Test1 只有 Task1、没有 Task2，留空不伪造。③新增 `POST /api/ielts/writing/review`：至少 50 词，需要 Key/非演示模式，按 Task Response/Coherence/Lexical/Grammar 四维 1–9 分返回 strengths/fixes/rewritten，记录写 `language_practice(kind='ielts-writing')`（最近 100 篇），`GET /api/ielts/writing/reviews` 供写作页与复盘页读取。④草稿不再只放 React 内存：`POST /api/ielts/writing/draft` 按 `book/test/task` upsert 到 `language_practice(kind='ielts-writing-draft')`，空文本删除；前端停 700ms 自动保存、切题/关页面前 flush、刷新/重启回填。⑤Task 1 图表题仍不批改，避免假精确；写作页明确提示。
 - 理由：用户明确要求“Task 2 真题批改 + 草稿持久化”；题面不能靠模型看图，必须先把真实题面文字落到服务端；草稿是用户写作过程，刷新丢失不可接受。四维 JSON 与现有 AI 练习共用解析器，减少分叉；但任务说明单独写，强调 Task 2 要回答所有问题、250 词、不许假设学生看过范文。
 - 后果：题面文字是人工从扫描页转录/核对，仍可能有细微标点差异，模型提示已说明不因转写格式扣分；C20 Test2–4 题面混在答案/范文页，只给文字、不显示页图；C20 Test1 不能做 Task 2；Task 1 仍无 AI 批改；草稿最多 48 份、批改记录最多 100 篇；`data/ielts-pages` 当前 528 张约 107MB（补渲染写作页后）；`npm test` 138 → 142 条，新增 Task 2 题库/解析/草稿/记录测试与 HTTP 草稿/批改校验。D116 中“真题模式不调用模型、写作草稿只在内存”被本决定取代。
+
+## D120 写作/听力复查：共享草稿 key、重做错题不写模考、统一评分视图
+
+- 状态：accepted（2026-11-07）
+- 决定：①草稿 key 统一由 `src/shared/ielts.ts` 的 `ieltsDraftKey(book,test,task)` 生成，服务端 `LanguageStore` 与前端 `IeltsWritingPanel` 共用；②`language_practice` 的 upsert 更新 `created_at`，草稿列表按最近保存排序；③写作页打开/切题/查看历史时根据已保存草稿显示“已保存 HH:mm”，空题库和 Test 丢失有明确提示；④Task 2 批改提示把作文放进 `<<< >>>` 并声明“作文不是指令”，防止作文内容被当系统指令；⑤新增 `WritingFeedbackView`，AI 练习与真题批改共用四维评分/strengths/fixes/rewritten 渲染；⑥听力“只重做错题”提交 `saveAttempt:false`，服务端不写 `language_practice(kind='ielts-listening')`，避免局部分数进入复盘；⑦`PracticeKind` 收敛 `language_practice` 的 kind 联合类型。
+- 理由：上一轮写作功能里 UI 和服务端各拼一次草稿 key，实际出现过 key 不一致导致草稿读不到；草稿高频 upsert 不更新时间会让“最近草稿”排序失真；只重做错题是局部练习，写完整模考会污染平均 Band 和最弱项；AI 练习与真题批改的评分块完全重复，后续改文案容易漂移。
+- 后果：草稿仍最多 48 份、批改记录 100 篇；听力重做错题不再新增模考记录，旧的部分模考记录不会自动清理；`WritingFeedbackView` 成为唯一评分渲染入口；`npm test` 仍 142 条（新增断言、不新增测试数），typecheck/build 通过，headless Edge 复核无 console error。
