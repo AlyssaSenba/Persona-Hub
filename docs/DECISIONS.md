@@ -943,6 +943,6 @@
 ## D122 海南学习：EAP/ACW 1–6 周先做课程地图 + 一份 MOS 模考
 
 - 状态：accepted（2026-11-08）
-- 决定：①右侧“词表”选择器新增 EAP 课程/ACW 课程两个 option（词表就是大模块选择器）：选课程时左侧换成课程面板、标准词汇页签隐藏、右侧选择器保留；EAP 做第 1–6 周 RW/LS 课程地图、词汇、评估权重，ACW 做第 1–6 周 CS 主题、RW/LS 任务、词汇、Poster 提纲；默认定位当前第 5 周。ACW 词汇不手工给术语配中文，而是抓 Cloud Campus 每周 H5P 词卡的英文释义，再把英文释义翻成中文（Week 4 Binary code 原卡误用 Syntax 释义，用 Week 1 Binary 释义修正）。②先接 Cloud Campus 的 ALC1 MOS MOC：13 页原卷渲染为 PNG，53MB 听力 WAV 支持 Range，答题卡 1–45，阅读 30 + 听力 30 自动判分；答案键只在 `server/hainan-mos.ts`，原卷/音频/进度在 `data/hainan`（gitignore）。③写作先做草稿持久化，AI 按 EAP/ALC1 rubric 批改下一轮接；EOS 模考、H5P 互动题导入、Cloud Campus 自动同步、TTS/ASR 也后置。
+- 决定：①右侧“词表”选择器新增 EAP 课程/ACW 课程两个 option（词表就是大模块选择器）：选课程时左侧换成课程面板、标准词汇页签隐藏、右侧选择器保留；EAP 做第 1–6 周 RW/LS 课程地图、词汇、评估权重，ACW 做第 1–6 周 CS 主题、RW/LS 任务、词汇、Poster 提纲；默认定位当前第 5 周。ACW 词汇不手工给术语配中文，而是抓 Cloud Campus 每周 H5P 词卡的英文释义，再把英文释义翻成中文（Week 4 Binary code 原卡误用 Syntax 释义，用 Week 1 Binary 释义修正）。教学周以 2026-11-02（第 5 周周一）为锚点，日历选中日期/周视图翻页写 `localStorage`，海南课程读同一份状态并切周。②先接 Cloud Campus 的 ALC1 MOS MOC：13 页原卷渲染为 PNG，53MB 听力 WAV 支持 Range，答题卡 1–45，阅读 30 + 听力 30 自动判分；答案键只在 `server/hainan-mos.ts`，原卷/音频/进度在 `data/hainan`（gitignore）。③写作先做草稿持久化，AI 按 EAP/ALC1 rubric 批改下一轮接；EOS 模考、H5P 互动题导入、Cloud Campus 自动同步、TTS/ASR 也后置。
 - 理由：用户当前只有第 1–6 周资料，且明确先做 MOS/EOS 模考；用官方 MOC 卷比自造题更贴考试，阅读/听力自动判分能复用 IELTS CBT 的交互，但答案键必须服务端化。
 - 后果：目前只覆盖 6 周和一份 MOS MOC；`data/hainan` 不随 Git/安装包分发，换机要重新同步；ACW 没有单独成绩，只显示与 EOS Poster 的关系；`npm test` 142 → 144 条（新增 MOS 判分/进度测试）。
