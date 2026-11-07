@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { gradeHainanMos, newHainanMosAttempt } from '../server/hainan-mos.ts';
 import { HainanStore } from '../server/hainan-store.ts';
+import { HAINAN_ACW_WEEKS } from '../src/shared/hainan.ts';
 
 const READING: Record<string, string> = {
   1: 'B',
@@ -89,6 +90,19 @@ test('海南 MOS 模考：阅读 30 + 听力 30，TFNG/填空忽略大小写', (
 });
 
 test('海南课程进度：模考记录、写作草稿、评估日期/成绩可回读', () => {
+  const week5 = HAINAN_ACW_WEEKS.find((item) => item.week === 5);
+  assert.ok(week5);
+  assert.equal(week5.title, 'Data Structures');
+  assert.deepEqual(
+    week5.vocab.slice(0, 3).map((item) => item.term),
+    ['Array', 'List', 'Heap'],
+  );
+  assert.ok(
+    HAINAN_ACW_WEEKS.every((item) =>
+      item.vocab.every((card) => card.definition && card.meaning),
+    ),
+  );
+
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-hainan-'));
   try {
     const store = new HainanStore(dir);

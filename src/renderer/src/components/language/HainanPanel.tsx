@@ -273,6 +273,9 @@ export function HainanPanel({
               {activeWeek.vocab.map((item) => (
                 <div className="hainan-vocab-item" key={item.term}>
                   <b>{item.term}</b>
+                  {item.definition ? (
+                    <small className="hainan-vocab-def">{item.definition}</small>
+                  ) : null}
                   <span>{item.meaning}</span>
                 </div>
               ))}
