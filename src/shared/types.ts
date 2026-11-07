@@ -984,6 +984,18 @@ export interface IeltsReadingCheckResult {
   items: IeltsResultItem[];
 }
 
+export interface IeltsReadingAttempt {
+  id: string;
+  book: number;
+  test: number;
+  score: number;
+  total: number;
+  /** Passage 1 / 2 / 3 各对几题（13/13/14）。 */
+  passageScores: number[];
+  band: string;
+  createdAt: string;
+}
+
 export type IeltsWrongReason =
   | '没听到'
   | '拼写'
@@ -1452,7 +1464,8 @@ export interface LabApi {
     book: number;
     test: number;
     answers: Record<string, string>;
-  }): Promise<{ result: IeltsReadingCheckResult }>;
+  }): Promise<{ result: IeltsReadingCheckResult; attempt: IeltsReadingAttempt }>;
+  getIeltsReadingAttempts(): Promise<{ attempts: IeltsReadingAttempt[] }>;
   getIeltsAttempts(): Promise<{ attempts: IeltsAttempt[] }>;
   getIeltsWrong(): Promise<{ wrongs: IeltsWrongQuestion[] }>;
   saveIeltsWrong(wrongs: IeltsWrongQuestion[]): Promise<{ wrongs: IeltsWrongQuestion[] }>;

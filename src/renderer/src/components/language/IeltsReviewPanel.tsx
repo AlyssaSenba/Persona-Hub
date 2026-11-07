@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { IeltsAttempt, IeltsWrongQuestion } from '@shared/types';
+import type { IeltsAttempt, IeltsReadingAttempt, IeltsWrongQuestion } from '@shared/types';
 import { errorText } from './shared';
 import {
   loadIeltsWrong,
@@ -50,15 +50,18 @@ function formatTime(iso: string): string {
   });
 }
 
-/** 雅思听力复盘：最近模考、Band 趋势、S1–S4 分节正确率、最弱项。 */
+/** 雅思复盘：听力 + 阅读模考、Band 趋势、分节/分篇正确率、最弱项。 */
 export function IeltsReviewPanel({
   onListening,
+  onReading,
   onOpenWrong,
 }: {
   onListening: () => void;
+  onReading?: () => void;
   onOpenWrong?: (book: number, test: number, number: number) => void;
 }) {
   const [attempts, setAttempts] = useState<IeltsAttempt[]>([]);
+  const [readingAttempts, setReadingAttempts] = useState<IeltsReadingAttempt[]>([]);
   const [wrongList, setWrongList] = useState<IeltsWrongQuestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -67,11 +70,13 @@ export function IeltsReviewPanel({
     setBusy(true);
     setError('');
     try {
-      const [result, wrongs] = await Promise.all([
+      const [result, readingResult, wrongs] = await Promise.all([
         window.lab.getIeltsAttempts(),
+        window.lab.getIeltsReadingAttempts(),
         loadIeltsWrong(),
       ]);
       setAttempts(result.attempts);
+      setReadingAttempts(readingResult.attempts);
       setWrongList(wrongs);
     } catch (reason) {
       setError(errorText(reason));
@@ -114,6 +119,55 @@ export function IeltsReviewPanel({
     if (allEqual) weakest = -1;
     return { averageBand, bestBand, sectionAverages, weakest, gradedCount: graded.length };
   }, [attempts]);
+
+  const readingStats = useMemo(() => {
+    const bands = readingAttempts
+      .map((item) => Number(item.band))
+      .filter((value) => Number.isFinite(value));
+    const averageBand = bands.length
+      ? (bands.reduce((sum, value) => sum + value, 0) / bands.length).toFixed(1)
+      : '—';
+    const bestBand = bands.length ? Math.max(...bands).toFixed(1) : '—';
+    const denominators = [13, 13, 14];
+    const passageAverages = [0, 1, 2].map((index) => {
+      const values = readingAttempts
+        .map((item) => item.passageScores?.[index])
+        .filter((value): value is number => typeof value === 'number');
+      return values.length
+        ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10
+        : null;
+    });
+    let weakest = -1;
+    let weakestPercent = Number.POSITIVE_INFINITY;
+    passageAverages.forEach((value, index) => {
+      if (value === null) return;
+      const percent = value / denominators[index];
+      if (percent < weakestPercent) {
+        weakestPercent = percent;
+        weakest = index;
+      }
+    });
+    const present = passageAverages.filter((value): value is number => value !== null);
+    const percentages = passageAverages
+      .map((value, index) => (value === null ? null : value / denominators[index]))
+      .filter((value): value is number => value !== null);
+    if (
+      present.length &&
+      percentages.length &&
+      percentages.every((value) => Math.abs(value - percentages[0]) < 0.005)
+    ) {
+      weakest = -1;
+    }
+    return {
+      averageBand,
+      bestBand,
+      passageAverages,
+      weakest,
+      denominators,
+      count: readingAttempts.length,
+    };
+  }, [readingAttempts]);
+
   const dueWrongs = useMemo(
     () => wrongList.filter((item) => new Date(item.dueAt).getTime() <= Date.now()),
     [wrongList],
@@ -141,9 +195,9 @@ export function IeltsReviewPanel({
     <div className="lang-skill">
       <div className="lang-skill-head">
         <div>
-          <h3>雅思听力复盘</h3>
+          <h3>雅思复盘</h3>
           <p className="muted">
-            最近模考的分数、Band、S1–S4 分节正确率和最弱项；答案已判分的记录会显示分节数据。
+            听力 S1–S4 和阅读 Passage 1–3 的最近模考、Band、分节/分篇正确率和最弱项。
           </p>
         </div>
         <div className="lang-skill-actions">
@@ -153,6 +207,11 @@ export function IeltsReviewPanel({
           <button type="button" className="primary small" onClick={onListening}>
             去听力
           </button>
+          {onReading ? (
+            <button type="button" className="ghost small" onClick={onReading}>
+              去阅读
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -277,7 +336,7 @@ export function IeltsReviewPanel({
           </div>
 
           <div className="ielts-review-list">
-            <h4>最近模考</h4>
+            <h4>最近听力</h4>
             <ul>
               {attempts.slice(0, 10).map((attempt) => (
                 <li key={attempt.id}>
@@ -305,6 +364,109 @@ export function IeltsReviewPanel({
           <button type="button" className="primary small" onClick={onListening}>
             去做第一套
           </button>
+        </div>
+      )}
+
+      {readingAttempts.length ? (
+        <div className="ielts-review-reading">
+          <div className="ielts-review-wrong-head">
+            <h4>阅读</h4>
+            <span className="muted">
+              最近 {readingStats.count} 次 · 平均 Band {readingStats.averageBand}
+            </span>
+          </div>
+          <div className="ielts-review-summary">
+            <div>
+              <small>最近阅读</small>
+              <b>{readingStats.count}</b>
+              <span>次</span>
+            </div>
+            <div>
+              <small>平均 Band</small>
+              <b>{readingStats.averageBand}</b>
+            </div>
+            <div>
+              <small>最好 Band</small>
+              <b>{readingStats.bestBand}</b>
+            </div>
+            <div>
+              <small>最弱 Passage</small>
+              <b>
+                {readingStats.weakest >= 0
+                  ? `P${readingStats.weakest + 1}`
+                  : readingStats.count
+                    ? '无'
+                    : '—'}
+              </b>
+              <span>按分篇平均</span>
+            </div>
+          </div>
+          <div className="ielts-review-sections">
+            {[1, 2, 3].map((part, index) => {
+              const value = readingStats.passageAverages[index];
+              const denom = readingStats.denominators[index];
+              return (
+                <div className="ielts-review-section" key={part}>
+                  <div>
+                    <b>P{part}</b>
+                    <span>{value === null ? '—' : `${value}/${denom}`}</span>
+                  </div>
+                  <div className="ielts-review-bar">
+                    <i
+                      style={{
+                        width: `${value === null ? 0 : Math.min(100, (value / denom) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="ielts-review-note">
+            {readingStats.weakest >= 0 ? (
+              <p className="muted">
+                下一步：优先重练 <b>Passage {readingStats.weakest + 1}</b>
+                （平均 {readingStats.passageAverages[readingStats.weakest]}/
+                {readingStats.denominators[readingStats.weakest]}）。先做整套 60 分钟，再单独重做这一篇。
+              </p>
+            ) : readingStats.count ? (
+              <p className="muted">三篇平均相同，没有明显弱项；保持整套 60 分钟节奏。</p>
+            ) : null}
+          </div>
+          <div className="ielts-review-list">
+            <h4>最近阅读</h4>
+            <ul>
+              {readingAttempts.slice(0, 10).map((attempt) => (
+                <li key={attempt.id}>
+                  <span>
+                    剑 {attempt.book} · Test {attempt.test}
+                  </span>
+                  <b>
+                    {attempt.score}/{attempt.total}
+                  </b>
+                  <span className="muted">Band {attempt.band}</span>
+                  <span className="muted">
+                    P1 {attempt.passageScores[0] ?? 0}/13 · P2 {attempt.passageScores[1] ?? 0}/13 · P3{' '}
+                    {attempt.passageScores[2] ?? 0}/14
+                  </span>
+                  <span className="muted">{formatTime(attempt.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : (
+        <div className="ielts-review-reading ielts-review-reading-empty">
+          <div className="ielts-review-wrong-head">
+            <h4>阅读</h4>
+            <span className="muted">还没有阅读模考</span>
+          </div>
+          <p className="muted">去阅读做一套剑 15–20，交卷后这里会出现 Passage 分和阅读 Band。</p>
+          {onReading ? (
+            <button type="button" className="primary small" onClick={onReading}>
+              去做阅读
+            </button>
+          ) : null}
         </div>
       )}
 

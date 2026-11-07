@@ -910,4 +910,11 @@
 - 状态：accepted（2026-11-07）
 - 决定：新增 `server/ielts-reading-answers.ts`，剑 15–20 每套 40 题共 24 套；Passage 1/2/3 分 13/13/14。阅读判分**大小写不敏感**，`T/F/NG`、`Y/N` 接受缩写或全称，`;` 分隔多写法，`23&24`/`25&26` 等 `IN EITHER ORDER` 按组判分（两个空必须不同字母）。`POST /api/ielts/reading/check` 返回逐题对错/正确答案/三个 Passage 分/Reading Band；前端阅读答题卡交卷后逐题红绿、显示正确答案，答案页仍可对照。`IeltsTestInfo` 增加 `hasReadingAnswerKey`。
 - 理由：用户明确要阅读也自动判分；阅读答案页是扫描图，手抄 960 个答案容易错，但一次转录后可复用；阅读判分规则与听力不同（大小写不敏感、TFNG 缩写），不能复用听力的区分大小写规则。
-- 后果：答案键是人工从 PDF 转录，可能有排版/OCR 误差，错题以 PDF 答案页为准；阅读记录暂不写最近模考（只显示本次结果）；C20 的答案页跨 2 页（Test1 21–22、Test4 21–22）已按页显示；`npm test` 137 → 138 条，新增 24 套键完整性/大小写/TFNG/换序测试和 HTTP reading/check。
+- 后果：答案键是人工从 PDF 转录，可能有排版/OCR 误差，错题以 PDF 答案页为准；C20 的答案页跨 2 页（Test1 21–22、Test4 21–22）已按页显示；`npm test` 137 → 138 条，新增 24 套键完整性/大小写/TFNG/换序测试和 HTTP reading/check。
+
+## D118 阅读 attempt 持久化并接进复盘
+
+- 状态：accepted（2026-11-07）
+- 决定：阅读交卷时写 `IeltsReadingAttempt` 到 `language_practice(kind='ielts-reading')`，字段 `id/book/test/score/total/passageScores[3]/band/createdAt`，只存分数/分篇/Band/时间，不存用户答案；保留最近 100 次。新增 `GET /api/ielts/reading/attempts` 返回最近 20 次；阅读面板显示“最近阅读”5 次，复盘页新增阅读区块：次数、平均/最好 Band、最弱 Passage、Passage 1/2/3 分篇平均条、最近 10 次明细。听力/阅读 Band 分表统计，不混用。
+- 理由：用户要求阅读结果不丢、能进复盘；阅读和听力同为 40 题但 Band 换算表不同，必须分开统计。没有保存用户答案是为了隐私和存储最小化，错题回看仍以答案页为准。
+- 后果：阅读 attempt 只存汇总，不能像听力错题本那样逐题重做；刷新后“最近阅读/复盘”还在，但当前答题页的结果状态不保留；`npm test` 仍 138 条，HTTP 增加 reading/check 写 attempt 与 reading/attempts 读取断言。
