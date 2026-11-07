@@ -106,8 +106,8 @@ export function LanguageRoom({ onNotice }: Props) {
     | 'ielts'
     | 'reading'
     | 'writing'
-    | 'hainan'
   >('vocab');
+  const [course, setCourse] = useState<'eap' | 'acw' | null>(null);
   const [ieltsTarget, setIeltsTarget] = useState<{
     book: number;
     test: number;
@@ -158,13 +158,13 @@ export function LanguageRoom({ onNotice }: Props) {
       if (dailyListeningEnabled) items.push(['listening', '听力']);
       items.push(['review', '复盘']);
     }
-    if (!isJapanese) items.push(['hainan', '海南学习']);
     return items;
-  }, [dailyListeningEnabled, isJapanese, skillsEnabled]);
+  }, [dailyListeningEnabled, skillsEnabled]);
   const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
   const cbtMode =
-    activeTab === 'hainan' ||
-    (skillsEnabled && (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing'));
+    !course &&
+    skillsEnabled &&
+    (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing');
 
   useEffect(() => {
     if (activeTab !== tab) setTab('vocab');
@@ -329,6 +329,18 @@ export function LanguageRoom({ onNotice }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** 右栏“词表”同时是模块选择器：词汇词表走原逻辑，EAP/ACW 走海南课程面板。 */
+  function selectModule(value: string): void {
+    if (value === 'hainan-eap' || value === 'hainan-acw') {
+      setCourse(value === 'hainan-eap' ? 'eap' : 'acw');
+      setTab('vocab');
+      setError('');
+      return;
+    }
+    setCourse(null);
+    void switchDeck(value as LanguageDeckId);
   }
 
   async function changeJaDisplay(display: LanguageJaDisplay): Promise<void> {
@@ -605,32 +617,36 @@ export function LanguageRoom({ onNotice }: Props) {
     : 0;
 
   return (
-    <div className={`language-room${cbtMode ? ' is-cbt' : ''}`}>
+    <div className={`language-room${cbtMode ? ' is-cbt' : ''}${course ? ' is-course' : ''}`}>
       <section className="lang-main" aria-label="外语练习">
         <div className="lang-head">
           <div>
             <h2>外语练习</h2>
             <p className="muted">
-              {activeTab === 'vocab'
-                ? isJapanese
-                  ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
-                  : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
-                : activeTab === 'input'
-                  ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
-                  : activeTab === 'output'
-                    ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
-                    : activeTab === 'review'
-                      ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
-                      : activeTab === 'reading'
-                        ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
-                        : activeTab === 'listening'
-                          ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
-                          : activeTab === 'ielts'
-                            ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
-                            : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
+              {course
+                ? course === 'eap'
+                  ? 'EAP101/ALC1：第 1–6 周读写/听说 + MOS 模考；从右侧“词表”切回词汇或其他课程。'
+                  : 'ACW1：第 1–6 周 CS 主题 + 读写/听说任务；从右侧“词表”切回词汇或其他课程。'
+                : activeTab === 'vocab'
+                  ? isJapanese
+                    ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
+                    : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
+                  : activeTab === 'input'
+                    ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
+                    : activeTab === 'output'
+                      ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
+                      : activeTab === 'review'
+                        ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
+                        : activeTab === 'reading'
+                          ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
+                          : activeTab === 'listening'
+                            ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
+                            : activeTab === 'ielts'
+                              ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
+                              : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
             </p>
           </div>
-          {activeTab === 'vocab' ? (
+          {!course && activeTab === 'vocab' ? (
             <div className="lang-head-actions">
               <button
                 type="button"
@@ -652,22 +668,26 @@ export function LanguageRoom({ onNotice }: Props) {
           ) : null}
         </div>
 
-        <div className="lang-tabs" role="tablist" aria-label="练习类型">
-          {tabItems.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === key}
-              className={activeTab === key ? 'active' : ''}
-              onClick={() => setTab(key as typeof activeTab)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {course ? null : (
+          <div className="lang-tabs" role="tablist" aria-label="练习类型">
+            {tabItems.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === key}
+                className={activeTab === key ? 'active' : ''}
+                onClick={() => setTab(key as typeof activeTab)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {activeTab === 'input' ? (
+        {course ? (
+          <HainanPanel onNotice={onNotice} course={course} />
+        ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}
             initialId={today?.material?.id ?? ''}
@@ -713,8 +733,6 @@ export function LanguageRoom({ onNotice }: Props) {
           />
         ) : activeTab === 'writing' ? (
           <IeltsWritingPanel onNotice={onNotice} />
-        ) : activeTab === 'hainan' ? (
-          <HainanPanel onNotice={onNotice} />
         ) : (
           <>
             {configured && today ? (
@@ -1201,16 +1219,21 @@ export function LanguageRoom({ onNotice }: Props) {
         {error ? <p className="notes-error">{error}</p> : null}
       </section>
 
-      <aside className={`lang-side${cbtMode ? ' is-hidden' : ''}`} aria-label="词库与设置">
+      <aside
+        className={`lang-side${cbtMode ? ' is-hidden' : ''}${course ? ' is-course' : ''}`}
+        aria-label="词库与设置"
+      >
         <div className="lang-side-block">
           <h3>设置</h3>
           <label className="field">
             <span>词表</span>
             <select
-              value={form?.deck ?? 'cet4'}
+              value={course ? `hainan-${course}` : (form?.deck ?? 'cet4')}
               disabled={busy}
-              onChange={(event) => void switchDeck(event.target.value as LanguageDeckId)}
+              onChange={(event) => selectModule(event.target.value)}
             >
+              <option value="hainan-eap">EAP 课程（海南）</option>
+              <option value="hainan-acw">ACW 课程（海南）</option>
               {(snapshot?.decks ?? []).map((deck) => (
                 <option key={deck.id} value={deck.id}>
                   {deck.language === 'ja' ? '日语 · ' : ''}
@@ -1220,9 +1243,17 @@ export function LanguageRoom({ onNotice }: Props) {
             </select>
           </label>
           <p className="muted lang-hint">
-            选词表会立即切换左边；每个词表各自记进度，切回来不会丢。真题/阅读/写作只对雅思词表开放；听力仿真在日常英语。
+            词表也是大模块选择器：选 EAP/ACW 看海南课程；选回词汇词表恢复背单词。真题/阅读/写作只对雅思词表开放；听力仿真在日常英语。
           </p>
-          {currentDeck && !currentDeck.builtin ? (
+          {course ? (
+            <div className="hainan-side-note">
+              <b>{course === 'eap' ? 'EAP101/ALC1' : 'ACW1'}</b>
+              <p className="muted">
+                当前是课程模块。切回任意词汇词表即可继续复习；课程内容在左侧。
+              </p>
+            </div>
+          ) : null}
+          {!course && currentDeck && !currentDeck.builtin ? (
             <div className="lang-deck-manage">
               <span className="muted lang-hint">自定义词表：{currentDeck.count} 词</span>
               <div className="lang-inline">
@@ -1245,6 +1276,8 @@ export function LanguageRoom({ onNotice }: Props) {
               </div>
             </div>
           ) : null}
+          {!course ? (
+            <>
           <div className="lang-two">
             <label className="field">
               <span>每日新词</span>
@@ -1320,6 +1353,8 @@ export function LanguageRoom({ onNotice }: Props) {
           >
             保存设置
           </button>
+            </>
+          ) : null}
         </div>
 
         <div className="lang-side-block">

@@ -6717,6 +6717,42 @@ button.small {
   gap: 6px;
 }
 
+/* 课程模式下右侧词表选择器保留，内容区变窄；课程卡片改单列。 */
+.language-room.is-course .hainan-two,
+.language-room.is-course .hainan-vocab,
+.language-room.is-course .hainan-mock-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.language-room.is-course .hainan-result-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 海南课程模式：词表下拉保留，其他词库设置收起。 */
+.lang-side.is-course .lang-side-block:not(:first-child) {
+  display: none;
+}
+
+.hainan-side-note {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.hainan-side-note b {
+  font-size: 13px;
+  color: var(--accent-text);
+}
+
+.hainan-side-note p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
 .hainan-week-head {
   display: flex;
   align-items: flex-start;
