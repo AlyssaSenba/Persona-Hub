@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { IeltsAttempt, IeltsReadingAttempt, IeltsWrongQuestion } from '@shared/types';
+import type {
+  IeltsAttempt,
+  IeltsReadingAttempt,
+  IeltsWritingReview,
+  IeltsWrongQuestion,
+} from '@shared/types';
 import { errorText } from './shared';
 import {
   loadIeltsWrong,
@@ -54,14 +59,17 @@ function formatTime(iso: string): string {
 export function IeltsReviewPanel({
   onListening,
   onReading,
+  onWriting,
   onOpenWrong,
 }: {
   onListening: () => void;
   onReading?: () => void;
+  onWriting?: () => void;
   onOpenWrong?: (book: number, test: number, number: number) => void;
 }) {
   const [attempts, setAttempts] = useState<IeltsAttempt[]>([]);
   const [readingAttempts, setReadingAttempts] = useState<IeltsReadingAttempt[]>([]);
+  const [writingReviews, setWritingReviews] = useState<IeltsWritingReview[]>([]);
   const [wrongList, setWrongList] = useState<IeltsWrongQuestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -70,13 +78,15 @@ export function IeltsReviewPanel({
     setBusy(true);
     setError('');
     try {
-      const [result, readingResult, wrongs] = await Promise.all([
+      const [result, readingResult, writingResult, wrongs] = await Promise.all([
         window.lab.getIeltsAttempts(),
         window.lab.getIeltsReadingAttempts(),
+        window.lab.getIeltsWritingReviews(20).catch(() => ({ reviews: [] })),
         loadIeltsWrong(),
       ]);
       setAttempts(result.attempts);
       setReadingAttempts(readingResult.attempts);
+      setWritingReviews(writingResult.reviews);
       setWrongList(wrongs);
     } catch (reason) {
       setError(errorText(reason));
@@ -168,6 +178,18 @@ export function IeltsReviewPanel({
     };
   }, [readingAttempts]);
 
+  const writingStats = useMemo(() => {
+    const scores = writingReviews
+      .map((item) => Number(item.overall))
+      .filter((value) => Number.isFinite(value));
+    const average = scores.length
+      ? (scores.reduce((sum, value) => sum + value, 0) / scores.length).toFixed(1)
+      : '—';
+    const best = scores.length ? Math.max(...scores).toFixed(1) : '—';
+    const latest = writingReviews[0] ?? null;
+    return { count: writingReviews.length, average, best, latest };
+  }, [writingReviews]);
+
   const dueWrongs = useMemo(
     () => wrongList.filter((item) => new Date(item.dueAt).getTime() <= Date.now()),
     [wrongList],
@@ -210,6 +232,11 @@ export function IeltsReviewPanel({
           {onReading ? (
             <button type="button" className="ghost small" onClick={onReading}>
               去阅读
+            </button>
+          ) : null}
+          {onWriting ? (
+            <button type="button" className="ghost small" onClick={onWriting}>
+              去写作
             </button>
           ) : null}
         </div>
@@ -465,6 +492,60 @@ export function IeltsReviewPanel({
           {onReading ? (
             <button type="button" className="primary small" onClick={onReading}>
               去做阅读
+            </button>
+          ) : null}
+        </div>
+      )}
+
+      {writingReviews.length ? (
+        <div className="ielts-review-reading ielts-review-writing">
+          <div className="ielts-review-wrong-head">
+            <h4>写作 Task 2</h4>
+            <span className="muted">
+              最近 {writingStats.count} 篇 · 平均 {writingStats.average} 分 · 最好 {writingStats.best} 分
+            </span>
+          </div>
+          {writingStats.latest ? (
+            <p className="muted">
+              最近一次：剑 {writingStats.latest.book} · Test {writingStats.latest.test} ·{' '}
+              {writingStats.latest.promptTitle} · {writingStats.latest.overall} 分 ·{' '}
+              {writingStats.latest.wordCount} 词
+            </p>
+          ) : null}
+          <div className="ielts-review-list">
+            <h4>最近写作批改</h4>
+            <ul>
+              {writingReviews.slice(0, 8).map((item) => (
+                <li key={item.id}>
+                  <span>
+                    剑 {item.book} · Test {item.test}
+                  </span>
+                  <b>{item.overall} 分</b>
+                  <span className="muted">{item.promptTitle}</span>
+                  <span className="muted">{item.wordCount} 词</span>
+                  <span className="muted">{formatTime(item.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {onWriting ? (
+            <button type="button" className="primary small" onClick={onWriting}>
+              去写作
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="ielts-review-reading ielts-review-reading-empty">
+          <div className="ielts-review-wrong-head">
+            <h4>写作 Task 2</h4>
+            <span className="muted">还没有写作批改</span>
+          </div>
+          <p className="muted">
+            去写作做一套剑 15–20 的 Task 2，提交批改后这里会出现总分和最近记录。
+          </p>
+          {onWriting ? (
+            <button type="button" className="primary small" onClick={onWriting}>
+              去写作
             </button>
           ) : null}
         </div>

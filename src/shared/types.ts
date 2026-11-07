@@ -924,8 +924,12 @@ export interface IeltsTestInfo {
   pdfSize: number;
   pages: number[];
   readingPages: number[];
+  /** [Task 1 页, Task 2 页]；没有独立写作页时为空数组。 */
   writingPages: number[];
   readingAnswerPages: number[];
+  /** Task 2 题面文字（只收真实真题；C20 Test1 缺 Task 2，留空）。 */
+  writingPromptTask2: string;
+  writingTitleTask2: string;
   hasAnswerKey: boolean;
   hasReadingAnswerKey: boolean;
   sections: IeltsSectionInfo[];
@@ -993,6 +997,34 @@ export interface IeltsReadingAttempt {
   /** Passage 1 / 2 / 3 各对几题（13/13/14）。 */
   passageScores: number[];
   band: string;
+  createdAt: string;
+}
+
+/** 真题写作草稿：按 book/test/task 只留一份，刷新/重启后还在。 */
+export interface IeltsWritingDraft {
+  key: string;
+  book: number;
+  test: number;
+  task: 1 | 2;
+  text: string;
+  updatedAt: string;
+}
+
+/** 剑桥真题 Task 2 的四维批改记录。 */
+export interface IeltsWritingReview {
+  id: string;
+  book: number;
+  test: number;
+  task: 2;
+  promptTitle: string;
+  prompt: string;
+  text: string;
+  wordCount: number;
+  scores: LanguageWritingScores;
+  overall: number;
+  strengths: string[];
+  fixes: LanguageWritingFix[];
+  rewritten: string;
   createdAt: string;
 }
 
@@ -1467,6 +1499,20 @@ export interface LabApi {
   }): Promise<{ result: IeltsReadingCheckResult; attempt: IeltsReadingAttempt }>;
   getIeltsReadingAttempts(): Promise<{ attempts: IeltsReadingAttempt[] }>;
   getIeltsAttempts(): Promise<{ attempts: IeltsAttempt[] }>;
+  getIeltsWritingDrafts(): Promise<{ drafts: IeltsWritingDraft[] }>;
+  saveIeltsWritingDraft(input: {
+    book: number;
+    test: number;
+    task: 1 | 2;
+    text: string;
+  }): Promise<{ draft: IeltsWritingDraft | null }>;
+  gradeIeltsWriting(input: {
+    book: number;
+    test: number;
+    task: 2;
+    text: string;
+  }): Promise<{ review: IeltsWritingReview }>;
+  getIeltsWritingReviews(limit?: number): Promise<{ reviews: IeltsWritingReview[] }>;
   getIeltsWrong(): Promise<{ wrongs: IeltsWrongQuestion[] }>;
   saveIeltsWrong(wrongs: IeltsWrongQuestion[]): Promise<{ wrongs: IeltsWrongQuestion[] }>;
   getLanguageOutputPrompt(

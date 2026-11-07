@@ -1229,10 +1229,19 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
   assert.equal(library.status, 200);
   const snapshot = JSON.parse(library.text) as {
     root: string;
-    books: Array<{ book: number; tests: Array<{ sections: Array<{ id: string }> }> }>;
+    books: Array<{
+      book: number;
+      tests: Array<{
+        sections: Array<{ id: string }>;
+        writingPages: number[];
+        writingPromptTask2: string;
+      }>;
+    }>;
   };
   assert.equal(snapshot.books[0].book, 15);
   assert.equal(snapshot.books[0].tests[0].sections[0].id, 'c15-t1-s1');
+  assert.deepEqual(snapshot.books[0].tests[0].writingPages, [30, 31]);
+  assert.match(snapshot.books[0].tests[0].writingPromptTask2, /owning a home/);
 
   const audio = await raw('GET', '/api/ielts/audio/c15-t1-s1', { Range: 'bytes=0-3' }, '');
   assert.equal(audio.status, 206);
@@ -1303,6 +1312,42 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
     (JSON.parse(readingAttempts.text) as { attempts: unknown[] }).attempts.length,
     1,
   );
+
+  const draftSaved = await raw(
+    'POST',
+    '/api/ielts/writing/draft',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ book: 15, test: 1, task: 2, text: 'A saved writing draft.' }),
+  );
+  assert.equal(draftSaved.status, 200);
+  const draft = (JSON.parse(draftSaved.text) as { draft: { key: string; text: string } }).draft;
+  assert.equal(draft.key, 'ielts-draft-15-1-2');
+  assert.equal(draft.text, 'A saved writing draft.');
+  const drafts = await raw('GET', '/api/ielts/writing/drafts', {}, '');
+  assert.equal((JSON.parse(drafts.text) as { drafts: unknown[] }).drafts.length, 1);
+  const draftCleared = await raw(
+    'POST',
+    '/api/ielts/writing/draft',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ book: 15, test: 1, task: 2, text: '   ' }),
+  );
+  assert.equal(draftCleared.status, 200);
+  assert.equal((JSON.parse(draftCleared.text) as { draft: unknown }).draft, null);
+  const reviewNoKey = await raw(
+    'POST',
+    '/api/ielts/writing/review',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ book: 15, test: 1, task: 2, text: 'word '.repeat(60) }),
+  );
+  assert.equal(reviewNoKey.status, 400);
+  assert.match((JSON.parse(reviewNoKey.text) as { error: string }).error, /API Key|演示模式/);
+  const reviewTask1 = await raw(
+    'POST',
+    '/api/ielts/writing/review',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ book: 15, test: 1, task: 1, text: 'word '.repeat(60) }),
+  );
+  assert.equal(reviewTask1.status, 400);
 
   const pageMissing = await raw('GET', '/api/ielts/page?book=15&test=1&page=12', {}, '');
   assert.equal(pageMissing.status, 404);

@@ -103,6 +103,7 @@ import { gradeIeltsReading } from './ielts-reading-answers.ts';
 import {
   builtinReading,
   checkReading,
+  countEnglishWords,
   normalizeReadingLevel,
   parseReading,
   parseWritingFeedback,
@@ -110,6 +111,8 @@ import {
   readingPrompt,
   writingPromptForModel,
 } from './language-practice.ts';
+import { ieltsWritingPrompt } from './ielts-writing-prompts.ts';
+import { ieltsWritingPromptForModel, parseIeltsWritingReview } from './ielts-writing.ts';
 import {
   normalizeOutputPrompt,
   outputPromptForModel,
@@ -2539,6 +2542,101 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (method === 'GET' && p === '/api/ielts/reading/attempts') {
     json(res, 200, { attempts: languageStore.listIeltsReadingAttempts(20) });
+    return;
+  }
+  if (method === 'GET' && p === '/api/ielts/writing/drafts') {
+    json(res, 200, { drafts: languageStore.listIeltsDrafts() });
+    return;
+  }
+  if (method === 'POST' && p === '/api/ielts/writing/draft') {
+    const input = (await readBody(req)) as {
+      book?: unknown;
+      test?: unknown;
+      task?: unknown;
+      text?: unknown;
+    };
+    const book = Number(input.book);
+    const test = Number(input.test);
+    const task = Number(input.task);
+    if (
+      ![15, 16, 17, 18, 19, 20].includes(book) ||
+      ![1, 2, 3, 4].includes(test) ||
+      (task !== 1 && task !== 2)
+    ) {
+      json(res, 400, { error: '册号、Test 号或 Task 号不对。' });
+      return;
+    }
+    const draft = languageStore.saveIeltsDraft({
+      key: '',
+      book,
+      test,
+      task: task as 1 | 2,
+      text: clampText(input.text, 20_000),
+      updatedAt: '',
+    });
+    json(res, 200, { draft });
+    return;
+  }
+  if (method === 'POST' && p === '/api/ielts/writing/review') {
+    const input = (await readBody(req)) as {
+      book?: unknown;
+      test?: unknown;
+      task?: unknown;
+      text?: unknown;
+    };
+    const book = Number(input.book);
+    const test = Number(input.test);
+    if (
+      ![15, 16, 17, 18, 19, 20].includes(book) ||
+      ![1, 2, 3, 4].includes(test) ||
+      Number(input.task ?? 2) !== 2
+    ) {
+      json(res, 400, { error: '只批改 Task 2，册号或 Test 号也不对。' });
+      return;
+    }
+    const info = ieltsWritingPrompt(book, test, 2);
+    if (!info) {
+      json(res, 400, { error: '这套没有可批改的 Task 2 题面文字。' });
+      return;
+    }
+    const text = clampText(input.text, 20_000).trim();
+    if (countEnglishWords(text) < 50) {
+      json(res, 400, { error: '至少写 50 个英文单词再提交批改。' });
+      return;
+    }
+    const settings = loadSettings();
+    const key = resolveApiKey().key;
+    if (!key || settings.demoMode) {
+      json(res, 400, {
+        error: '写作批改要调用模型，先在设置里填 API Key（并关闭演示模式）。',
+      });
+      return;
+    }
+    if (budgetBlocked()) {
+      json(res, 429, { error: budgetError().message });
+      return;
+    }
+    try {
+      const modelPrompt = ieltsWritingPromptForModel(info, text);
+      const raw = await completeDeepSeek(
+        key,
+        [
+          { role: 'system', content: modelPrompt.system },
+          { role: 'user', content: modelPrompt.user },
+        ],
+        { jsonMode: true, maxTokens: 2400, temperature: 0.3, usageKind: 'language.ielts-writing' },
+      );
+      const review = parseIeltsWritingReview(raw, info, text);
+      languageStore.saveIeltsWriting(review);
+      json(res, 200, { review });
+    } catch (error) {
+      json(res, 502, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  if (method === 'GET' && p === '/api/ielts/writing/reviews') {
+    const limit = Number(url.searchParams.get('limit')) || 20;
+    json(res, 200, { reviews: languageStore.listIeltsWritings(limit) });
     return;
   }
   if (method === 'GET' && p === '/api/ielts/wrong') {

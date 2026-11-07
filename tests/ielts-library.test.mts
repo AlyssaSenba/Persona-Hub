@@ -47,6 +47,8 @@ test('本地真题库：按剑 N/Test N/Section N 推断，缺册不伪造，路
     assert.equal(snapshot.books[0].tests[0].sections.length, 2);
     assert.equal(snapshot.books[0].tests[0].readingPages.length, 12);
     assert.deepEqual(snapshot.books[0].tests[0].writingPages, [30, 31]);
+    assert.match(snapshot.books[0].tests[0].writingPromptTask2, /owning a home/);
+    assert.equal(snapshot.books[0].tests[0].writingTitleTask2, '买房还是租房');
     assert.deepEqual(snapshot.books[0].tests[0].readingAnswerPages, [122]);
     assert.equal(snapshot.books[1].tests[0].sections[0].fileName, 'Test 1 Part 1.mp3');
     assert.equal(snapshot.books[2].tests[0].sections[0].fileName, 'C17-T1-P1.mp3');
