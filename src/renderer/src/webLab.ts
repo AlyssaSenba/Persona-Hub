@@ -66,6 +66,8 @@ import type {
   IeltsCheckResult,
   IeltsReadingCheckResult,
   IeltsReadingAttempt,
+  IeltsWritingDraft,
+  IeltsWritingReview,
   IeltsWrongQuestion,
   IeltsLibrarySnapshot,
   LearningConsolidateResult,
@@ -537,6 +539,25 @@ export function createWebLab(): LabApi {
       ),
     getIeltsReadingAttempts: () =>
       request<{ attempts: IeltsReadingAttempt[] }>('/api/ielts/reading/attempts'),
+    getIeltsWritingDrafts: () =>
+      request<{ drafts: IeltsWritingDraft[] }>('/api/ielts/writing/drafts'),
+    saveIeltsWritingDraft: (input: {
+      book: number;
+      test: number;
+      task: 1 | 2;
+      text: string;
+    }) =>
+      request<{ draft: IeltsWritingDraft | null }>('/api/ielts/writing/draft', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    gradeIeltsWriting: (input: { book: number; test: number; task: 2; text: string }) =>
+      request<{ review: IeltsWritingReview }>('/api/ielts/writing/review', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getIeltsWritingReviews: (limit = 20) =>
+      request<{ reviews: IeltsWritingReview[] }>(`/api/ielts/writing/reviews?limit=${limit}`),
     getIeltsAttempts: () =>
       request<{ attempts: IeltsAttempt[] }>('/api/ielts/attempts'),
     getIeltsWrong: () => request<{ wrongs: IeltsWrongQuestion[] }>('/api/ielts/wrong'),

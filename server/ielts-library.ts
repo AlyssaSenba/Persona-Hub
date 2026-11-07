@@ -9,6 +9,7 @@ import type {
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 import { hasIeltsAnswerKey } from './ielts-answers.ts';
 import { hasIeltsReadingAnswerKey } from './ielts-reading-answers.ts';
+import { ieltsWritingPrompt } from './ielts-writing-prompts.ts';
 
 /**
  * 本地剑桥雅思真题库：只索引用户机器上的 mp3/pdf，不复制、不上传。
@@ -42,13 +43,16 @@ const READING_PAGES: Record<number, Record<number, number[]>> = {
   20: { 1: [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], 2: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], 3: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], 4: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] },
 };
 
+/** 只渲染写作题页；Task 1/2 的具体页码按各书目录逐页核对过，不按“前一页”猜。 */
 const WRITING_PAGES: Record<number, Record<number, number[]>> = {
-  15: { 1: [30, 31], 2: [51, 52], 3: [72, 73], 4: [94, 95] },
-  16: { 1: [28, 29], 2: [50, 51], 3: [73, 74], 4: [94, 95] },
-  17: { 1: [28, 29], 2: [49, 50], 3: [70, 71], 4: [92, 93] },
-  18: { 1: [30, 31], 2: [52, 53], 3: [75, 76], 4: [98, 99] },
-  19: { 1: [30, 31], 2: [53, 54], 3: [75, 76], 4: [98, 99] },
-  20: { 1: [18, 19], 2: [], 3: [], 4: [] },
+  15: { 1: [30, 31], 2: [51, 52], 3: [73, 74], 4: [95, 96] },
+  16: { 1: [29, 30], 2: [52, 53], 3: [73, 74], 4: [95, 96] },
+  17: { 1: [28, 29], 2: [50, 51], 3: [72, 73], 4: [93, 94] },
+  18: { 1: [31, 32], 2: [54, 55], 3: [77, 78], 4: [98, 99] },
+  19: { 1: [32, 33], 2: [54, 55], 3: [77, 78], 4: [98, 99] },
+  // C20 Test1 的 PDF 只有 Task 1（且跨两页），没有 Task 2；Test2–4 的 Task 2
+  // 题面混在答案/范文页里，没有独立写作页，因此这里不塞页图，只给题面文字。
+  20: { 1: [], 2: [], 3: [], 4: [] },
 };
 
 const READING_ANSWER_PAGES: Record<number, Record<number, number[]>> = {
@@ -239,6 +243,7 @@ function scanRoot(root: string): ScanResult {
       const specific = testPdf.get(`${book}-${test}`);
       const general = bookPdf.get(book);
       const pdf = specific ?? general;
+      const writingPrompt = ieltsWritingPrompt(book, test, 2);
       bookTests.push({
         id: `c${book}-t${test}`,
         book,
@@ -250,6 +255,8 @@ function scanRoot(root: string): ScanResult {
         readingPages: READING_PAGES[book]?.[test] ?? [],
         writingPages: WRITING_PAGES[book]?.[test] ?? [],
         readingAnswerPages: READING_ANSWER_PAGES[book]?.[test] ?? [],
+        writingPromptTask2: writingPrompt?.prompt ?? '',
+        writingTitleTask2: writingPrompt?.title ?? '',
         hasAnswerKey: hasIeltsAnswerKey(book, test),
         hasReadingAnswerKey: hasIeltsReadingAnswerKey(book, test),
         sections: item.sections.sort((a, b) => a.section - b.section),

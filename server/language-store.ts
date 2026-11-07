@@ -15,6 +15,8 @@ import type {
   LanguageMaterial,
   IeltsAttempt,
   IeltsReadingAttempt,
+  IeltsWritingDraft,
+  IeltsWritingReview,
   LanguageOutput,
   LanguageQueueMode,
   LanguageRating,
@@ -1277,7 +1279,14 @@ export class LanguageStore {
   }
 
   private savePractice(
-    kind: 'reading' | 'writing' | 'listening' | 'ielts-listening' | 'ielts-reading',
+    kind:
+      | 'reading'
+      | 'writing'
+      | 'listening'
+      | 'ielts-listening'
+      | 'ielts-reading'
+      | 'ielts-writing'
+      | 'ielts-writing-draft',
     payload: { id: string; createdAt: string },
   ): void {
     this.memory.connection
@@ -1288,7 +1297,17 @@ export class LanguageStore {
       .run(payload.id, kind, JSON.stringify(payload), payload.createdAt);
   }
 
-  private getPractice<T>(kind: 'reading' | 'writing' | 'listening' | 'ielts-listening' | 'ielts-reading', id: string): T | null {
+  private getPractice<T>(
+    kind:
+      | 'reading'
+      | 'writing'
+      | 'listening'
+      | 'ielts-listening'
+      | 'ielts-reading'
+      | 'ielts-writing'
+      | 'ielts-writing-draft',
+    id: string,
+  ): T | null {
     const row = this.memory.connection
       .prepare('select payload from language_practice where id = ? and kind = ?')
       .get(String(id ?? ''), kind) as { payload?: string } | undefined;
@@ -1346,6 +1365,80 @@ export class LanguageStore {
         }
       })
       .filter((item): item is LanguageWritingFeedback => Boolean(item));
+  }
+
+  /** 真题 Task 2 草稿：按 book/test/task 覆盖保存；空文本等于删除。 */
+  saveIeltsDraft(draft: IeltsWritingDraft): IeltsWritingDraft | null {
+    const key = `ielts-draft-${draft.book}-${draft.test}-${draft.task}`;
+    if (!draft.text.trim()) {
+      this.memory.connection
+        .prepare("delete from language_practice where id = ? and kind = 'ielts-writing-draft'")
+        .run(key);
+      return null;
+    }
+    const updatedAt = new Date().toISOString();
+    const next: IeltsWritingDraft = {
+      key,
+      book: draft.book,
+      test: draft.test,
+      task: draft.task,
+      text: draft.text,
+      updatedAt,
+    };
+    this.savePractice('ielts-writing-draft', {
+      ...next,
+      id: key,
+      createdAt: updatedAt,
+    });
+    return next;
+  }
+
+  listIeltsDrafts(): IeltsWritingDraft[] {
+    const rows = this.memory.connection
+      .prepare(
+        `select payload from language_practice
+         where kind = 'ielts-writing-draft' order by created_at desc limit 48`,
+      )
+      .all() as unknown as Array<{ payload: string }>;
+    return rows
+      .map((row) => {
+        try {
+          return JSON.parse(row.payload) as IeltsWritingDraft;
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is IeltsWritingDraft => Boolean(item));
+  }
+
+  saveIeltsWriting(review: IeltsWritingReview): void {
+    this.savePractice('ielts-writing', review);
+    this.memory.connection
+      .prepare(
+        `delete from language_practice
+         where kind = 'ielts-writing' and id not in (
+           select id from language_practice where kind = 'ielts-writing' order by created_at desc limit 100
+         )`,
+      )
+      .run();
+  }
+
+  listIeltsWritings(limit = 20): IeltsWritingReview[] {
+    const rows = this.memory.connection
+      .prepare(
+        `select payload from language_practice
+         where kind = 'ielts-writing' order by created_at desc limit ?`,
+      )
+      .all(Math.max(1, Math.min(50, Math.round(limit)))) as unknown as Array<{ payload: string }>;
+    return rows
+      .map((row) => {
+        try {
+          return JSON.parse(row.payload) as IeltsWritingReview;
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is IeltsWritingReview => Boolean(item));
   }
 
   saveListeningAttempt(attempt: LanguageListeningAttempt): void {
