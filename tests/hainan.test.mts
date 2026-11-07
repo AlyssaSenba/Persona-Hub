@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { gradeHainanMos, newHainanMosAttempt } from '../server/hainan-mos.ts';
+import { HainanStore } from '../server/hainan-store.ts';
+
+const READING: Record<string, string> = {
+  1: 'B',
+  2: 'A',
+  3: 'D',
+  4: 'C',
+  5: 'A',
+  6: 'C',
+  7: 'B',
+  8: 'D',
+  9: 'C',
+  10: 'B',
+  11: 'TRUE',
+  12: 'NOT GIVEN',
+  13: 'TRUE',
+  14: 'FALSE',
+  15: 'FALSE',
+  16: 'A',
+  17: 'D',
+  18: 'C',
+  19: 'B',
+  20: 'D',
+  21: 'unnecessary consumption',
+  22: 'practical barriers',
+  23: 'climate risks',
+  24: 'energy use',
+  25: 'social expectations',
+};
+
+const LISTENING: Record<string, string> = {
+  1: 'A',
+  2: 'B',
+  3: 'C',
+  4: 'D',
+  5: 'A',
+  6: 'TRUE',
+  7: 'NOT GIVEN',
+  8: 'TRUE',
+  9: 'NOT GIVEN',
+  10: 'FALSE',
+  11: 'transport',
+  12: 'influencers',
+  13: 'travel',
+  14: 'environment',
+  15: 'technology',
+  16: 'operations',
+  17: 'available',
+  18: 'opportunity',
+  19: 'investment',
+  20: 'combination',
+};
+
+test('海南 MOS 模考：阅读 30 + 听力 30，TFNG/填空忽略大小写', () => {
+  const full = gradeHainanMos({ reading: READING, listening: LISTENING });
+  assert.equal(full.readingScore, 30);
+  assert.equal(full.listeningScore, 30);
+  assert.equal(full.total, 60);
+  assert.equal(full.totalPossible, 60);
+
+  const normalized = gradeHainanMos({
+    reading: {
+      ...READING,
+      11: 't',
+      12: 'ng',
+      14: 'F',
+      21: 'Unnecessary consumption.',
+    },
+    listening: { ...LISTENING, 7: 'not given', 14: 'Environment' },
+  });
+  assert.equal(normalized.readingScore, 30);
+  assert.equal(normalized.listeningScore, 30);
+
+  const blank = gradeHainanMos({});
+  assert.equal(blank.total, 0);
+  assert.equal(blank.readingItems.length, 25);
+  assert.equal(blank.listeningItems.length, 20);
+
+  const attempt = newHainanMosAttempt(full);
+  assert.equal(attempt.total, 60);
+  assert.ok(attempt.id);
+  assert.ok(attempt.createdAt);
+});
+
+test('海南课程进度：模考记录、写作草稿、评估日期/成绩可回读', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-hainan-'));
+  try {
+    const store = new HainanStore(dir);
+    const attempt = newHainanMosAttempt(
+      gradeHainanMos({ reading: { 1: 'B' }, listening: { 1: 'A' } }),
+    );
+    store.saveAttempt(attempt);
+    store.saveDraft('poster draft');
+    store.saveWriting('MOS writing draft');
+    store.saveAssessment('mos-exam', '2026-11-20', '72');
+
+    const state = store.snapshot();
+    assert.equal(state.attempts[0].id, attempt.id);
+    assert.equal(state.draft, 'poster draft');
+    assert.equal(state.writingText, 'MOS writing draft');
+    assert.deepEqual(state.assessments['mos-exam'], { date: '2026-11-20', score: '72' });
+
+    const reloaded = new HainanStore(dir).snapshot();
+    assert.equal(reloaded.attempts[0].total, 2);
+    assert.equal(reloaded.writingText, 'MOS writing draft');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

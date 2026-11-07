@@ -97,6 +97,11 @@ import type {
   WeatherPlace,
   WeatherReport,
 } from '@shared/types';
+import type {
+  HainanMosAttempt,
+  HainanMosResult,
+  HainanMosState,
+} from '@shared/hainan';
 
 const listeners = new Set<(event: ChatEvent) => void>();
 const proactiveListeners = new Set<(message: ProactiveMessage) => void>();
@@ -566,6 +571,33 @@ export function createWebLab(): LabApi {
       request<{ wrongs: IeltsWrongQuestion[] }>('/api/ielts/wrong', {
         method: 'POST',
         body: JSON.stringify({ wrongs }),
+      }),
+    getHainanState: () => request<HainanMosState>('/api/hainan/state'),
+    gradeHainanMos: (input: {
+      reading: Record<string, string>;
+      listening: Record<string, string>;
+    }) =>
+      request<{ result: HainanMosResult; attempt: HainanMosAttempt }>(
+        '/api/hainan/mos/grade',
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+      ),
+    saveHainanDraft: (text: string) =>
+      request<{ state: HainanMosState }>('/api/hainan/mos/draft', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      }),
+    saveHainanWriting: (text: string) =>
+      request<{ state: HainanMosState }>('/api/hainan/mos/writing', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      }),
+    saveHainanAssessment: (input: { id: string; date?: string; score?: string }) =>
+      request<{ state: HainanMosState }>('/api/hainan/assessment', {
+        method: 'POST',
+        body: JSON.stringify(input),
       }),
     checkLanguageListening: (input: { drillId: string; answers: Record<string, string> }) =>
       request<{ result: LanguageListeningCheckResult; attempt: LanguageListeningAttempt }>(

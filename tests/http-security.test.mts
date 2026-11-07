@@ -1404,6 +1404,37 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
   );
   assert.equal(wrongCleared.status, 200);
 
+  const hainanState = await raw('GET', '/api/hainan/state', {}, '');
+  assert.equal(hainanState.status, 200);
+  const hainanGraded = await raw(
+    'POST',
+    '/api/hainan/mos/grade',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ reading: { 1: 'B' }, listening: { 1: 'A' } }),
+  );
+  assert.equal(hainanGraded.status, 200);
+  const hainanBody = JSON.parse(hainanGraded.text) as {
+    result: { readingScore: number; listeningScore: number; total: number };
+    attempt: { total: number };
+  };
+  assert.equal(hainanBody.result.readingScore, 1);
+  assert.equal(hainanBody.result.listeningScore, 1);
+  assert.equal(hainanBody.result.total, 2);
+  assert.equal(hainanBody.attempt.total, 2);
+  const hainanDraft = await raw(
+    'POST',
+    '/api/hainan/mos/writing',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ text: 'MOS writing draft.' }),
+  );
+  assert.equal(hainanDraft.status, 200);
+  assert.equal(
+    (JSON.parse(hainanDraft.text) as { state: { writingText: string } }).state.writingText,
+    'MOS writing draft.',
+  );
+  const hainanPageMissing = await raw('GET', '/api/hainan/mos/page?n=3', {}, '');
+  assert.equal(hainanPageMissing.status, 404);
+
   const traversal = await raw('GET', '/api/ielts/audio/..%2F..%2FWindows%2Fwin.ini', {}, '');
   assert.equal(traversal.status, 404);
   const badRoot = await raw(
