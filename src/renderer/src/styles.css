@@ -2985,6 +2985,29 @@ button.small {
 
 .calendar-pane .fc-list {
   border: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* FullCalendar 的列表视图没有把列表表体限制在可视高度内，窗口缩放/高 DPI 下会被裁掉且无法滚。 */
+.calendar-pane .fc-list > .fc-scroller {
+  width: 100% !important;
+  height: 100% !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+
+.calendar-pane .fc-list > .fc-scroller::-webkit-scrollbar {
+  width: 10px;
+}
+
+.calendar-pane .fc-list > .fc-scroller::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
 }
 
 .calendar-pane .fc-list-table thead {
