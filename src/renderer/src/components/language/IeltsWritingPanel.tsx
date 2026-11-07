@@ -4,22 +4,12 @@ import type {
   IeltsTestInfo,
   IeltsWritingDraft,
   IeltsWritingReview,
-  LanguageWritingScores,
 } from '@shared/types';
+import { ieltsDraftKey } from '@shared/ielts';
 import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
 import { WritingPanel } from './IeltsPanels';
-
-const WRITING_DIMENSIONS: Array<{
-  key: keyof LanguageWritingScores;
-  label: string;
-  hint: string;
-}> = [
-  { key: 'task', label: '任务完成', hint: '是否回应题目所有问题、立场是否清楚' },
-  { key: 'coherence', label: '连贯衔接', hint: '段落与连接是否自然' },
-  { key: 'lexical', label: '词汇资源', hint: '用词是否准确、多样' },
-  { key: 'grammar', label: '语法', hint: '句式与准确性' },
-];
+import { WritingFeedbackView } from './WritingFeedbackView';
 
 function clock(total: number): string {
   const value = Math.max(0, Math.floor(total));
@@ -39,6 +29,12 @@ function timeLabel(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function saveTimeLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
 
 interface PendingDraft {
@@ -124,7 +120,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     [activeBook, activeTest],
   );
   const draftKey = currentTest
-    ? `ielts-draft-${currentTest.book}-${currentTest.test}-${task}`
+    ? ieltsDraftKey(currentTest.book, currentTest.test, task)
     : '';
   const text = draftKey ? (drafts[draftKey]?.text ?? '') : '';
   const words = countWords(text);
@@ -177,6 +173,17 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     }, 700);
   }
 
+  function syncSaveIndicator(targetBook: number, targetTest: number, targetTask: 1 | 2): void {
+    const saved = drafts[ieltsDraftKey(targetBook, targetTest, targetTask)];
+    if (saved?.text.trim()) {
+      setSaveState('saved');
+      setSavedAt(saveTimeLabel(saved.updatedAt));
+    } else {
+      setSaveState('idle');
+      setSavedAt('');
+    }
+  }
+
   function openTest(test: IeltsTestInfo): void {
     void flushDraft();
     const initialTask: 1 | 2 = test.writingPages.length
@@ -191,6 +198,8 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     setRunning(false);
     setPagesError(false);
     setReview(null);
+    setError('');
+    syncSaveIndicator(test.book, test.test, initialTask);
   }
 
   function closeTest(): void {
@@ -198,6 +207,9 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     setActiveTest(null);
     setRunning(false);
     setReview(null);
+    setError('');
+    setSaveState('idle');
+    setSavedAt('');
   }
 
   function changeTask(next: 1 | 2): void {
@@ -206,10 +218,13 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     setTask(next);
     setReview(null);
     setPagesError(false);
+    setError('');
+    if (currentTest) syncSaveIndicator(currentTest.book, currentTest.test, next);
   }
 
   function updateDraft(value: string): void {
     if (!currentTest) return;
+    setError('');
     const next: IeltsWritingDraft = {
       key: draftKey,
       book: currentTest.book,
@@ -247,6 +262,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     }
     setGrading(true);
     setError('');
+    setReview(null);
     await flushDraft();
     try {
       const response = await window.lab.gradeIeltsWriting({
@@ -268,16 +284,23 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
   }
 
   function openReview(item: IeltsWritingReview): void {
-    void flushDraft();
     const targetBook = library?.books.find((entry) => entry.book === item.book);
     const targetTest = targetBook?.tests.find((entry) => entry.test === item.test);
+    if (!targetTest) {
+      setReview(null);
+      setError('这条批改对应的 Test 已不在本地题库；重新扫描 PDF 后再试。');
+      return;
+    }
+    void flushDraft();
     setBook(item.book);
-    if (targetTest) setActiveTest(targetTest);
+    setActiveTest(targetTest);
     setTask(2);
     setReview(item);
     setRemaining(60 * 60);
     setRunning(false);
     setPagesError(false);
+    setError('');
+    syncSaveIndicator(item.book, item.test, 2);
   }
 
   return (
@@ -333,7 +356,18 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
 
           {!library ? (
             <p className="notes-empty">正在扫描本地真题…</p>
-          ) : !activeBook ? null : !currentTest ? (
+          ) : !library.books.length ? (
+            <div className="lang-skill-empty">
+              <p className="muted">
+                没扫描到剑 15–20 的 PDF。把真题 PDF 放到素材目录（默认
+                D:\BaiduNetdiskDownload）后，去听力页点“重新扫描”，或重启应用后再试。
+              </p>
+            </div>
+          ) : !activeBook ? (
+            <div className="lang-skill-empty">
+              <p className="muted">没有找到这一册的可用 Test；换一册或重新扫描。</p>
+            </div>
+          ) : !currentTest ? (
             <div className="ielts-test-list">
               {activeBook.tests.map((test) => {
                 const hasPage = test.writingPages.length > 0;
@@ -526,60 +560,13 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
                     </button>
                   </div>
 
-                  <div className="lang-writing-score">
-                    <div className="lang-overall">
-                      <small>总分</small>
-                      <b>{review.overall}</b>
-                      <span>/ 9</span>
-                    </div>
-                    <div className="lang-dimensions">
-                      {WRITING_DIMENSIONS.map((dimension) => (
-                        <div className="lang-dimension" key={dimension.key}>
-                          <div className="lang-dimension-top">
-                            <span>{dimension.label}</span>
-                            <b>{review.scores[dimension.key]}</b>
-                          </div>
-                          <div className="lang-dimension-bar">
-                            <i style={{ width: `${(review.scores[dimension.key] / 9) * 100}%` }} />
-                          </div>
-                          <small>{dimension.hint}</small>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {review.strengths.length ? (
-                    <div className="lang-feedback-block">
-                      <h4>做得好的</h4>
-                      <ul>
-                        {review.strengths.map((item, index) => (
-                          <li key={index}>{item}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-
-                  {review.fixes.length ? (
-                    <div className="lang-feedback-block">
-                      <h4>优先改这几处</h4>
-                      <ul className="lang-fixes">
-                        {review.fixes.map((fix, index) => (
-                          <li key={index}>
-                            <p className="lang-fix-original">{fix.original}</p>
-                            <p className="lang-fix-suggestion">{fix.suggestion}</p>
-                            {fix.reason ? <p className="muted lang-fix-reason">{fix.reason}</p> : null}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-
-                  {review.rewritten ? (
-                    <div className="lang-feedback-block">
-                      <h4>示范改写</h4>
-                      <p className="lang-rewrite">{review.rewritten}</p>
-                    </div>
-                  ) : null}
+                  <WritingFeedbackView
+                    scores={review.scores}
+                    overall={review.overall}
+                    strengths={review.strengths}
+                    fixes={review.fixes}
+                    rewritten={review.rewritten}
+                  />
 
                   <details className="lang-feedback-block">
                     <summary>提交时的原文</summary>

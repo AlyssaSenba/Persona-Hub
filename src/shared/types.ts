@@ -1491,7 +1491,9 @@ export interface LabApi {
     book: number;
     test: number;
     answers: Record<string, string>;
-  }): Promise<{ result: IeltsCheckResult; attempt: IeltsAttempt }>;
+    /** false = 只重做错题等局部练习，不写完整模考记录。 */
+    saveAttempt?: boolean;
+  }): Promise<{ result: IeltsCheckResult; attempt: IeltsAttempt | null }>;
   checkIeltsReading(input: {
     book: number;
     test: number;

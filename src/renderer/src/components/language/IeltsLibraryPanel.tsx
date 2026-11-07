@@ -474,6 +474,7 @@ export function IeltsLibraryPanel({
       setError('这套题的答案键还没录入，只能自评。');
       return;
     }
+    const retryOnly = retryNumbers.size > 0;
     setBusy(true);
     setError('');
     try {
@@ -485,9 +486,13 @@ export function IeltsLibraryPanel({
         book,
         test: currentTest.test,
         answers: payload,
+        // 只重做错题时，分数只代表这几题，不写进完整模考记录。
+        saveAttempt: !retryOnly,
       });
       setResult(response.result);
-      setAttempts((previous) => [response.attempt, ...previous].slice(0, 20));
+      if (response.attempt) {
+        setAttempts((previous) => [response.attempt as IeltsAttempt, ...previous].slice(0, 20));
+      }
       const nextWrongs = upsertWrongs(
         wrongList,
         book,
@@ -502,7 +507,7 @@ export function IeltsLibraryPanel({
       onNotice(
         `听力判分：${response.result.score}/40，Band ${response.result.band}。${
           wrongCount ? ` 错题 ${wrongCount} 道已进错题本。` : ''
-        }`,
+        }${retryOnly ? ' 只重做错题，未写入完整模考。' : ''}`,
       );
     } catch (reason) {
       setError(errorText(reason));

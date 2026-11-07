@@ -1279,6 +1279,19 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
   assert.equal(checkedBody.result.score, 2);
   assert.deepEqual(checkedBody.result.sectionScores, [1, 1, 0, 0]);
   assert.equal(checkedBody.attempt.autoGraded, true);
+  const retryOnly = await raw(
+    'POST',
+    '/api/ielts/check',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ book: 15, test: 1, answers: { 1: 'jamieson' }, saveAttempt: false }),
+  );
+  assert.equal(retryOnly.status, 200);
+  assert.equal((JSON.parse(retryOnly.text) as { attempt: unknown }).attempt, null);
+  const attemptsAfterRetry = await raw('GET', '/api/ielts/attempts', {}, '');
+  assert.equal(
+    (JSON.parse(attemptsAfterRetry.text) as { attempts: unknown[] }).attempts.length,
+    2,
+  );
 
   const caseSensitive = await raw(
     'POST',

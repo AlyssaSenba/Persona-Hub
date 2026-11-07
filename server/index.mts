@@ -2428,6 +2428,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       book?: unknown;
       test?: unknown;
       answers?: unknown;
+      saveAttempt?: unknown;
     };
     const book = Number(input.book);
     const test = Number(input.test);
@@ -2452,8 +2453,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         autoGraded: true,
         createdAt: new Date().toISOString(),
       };
-      languageStore.saveIeltsAttempt(attempt);
-      json(res, 200, { result, attempt });
+      // “只重做错题”是局部练习，不是完整模考；默认不写 attempt，避免把低分算进复盘。
+      const saveAttempt = input.saveAttempt !== false;
+      if (saveAttempt) languageStore.saveIeltsAttempt(attempt);
+      json(res, 200, { result, attempt: saveAttempt ? attempt : null });
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }

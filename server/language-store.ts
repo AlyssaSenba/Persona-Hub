@@ -37,6 +37,16 @@ import { LANGUAGE_DECKS, languageDeck } from './language-decks.ts';
 import { LANGUAGE_MATERIALS } from './language-materials.ts';
 import { pickOutputPrompt } from './language-output.ts';
 import { scheduleReview, type SrsState } from './language-srs.ts';
+import { ieltsDraftKey } from '../src/shared/ielts.ts';
+
+type PracticeKind =
+  | 'reading'
+  | 'writing'
+  | 'listening'
+  | 'ielts-listening'
+  | 'ielts-reading'
+  | 'ielts-writing'
+  | 'ielts-writing-draft';
 
 export interface LanguageReviewSummary {
   deck: LanguageDeckId;
@@ -1279,35 +1289,18 @@ export class LanguageStore {
   }
 
   private savePractice(
-    kind:
-      | 'reading'
-      | 'writing'
-      | 'listening'
-      | 'ielts-listening'
-      | 'ielts-reading'
-      | 'ielts-writing'
-      | 'ielts-writing-draft',
+    kind: PracticeKind,
     payload: { id: string; createdAt: string },
   ): void {
     this.memory.connection
       .prepare(
         `insert into language_practice(id, kind, payload, created_at) values (?, ?, ?, ?)
-         on conflict(id) do update set payload = excluded.payload`,
+         on conflict(id) do update set payload = excluded.payload, created_at = excluded.created_at`,
       )
       .run(payload.id, kind, JSON.stringify(payload), payload.createdAt);
   }
 
-  private getPractice<T>(
-    kind:
-      | 'reading'
-      | 'writing'
-      | 'listening'
-      | 'ielts-listening'
-      | 'ielts-reading'
-      | 'ielts-writing'
-      | 'ielts-writing-draft',
-    id: string,
-  ): T | null {
+  private getPractice<T>(kind: PracticeKind, id: string): T | null {
     const row = this.memory.connection
       .prepare('select payload from language_practice where id = ? and kind = ?')
       .get(String(id ?? ''), kind) as { payload?: string } | undefined;
@@ -1369,7 +1362,7 @@ export class LanguageStore {
 
   /** 真题 Task 2 草稿：按 book/test/task 覆盖保存；空文本等于删除。 */
   saveIeltsDraft(draft: IeltsWritingDraft): IeltsWritingDraft | null {
-    const key = `ielts-draft-${draft.book}-${draft.test}-${draft.task}`;
+    const key = ieltsDraftKey(draft.book, draft.test, draft.task);
     if (!draft.text.trim()) {
       this.memory.connection
         .prepare("delete from language_practice where id = ? and kind = 'ielts-writing-draft'")
