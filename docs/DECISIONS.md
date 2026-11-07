@@ -918,3 +918,10 @@
 - 决定：阅读交卷时写 `IeltsReadingAttempt` 到 `language_practice(kind='ielts-reading')`，字段 `id/book/test/score/total/passageScores[3]/band/createdAt`，只存分数/分篇/Band/时间，不存用户答案；保留最近 100 次。新增 `GET /api/ielts/reading/attempts` 返回最近 20 次；阅读面板显示“最近阅读”5 次，复盘页新增阅读区块：次数、平均/最好 Band、最弱 Passage、Passage 1/2/3 分篇平均条、最近 10 次明细。听力/阅读 Band 分表统计，不混用。
 - 理由：用户要求阅读结果不丢、能进复盘；阅读和听力同为 40 题但 Band 换算表不同，必须分开统计。没有保存用户答案是为了隐私和存储最小化，错题回看仍以答案页为准。
 - 后果：阅读 attempt 只存汇总，不能像听力错题本那样逐题重做；刷新后“最近阅读/复盘”还在，但当前答题页的结果状态不保留；`npm test` 仍 138 条，HTTP 增加 reading/check 写 attempt 与 reading/attempts 读取断言。
+
+## D119 写作 Task 2 真题批改：题面文字走服务端、草稿按剑/Test/Task 持久化
+
+- 状态：accepted（2026-11-07）
+- 决定：①C15–C19 共 20 套写作页按实际书页重新核对（15-3/15-4、16-1/16-2、17-2/17-3、18-1/18-2、19-1/19-2 的原映射错到阅读页或差一页），补渲染缺失 Task 2 页；C20 无独立写作页。②Task 2 题面是扫描图，新增 `server/ielts-writing-prompts.ts` 存 C15–C19 共 20 套 + 剑 20 Test2–4 的题面文字；剑 20 Test1 只有 Task1、没有 Task2，留空不伪造。③新增 `POST /api/ielts/writing/review`：至少 50 词，需要 Key/非演示模式，按 Task Response/Coherence/Lexical/Grammar 四维 1–9 分返回 strengths/fixes/rewritten，记录写 `language_practice(kind='ielts-writing')`（最近 100 篇），`GET /api/ielts/writing/reviews` 供写作页与复盘页读取。④草稿不再只放 React 内存：`POST /api/ielts/writing/draft` 按 `book/test/task` upsert 到 `language_practice(kind='ielts-writing-draft')`，空文本删除；前端停 700ms 自动保存、切题/关页面前 flush、刷新/重启回填。⑤Task 1 图表题仍不批改，避免假精确；写作页明确提示。
+- 理由：用户明确要求“Task 2 真题批改 + 草稿持久化”；题面不能靠模型看图，必须先把真实题面文字落到服务端；草稿是用户写作过程，刷新丢失不可接受。四维 JSON 与现有 AI 练习共用解析器，减少分叉；但任务说明单独写，强调 Task 2 要回答所有问题、250 词、不许假设学生看过范文。
+- 后果：题面文字是人工从扫描页转录/核对，仍可能有细微标点差异，模型提示已说明不因转写格式扣分；C20 Test2–4 题面混在答案/范文页，只给文字、不显示页图；C20 Test1 不能做 Task 2；Task 1 仍无 AI 批改；草稿最多 48 份、批改记录最多 100 篇；`data/ielts-pages` 当前 528 张约 107MB（补渲染写作页后）；`npm test` 138 → 142 条，新增 Task 2 题库/解析/草稿/记录测试与 HTTP 草稿/批改校验。D116 中“真题模式不调用模型、写作草稿只在内存”被本决定取代。
