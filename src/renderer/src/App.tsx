@@ -410,14 +410,18 @@ export default function App() {
 
   useEffect(() => {
     // 有待确认的行动时，优先把确认卡滚进视野，不要滚到对话最底部。
-    if (pendingActionCount > 0) return;
+    if (view !== 'chat' || pendingActionCount > 0) return;
     const chat = chatRef.current;
     if (!chat) return;
-    chat.scrollTo({ top: chat.scrollHeight, behavior: 'smooth' });
-  }, [messages, streaming, pendingActionCount]);
+    // 从别的房间切回对话时，DOM 刚挂载；下一帧再滚，确保拿到的 scrollHeight 是最新高度。
+    const frame = window.requestAnimationFrame(() => {
+      chat.scrollTo({ top: chat.scrollHeight, behavior: 'auto' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [messages, streaming, pendingActionCount, view]);
 
   useEffect(() => {
-    if (!pendingActionCount) return;
+    if (view !== 'chat' || !pendingActionCount) return;
     const chat = chatRef.current;
     const anchor = actionRef.current;
     if (!chat || !anchor) return;
@@ -425,7 +429,7 @@ export default function App() {
     const top =
       anchor.getBoundingClientRect().top - chat.getBoundingClientRect().top + chat.scrollTop - 8;
     chat.scrollTop = Math.max(0, top);
-  }, [pendingActionCount]);
+  }, [pendingActionCount, view]);
 
   useEffect(() => {
     if (!notice) return;
