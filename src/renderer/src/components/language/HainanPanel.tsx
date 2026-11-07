@@ -6,6 +6,7 @@ import type {
 import {
   HAINAN_ACW_NOTE,
   HAINAN_ACW_WEEKS,
+  HAINAN_CURRENT_WEEK,
   HAINAN_EAP_ASSESSMENTS,
   HAINAN_EAP_WEEKS,
   HAINAN_MOS,
@@ -42,7 +43,7 @@ export function HainanPanel({
   onNotice,
   course,
 }: LanguagePanelProps & { course: HainanCourseId }) {
-  const [week, setWeek] = useState(1);
+  const [week, setWeek] = useState(HAINAN_CURRENT_WEEK);
   const [section, setSection] = useState<HainanSection>('week');
   const [state, setState] = useState<HainanMosState | null>(null);
   const [mockSection, setMockSection] = useState<MockSection>('reading');
@@ -76,7 +77,7 @@ export function HainanPanel({
   }, [load]);
 
   useEffect(() => {
-    setWeek(1);
+    setWeek(HAINAN_CURRENT_WEEK);
     setSection('week');
     setResult(null);
     setError('');
@@ -223,7 +224,10 @@ export function HainanPanel({
 
           <div className="hainan-week-head">
             <div>
-              <h4>Week {activeWeek.week} · {activeWeek.title}</h4>
+              <h4>
+                Week {activeWeek.week}
+                {activeWeek.week === HAINAN_CURRENT_WEEK ? ' · 本周' : ''} · {activeWeek.title}
+              </h4>
               <p className="muted">
                 {course === 'eap'
                   ? 'RW = Reading & Writing · LS = Listening & Speaking'
