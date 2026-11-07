@@ -37,9 +37,11 @@ const CLOUD_COURSE: Record<HainanCourseId, string> = {
   acw: 'https://www.cloudcampus.com.cn/course/view.php?id=12751',
 };
 
-/** 海南预科：EAP / ACW 课程地图 + ALC1 MOS 模考。 */
-export function HainanPanel({ onNotice }: LanguagePanelProps) {
-  const [course, setCourse] = useState<HainanCourseId>('eap');
+/** 海南预科：EAP / ACW 课程地图 + ALC1 MOS 模考。course 由右侧“词表”选择器控制。 */
+export function HainanPanel({
+  onNotice,
+  course,
+}: LanguagePanelProps & { course: HainanCourseId }) {
   const [week, setWeek] = useState(1);
   const [section, setSection] = useState<HainanSection>('week');
   const [state, setState] = useState<HainanMosState | null>(null);
@@ -74,6 +76,13 @@ export function HainanPanel({ onNotice }: LanguagePanelProps) {
   }, [load]);
 
   useEffect(() => {
+    setWeek(1);
+    setSection('week');
+    setResult(null);
+    setError('');
+  }, [course]);
+
+  useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => {
       setRemaining((value) => {
@@ -86,14 +95,6 @@ export function HainanPanel({ onNotice }: LanguagePanelProps) {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [running]);
-
-  function changeCourse(next: HainanCourseId): void {
-    setCourse(next);
-    setWeek(1);
-    setSection('week');
-    setResult(null);
-    setError('');
-  }
 
   function changeMockSection(next: MockSection): void {
     setMockSection(next);
@@ -173,20 +174,7 @@ export function HainanPanel({ onNotice }: LanguagePanelProps) {
           </p>
         </div>
         <div className="lang-skill-actions">
-          <button
-            type="button"
-            className={`ghost small${course === 'eap' ? ' is-active' : ''}`}
-            onClick={() => changeCourse('eap')}
-          >
-            EAP
-          </button>
-          <button
-            type="button"
-            className={`ghost small${course === 'acw' ? ' is-active' : ''}`}
-            onClick={() => changeCourse('acw')}
-          >
-            ACW
-          </button>
+          <span className="lang-level">{course === 'eap' ? 'EAP101/ALC1' : 'ACW1'}</span>
         </div>
       </div>
 
