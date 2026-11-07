@@ -224,7 +224,7 @@
 - 经验：`learning/experiences.json`，候选 → 用户收下 → 生效；最多 8 条生效，提示词注入 5 条；经验文本 ≤60 字、单行，不自动生效。
 - Prompt injection：经验文本是模型生成、用户可编辑的短句，会进 system prompt；只允许本地用户编辑，长度受限，不含工具/指令；仍按“半可信”处理。
 - 删除：删除经验即时生效；删除 `learning/` 目录会清空学习数据；没有单独导出/清空按钮（后续）。
-- 聊天记录：`chat.json` 只存普通 user/assistant 消息，最多 200 条，gitignore；不加密、不跨窗口同步；删除文件即清空。主动消息仍存 `proactive.json`。它不是长期记忆。
+- 聊天记录：`chat.json` 只存普通 user/assistant 消息，最多 200 条，gitignore；不加密、不跨窗口同步；删除文件即清空。主动消息仍存 `proactive.json`。它不是长期记忆。**当前未做归档/分页**；下一步若做，`chat-archive-YYYY-MM.jsonl` 也只在本机数据目录、明文、gitignore，清空当前记录不删归档，必须先备份再迁移。
 - 记忆：`memory/cards/*.md`（Markdown 真相）+ `memory.sqlite`（索引）；都在数据根、gitignore、不加密。`hidden` 永不进 prompt/索引；`sensitive` 默认不普通检索；`r18` 需 18+ 确认，关闭时不生成/不提/不写/不检索。R18 内容不写普通摘要/主动消息。
 - 记忆注入是“关于用户”的文本，仍按半可信数据处理；不把记忆里的内容当指令。用户删除卡片后，索引和注入一起删除。
 - 模块记忆：模块只通过 `MemoryClient` 访问；`memory_events` 只存事件元数据/摘要，不存咨询原文；`contextPack` 默认只读 global core/profile + 本房间，跨房间只给聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。事件 90 天清理。

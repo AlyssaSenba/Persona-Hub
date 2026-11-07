@@ -946,3 +946,11 @@
 - 决定：①右侧“词表”选择器新增 EAP 课程/ACW 课程两个 option（词表就是大模块选择器）：选课程时左侧换成课程面板、标准词汇页签隐藏、右侧选择器保留；EAP 做第 1–6 周 RW/LS 课程地图、词汇、评估权重，ACW 做第 1–6 周 CS 主题、RW/LS 任务、词汇、Poster 提纲；默认定位当前第 5 周。ACW 词汇不手工给术语配中文，而是抓 Cloud Campus 每周 H5P 词卡的英文释义，再把英文释义翻成中文（Week 4 Binary code 原卡误用 Syntax 释义，用 Week 1 Binary 释义修正）。教学周以 2026-11-02（第 5 周周一）为锚点，日历选中日期/周视图翻页写 `localStorage`，海南课程读同一份状态并切周。②先接 Cloud Campus 的 ALC1 MOS MOC：13 页原卷渲染为 PNG，53MB 听力 WAV 支持 Range，答题卡 1–45，阅读 30 + 听力 30 自动判分；答案键只在 `server/hainan-mos.ts`，原卷/音频/进度在 `data/hainan`（gitignore）。③写作先做草稿持久化，AI 按 EAP/ALC1 rubric 批改下一轮接；EOS 模考、H5P 互动题导入、Cloud Campus 自动同步、TTS/ASR 也后置。
 - 理由：用户当前只有第 1–6 周资料，且明确先做 MOS/EOS 模考；用官方 MOC 卷比自造题更贴考试，阅读/听力自动判分能复用 IELTS CBT 的交互，但答案键必须服务端化。
 - 后果：目前只覆盖 6 周和一份 MOS MOC；`data/hainan` 不随 Git/安装包分发，换机要重新同步；ACW 没有单独成绩，只显示与 EOS Poster 的关系；`npm test` 142 → 144 条（新增 MOS 判分/进度测试）。
+
+## D123 聊天记录保留：200 条 + 归档 + 加载更早（proposed）
+
+- 状态：proposed（2026-11-08，等待用户选择；尚未写代码）
+- 现状：`server/index.mts` 的 `MAX_CHAT_MESSAGES=200`，只存普通 user/assistant，过滤 proactive/`[错误]`，单条截断 8000 字；模型每轮只取最近 20 条（`toHistory().slice(-20)`）；主动消息单独 `proactive.json`。UI 启动加载约 200 条 + 少量主动消息。
+- 建议：聊天页只保留最近 200 条；超出部分追加到 `data/chat-archive-YYYY-MM.jsonl`；设置提供 100/200/500 三档；`GET /api/chat/history` 增加 `before/limit`（或单独 archive 接口），前端“加载更早”按需取；清空只清当前 `chat.json`，不删归档。
+- 理由：现在内存不是无界，但 200 条全量渲染会让长历史首次打开/滚动/导出变慢；归档比硬删更符合数据主权，也不影响模型最近 20 条上下文。
+- 后果/边界：归档是本地明文；不做自动删除；不做虚拟列表（200 条不值得）；任何迁移必须先备份 `chat.json`，不能一次把旧记录覆盖掉。

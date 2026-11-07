@@ -529,6 +529,8 @@ interface NoteSnapshot {
 
 - `GET /api/chat/history` → `{ messages: ChatMessage[] }`；`POST /api/chat/history` 保存最近 200 条普通聊天。
 - 只存 `user` / `assistant`、非 `proactive`、非 `[错误]` 开头的消息；服务端按 `createdAt` 升序排序，超长内容截断 8000 字。
+- 模型上下文只取最近 20 条（`toHistory().slice(-20)`），所以 200 条不是全部发给模型；主动消息另存 `proactive.json`。
+- **当前上限**：`server/index.mts` 的 `MAX_CHAT_MESSAGES=200`。**未做**：`GET /api/chat/history?before=&limit=` 分页、`chat-archive-YYYY-MM.jsonl` 归档、“加载更早”；这些是下一步候选，不能在没有迁移/测试前直接删旧消息。
 - 文件：开发版仓库根 `chat.json`，发布版 `data/chat.json`，已在 `.gitignore`；不是长期记忆，只是“刷新后还在”。
 - 主动消息仍存 `proactive.json`；前端加载时把两者按 `createdAt` 合并排序，避免“网断了/网恢复了”倒序。
 - 前端在流式结束后 250ms 防抖保存；保存失败不影响当前聊天。
