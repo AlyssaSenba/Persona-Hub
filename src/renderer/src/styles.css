@@ -3015,7 +3015,13 @@ button.small {
 }
 
 .calendar-pane .fc-list-day-cushion {
-  background: rgba(var(--accent-rgb), .06);
+  background: var(--panel-2);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.calendar-pane .fc-list-day th {
+  background: var(--panel-2);
+  z-index: 3;
 }
 
 .calendar-pane .fc-list-event:hover td {
