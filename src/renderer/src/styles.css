@@ -154,6 +154,15 @@ select option:disabled {
     color-mix(in srgb, var(--bg) 72%, transparent);
 }
 
+/* 全屏按钮：只收起左侧房间栏，顶部栏保留“退出全屏”入口。 */
+.app.is-sidebar-hidden .sidebar {
+  display: none;
+}
+
+.app.is-sidebar-hidden .main {
+  flex-basis: 100%;
+}
+
 .brand {
   color: var(--accent-text);
   font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
