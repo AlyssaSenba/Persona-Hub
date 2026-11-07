@@ -1292,10 +1292,17 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
   assert.equal(readingChecked.status, 200);
   const readingBody = JSON.parse(readingChecked.text) as {
     result: { score: number; sectionScores: number[]; band: string };
+    attempt: { passageScores: number[] };
   };
   assert.equal(readingBody.result.score, 4);
   assert.deepEqual(readingBody.result.sectionScores, [2, 2, 0]);
   assert.equal(readingBody.result.band, '2.5');
+  assert.deepEqual(readingBody.attempt.passageScores, [2, 2, 0]);
+  const readingAttempts = await raw('GET', '/api/ielts/reading/attempts', {}, '');
+  assert.equal(
+    (JSON.parse(readingAttempts.text) as { attempts: unknown[] }).attempts.length,
+    1,
+  );
 
   const pageMissing = await raw('GET', '/api/ielts/page?book=15&test=1&page=12', {}, '');
   assert.equal(pageMissing.status, 404);

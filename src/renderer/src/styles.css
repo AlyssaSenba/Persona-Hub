@@ -6401,6 +6401,19 @@ button.small {
   border-top: 1px solid var(--line);
 }
 
+.ielts-review-reading {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.ielts-review-reading-empty p {
+  margin: 0;
+  font-size: 11px;
+}
+
 .ielts-review-wrong-head {
   display: flex;
   justify-content: space-between;

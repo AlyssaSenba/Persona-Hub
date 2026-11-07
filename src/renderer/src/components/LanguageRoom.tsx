@@ -673,6 +673,7 @@ export function LanguageRoom({ onNotice }: Props) {
           skillsEnabled ? (
             <IeltsReviewPanel
               onListening={() => setTab('ielts')}
+              onReading={() => setTab('reading')}
               onOpenWrong={(book, test, number) => {
                 setIeltsTarget({ book, test, number });
                 setTab('ielts');

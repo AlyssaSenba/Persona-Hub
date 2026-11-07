@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   IeltsLibrarySnapshot,
+  IeltsReadingAttempt,
   IeltsReadingCheckResult,
   IeltsTestInfo,
 } from '@shared/types';
@@ -36,6 +37,17 @@ function clock(total: number): string {
   return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
 }
 
+function attemptTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 const GROUPS: Array<{ label: string; from: number; to: number }> = [
   { label: 'Passage 1 · Q1–13', from: 1, to: 13 },
   { label: 'Passage 2 · Q14–26', from: 14, to: 26 },
@@ -52,6 +64,7 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
   const [running, setRunning] = useState(false);
   const [showAnswers, setShowAnswers] = useState(false);
   const [result, setResult] = useState<IeltsReadingCheckResult | null>(null);
+  const [attempts, setAttempts] = useState<IeltsReadingAttempt[]>([]);
   const [selfScore, setSelfScore] = useState('');
   const [pagesError, setPagesError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,8 +74,12 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
     setBusy(true);
     setError('');
     try {
-      const next = await window.lab.getIeltsLibrary(false);
+      const [next, attemptResult] = await Promise.all([
+        window.lab.getIeltsLibrary(false),
+        window.lab.getIeltsReadingAttempts(),
+      ]);
       setLibrary(next);
+      setAttempts(attemptResult.attempts);
       setBook((previous) => {
         if (previous && next.books.some((item) => item.book === previous)) return previous;
         return next.books[0]?.book ?? null;
@@ -160,6 +177,7 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
         answers: payload,
       });
       setResult(response.result);
+      setAttempts((previous) => [response.attempt, ...previous].slice(0, 20));
       setRunning(false);
       onNotice(`阅读判分：${response.result.score}/40，Band ${response.result.band}。`);
     } catch (reason) {
@@ -443,6 +461,30 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
           </div>
         </>
       )}
+
+      {attempts.length ? (
+        <div className="ielts-attempts">
+          <h4>最近阅读</h4>
+          <ul>
+            {attempts.slice(0, 5).map((attempt) => (
+              <li key={attempt.id}>
+                <span>
+                  剑 {attempt.book} · Test {attempt.test}
+                </span>
+                <b>
+                  {attempt.score}/{attempt.total}
+                </b>
+                <span className="muted">Band {attempt.band}</span>
+                <span className="muted">
+                  P1 {attempt.passageScores[0] ?? 0}/13 · P2 {attempt.passageScores[1] ?? 0}/13 · P3{' '}
+                  {attempt.passageScores[2] ?? 0}/14
+                </span>
+                <span className="muted">{attemptTime(attempt.createdAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {error ? <p className="notes-error">{error}</p> : null}
     </div>

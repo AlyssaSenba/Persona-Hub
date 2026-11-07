@@ -44,6 +44,7 @@ import {
   type IeltsAttempt,
   type IeltsCheckResult,
   type IeltsReadingCheckResult,
+  type IeltsReadingAttempt,
   type IeltsWrongQuestion,
   type LanguageOutput,
   type LanguageQueueMode,
@@ -2473,7 +2474,18 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         : {};
     try {
       const result: IeltsReadingCheckResult = gradeIeltsReading(book, test, answers);
-      json(res, 200, { result });
+      const attempt: IeltsReadingAttempt = {
+        id: randomUUID(),
+        book,
+        test,
+        score: result.score,
+        total: 40,
+        passageScores: result.sectionScores,
+        band: result.band,
+        createdAt: new Date().toISOString(),
+      };
+      languageStore.saveIeltsReadingAttempt(attempt);
+      json(res, 200, { result, attempt });
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
@@ -2523,6 +2535,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (method === 'GET' && p === '/api/ielts/attempts') {
     json(res, 200, { attempts: languageStore.listIeltsAttempts(20) });
+    return;
+  }
+  if (method === 'GET' && p === '/api/ielts/reading/attempts') {
+    json(res, 200, { attempts: languageStore.listIeltsReadingAttempts(20) });
     return;
   }
   if (method === 'GET' && p === '/api/ielts/wrong') {
