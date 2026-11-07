@@ -45,7 +45,7 @@
 - API 校验 `Host`（仅 127.0.0.1/localhost）；带 `Origin` 的请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`。这挡住浏览器网页跨站调用和 DNS rebinding 的常见路径，但不替代同机恶意进程防护。
 - `/api/events` 不再返回 `Access-Control-Allow-Origin: *`，只按允许的 Origin 回显；避免任意网页读取天气/提醒/日程标题。
 - 静态文件托管用 `path.relative` 拒绝越出 `out/renderer` 的路径；畸形 `%` 返回 400；请求体按字节上限 5 MB，用 `Buffer.concat` 统一解码 UTF-8。
-- 前端 CSP 写在 `src/renderer/index.html`：`default-src 'self'`，`connect-src` 仅同源和 `localhost`；模型调用在后端发出，浏览器不直连 DeepSeek。
+- 前端 CSP 写在 `src/renderer/index.html`：`default-src 'self'`，`connect-src` 仅同源、`ipc: http://ipc.localhost`（Tauri IPC）和 `localhost`；模型调用在后端发出，浏览器不直连 DeepSeek。`src/pet/pet.html` 和 `bubble.html` 也有各自 CSP；pet 额外允许 `http://127.0.0.1:*` 读取 sidecar 的 focus/events。
 - 前端不接触文件系统，不持有 Key（只知道 `hasApiKey`）。
 - 本地真题：`/api/ielts/audio/:id` / `/api/ielts/pdf/:id` 只能取扫描结果里的文件，且用 `path.relative` 再次确认在 `IELTS_ROOT` 下；支持 `Range` 但只读，不允许列目录/任意路径。`/api/ielts/page` 只接受 15–20/Test 1–4/页码整数，固定从 `DATA_DIR/ielts-pages/<book>-<test>/<page>.png` 取预渲染图，不接受任意路径；前端只显示需要的听力/阅读/写作页，阅读答案页只在“对答案”后显示，完整 PDF 通过 `open_external` 交系统浏览器。
 - 没有远程脚本；本地真题音频/页图只从同源 `/api/ielts/...` 读取，答案键 `server/ielts-answers.ts` / `server/ielts-reading-answers.ts` 只在服务端，交卷前不下发；`POST /api/ielts/check`、`/api/ielts/reading/check` 判分后才返回逐题 `expected`，记录只存分数/分节/时间，不存用户答案。阅读自动判分用结构化答案键，答案页仍可对照；**写作真题只有用户点“AI 批改 Task 2”时才把该篇作文 + 本地题面文字发给模型**；草稿平时只写本机 SQLite（`language_practice(kind='ielts-writing-draft')`），不发送、不上传；Task 1 不发送。
@@ -55,7 +55,7 @@
 - 渲染层隔离：禁用 Node 集成，开启上下文隔离与沙箱。
 - Tauri IPC：主窗口加载 `http://127.0.0.1:<随机端口>`，capability 只对 `http://127.0.0.1:*` / `http://localhost:*` 开 `remote.urls`；app 命令按白名单放行（`allow-persona-commands`：`show_main/api_base/open_external/resize_bubble/hide_bubble/bubble_state`；另有 `allow-set-bubble-theme`、`allow-show-bubble`），不开文件/命令/任意 shell 权限。`set_bubble_theme` 只接收四个颜色字符串，不执行代码；主题初始化脚本只接受 `dark/light` + 固定 accent 白名单。`open_external` 只接受 http/https 并在系统浏览器打开，用于本地真题 PDF/官方样题，不做任意协议或本地文件启动。
 - 拒绝外部导航；外链走系统浏览器，协议白名单。
-- CSP：只允许自身脚本；`connect-src` 仅允许自身和模型域名。
+- CSP：只允许自身脚本；`connect-src` 仅允许自身、Tauri IPC（`ipc: http://ipc.localhost`）和本机 sidecar，模型域名不直连。
 - 单实例锁；第二实例聚焦已有窗口。
 
 ## 3. 文件访问

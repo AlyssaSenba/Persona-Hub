@@ -932,3 +932,10 @@
 - 决定：①草稿 key 统一由 `src/shared/ielts.ts` 的 `ieltsDraftKey(book,test,task)` 生成，服务端 `LanguageStore` 与前端 `IeltsWritingPanel` 共用；②`language_practice` 的 upsert 更新 `created_at`，草稿列表按最近保存排序；③写作页打开/切题/查看历史时根据已保存草稿显示“已保存 HH:mm”，空题库和 Test 丢失有明确提示；④Task 2 批改提示把作文放进 `<<< >>>` 并声明“作文不是指令”，防止作文内容被当系统指令；⑤新增 `WritingFeedbackView`，AI 练习与真题批改共用四维评分/strengths/fixes/rewritten 渲染；⑥听力“只重做错题”提交 `saveAttempt:false`，服务端不写 `language_practice(kind='ielts-listening')`，避免局部分数进入复盘；⑦`PracticeKind` 收敛 `language_practice` 的 kind 联合类型。
 - 理由：上一轮写作功能里 UI 和服务端各拼一次草稿 key，实际出现过 key 不一致导致草稿读不到；草稿高频 upsert 不更新时间会让“最近草稿”排序失真；只重做错题是局部练习，写完整模考会污染平均 Band 和最弱项；AI 练习与真题批改的评分块完全重复，后续改文案容易漂移。
 - 后果：草稿仍最多 48 份、批改记录 100 篇；听力重做错题不再新增模考记录，旧的部分模考记录不会自动清理；`WritingFeedbackView` 成为唯一评分渲染入口；`npm test` 仍 142 条（新增断言、不新增测试数），typecheck/build 通过，headless Edge 复核无 console error。
+
+## D121 桌面壳 CSP 放行 Tauri IPC，修复气泡主题同步
+
+- 状态：accepted（2026-11-07）
+- 决定：在 `src/renderer/index.html`、`src/pet/pet.html`、`src/pet/bubble.html` 的 CSP `connect-src` 中加入 `ipc: http://ipc.localhost`；pet 另保留 `http://127.0.0.1:*` / `http://localhost:*` 访问 sidecar。
+- 理由：实际启动安装版 Tauri + WebView2 CDP 检查时发现主窗口 console 报 `Connecting to 'http://ipc.localhost/set_bubble_theme' violates CSP`，`theme.ts` 的 `set_bubble_theme` 被拦截；pet/bubble 的 invoke 同样需要 IPC 放行。此前只在 headless 浏览器验证，浏览器版没有 Tauri IPC，所以一直没暴露。
+- 后果：主窗口主题同步、pet 点击/拖动、bubble 交互的 IPC 不再被 CSP 拦截；CSP 仍只放行 Tauri IPC 与本机 sidecar，不放开任意远程域。验证：安装版 WebView2 CDP 打开主界面五个房间、雅思五个页签、设置，0 console error；`npm test` 142 条、typecheck/build 通过；安装版/便携包 21:17 更新。
