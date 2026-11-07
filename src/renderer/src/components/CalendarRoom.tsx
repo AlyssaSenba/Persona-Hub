@@ -20,6 +20,7 @@ import type {
 import { CalendarScopeDialog } from './CalendarScopeDialog';
 import { CalendarImportModal } from './CalendarImportModal';
 import { ScheduleRoom } from './ScheduleRoom';
+import { publishHainanWeekForDate } from '../hainanWeek';
 
 interface Props {
   onNotice: (text: string) => void;
@@ -335,6 +336,11 @@ export function CalendarRoom({ onNotice }: Props) {
     rangeRef.current = range;
     void load(range.start, range.end);
   }, [load]);
+
+  // 日历选中的日期就是海南课程的“当前教学周”来源；周视图翻页时再由 datesSet 补一次。
+  useEffect(() => {
+    publishHainanWeekForDate(selectedDate);
+  }, [selectedDate]);
 
   const fcEvents = useMemo(() => {
     const calendarEvents = (snapshot?.events ?? []).map((event) => {
@@ -923,6 +929,9 @@ export function CalendarRoom({ onNotice }: Props) {
             datesSet={(arg) => {
               rangeRef.current = { start: arg.start, end: arg.end };
               setViewTitle(arg.view.title);
+              if (arg.view.type === 'timeGridWeek') {
+                publishHainanWeekForDate(arg.view.currentStart);
+              }
               void load(arg.start, arg.end);
             }}
             dayCellClassNames={(arg) => {

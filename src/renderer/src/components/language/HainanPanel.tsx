@@ -6,7 +6,6 @@ import type {
 import {
   HAINAN_ACW_NOTE,
   HAINAN_ACW_WEEKS,
-  HAINAN_CURRENT_WEEK,
   HAINAN_EAP_ASSESSMENTS,
   HAINAN_EAP_WEEKS,
   HAINAN_MOS,
@@ -14,6 +13,11 @@ import {
 } from '@shared/hainan';
 import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
+import {
+  HAINAN_WEEK_EVENT,
+  publishHainanWeek,
+  readHainanWeek,
+} from '../../hainanWeek';
 
 type HainanSection = 'week' | 'mock' | 'assessment';
 type MockSection = 'reading' | 'listening' | 'writing';
@@ -43,7 +47,8 @@ export function HainanPanel({
   onNotice,
   course,
 }: LanguagePanelProps & { course: HainanCourseId }) {
-  const [week, setWeek] = useState(HAINAN_CURRENT_WEEK);
+  const [week, setWeek] = useState(() => readHainanWeek());
+  const [currentWeek, setCurrentWeek] = useState(() => readHainanWeek());
   const [section, setSection] = useState<HainanSection>('week');
   const [state, setState] = useState<HainanMosState | null>(null);
   const [mockSection, setMockSection] = useState<MockSection>('reading');
@@ -77,11 +82,25 @@ export function HainanPanel({
   }, [load]);
 
   useEffect(() => {
-    setWeek(HAINAN_CURRENT_WEEK);
+    const next = readHainanWeek();
+    setWeek(next);
+    setCurrentWeek(next);
     setSection('week');
     setResult(null);
     setError('');
   }, [course]);
+
+  useEffect(() => {
+    const onWeek = (event: Event): void => {
+      const detail = Number((event as CustomEvent<number>).detail);
+      if (!Number.isFinite(detail)) return;
+      const next = Math.max(1, Math.min(6, Math.round(detail)));
+      setWeek(next);
+      setCurrentWeek(next);
+    };
+    window.addEventListener(HAINAN_WEEK_EVENT, onWeek);
+    return () => window.removeEventListener(HAINAN_WEEK_EVENT, onWeek);
+  }, []);
 
   useEffect(() => {
     if (!running) return;
@@ -215,7 +234,11 @@ export function HainanPanel({
                 role="tab"
                 aria-selected={item.week === week}
                 className={`ghost small${item.week === week ? ' is-active' : ''}`}
-                onClick={() => setWeek(item.week)}
+                onClick={() => {
+                  setWeek(item.week);
+                  setCurrentWeek(item.week);
+                  publishHainanWeek(item.week);
+                }}
               >
                 第 {item.week} 周
               </button>
@@ -226,7 +249,7 @@ export function HainanPanel({
             <div>
               <h4>
                 Week {activeWeek.week}
-                {activeWeek.week === HAINAN_CURRENT_WEEK ? ' · 本周' : ''} · {activeWeek.title}
+                {activeWeek.week === currentWeek ? ' · 本周' : ''} · {activeWeek.title}
               </h4>
               <p className="muted">
                 {course === 'eap'

@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { gradeHainanMos, newHainanMosAttempt } from '../server/hainan-mos.ts';
 import { HainanStore } from '../server/hainan-store.ts';
-import { HAINAN_ACW_WEEKS } from '../src/shared/hainan.ts';
+import { HAINAN_ACW_WEEKS, hainanWeekForDate } from '../src/shared/hainan.ts';
 
 const READING: Record<string, string> = {
   1: 'B',
@@ -102,6 +102,11 @@ test('海南课程进度：模考记录、写作草稿、评估日期/成绩可�
       item.vocab.every((card) => card.definition && card.meaning),
     ),
   );
+  assert.equal(hainanWeekForDate('2026-11-02'), 5);
+  assert.equal(hainanWeekForDate('2026-11-08'), 5);
+  assert.equal(hainanWeekForDate('2026-11-09'), 6);
+  assert.equal(hainanWeekForDate('2026-11-15'), 6);
+  assert.equal(hainanWeekForDate('2026-11-16'), 7);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-hainan-'));
   try {
