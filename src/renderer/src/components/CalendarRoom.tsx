@@ -884,6 +884,9 @@ export function CalendarRoom({ onNotice }: Props) {
             initialDate={new Date()}
             locales={[zhCnLocale]}
             locale="zh-cn"
+            slotMinTime="06:00:00"
+            slotMaxTime="22:00:00"
+            scrollTime="06:00:00"
             firstDay={1}
             headerToolbar={false}
             height="100%"
