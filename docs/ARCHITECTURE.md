@@ -861,7 +861,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 - 当前运行方式：浏览器版 + Tauri 2 发布版；发布版内置 Node sidecar（`resources/app`），数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - 安装版：`scripts/install-windows.ps1` 把 exe + `app/` 复制到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面/开始菜单快捷方式；快捷方式直接启动 exe，不依赖终端。
 - 打包规则：`npm run build:app` 把 `persona.md`、`server/`、`src/shared/`、`out/renderer`、Node 运行时**复制**到 `src-tauri/resources/app`（git 忽略），不改仓库源文件；`persona.md` 首次运行再复制到 data 供直接编辑。
-- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。有生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-07 18:16 重打，约 40.03MB / 64 项，解压可运行，含写作 Task 2 批改/草稿持久化/复查修复）；`--no-bundle` 的 exe + `app/` 资源有验证。`scripts/install-windows.ps1` 会在仓库 `target` 与 `%LOCALAPPDATA%\PersonaHub\build` 两处产物里选时间最新的 exe，避免装到旧构建。
+- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。有生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-07 18:29 重打，约 40.03MB / 64 项，解压可运行，含写作 Task 2 批改/草稿持久化/复查修复）；`--no-bundle` 的 exe + `app/` 资源有验证。`scripts/install-windows.ps1` 会在仓库 `target` 与 `%LOCALAPPDATA%\PersonaHub\build` 两处产物里选时间最新的 exe，避免装到旧构建。
 - 桌宠：Tauri 透明置顶窗口（初版图标），点它打开主窗口，拖动换位置；关闭主窗口隐藏到托盘，托盘菜单显示/退出。
 - 开机自启：发布版首次运行默认开启，托盘可勾选/取消；登录只启动桌宠/托盘。
 - 单实例：`tauri-plugin-single-instance`；第二次启动只唤起主窗口，避免两个 sidecar/端口。
