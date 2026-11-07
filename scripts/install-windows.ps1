@@ -17,7 +17,17 @@ $releaseCandidates = @(
     (Join-Path $root 'src-tauri\target\release\persona-hub.exe'),
     (Join-Path $localRoot 'build\release\persona-hub.exe')
 )
-$releaseExe = $releaseCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+# 两处都可能留有旧构建；安装最新的那个，避免把刚构建的 exe 换成旧文件。
+$releaseExe = $null
+$newestWrite = [datetime]::MinValue
+foreach ($candidate in $releaseCandidates) {
+    if (-not (Test-Path $candidate)) { continue }
+    $item = Get-Item $candidate
+    if ($item.LastWriteTimeUtc -gt $newestWrite) {
+        $newestWrite = $item.LastWriteTimeUtc
+        $releaseExe = $candidate
+    }
+}
 if (-not $releaseExe) {
     throw "Release exe not found. Tried: $($releaseCandidates -join '; '). Run: npm run tauri build -- --no-bundle"
 }
