@@ -10,6 +10,20 @@ export type HainanCourseId = 'eap' | 'acw';
 /** 当前教学周；用户 2026-11-08 确认是第 5 周。 */
 export const HAINAN_CURRENT_WEEK = 5;
 
+/** 第 5 周的周一；用这一天做锚点，避免学期开始日不确定时算错。 */
+export const HAINAN_WEEK5_START = '2026-11-02';
+
+/** 把日历上的某一天换算成教学周；第 5 周锚点前后都按 7 天滚动。 */
+export function hainanWeekForDate(value: Date | string): number {
+  const date = value instanceof Date ? value : new Date(`${value}T12:00:00`);
+  if (!Number.isFinite(date.getTime())) return HAINAN_CURRENT_WEEK;
+  const anchor = new Date(`${HAINAN_WEEK5_START}T12:00:00`);
+  const day = (item: Date): number =>
+    Date.UTC(item.getFullYear(), item.getMonth(), item.getDate());
+  const diffDays = Math.floor((day(date) - day(anchor)) / 86_400_000);
+  return Math.max(1, Math.min(15, HAINAN_CURRENT_WEEK + Math.floor(diffDays / 7)));
+}
+
 export interface HainanVocab {
   term: string;
   /** 网站 H5P 词卡上的英文释义；ACW 用，避免把术语直接机翻成中文。 */
