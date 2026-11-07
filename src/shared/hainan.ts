@@ -7,6 +7,9 @@
 
 export type HainanCourseId = 'eap' | 'acw';
 
+/** 当前教学周；用户 2026-11-08 确认是第 5 周。 */
+export const HAINAN_CURRENT_WEEK = 5;
+
 export interface HainanVocab {
   term: string;
   meaning: string;
