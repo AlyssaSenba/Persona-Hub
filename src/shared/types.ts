@@ -1,3 +1,5 @@
+import type { HainanMosAttempt, HainanMosResult, HainanMosState } from './hainan';
+
 export type AddressPreference = 'you' | 'name' | 'nickname' | 'formal';
 
 export type Relationship = 'couple' | 'friend' | 'family' | 'mentor' | 'custom';
@@ -1517,6 +1519,18 @@ export interface LabApi {
   getIeltsWritingReviews(limit?: number): Promise<{ reviews: IeltsWritingReview[] }>;
   getIeltsWrong(): Promise<{ wrongs: IeltsWrongQuestion[] }>;
   saveIeltsWrong(wrongs: IeltsWrongQuestion[]): Promise<{ wrongs: IeltsWrongQuestion[] }>;
+  getHainanState(): Promise<HainanMosState>;
+  gradeHainanMos(input: {
+    reading: Record<string, string>;
+    listening: Record<string, string>;
+  }): Promise<{ result: HainanMosResult; attempt: HainanMosAttempt }>;
+  saveHainanDraft(text: string): Promise<{ state: HainanMosState }>;
+  saveHainanWriting(text: string): Promise<{ state: HainanMosState }>;
+  saveHainanAssessment(input: {
+    id: string;
+    date?: string;
+    score?: string;
+  }): Promise<{ state: HainanMosState }>;
   getLanguageOutputPrompt(
     language?: LanguageId,
     variant?: number,

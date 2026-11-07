@@ -6708,3 +6708,308 @@ button.small {
     flex-direction: column;
   }
 }
+
+/* ---- 海南学习：EAP / ACW + MOS mock ---- */
+.hainan-tabs,
+.hainan-week-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hainan-week-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.hainan-week-head h4 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.hainan-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hainan-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 42%, transparent);
+}
+
+.hainan-card h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hainan-card ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.hainan-vocab {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hainan-vocab-item {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+
+.hainan-vocab-item b {
+  font-size: 12.5px;
+}
+
+.hainan-vocab-item span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.hainan-mock {
+  display: grid;
+  gap: 10px;
+}
+
+.hainan-mock-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hainan-mock-head h4 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.hainan-mock-timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hainan-mock-timer b {
+  font-size: 22px;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.hainan-mock-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(330px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.hainan-mock-paper {
+  display: grid;
+  gap: 8px;
+  max-height: 68vh;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.hainan-paper-page {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.hainan-audio {
+  width: 100%;
+}
+
+.hainan-mock-side {
+  display: grid;
+  gap: 10px;
+  max-height: 68vh;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.hainan-answer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hainan-answer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.hainan-answer-row span {
+  width: 24px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.hainan-answer-row input {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.hainan-writing {
+  display: grid;
+  gap: 8px;
+}
+
+.hainan-writing-prompt {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.hainan-writing-input {
+  min-height: 34vh;
+}
+
+.hainan-result {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.hainan-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.hainan-result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin-top: 8px;
+  font-size: 11.5px;
+}
+
+.hainan-result-grid .ok {
+  color: var(--accent-text);
+}
+
+.hainan-result-grid .bad {
+  color: var(--danger, #c05b5b);
+}
+
+.hainan-assessment {
+  display: grid;
+  gap: 10px;
+}
+
+.hainan-assessment-list {
+  display: grid;
+  gap: 8px;
+}
+
+.hainan-assessment-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.hainan-assessment-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.hainan-assessment-row b {
+  font-size: 13px;
+}
+
+.hainan-assessment-row span {
+  margin-left: 8px;
+  color: var(--accent-text);
+  font-size: 12px;
+}
+
+.hainan-assessment-row p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+}
+
+.hainan-assessment-fields {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.hainan-assessment-fields input {
+  width: 110px;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.hainan-assessment-fields input[type='date'] {
+  width: 130px;
+}
+
+@media (max-width: 1100px) {
+  .hainan-mock-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hainan-mock-paper,
+  .hainan-mock-side {
+    max-height: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .hainan-two,
+  .hainan-vocab,
+  .hainan-result-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hainan-week-head,
+  .hainan-mock-head,
+  .hainan-assessment-row {
+    flex-direction: column;
+  }
+}

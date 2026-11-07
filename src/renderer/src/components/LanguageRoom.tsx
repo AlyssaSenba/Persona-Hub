@@ -21,6 +21,7 @@ import { IeltsReadingPanel } from './language/IeltsReadingPanel';
 import { IeltsWritingPanel } from './language/IeltsWritingPanel';
 import { ListeningPanel } from './language/ListeningPanel';
 import { IeltsLibraryPanel } from './language/IeltsLibraryPanel';
+import { HainanPanel } from './language/HainanPanel';
 import { errorText, speak } from './language/shared';
 
 interface Props {
@@ -97,7 +98,15 @@ function cardFront(
 /** 外语房间：今日编排 + 词汇（英语/日语）+ 输入/输出 + 雅思专项。 */
 export function LanguageRoom({ onNotice }: Props) {
   const [tab, setTab] = useState<
-    'vocab' | 'input' | 'output' | 'review' | 'listening' | 'ielts' | 'reading' | 'writing'
+    | 'vocab'
+    | 'input'
+    | 'output'
+    | 'review'
+    | 'listening'
+    | 'ielts'
+    | 'reading'
+    | 'writing'
+    | 'hainan'
   >('vocab');
   const [ieltsTarget, setIeltsTarget] = useState<{
     book: number;
@@ -149,11 +158,13 @@ export function LanguageRoom({ onNotice }: Props) {
       if (dailyListeningEnabled) items.push(['listening', '听力']);
       items.push(['review', '复盘']);
     }
+    if (!isJapanese) items.push(['hainan', '海南学习']);
     return items;
-  }, [dailyListeningEnabled, skillsEnabled]);
+  }, [dailyListeningEnabled, isJapanese, skillsEnabled]);
   const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
   const cbtMode =
-    skillsEnabled && (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing');
+    activeTab === 'hainan' ||
+    (skillsEnabled && (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing'));
 
   useEffect(() => {
     if (activeTab !== tab) setTab('vocab');
@@ -702,6 +713,8 @@ export function LanguageRoom({ onNotice }: Props) {
           />
         ) : activeTab === 'writing' ? (
           <IeltsWritingPanel onNotice={onNotice} />
+        ) : activeTab === 'hainan' ? (
+          <HainanPanel onNotice={onNotice} />
         ) : (
           <>
             {configured && today ? (

@@ -98,6 +98,8 @@ import { xlsxToTsv } from './xlsx.ts';
 import { checkListeningDrill, listListeningDrills } from './language-listening.ts';
 import { IeltsLibrary } from './ielts-library.ts';
 import { IeltsWrongStore } from './ielts-wrong.ts';
+import { HainanStore } from './hainan-store.ts';
+import { gradeHainanMos, newHainanMosAttempt } from './hainan-mos.ts';
 import { gradeIeltsAnswers } from './ielts-answers.ts';
 import { gradeIeltsReading } from './ielts-reading-answers.ts';
 import {
@@ -219,6 +221,7 @@ const languageStore = new LanguageStore(memoryStore, CONFIG_DIR, (summary) => {
 const actionStore = new ActionStore(memoryStore);
 const ieltsLibrary = new IeltsLibrary(CONFIG_DIR);
 const ieltsWrong = new IeltsWrongStore(path.join(DATA_DIR, 'ielts-wrong.json'));
+const hainanStore = new HainanStore(DATA_DIR);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
@@ -2654,6 +2657,78 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     }
     const wrongs = ieltsWrong.save(input.wrongs as IeltsWrongQuestion[]);
     json(res, 200, { wrongs });
+    return;
+  }
+  if (method === 'GET' && p === '/api/hainan/state') {
+    json(res, 200, hainanStore.snapshot());
+    return;
+  }
+  if (method === 'GET' && p === '/api/hainan/mos/page') {
+    const number = Number(url.searchParams.get('n'));
+    if (!Number.isInteger(number) || number < 1 || number > 13) {
+      json(res, 400, { error: '页码不对。' });
+      return;
+    }
+    const file = path.join(DATA_DIR, 'hainan', 'mos', 'pages', `${number}.png`);
+    if (!fs.existsSync(file)) {
+      json(res, 404, { error: '这页模考题图还没导入；请先同步海南课程资料。' });
+      return;
+    }
+    serveLocalFile(req, res, file);
+    return;
+  }
+  if (method === 'GET' && p === '/api/hainan/mos/audio') {
+    const file = path.join(DATA_DIR, 'hainan', 'mos', 'listening.wav');
+    if (!fs.existsSync(file)) {
+      json(res, 404, { error: 'MOS 听力音频还没导入。' });
+      return;
+    }
+    serveLocalFile(req, res, file);
+    return;
+  }
+  if (method === 'POST' && p === '/api/hainan/mos/grade') {
+    const input = (await readBody(req)) as {
+      reading?: unknown;
+      listening?: unknown;
+    };
+    const reading =
+      input.reading && typeof input.reading === 'object' && !Array.isArray(input.reading)
+        ? (input.reading as Record<string, unknown>)
+        : {};
+    const listening =
+      input.listening && typeof input.listening === 'object' && !Array.isArray(input.listening)
+        ? (input.listening as Record<string, unknown>)
+        : {};
+    const result = gradeHainanMos({ reading, listening });
+    const attempt = newHainanMosAttempt(result);
+    hainanStore.saveAttempt(attempt);
+    json(res, 200, { result, attempt });
+    return;
+  }
+  if (method === 'POST' && p === '/api/hainan/mos/draft') {
+    const input = (await readBody(req)) as { text?: unknown };
+    hainanStore.saveDraft(String(input.text ?? ''));
+    json(res, 200, { state: hainanStore.snapshot() });
+    return;
+  }
+  if (method === 'POST' && p === '/api/hainan/mos/writing') {
+    const input = (await readBody(req)) as { text?: unknown };
+    hainanStore.saveWriting(String(input.text ?? ''));
+    json(res, 200, { state: hainanStore.snapshot() });
+    return;
+  }
+  if (method === 'POST' && p === '/api/hainan/assessment') {
+    const input = (await readBody(req)) as {
+      id?: unknown;
+      date?: unknown;
+      score?: unknown;
+    };
+    hainanStore.saveAssessment(
+      String(input.id ?? ''),
+      String(input.date ?? ''),
+      String(input.score ?? ''),
+    );
+    json(res, 200, { state: hainanStore.snapshot() });
     return;
   }
   if (method === 'GET' && p === '/api/language/output/prompt') {
