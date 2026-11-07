@@ -119,6 +119,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('persona');
   const [view, setView] = useState<View>('chat');
+  const [sidebarHidden, setSidebarHidden] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [onboardingMode, setOnboardingMode] = useState<'hidden' | 'required' | 'preview'>('hidden');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -174,6 +175,15 @@ export default function App() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (!sidebarHidden) return;
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') setSidebarHidden(false);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarHidden]);
 
   useEffect(() => {
     if (ready) focusComposer();
@@ -976,7 +986,7 @@ export default function App() {
   const modeLabel = settings?.demoMode || !settings?.hasApiKey ? '演示模式' : '真实模型';
 
   return (
-    <div className="app">
+    <div className={`app${sidebarHidden ? ' is-sidebar-hidden' : ''}`}>
       <aside className="sidebar">
         <div>
           <div className="brand">Persona Hub</div>
@@ -1110,6 +1120,15 @@ export default function App() {
           </div>
           <div className="topbar-right">
             <span className={`status ${modeLabel === '演示模式' ? 'demo' : 'live'}`}>{modeLabel}</span>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setSidebarHidden((value) => !value)}
+              aria-pressed={sidebarHidden}
+              title={sidebarHidden ? '显示左侧菜单' : '隐藏左侧菜单，专注当前内容（Esc 退出）'}
+            >
+              {sidebarHidden ? '退出全屏' : '全屏'}
+            </button>
             <button type="button" className="ghost" onClick={openDebug}>
               调试
             </button>
