@@ -359,7 +359,8 @@ select option:disabled {
   min-height: 0;
   padding: 26px 34px 30px;
   overflow-y: auto;
-  scroll-behavior: smooth;
+  /* 打开对话/切回房间要立即到最新消息；长历史 smooth 会滚很久，甚至停在中间。 */
+  scroll-behavior: auto;
 }
 
 .empty {
