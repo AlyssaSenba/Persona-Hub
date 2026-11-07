@@ -423,6 +423,14 @@ out/                       构建产物（git 忽略）
 - 验证：`tests/language-srs.test.mts` 4 条 + `tests/language-store.test.mts` 16 条（含雅思 1,625 词/音标/主题、切表隔离、旧库 `deck/group_no` 迁移、加练/复习往期、按组分发与续组、导入预览与自定义词表、分词表重命名/删除、语言记忆汇总、聊天纠错规则）+ `tests/language-practice.test.mts` 13 条（日语字段/显示、词表重命名删除、分类/词长均衡、阅读解析判分、写作反馈解析、`.xlsx` 读取、今日/输入库/输出本、卡点重练、输出反馈解析、错误本/周复盘、周复盘写记忆、听力日志/读听统计、雅思听力题面不泄答案 + 判分/练习记录）+ `tests/ielts-library.test.mts` 3 条（剑 N/Test/Section 推断、缺册、路径回读/拒绝；15–20 共 24 套答案键完整、填空题大小写敏感、选择题不敏感、29&30 多选换序/重复字母）+ `tests/ielts-writing.test.mts` 4 条（Task 2 题库覆盖 C15–C19 + 剑 20 Test2–4、C20 Test1 不伪造；批改提示含题面/作文、四维解析；草稿覆盖保存与清空删除；批改记录倒序读取）+ HTTP 集成 1 条（含 groups、按组复习、decks/preview/text import、`.xlsx` 预览、非雅思词表拒绝阅读/写作、英语词表可用听力仿真、阅读内置短文判分、词表改名删除、今日/素材标记（understood 与 listened-only）/输出记录、listening/check 判分与最近练习、IELTS library/Range/attempts/check/reading-check/页图 400/404/路径拒绝、写作草稿保存/清空、Task 2 批改校验）；`npm test` **142 条全过**、typecheck/build 通过；headless Edge + CDP 实测“英语 → 保存并开始 → 显示答案 → 正确”后队列从 1/8 前进到 2/8、新词 20→19、连续 1 天、正确率 100%；另在 520×700 / 1280×900 复核侧栏；再实测“每日上限用完后 → 再来一组新词 → 复习往期”三个队列模式；再实测“学 2/4 → 复习往期列表第一组 4 词·已学 2/4 → 整组复习完成”；实测“新建『我的 IELTS』→ 粘贴 4 行 → 预览（2 可导入/1 重复/1 无效）→ 确认导入 2 条 → 切词表后新词 2、词库 2”；2026-11-06 实测“切日语 N5 → 汉字/假名切换 → 显示答案 → 朗读按钮”“阅读生成内置短文 → 3/3”“写作页换题/词数”“导入 4 行预览 → 取消勾选 1 行 → 只导入 1 条”“上传 .xlsx 预览 3 行”“新建自定义词表 → 重命名 → 删除”“今日三件事 → 输入标记全懂 → 输出提交（演示模式只记录）→ 切日语后今日素材变日语”；同日 CDP 实测“雅思页签为 词汇/听力/阅读/写作/复盘，日常为 词汇/输入/输出/听力/复盘，日语为 词汇/输入/输出/复盘”“雅思听力 → 剑 15 Test1 → 6 页题面图 + 40 格答题卡 + 本节 07:39/全卷 30:53”“填 40 题交卷 → 40/40、Band 9.0、S1–S4 10/10、最近模考写入”“阅读两栏生成内置短文 + 写作左题右编辑框”；再实测“本地真题扫描 15–20（21/22 缺）”；2026-11-07 实测“剑 15 Test1 Writing 页 + 草稿 API 回填 + 草稿自动保存 + Task 2 批改总分/四维/修改点 + 复盘写作区块”“剑 20 Test2–4 显示 Task 2 题面文字、剑 20 Test1 不显示写作页”。
 - 边界：一词一卡；雅思是 MIT 主题词表、不是官方 IELTS 词表，音标是美式且 40 个词没匹配到；日语只是 60 词 N5 小样，不是完整 JLPT 词表；阅读/写作/本地真题只对雅思词表开放，听力仿真对英语词表开放；听力仿真 v1 是系统 TTS + 手写仿真题，**不是剑桥真题/官方评分**，不打包版权音频，真人音频走官方外链；本地真题只索引用户本机文件、不复制/上传，21/22 缺失不伪造；题面页图预渲染到 `data/ielts-pages`，缺失时回退完整 PDF；答案键 15–20 共 24 套已录入（C20 取自 PDF 第 5/7 页答案区），自动判分覆盖听力和阅读，写作 Task 2 走模型四维批改、Task 1 不批改；写作草稿按 book/test/task 存 SQLite，最多 48 份，批改记录留最近 100 篇；剑 20 Test1 的 PDF 只有 Task 1，Task 2 题面缺失不伪造；口语/ASR/发音评分没做；输入库 40 英 + 40 日短对话、输出本 30 英 + 30 日题目，都是手写小样，不是完整课程；`.xlsx` 只读第一个工作表、不处理公式/日期格式/多表选择、上限 2000 行；自定义词表删除会删词卡（复习历史保留），内置词表不能改名/删除；记忆只写每日汇总候选卡，不写具体单词/释义；删除词卡保留 `language_reviews`（全局统计不清零）。下一版再补写作 Task 1 语言/结构批改、口语、更多词表包；精听/AB 循环与听力错题本已完成（见 STATUS 第 4 节）。
 
+## A27 海南学习：EAP / ACW 1–6 周 + ALC1 MOS 模考（2026-11-08）
+
+- 入口：英语房间新增“海南学习”页签（日语不显示），内切 **EAP / ACW**；不占 IELTS 的五个页签。
+- EAP：第 1–6 周课程地图（RW 读写 / LS 听说 / 任务 / 词汇），评估权重 Participation 15 / MOS Speaking 10 / MOS Exam 25 / EOS Speaking 20 / EOS Exam 30；日期/成绩手动录入。
+- ACW：第 1–6 周 CS 主题（计算机基础/硬件/OS/编程语言/数据结构/数据库），每周 RW/LS 任务、词汇、讨论；第 6 周附 Poster 提纲，不生成海报图。
+- MOS 模考：`server/hainan-mos.ts` 保存 MOC 答案键（阅读 25 题 30 分、听力 20 题 30 分），`POST /api/hainan/mos/grade` 交卷后判分；原卷 13 页渲染到 `data/hainan/mos/pages/`，听力 `listening.wav` 支持 Range；前端 `/api/hainan/mos/page` 显示题面页 + 1–45 答题卡 + 阅读/听力/写作分节计时，写作草稿存 `data/hainan/progress.json`。课程地图在 `src/shared/hainan.ts`，答案键只在服务端，原卷/音频/进度在 `data/hainan`（gitignore，不进安装包）。
+- 边界：目前只接第 1–6 周和一份 MOS MOC；EOS 模考、Cloud Campus 自动同步、H5P 互动题导入、TTS/口语 ASR/评分未接；ACW Poster 只做提纲，不生成海报图。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
@@ -861,7 +869,7 @@ DeepSeek 官方要求：请求带 `tools` 时，`reasoning_content` 必须完整
 - 当前运行方式：浏览器版 + Tauri 2 发布版；发布版内置 Node sidecar（`resources/app`），数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - 安装版：`scripts/install-windows.ps1` 把 exe + `app/` 复制到 `%LOCALAPPDATA%\PersonaHub\app`，创建桌面/开始菜单快捷方式；快捷方式直接启动 exe，不依赖终端。
 - 打包规则：`npm run build:app` 把 `persona.md`、`server/`、`src/shared/`、`out/renderer`、Node 运行时**复制**到 `src-tauri/resources/app`（git 忽略），不改仓库源文件；`persona.md` 首次运行再复制到 data 供直接编辑。
-- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。有生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-07 23:37 重打，约 40.03MB / 64 项，解压可运行，含写作 Task 2 批改/草稿持久化/复查修复）；`--no-bundle` 的 exe + `app/` 资源有验证。`scripts/install-windows.ps1` 会在仓库 `target` 与 `%LOCALAPPDATA%\PersonaHub\build` 两处产物里选时间最新的 exe，避免装到旧构建。
+- 安装包：`npm run tauri build`（NSIS）。首次构建要从 GitHub 下载 NSIS 3.13；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。有生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-08 01:13 重打，约 40.05MB / 67 项，解压可运行，含写作 Task 2 批改/草稿持久化/复查修复、海南学习 1–6 周 + MOS 模考）；`--no-bundle` 的 exe + `app/` 资源有验证。`scripts/install-windows.ps1` 会在仓库 `target` 与 `%LOCALAPPDATA%\PersonaHub\build` 两处产物里选时间最新的 exe，避免装到旧构建。
 - 桌宠：Tauri 透明置顶窗口（初版图标），点它打开主窗口，拖动换位置；关闭主窗口隐藏到托盘，托盘菜单显示/退出。
 - 开机自启：发布版首次运行默认开启，托盘可勾选/取消；登录只启动桌宠/托盘。
 - 单实例：`tauri-plugin-single-instance`；第二次启动只唤起主窗口，避免两个 sidecar/端口。

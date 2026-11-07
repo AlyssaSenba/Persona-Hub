@@ -939,3 +939,10 @@
 - 决定：在 `src/renderer/index.html`、`src/pet/pet.html`、`src/pet/bubble.html` 的 CSP `connect-src` 中加入 `ipc: http://ipc.localhost`；pet 另保留 `http://127.0.0.1:*` / `http://localhost:*` 访问 sidecar。
 - 理由：实际启动安装版 Tauri + WebView2 CDP 检查时发现主窗口 console 报 `Connecting to 'http://ipc.localhost/set_bubble_theme' violates CSP`，`theme.ts` 的 `set_bubble_theme` 被拦截；pet/bubble 的 invoke 同样需要 IPC 放行。此前只在 headless 浏览器验证，浏览器版没有 Tauri IPC，所以一直没暴露。
 - 后果：主窗口主题同步、pet 点击/拖动、bubble 交互的 IPC 不再被 CSP 拦截；CSP 仍只放行 Tauri IPC 与本机 sidecar，不放开任意远程域。验证：安装版 WebView2 CDP 打开主界面五个房间、雅思五个页签、设置，0 console error；`npm test` 142 条、typecheck/build 通过；安装版/便携包 21:17 更新。
+
+## D122 海南学习：EAP/ACW 1–6 周先做课程地图 + 一份 MOS 模考
+
+- 状态：accepted（2026-11-08）
+- 决定：①英语房间新增“海南学习”页签，内切 EAP/ACW；EAP 做第 1–6 周 RW/LS 课程地图、词汇、评估权重，ACW 做第 1–6 周 CS 主题、RW/LS 任务、词汇、Poster 提纲。②先接 Cloud Campus 的 ALC1 MOS MOC：13 页原卷渲染为 PNG，53MB 听力 WAV 支持 Range，答题卡 1–45，阅读 30 + 听力 30 自动判分；答案键只在 `server/hainan-mos.ts`，原卷/音频/进度在 `data/hainan`（gitignore）。③写作先做草稿持久化，AI 按 EAP/ALC1 rubric 批改下一轮接；EOS 模考、H5P 互动题导入、Cloud Campus 自动同步、TTS/ASR 也后置。
+- 理由：用户当前只有第 1–6 周资料，且明确先做 MOS/EOS 模考；用官方 MOC 卷比自造题更贴考试，阅读/听力自动判分能复用 IELTS CBT 的交互，但答案键必须服务端化。
+- 后果：目前只覆盖 6 周和一份 MOS MOC；`data/hainan` 不随 Git/安装包分发，换机要重新同步；ACW 没有单独成绩，只显示与 EOS Poster 的关系；`npm test` 142 → 144 条（新增 MOS 判分/进度测试）。
