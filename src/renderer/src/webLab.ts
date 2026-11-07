@@ -520,8 +520,9 @@ export function createWebLab(): LabApi {
       book: number;
       test: number;
       answers: Record<string, string>;
+      saveAttempt?: boolean;
     }) =>
-      request<{ result: IeltsCheckResult; attempt: IeltsAttempt }>('/api/ielts/check', {
+      request<{ result: IeltsCheckResult; attempt: IeltsAttempt | null }>('/api/ielts/check', {
         method: 'POST',
         body: JSON.stringify(input),
       }),

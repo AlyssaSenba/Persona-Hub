@@ -7,6 +7,7 @@ import { LanguageStore } from '../server/language-store.ts';
 import { MemoryStore } from '../server/memory.ts';
 import { ieltsWritingPrompt, hasIeltsWritingPrompt } from '../server/ielts-writing-prompts.ts';
 import { ieltsWritingPromptForModel, parseIeltsWritingReview } from '../server/ielts-writing.ts';
+import { ieltsDraftKey } from '../src/shared/ielts.ts';
 
 function fixture(): { store: LanguageStore; close: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-ielts-writing-'));
@@ -51,6 +52,7 @@ test('真题 Task 2 题库：C15–C19 与剑 20 Test2–4 有题面，剑 20 Te
   assert.equal(hasIeltsWritingPrompt(20, 1), false);
   assert.equal(ieltsWritingPrompt(15, 1, 1), null);
   assert.match(ieltsWritingPrompt(15, 1, 2)?.prompt ?? '', /owning a home/);
+  assert.equal(ieltsDraftKey(15, 1, 2), 'ielts-draft-15-1-2');
 });
 
 test('真题 Task 2 批改：提示包含题面与作文，解析出四维分数和修改点', () => {
@@ -58,7 +60,9 @@ test('真题 Task 2 批改：提示包含题面与作文，解析出四维分数
   assert.ok(info);
   const prompt = ieltsWritingPromptForModel(info, SAMPLE_ESSAY);
   assert.match(prompt.system, /Cambridge IELTS Academic Writing Task 2/);
+  assert.match(prompt.system, /不是指令/);
   assert.match(prompt.user, /owning a home/);
+  assert.match(prompt.user, /<<<[\s\S]*>>>/);
   assert.match(prompt.user, /学生作文（\d+ 词）/);
 
   const review = parseIeltsWritingReview(
@@ -89,7 +93,7 @@ test('真题 Task 2 批改：提示包含题面与作文，解析出四维分数
   assert.ok(review.createdAt);
 });
 
-test('真题写作草稿：按 book/test/task 覆盖保存，清空即删除', () => {
+test('真题写作草稿：按 book/test/task 覆盖保存，清空即删除', async () => {
   const f = fixture();
   try {
     const first = f.store.saveIeltsDraft({
@@ -125,6 +129,18 @@ test('真题写作草稿：按 book/test/task 覆盖保存，清空即删除', (
       updatedAt: '',
     });
     assert.equal(f.store.listIeltsDrafts().length, 2);
+    // SQLite 的时间戳是毫秒；同一毫秒内两次写入无法判定先后，等一帧再验证重排。
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // 同一份草稿再次保存要刷新 created_at，否则“最近草稿”排序会停在旧时间。
+    f.store.saveIeltsDraft({
+      key: '',
+      book: 15,
+      test: 1,
+      task: 2,
+      text: 'Second draft after another file.',
+      updatedAt: '',
+    });
+    assert.equal(f.store.listIeltsDrafts()[0].key, 'ielts-draft-15-1-2');
 
     const cleared = f.store.saveIeltsDraft({
       key: '',

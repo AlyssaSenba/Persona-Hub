@@ -7,19 +7,9 @@ import type {
   LanguageWritingPrompt,
 } from '@shared/types';
 import { errorText, type LanguagePanelProps } from './shared';
+import { WritingFeedbackView } from './WritingFeedbackView';
 
 const READING_LEVELS: LanguageReadingLevel[] = ['A2', 'B1', 'B2'];
-
-const WRITING_DIMENSIONS: Array<{
-  key: keyof LanguageWritingFeedback['scores'];
-  label: string;
-  hint: string;
-}> = [
-  { key: 'task', label: '任务完成', hint: '是否切题、观点是否展开' },
-  { key: 'coherence', label: '连贯衔接', hint: '段落与连接是否自然' },
-  { key: 'lexical', label: '词汇资源', hint: '用词是否准确、多样' },
-  { key: 'grammar', label: '语法', hint: '句式与准确性' },
-];
 
 /** 阅读：生成 → 做题 → 判分；没配 Key 时服务端回退到内置短文。 */
 export function ReadingPanel({ onNotice }: LanguagePanelProps) {
@@ -289,60 +279,13 @@ export function WritingPanel({ onNotice }: LanguagePanelProps) {
           </div>
         </div>
 
-        <div className="lang-writing-score">
-          <div className="lang-overall">
-            <small>总分</small>
-            <b>{feedback.overall}</b>
-            <span>/ 9</span>
-          </div>
-          <div className="lang-dimensions">
-            {WRITING_DIMENSIONS.map((dimension) => (
-              <div className="lang-dimension" key={dimension.key}>
-                <div className="lang-dimension-top">
-                  <span>{dimension.label}</span>
-                  <b>{feedback.scores[dimension.key]}</b>
-                </div>
-                <div className="lang-dimension-bar">
-                  <i style={{ width: `${(feedback.scores[dimension.key] / 9) * 100}%` }} />
-                </div>
-                <small>{dimension.hint}</small>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {feedback.strengths.length ? (
-          <div className="lang-feedback-block">
-            <h4>做得好的</h4>
-            <ul>
-              {feedback.strengths.map((item, index) => (
-                <li key={index}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {feedback.fixes.length ? (
-          <div className="lang-feedback-block">
-            <h4>优先改这几处</h4>
-            <ul className="lang-fixes">
-              {feedback.fixes.map((fix, index) => (
-                <li key={index}>
-                  <p className="lang-fix-original">{fix.original}</p>
-                  <p className="lang-fix-suggestion">{fix.suggestion}</p>
-                  {fix.reason ? <p className="muted lang-fix-reason">{fix.reason}</p> : null}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {feedback.rewritten ? (
-          <div className="lang-feedback-block">
-            <h4>示范改写</h4>
-            <p className="lang-rewrite">{feedback.rewritten}</p>
-          </div>
-        ) : null}
+        <WritingFeedbackView
+          scores={feedback.scores}
+          overall={feedback.overall}
+          strengths={feedback.strengths}
+          fixes={feedback.fixes}
+          rewritten={feedback.rewritten}
+        />
 
         <div className="lang-feedback-block">
           <h4>你的原文</h4>

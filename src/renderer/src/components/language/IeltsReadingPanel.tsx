@@ -160,6 +160,7 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
     setShowAnswers(false);
     setResult(null);
     setSelfScore('');
+    setPagesError(false);
   }
 
   async function submit(): Promise<void> {
