@@ -233,17 +233,7 @@ function wordCount(text: string): number {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
 }
 
-export function PhrasebankRoom({
-  onNotice,
-  currentDeckId,
-  moduleOptions,
-  onModuleChange,
-}: {
-  onNotice: (text: string) => void;
-  currentDeckId: string;
-  moduleOptions: Array<{ value: string; label: string }>;
-  onModuleChange: (value: string) => void;
-}) {
+export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void }) {
   const [phrases, setPhrases] = useState<PhrasebankPhrase[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -493,23 +483,12 @@ export function PhrasebankRoom({
           </button>
         ))}
         <span className="phrasebank-total">{phrases.length} 条 · 14 类</span>
-        <select
-          className="phrasebank-deck-select"
-          value={currentDeckId}
-          onChange={(event) => onModuleChange(event.target.value)}
-          aria-label="切换词表"
-        >
-          {moduleOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
       </div>
 
       {mode === 'board' ? (
         <div className="phrasebank-board">
-          <div className="phrasebank-toolbar">
+          <div className="phrasebank-sticky">
+            <div className="phrasebank-toolbar">
             <div className="phrasebank-search">
               <input
                 value={query}
@@ -611,6 +590,7 @@ export function PhrasebankRoom({
               </div>
             </section>
           ) : null}
+          </div>
 
           <div className="phrasebank-items">
             {filtered.map((phrase) => (

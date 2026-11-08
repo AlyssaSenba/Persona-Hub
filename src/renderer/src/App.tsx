@@ -1191,7 +1191,11 @@ export default function App() {
               className="ghost"
               onClick={() => setSidebarHidden((value) => !value)}
               aria-pressed={sidebarHidden}
-              title={sidebarHidden ? '显示左侧菜单' : '隐藏左侧菜单，专注当前内容（Esc 退出）'}
+              title={
+                sidebarHidden
+                  ? '显示左侧菜单和外语页签'
+                  : '隐藏左侧菜单和外语页签，专注当前内容（Esc 退出）'
+              }
             >
               {sidebarHidden ? '退出全屏' : '全屏'}
             </button>
