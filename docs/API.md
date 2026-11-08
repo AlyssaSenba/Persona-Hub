@@ -666,10 +666,10 @@ interface NoteSnapshot {
 
 ## A11.6 外语（英语/日语词汇 + 输入/听力 + 本地真题 + 阅读/写作，2026-11-05/06）
 
-- `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false, jaDisplay=kanji, chatCorrection=off, balanceNew=true`）；`decks` 内置 16 套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，11 个主题分类 + 1,585 词音标）、`ja-n5`（60 词，`language=ja`），以及海南 `hainan-eap-w1..w6` / `hainan-acw-w1..w6`（每周 6–13 词，`language=en`；中文释义在 `meaning`，ACW 的 H5P 英文释义在 `example` 的 `Definition:` 段），再加自定义词表。GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
+- `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false, jaDisplay=kanji, chatCorrection=off, balanceNew=true`）；`decks` 内置 16 套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，11 个主题分类 + 1,585 词音标）、`ja-n5`（60 词，`language=ja`），以及海南 `hainan-eap-w1..w6` / `hainan-acw-w1..w6`（每周 6–13 词，`hidden:true`，不在词表下拉里显示，只从海南课程页“词汇”进入；中文释义在 `meaning`，ACW 的 H5P 英文释义在 `example` 的 `Definition:` 段），再加自定义词表。GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
 - `GET /api/language/state` → `LanguageState`：在 snapshot 基础上一次返回 `queue`（due）、`groups`、`today`、`cards`（当前词表），供房间首屏一次加载；旧接口保留。
 - `POST /api/language/settings`：body `LanguageSettings`（`deck` 必须是存在的词表；`language` 由词表决定，服务端强制 `configured=true`；`jaDisplay=kanji|kana|romaji`；`chatCorrection=off|recast|summary|strict`；`balanceNew` 布尔）；返回最新 `LanguageSnapshot`。切换词表只补该词表，不删旧词；各词表进度独立保存。
-- `GET /api/language/queue?mode=due|extra|review|weak&group=` → `{ cards, stats, serverNow }`：只取**当前词表**的卡。
+- `GET /api/language/queue?mode=due|extra|review|weak&group=&deck=` → `{ cards, stats, serverNow }`：默认只取**当前词表**的卡；带 `deck=` 时按指定词表取队列和统计（海南课程“词汇”页签用它，不切换全局 `settings.deck`）。
   - `due`（默认）：先取到期复习卡（`state != 'new' and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），再取新词。新词优先续完**最近一组没学完的组**（不另开组）；没有未完成组时抽 `dailyNew - 今日新词数` 个新词，并写成新的一组（第一组/第二组…）。
   - `extra`（加练）：新词不受今日上限，按 `dailyNew` 再抽一组（新组）；到期的仍按剩余复习额度。
   - `review`（复习往期）：不带 `group` 时随机抽 `reps > 0` 的已学卡（上限 `dailyReview`，为 0 时按 20）；带 `group=N` 时取第 N 组的**全部卡片**（包括还没学的新词），用于整组复习。

@@ -978,9 +978,9 @@
 - 理由：`task_title` 已经是开始时的快照，不需要新表或新事件；一次 `group by` 比前端从最近 8 条里凑更完整，也不会漏掉更早的本周会话。只读注入聊天背景，不据此自动建任务或改计时。
 - 后果：只统计 completed，abandoned 不计；之后改日程任务标题不会追溯改历史快照；跨周按本机本地周一起算；面板最多 8 组；`npm test` 152 → 153 条。
 
-## D127 海南每周词汇复用现有词表/FSRS，不另做复习模块
+## D127 海南词汇做成课程内“词汇”页签，复用现有词表/FSRS
 
 - 状态：accepted（2026-11-08）
-- 决定：`src/shared/hainan.ts` 增加 `hainanVocabDeckId(course, week)`；`server/language-decks.ts` 从 `HAINAN_EAP_WEEKS` / `HAINAN_ACW_WEEKS` 生成 12 个内置词表（`hainan-eap-w1..w6`、`hainan-acw-w1..w6`），词卡 `lemma=term`、`meaning=中文释义`、`example=Definition: 英文释义`（EAP 没有英文释义时留空）。词表选择器按“海南课程/英语词表/海南词汇/日语词表”分组；课程页“背这一周”直接切到现有词汇页并保存该周词表，不新写复习界面。
-- 理由：现有 `language_decks`/`language_cards`/FSRS/每日上限/分组/复习往期/统计/记忆汇总已经完整，海南词汇只是内容来源不同；再写一套复习 UI 或表结构会重复且难维护。
-- 后果：内置词表从 4 套变 16 套；海南词表不能改名/删除；ACW 英文释义借用 `example` 字段（不改表）；EAP 无英文释义；输入/输出素材仍是日常英语，不会自动换成课程材料；`npm test` 153 → 154 条。
+- 决定：`src/shared/hainan.ts` 增加 `hainanVocabDeckId(course, week)`；`server/language-decks.ts` 生成 12 个海南周词表（`hainan-eap-w1..w6`、`hainan-acw-w1..w6`），但 `LanguageStore.decks()` 标记 `hidden:true`，不进入词表下拉/首次设置/导入目标。`queue()`/`stats()` 支持 `deckOverride`，`GET /api/language/queue?...&deck=` 按指定词表返回队列/统计；`review()` 统计按词卡所属词表算。海南课程页新增“词汇”页签（与本周/MOS 模考/评估并列），用 `HainanVocab` 复用现有卡片样式和 queue/review/FSRS，不切换全局 `settings.deck`；本周词汇卡片的“背这一周”只切页签。
+- 理由：用户明确不要在“词表”下拉里单开 12 个海南词表，要像雅思一样做课程内“词汇”小模块；现有 `language_decks`/`language_cards`/FSRS/每日上限/统计已经完整，海南只是内容来源不同，复用数据层、只加一个课程内视图最省维护。
+- 后果：内置词表仍为 16 套，其中 12 套 `hidden`；海南词表不能改名/删除；旧版本若把 `deck` 存成 `hainan-*`，`settings()` 回退 `cet4`，`saveSettings()` 拒绝保存；ACW 英文释义借用 `example` 字段（不改表）；EAP 无英文释义；输入/输出素材仍是日常英语，不会自动换成课程材料；`npm test` 153 → 154 条。
