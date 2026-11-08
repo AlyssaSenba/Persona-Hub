@@ -984,3 +984,11 @@
 - 决定：`src/shared/hainan.ts` 增加 `hainanVocabDeckId(course, week)`；`server/language-decks.ts` 生成 12 个海南周词表（`hainan-eap-w1..w6`、`hainan-acw-w1..w6`），但 `LanguageStore.decks()` 标记 `hidden:true`，不进入词表下拉/首次设置/导入目标。`queue()`/`stats()` 支持 `deckOverride`，`GET /api/language/queue?...&deck=` 按指定词表返回队列/统计；`review()` 统计按词卡所属词表算。海南课程页新增“词汇”页签（与本周/MOS 模考/评估并列），用 `HainanVocab` 复用现有卡片样式和 queue/review/FSRS，不切换全局 `settings.deck`；本周词汇卡片的“背这一周”只切页签。
 - 理由：用户明确不要在“词表”下拉里单开 12 个海南词表，要像雅思一样做课程内“词汇”小模块；现有 `language_decks`/`language_cards`/FSRS/每日上限/统计已经完整，海南只是内容来源不同，复用数据层、只加一个课程内视图最省维护。
 - 后果：内置词表仍为 16 套，其中 12 套 `hidden`；海南词表不能改名/删除；旧版本若把 `deck` 存成 `hainan-*`，`settings()` 回退 `cet4`，`saveSettings()` 拒绝保存；ACW 英文释义借用 `example` 字段（不改表）；EAP 无英文释义；输入/输出素材仍是日常英语，不会自动换成课程材料；`npm test` 153 → 154 条。
+
+## D128 MOS 模考复用雅思 CBT 双栏，不再课程模式单列
+
+- 状态：accepted（2026-11-08）
+- 问题：课程模式原有 `.language-room.is-course .hainan-mock-body { grid-template-columns: 1fr }`，MOS 模考被强制单列，题面一整张在上、答题卡在下，做题要来回滚动。
+- 决定：删除这条单列覆盖；MOS 模考直接复用雅思 CBT 的布局类（`.ielts-cbt` / `.ielts-cbt-paper` / `.ielts-cbt-side` / `.ielts-answer-card` / `.ielts-cbt-row`）。左栏题面带 paper head 和页数、独立滚动；右栏 sticky 答题卡 2 列、38px 输入、已填计数、交卷按钮；听力音频移到右栏；写作仍左题面右编辑。
+- 理由：同一套做题交互已经验证过，复用类比再写一套海南专用布局省维护，也符合用户“改成雅思那种”的预期。
+- 后果：<1100px 仍按媒体查询单列；答题卡仍是阅读 1–25 / 听力 1–20；只改布局，不动判分/计时/草稿逻辑；`npm test` 154 条不变。

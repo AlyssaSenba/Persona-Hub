@@ -435,7 +435,7 @@ out/                       构建产物（git 忽略）
 - 词汇卡组：EAP/ACW 第 1–6 周各自注册成内置词表 `hainan-eap-wN` / `hainan-acw-wN`（`server/language-decks.ts` 从 `HAINAN_*_WEEKS` 生成），但 `hidden:true`，不出现在全局词表下拉；课程页“词汇”页签用 deck 覆盖直接复习本周词表，英文释义放在卡片 example（`Definition: ...`），中文在 meaning。见 A31。
 - 教学周联动：`src/shared/hainan.ts` 用 2026-11-02（第 5 周周一）做锚点算 `hainanWeekForDate()`；`CalendarRoom` 在选中日期变化和周视图 `datesSet` 时把周次写 `localStorage['persona.hainanWeek']` 并派发 `persona:hainan-week`，`HainanPanel` 挂载/收到事件时切到对应周（限制在 1–6 周）。
 - 课表导入：`四班课表最新.html` 的行政周 1–18 按“教学周 = 行政周 − 4”换算成日期（行政周 1 周一起 2026-09-07），50 条规则展开为 229 条 `calendar_events`（类别 `study`，notes 保留教师/地点/行政周/教学周；军事训练两周合并为一条全天日程）；按用户要求删除不上课的 88 条（体育/思政/军事理论/大学生心理健康/军事训练），保留 141 条（学术英语/实践/高数/线代/选修）。
-- MOS 模考：`server/hainan-mos.ts` 保存 MOC 答案键（阅读 25 题 30 分、听力 20 题 30 分），`POST /api/hainan/mos/grade` 交卷后判分；原卷 13 页渲染到 `data/hainan/mos/pages/`，听力 `listening.wav` 支持 Range；前端 `/api/hainan/mos/page` 显示题面页 + 1–45 答题卡 + 阅读/听力/写作分节计时，写作草稿存 `data/hainan/progress.json`。课程地图在 `src/shared/hainan.ts`，答案键只在服务端，原卷/音频/进度在 `data/hainan`（gitignore，不进安装包）。
+- MOS 模考：`server/hainan-mos.ts` 保存 MOC 答案键（阅读 25 题 30 分、听力 20 题 30 分），`POST /api/hainan/mos/grade` 交卷后判分；原卷 13 页渲染到 `data/hainan/mos/pages/`，听力 `listening.wav` 支持 Range；前端用雅思 CBT 同款双栏：左题面（paper head + 可滚动页图）、右 sticky 答题卡（2 列 38px 输入 + 已填计数 + 交卷），阅读/听力/写作分节计时，写作草稿存 `data/hainan/progress.json`。课程地图在 `src/shared/hainan.ts`，答案键只在服务端，原卷/音频/进度在 `data/hainan`（gitignore，不进安装包）。
 - 边界：目前只接第 1–6 周和一份 MOS MOC；EOS 模考、Cloud Campus 自动同步、H5P 互动题导入、TTS/口语 ASR/评分未接；ACW Poster 只做提纲，不生成海报图。
 
 ## A28 专注常用任务标签（2026-11-08）
@@ -473,6 +473,13 @@ out/                       构建产物（git 忽略）
 - UI：海南课程页页签改为 **词汇 / 本周 / MOS 模考 / 评估**；“词汇”页签内保留周次条，渲染 `HainanVocab`（复用现有 `lang-stats`/`lang-card`/评分样式和 queue/review/FSRS，只做课程内卡片视图）。本周词汇卡片的“背这一周”改为切到“词汇”页签，不再跳走或改词表。
 - 边界：课程页仍保留原词汇列表；海南周词表是内置卡组，不能改名/删除；英文释义只存在 `example` 字段（`Definition: ...`），不改词卡表结构；EAP 没有英文释义；输入/输出素材仍是日常英语素材；卡片高度随释义增长（`flex-shrink:0` + `.lang-main` 滚动），长 ACW 释义不会溢出边框。
 - 验证：`tests/language-store.test.mts` 覆盖 EAP W5 = 6 词、deck 覆盖队列/统计、复习后统计为该词表、全局 `deck` 仍为 `cet4`、`saveSettings` 拒绝海南词表、ACW W1 = 9 词且 example 以 `Definition:` 开头；`npm test` 154 条、typecheck/build 通过。headless Edge + CDP 实测：词表下拉只剩“海南课程/英语词表/日语词表”，海南课程页签为“词汇/本周/MOS 模考/评估”，词汇页显示 `EAP 第5周词汇`、新词 6、卡片 `similarity`；显示答案/正确后新词 5、今天学习 1，全局 API `settings.deck` 仍是 `cet4`。
+
+## A32 MOS 模考改成雅思式双栏（2026-11-08）
+
+- 问题：课程模式原有 `.language-room.is-course .hainan-mock-body { grid-template-columns: 1fr }`，把 MOS 模考强制成单列，题面一整张在上、答题卡在下，做题要来回滚动。
+- 方案：去掉课程模式的单列覆盖；MOS 模考直接复用雅思 CBT 的布局类：`.ielts-cbt` / `.ielts-cbt-paper` / `.ielts-cbt-side` / `.ielts-answer-card` / `.ielts-cbt-grid` / `.ielts-cbt-row`。左栏题面带 paper head + 页数、独立滚动；右栏 sticky 答题卡 2 列、38px 输入、已填计数、交卷按钮；听力音频移到右栏；写作仍是左题面、右编辑框。
+- 边界：<1100px 仍按媒体查询单列；答题卡仍是阅读 1–25 / 听力 1–20；只改布局，不新增/改动判分逻辑；原卷页图仍从 `/api/hainan/mos/page` 读。
+- 验证：1680×998 headless Edge + CDP 实测 `.ielts-cbt` 两列 `502.688px / 411.312px`，题面和答题卡 top 均为 407、左右并排，25 个答题格、首格输入宽 145px；截图确认左题面右答题卡，不再上下堆叠。
 
 ---
 
