@@ -146,11 +146,10 @@ export function LanguageRoom({ onNotice }: Props) {
   const current = queue[index] ?? null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
   const allDecks = snapshot?.decks ?? [];
-  const hainanDecks = allDecks.filter((deck) => deck.id.startsWith('hainan-'));
   const englishDecks = allDecks.filter(
-    (deck) => deck.language === 'en' && !deck.id.startsWith('hainan-'),
+    (deck) => deck.language === 'en' && !deck.hidden,
   );
-  const japaneseDecks = allDecks.filter((deck) => deck.language === 'ja');
+  const japaneseDecks = allDecks.filter((deck) => deck.language === 'ja' && !deck.hidden);
   const isJapanese = currentDeck?.language === 'ja';
   // 雅思只保留 词汇/听力(真题)/阅读/写作/复盘；日常英语保留输入/输出/听力仿真；日语不显示听力。
   const skillsEnabled = currentDeck?.id === 'ielts';
@@ -335,13 +334,6 @@ export function LanguageRoom({ onNotice }: Props) {
     } finally {
       setBusy(false);
     }
-  }
-
-  /** 海南课程页“背这一周”：关掉课程面板，直接切到该周内置词表并开始复习。 */
-  function studyHainanVocab(deckId: string): void {
-    setCourse(null);
-    setTab('vocab');
-    void switchDeck(deckId as LanguageDeckId, true);
   }
 
   /** 右栏“词表”同时是模块选择器：词汇词表走原逻辑，EAP/ACW 走海南课程面板。 */
@@ -699,11 +691,7 @@ export function LanguageRoom({ onNotice }: Props) {
         )}
 
         {course ? (
-          <HainanPanel
-            onNotice={onNotice}
-            course={course}
-            onStudyVocab={studyHainanVocab}
-          />
+          <HainanPanel onNotice={onNotice} course={course} />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}
@@ -975,7 +963,7 @@ export function LanguageRoom({ onNotice }: Props) {
                         setForm({ ...form, deck: event.target.value as LanguageDeckId });
                       }}
                     >
-                      {(snapshot?.decks ?? []).map((deck) => (
+                      {(snapshot?.decks ?? []).filter((deck) => !deck.hidden).map((deck) => (
                         <option key={deck.id} value={deck.id}>
                           {deck.language === 'ja' ? '日语 · ' : ''}
                           {deck.name}
@@ -1260,15 +1248,6 @@ export function LanguageRoom({ onNotice }: Props) {
                   </option>
                 ))}
               </optgroup>
-              {hainanDecks.length > 0 ? (
-                <optgroup label="海南词汇">
-                  {hainanDecks.map((deck) => (
-                    <option key={deck.id} value={deck.id}>
-                      {deck.name}（{deck.count}）
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
               {japaneseDecks.length > 0 ? (
                 <optgroup label="日语词表">
                   {japaneseDecks.map((deck) => (
@@ -1287,7 +1266,7 @@ export function LanguageRoom({ onNotice }: Props) {
             <div className="hainan-side-note">
               <b>{course === 'eap' ? 'EAP101/ALC1' : 'ACW1'}</b>
               <p className="muted">
-                当前是课程模块。切回任意词汇词表即可继续复习；课程内容在左侧。
+                当前是课程模块；海南每周词汇在本页“词汇”页签里按 FSRS 复习。切回任意词汇词表可恢复普通背单词。
               </p>
             </div>
           ) : null}
@@ -1474,7 +1453,7 @@ export function LanguageRoom({ onNotice }: Props) {
                 setSelectedLines(new Set());
               }}
             >
-              {(snapshot?.decks ?? []).map((deck) => (
+              {(snapshot?.decks ?? []).filter((deck) => !deck.hidden).map((deck) => (
                 <option key={deck.id} value={deck.id}>
                   {deck.language === 'ja' ? '日语 · ' : ''}
                   {deck.name}（{deck.count}）

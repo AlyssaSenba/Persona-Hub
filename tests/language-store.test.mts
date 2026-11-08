@@ -97,31 +97,40 @@ test('雅思词表：内置 1625 词，选它后可以直接开始', () => {
   }
 });
 
-test('海南课程词汇：每周一个内置词表，直接复用 FSRS 复习', () => {
+test('海南课程词汇：每周一个内置词表，按 deck 覆盖复用 FSRS，不占全局词表', () => {
   const f = fixture();
   try {
+    f.store.saveSettings(configured({ deck: 'cet4', dailyNew: 10, dailyReview: 10 }));
     const eap5 = f.store.decks().find((deck) => deck.id === 'hainan-eap-w5');
     assert.equal(eap5?.name, 'EAP 第5周词汇');
     assert.equal(eap5?.builtin, true);
+    assert.equal(eap5?.hidden, true);
     assert.equal(eap5?.count, 6);
     assert.equal(eap5?.language, 'en');
+    assert.throws(
+      () => f.store.saveSettings(configured({ deck: 'hainan-eap-w5' })),
+      /课程页/,
+    );
 
-    f.store.saveSettings(configured({ deck: 'hainan-eap-w5', dailyNew: 10, dailyReview: 10 }));
-    assert.equal(f.store.countCards(), 6);
+    const queue = f.store.queue(new Date(), 'due', undefined, 'hainan-eap-w5');
+    assert.equal(queue.length, 6);
+    assert.ok(queue.every((card) => card.deck === 'hainan-eap-w5'));
+    assert.equal(f.store.stats(new Date(), 'hainan-eap-w5').newCount, 6);
     const cards = f.store.listCards('', 'hainan-eap-w5');
     assert.equal(cards.length, 6);
     assert.equal(cards.find((card) => card.lemma === 'concluding sentence')?.meaning, '结论句');
     assert.ok(cards.every((card) => card.tags.includes('hainan') && card.tags.includes('eap')));
-    const queue = f.store.queue();
-    assert.equal(queue.length, 6);
+
     const result = f.store.review(queue[0].id, 3);
     assert.equal(result.card.state, 'review');
-    assert.equal(f.store.settings().deck, 'hainan-eap-w5');
+    assert.equal(result.stats.newCount, 5);
+    // 课程内复习不切换全局词表。
+    assert.equal(f.store.settings().deck, 'cet4');
 
     // ACW 的 H5P 英文释义放在卡片补充段落里，中文释义仍在 meaning。
-    f.store.saveSettings(configured({ deck: 'hainan-acw-w1', dailyNew: 20, dailyReview: 10 }));
+    const acwQueue = f.store.queue(new Date(), 'due', undefined, 'hainan-acw-w1');
+    assert.ok(acwQueue.length >= 9);
     const acw = f.store.listCards('', 'hainan-acw-w1');
-    assert.ok(acw.length >= 9);
     assert.ok(acw.every((card) => card.example.startsWith('Definition: ')));
     assert.ok(acw.some((card) => card.lemma === 'Algorithm'));
   } finally {

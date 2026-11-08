@@ -14,13 +14,14 @@ import {
 } from '@shared/hainan';
 import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
+import { HainanVocab } from './HainanVocab';
 import {
   HAINAN_WEEK_EVENT,
   publishHainanWeek,
   readHainanWeek,
 } from '../../hainanWeek';
 
-type HainanSection = 'week' | 'mock' | 'assessment';
+type HainanSection = 'vocab' | 'week' | 'mock' | 'assessment';
 type MockSection = 'reading' | 'listening' | 'writing';
 
 function clock(total: number): string {
@@ -47,11 +48,7 @@ const CLOUD_COURSE: Record<HainanCourseId, string> = {
 export function HainanPanel({
   onNotice,
   course,
-  onStudyVocab,
-}: LanguagePanelProps & {
-  course: HainanCourseId;
-  onStudyVocab: (deckId: string) => void;
-}) {
+}: LanguagePanelProps & { course: HainanCourseId }) {
   const [week, setWeek] = useState(() => readHainanWeek());
   const [currentWeek, setCurrentWeek] = useState(() => readHainanWeek());
   const [section, setSection] = useState<HainanSection>('week');
@@ -71,6 +68,27 @@ export function HainanPanel({
   const weeks = course === 'eap' ? HAINAN_EAP_WEEKS : HAINAN_ACW_WEEKS;
   const activeWeek = weeks.find((item) => item.week === week) ?? weeks[0];
   const attempts = state?.attempts ?? [];
+
+  const weekBar = (
+    <div className="hainan-week-bar" role="tablist" aria-label="课程周次">
+      {weeks.map((item) => (
+        <button
+          key={item.week}
+          type="button"
+          role="tab"
+          aria-selected={item.week === week}
+          className={`ghost small${item.week === week ? ' is-active' : ''}`}
+          onClick={() => {
+            setWeek(item.week);
+            setCurrentWeek(item.week);
+            publishHainanWeek(item.week);
+          }}
+        >
+          第 {item.week} 周
+        </button>
+      ))}
+    </div>
+  );
 
   const load = useCallback(async () => {
     try {
@@ -206,6 +224,13 @@ export function HainanPanel({
       <div className="hainan-tabs">
         <button
           type="button"
+          className={`ghost small${section === 'vocab' ? ' is-active' : ''}`}
+          onClick={() => setSection('vocab')}
+        >
+          词汇
+        </button>
+        <button
+          type="button"
           className={`ghost small${section === 'week' ? ' is-active' : ''}`}
           onClick={() => setSection('week')}
         >
@@ -229,26 +254,19 @@ export function HainanPanel({
         </button>
       </div>
 
-      {section === 'week' ? (
+      {section === 'vocab' ? (
         <>
-          <div className="hainan-week-bar" role="tablist" aria-label="课程周次">
-            {weeks.map((item) => (
-              <button
-                key={item.week}
-                type="button"
-                role="tab"
-                aria-selected={item.week === week}
-                className={`ghost small${item.week === week ? ' is-active' : ''}`}
-                onClick={() => {
-                  setWeek(item.week);
-                  setCurrentWeek(item.week);
-                  publishHainanWeek(item.week);
-                }}
-              >
-                第 {item.week} 周
-              </button>
-            ))}
-          </div>
+          {weekBar}
+          <HainanVocab
+            key={`${course}-${week}`}
+            deckId={hainanVocabDeckId(course, week)}
+            deckName={`${course.toUpperCase()} 第${week}周词汇`}
+            onNotice={onNotice}
+          />
+        </>
+      ) : section === 'week' ? (
+        <>
+          {weekBar}
 
           <div className="hainan-week-head">
             <div>
@@ -301,7 +319,7 @@ export function HainanPanel({
               <button
                 type="button"
                 className="ghost small"
-                onClick={() => onStudyVocab(hainanVocabDeckId(course, activeWeek.week))}
+                onClick={() => setSection('vocab')}
               >
                 背这一周
               </button>

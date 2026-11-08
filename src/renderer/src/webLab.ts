@@ -416,9 +416,9 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
-    getLanguageQueue: (mode = 'due', group?: number) =>
+    getLanguageQueue: (mode = 'due', group?: number, deck?: string) =>
       request<LanguageQueue>(
-        `/api/language/queue?mode=${mode}${group ? `&group=${group}` : ''}`,
+        `/api/language/queue?mode=${mode}${group ? `&group=${group}` : ''}${deck ? `&deck=${encodeURIComponent(deck)}` : ''}`,
       ),
     getLanguageGroups: () => request<LanguageGroupsResponse>('/api/language/groups'),
     reviewLanguageCard: (input: { cardId: string; rating: LanguageRating }) =>
