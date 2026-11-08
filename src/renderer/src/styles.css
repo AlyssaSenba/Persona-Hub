@@ -6855,8 +6855,7 @@ button.small {
 
 /* 课程模式下右侧词表选择器保留，内容区变窄；课程卡片改单列。 */
 .language-room.is-course .hainan-two,
-.language-room.is-course .hainan-vocab,
-.language-room.is-course .hainan-mock-body {
+.language-room.is-course .hainan-vocab {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -7029,62 +7028,8 @@ button.small {
   align-items: start;
 }
 
-.hainan-mock-paper {
-  display: grid;
-  gap: 8px;
-  max-height: 68vh;
-  overflow: auto;
-  padding-right: 4px;
-}
-
-.hainan-paper-page {
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fff;
-}
-
 .hainan-audio {
   width: 100%;
-}
-
-.hainan-mock-side {
-  display: grid;
-  gap: 10px;
-  max-height: 68vh;
-  overflow: auto;
-  padding-right: 4px;
-}
-
-.hainan-answer-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.hainan-answer-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.hainan-answer-row span {
-  width: 24px;
-  color: var(--muted);
-  text-align: right;
-}
-
-.hainan-answer-row input {
-  width: 100%;
-  min-width: 0;
-  padding: 5px 7px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
-  color: var(--text);
-  font-size: 12px;
 }
 
 .hainan-writing {
@@ -7201,11 +7146,6 @@ button.small {
 @media (max-width: 1100px) {
   .hainan-mock-body {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hainan-mock-paper,
-  .hainan-mock-side {
-    max-height: none;
   }
 }
 
