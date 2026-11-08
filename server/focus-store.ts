@@ -6,6 +6,7 @@ import type {
   FocusSnapshot,
   FocusStats,
   FocusStartInput,
+  FocusTaskStat,
 } from '../src/shared/types.ts';
 import type { MemoryStore } from './memory.ts';
 import type { MemoryClient } from './memory-client.ts';
@@ -211,6 +212,38 @@ export class FocusStore {
     };
   }
 
+  private taskStats(): FocusTaskStat[] {
+    const today = startOfToday().toISOString();
+    const week = startOfWeek().toISOString();
+    const rows = this.memory.connection
+      .prepare(
+        `select
+           case when trim(coalesce(task_title, '')) = '' then '自由专注' else task_title end as title,
+           sum(case when ended_at >= ? then accumulated_sec else 0 end) as today_sec,
+           sum(accumulated_sec) as week_sec,
+           count(*) as sessions
+         from focus_sessions
+         where status='completed' and ended_at >= ?
+         group by title
+         order by week_sec desc, title asc
+         limit 8`,
+      )
+      .all(today, week) as unknown as Array<{
+      title: string;
+      today_sec: number;
+      week_sec: number;
+      sessions: number;
+    }>;
+    return rows
+      .map((row) => ({
+        title: String(row.title),
+        todaySec: Math.max(0, Number(row.today_sec) || 0),
+        weekSec: Math.max(0, Number(row.week_sec) || 0),
+        sessions: Math.max(0, Number(row.sessions) || 0),
+      }))
+      .filter((row) => row.weekSec > 0);
+  }
+
   private recent(): FocusSession[] {
     const rows = this.memory.connection
       .prepare('select * from focus_sessions order by started_at desc limit 8')
@@ -224,6 +257,7 @@ export class FocusStore {
       active: this.activeSession(),
       recent: this.recent(),
       stats: this.stats(),
+      taskStats: this.taskStats(),
       serverNow: nowIso(),
     };
   }
@@ -342,6 +376,16 @@ export class FocusStore {
     return this.finish({}).finished;
   }
 
+  /** 本周按任务的一句话摘要；没有带任务/自由专注的记录时为空。 */
+  private taskBreakdownLine(limit = 3): string {
+    const tasks = this.taskStats().slice(0, limit);
+    if (!tasks.length) return '';
+    const items = tasks.map(
+      (task) => `${task.title} ${Math.max(1, Math.round(task.weekSec / 60))} 分钟`,
+    );
+    return `本周按任务：${items.join('、')}`;
+  }
+
   contextLine(): string {
     const stats = this.stats();
     const active = this.activeSession();
@@ -349,6 +393,8 @@ export class FocusStore {
       `今天专注 ${Math.round(stats.todaySec / 60)} 分钟（${stats.todaySessions} 段）`,
       `本周 ${Math.round(stats.weekSec / 60)} 分钟`,
     ];
+    const breakdown = this.taskBreakdownLine();
+    if (breakdown) parts.push(breakdown);
     if (active) {
       const elapsed = Math.round(active.elapsedSec / 60);
       const planned = active.plannedSec ? Math.round(active.plannedSec / 60) : 0;
@@ -374,6 +420,8 @@ export class FocusStore {
         )} 分钟。`,
       );
     }
+    const breakdown = this.taskBreakdownLine();
+    if (breakdown) lines.push(`${breakdown}。`);
     if (active) {
       const elapsed = Math.round(active.elapsedSec / 60);
       const planned = active.plannedSec ? Math.round(active.plannedSec / 60) : 0;

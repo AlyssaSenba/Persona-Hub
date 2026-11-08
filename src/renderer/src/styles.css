@@ -1836,6 +1836,56 @@ button.small {
   font-size: 10px;
 }
 
+.focus-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.focus-task-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.focus-task-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.focus-task-line strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.focus-task-line span {
+  color: var(--accent-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-task-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.focus-task-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--amber), var(--amber-strong));
+  transition: width 400ms ease;
+}
+
+.focus-task-row small {
+  color: var(--faint);
+  font-size: 10px;
+}
+
 .focus-result,
 .focus-suggest {
   display: flex;

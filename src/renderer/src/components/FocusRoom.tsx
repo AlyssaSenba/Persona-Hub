@@ -212,6 +212,7 @@ export function FocusRoom({ onNotice }: Props) {
   const progress = active?.plannedSec
     ? Math.min(100, Math.round((elapsed / active.plannedSec) * 100))
     : 0;
+  const maxTaskSec = Math.max(1, ...snapshot.taskStats.map((task) => task.weekSec));
 
   return (
     <div className="room">
@@ -373,6 +374,40 @@ export function FocusRoom({ onNotice }: Props) {
             <small>所有完成</small>
           </div>
         </div>
+
+        <section className="room-panel">
+          <header className="room-panel-head">
+            <h3>本周按任务</h3>
+            <span>{snapshot.taskStats.length ? '按专注时长' : ''}</span>
+          </header>
+          {snapshot.taskStats.length === 0 ? (
+            <p className="room-empty">
+              本周还没有完成记录。结束后，绑定的常用任务或日程待办会在这里按任务汇总。
+            </p>
+          ) : (
+            <div className="focus-task-list">
+              {snapshot.taskStats.map((task) => (
+                <div className="focus-task-row" key={task.title}>
+                  <div className="focus-task-line">
+                    <strong>{task.title}</strong>
+                    <span>{formatMinutes(task.weekSec)}</span>
+                  </div>
+                  <div className="focus-task-track" aria-label={`${task.title} 本周时长`}>
+                    <i
+                      style={{
+                        width: `${Math.max(4, Math.round((task.weekSec / maxTaskSec) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <small>
+                    {task.sessions} 段
+                    {task.todaySec > 0 ? ` · 今天 ${formatMinutes(task.todaySec)}` : ''}
+                  </small>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         {finished ? (
           <div className="focus-result">

@@ -10,6 +10,7 @@ import { focusModule } from '../server/modules/focus.ts';
 
 interface Fixture {
   store: FocusStore;
+  memory: MemoryStore;
   close: () => void;
 }
 
@@ -20,6 +21,7 @@ function fixture(): Fixture {
   const store = new FocusStore(memory, client);
   return {
     store,
+    memory,
     close: () => {
       try {
         memory.connection.close();
@@ -64,6 +66,46 @@ test('专注任务快照：绑定日程任务时保留 taskId 和标题，重复
     assert.equal(started.active?.taskId, 'task-1');
     assert.equal(started.active?.taskTitle, '写周报');
     assert.throws(() => f.store.start({ kind: 'countup' }), /已经有一段/);
+  } finally {
+    f.close();
+  }
+});
+
+test('专注按任务统计：本周分组、今日时长、自由专注和聊天摘要', () => {
+  const f = fixture();
+  try {
+    // 正计时开始后把 running_since 往前挪，模拟已经专注了指定秒数。
+    const run = (title: string | undefined, seconds: number): void => {
+      f.store.start({ kind: 'countup' }, title);
+      f.memory.connection
+        .prepare("update focus_sessions set running_since = ? where status='running'")
+        .run(new Date(Date.now() - seconds * 1000).toISOString());
+      f.store.finish({});
+    };
+
+    run('学习', 125);
+    run('学习', 60);
+    run('运动', 90);
+    run(undefined, 40);
+    run('学习', 30);
+
+    const state = f.store.state();
+    const byTitle = new Map(state.taskStats.map((task) => [task.title, task]));
+    assert.equal(byTitle.get('学习')?.sessions, 3);
+    assert.equal(byTitle.get('学习')?.weekSec, 215);
+    assert.equal(byTitle.get('学习')?.todaySec, 215);
+    assert.equal(byTitle.get('运动')?.weekSec, 90);
+    assert.equal(byTitle.get('自由专注')?.weekSec, 40);
+    assert.deepEqual(
+      state.taskStats.map((task) => task.title),
+      ['学习', '运动', '自由专注'],
+    );
+
+    assert.match(f.store.contextLine(), /本周按任务：学习 4 分钟、运动 2 分钟、自由专注 1 分钟/);
+    assert.equal(
+      f.store.summaryLines().some((line) => line.startsWith('本周按任务：')),
+      true,
+    );
   } finally {
     f.close();
   }
