@@ -718,6 +718,8 @@ export class LanguageStore {
     const next = normalizeLanguageSettings(readJsonFile<unknown>(this.settingsFile(), {}));
     // 词表被删/配置里是旧值时回退到四级，避免整个房间打不开。
     if (!this.deckExists(next.deck)) next.deck = 'cet4';
+    // 海南周词表只从课程页“词汇”进入；旧版本可能把它存成当前词表，这里回退。
+    if (next.deck.startsWith('hainan-')) next.deck = 'cet4';
     next.language = this.deckLanguage(next.deck);
     return next;
   }
@@ -725,6 +727,7 @@ export class LanguageStore {
   saveSettings(input: unknown): LanguageSettings {
     const next = normalizeLanguageSettings(input);
     if (!this.deckExists(next.deck)) throw new Error('词表不存在，可能已经被删除了。');
+    if (next.deck.startsWith('hainan-')) throw new Error('海南词汇请在课程页的“词汇”里复习。');
     next.language = this.deckLanguage(next.deck);
     writeJsonAtomic(this.settingsFile(), next);
     this.seedDeck(next.deck);
@@ -832,6 +835,8 @@ export class LanguageStore {
         // 内置词表可能被继续导入，显示实际卡数（至少是词表本身的数量）。
         count: builtin ? Math.max(definition?.words.length ?? 0, countOf(deck.id)) : countOf(deck.id),
         builtin,
+        // 海南周词表只从课程页进入，不出现在“词表”下拉里。
+        hidden: deck.id.startsWith('hainan-'),
       };
     });
   }
@@ -947,10 +952,16 @@ export class LanguageStore {
   }
 
   /** 复习队列：due 到期复习 + 新词；extra 加练新词；review 按组/随机复习往期。 */
-  queue(now = new Date(), mode: LanguageQueueMode = 'due', group?: number): LanguageCard[] {
+  queue(
+    now = new Date(),
+    mode: LanguageQueueMode = 'due',
+    group?: number,
+    deckOverride?: LanguageDeckId,
+  ): LanguageCard[] {
     const settings = this.settings();
-    this.seedDeck(settings.deck);
-    const stats = this.stats(now);
+    const deck = deckOverride ?? settings.deck;
+    this.seedDeck(deck);
+    const stats = this.stats(now, deck);
     const rows: CardRow[] = [];
 
     if (mode === 'weak') {
@@ -966,7 +977,7 @@ export class LanguageStore {
                     lapses desc, random()
            limit ?`,
         )
-        .all(settings.deck, limit) as unknown as CardRow[];
+        .all(deck, limit) as unknown as CardRow[];
       return weak.map((row) => this.rowToCard(row));
     }
 
@@ -978,7 +989,7 @@ export class LanguageStore {
             .prepare(
               'select * from language_cards where deck = ? and group_no = ? order by random()',
             )
-            .all(settings.deck, groupNo) as unknown as CardRow[]),
+            .all(deck, groupNo) as unknown as CardRow[]),
         );
         return rows.map((row) => this.rowToCard(row));
       }
@@ -990,7 +1001,7 @@ export class LanguageStore {
              where deck = ? and reps > 0
              order by random() limit ?`,
           )
-          .all(settings.deck, limit) as unknown as CardRow[]),
+          .all(deck, limit) as unknown as CardRow[]),
       );
       return rows.map((row) => this.rowToCard(row));
     }
@@ -1004,7 +1015,7 @@ export class LanguageStore {
              where deck = ? and state != 'new' and due_at <= ?
              order by due_at asc, rowid asc limit ?`,
           )
-          .all(settings.deck, now.toISOString(), reviewLimit) as unknown as CardRow[]),
+          .all(deck, now.toISOString(), reviewLimit) as unknown as CardRow[]),
       );
     }
 
@@ -1021,7 +1032,7 @@ export class LanguageStore {
             `select max(group_no) as number from language_cards
              where deck = ? and group_no > 0 and state = 'new'`,
           )
-          .get(settings.deck) as { number?: number } | undefined;
+          .get(deck) as { number?: number } | undefined;
         const latestNo = Number(latest?.number) || 0;
         if (latestNo > 0) {
           picked = this.memory.connection
@@ -1030,12 +1041,12 @@ export class LanguageStore {
                where deck = ? and group_no = ? and state = 'new'
                order by random() limit ?`,
             )
-            .all(settings.deck, latestNo, newLimit) as unknown as CardRow[];
+            .all(deck, latestNo, newLimit) as unknown as CardRow[];
         }
       }
       if (!picked.length) {
-        const fresh = this.pickFreshCards(settings.deck, newLimit);
-        if (fresh.length) picked = this.assignGroup(settings.deck, fresh).rows;
+        const fresh = this.pickFreshCards(deck, newLimit);
+        if (fresh.length) picked = this.assignGroup(deck, fresh).rows;
       }
       rows.push(...picked);
     }
@@ -1093,14 +1104,15 @@ export class LanguageStore {
           now.toISOString(),
         );
     });
-    const stats = this.stats(now);
+    const deck = row.deck || this.settings().deck;
+    const stats = this.stats(now, deck);
     const settings = this.settings();
-    const deckInfo = this.decks().find((deck) => deck.id === settings.deck);
+    const deckInfo = this.decks().find((item) => item.id === deck);
     try {
       this.onReviewed?.({
-        deck: settings.deck,
-        deckName: deckInfo?.name ?? settings.deck,
-        languageName: settings.language === 'ja' ? '日语' : '英语',
+        deck,
+        deckName: deckInfo?.name ?? deck,
+        languageName: row.language === 'ja' ? '日语' : '英语',
         day: localDateKey(now.toISOString()),
         reviewed: stats.todayReviewed,
         newWords: stats.todayNew,
@@ -1857,10 +1869,10 @@ export class LanguageStore {
     };
   }
 
-  stats(now = new Date()): LanguageStats {
+  stats(now = new Date(), deckOverride?: LanguageDeckId): LanguageStats {
     const todayStart = startOfTodayIso(now);
     const iso = now.toISOString();
-    const deck = this.settings().deck;
+    const deck = deckOverride ?? this.settings().deck;
     const due = this.memory.connection
       .prepare(
         "select count(*) as count from language_cards where deck = ? and state != 'new' and due_at <= ?",

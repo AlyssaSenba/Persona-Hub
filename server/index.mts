@@ -2141,9 +2141,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       rawMode === 'extra' || rawMode === 'review' || rawMode === 'weak' ? rawMode : 'due';
     const rawGroup = Number(url.searchParams.get('group'));
     const group = Number.isFinite(rawGroup) && rawGroup > 0 ? rawGroup : undefined;
+    const deck = url.searchParams.get('deck') ?? undefined;
     json(res, 200, {
-      cards: languageStore.queue(now, mode, group),
-      stats: languageStore.stats(now),
+      cards: languageStore.queue(now, mode, group, deck),
+      stats: languageStore.stats(now, deck),
       serverNow: now.toISOString(),
     });
     return;

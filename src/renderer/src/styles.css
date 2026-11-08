@@ -6929,6 +6929,30 @@ button.small {
   gap: 12px;
 }
 
+.hainan-vocab-practice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hainan-vocab-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hainan-vocab-head h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hainan-vocab-head p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .hainan-card ul {
   display: grid;
   gap: 5px;

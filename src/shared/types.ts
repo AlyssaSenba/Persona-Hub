@@ -634,6 +634,8 @@ export interface LanguageDeck {
   /** 内置词表不能删；自定义词表由用户创建。 */
   builtin: boolean;
   language: LanguageId;
+  /** 不在“词表”下拉里显示（海南周词表从课程页进入）。 */
+  hidden?: boolean;
 }
 
 export interface LanguageCard {
@@ -1456,7 +1458,11 @@ export interface LabApi {
   getLanguage(): Promise<LanguageSnapshot>;
   getLanguageState(): Promise<LanguageState>;
   saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;
-  getLanguageQueue(mode?: LanguageQueueMode, group?: number): Promise<LanguageQueue>;
+  getLanguageQueue(
+    mode?: LanguageQueueMode,
+    group?: number,
+    deck?: LanguageDeckId,
+  ): Promise<LanguageQueue>;
   getLanguageGroups(): Promise<LanguageGroupsResponse>;
   reviewLanguageCard(input: {
     cardId: string;
