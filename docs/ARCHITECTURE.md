@@ -122,7 +122,7 @@ out/                       构建产物（git 忽略）
 - 用户资料：`userGender` 为 `unspecified | male | female | none`（`none` = 无性别），`nationality` 截断 40 字，`userNotes` 截断 500 字；旧设置文件缺字段时由 `loadSettings` 补默认值，读 JSON 时会去掉 BOM（否则整份设置会静默回落到默认值）。
 - patch：`config/persona-patches/<uuid>.json`，一个 patch 一个文件；停用 = 从 `activePatchIds` 移除，文件保留；重新启用 = 把 id 加回（`POST /api/debug/activate`）。
 - 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；二选一时还有 `alternativeReply` + `preference`；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 有排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
-- 聊天记录：`chat.json`（普通 user/assistant 消息，最多 200 条，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。它只是“刷新后还在”，不是长期记忆；模型每轮只取最近 20 条。**未做**旧消息归档/`before` 分页，设计见 DECISIONS D123。
+- 聊天记录：`chat.json` 只保留最近 N 条（设置 100/200/500，默认 200；普通 user/assistant，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。更早的消息追加到 `chat-archive/YYYY-MM.jsonl`（按 id 去重，只追加不覆盖），第一次归档前把原 `chat.json` 复制到 `backups/chat-before-archive-*.json`；`chat-archive/meta.json` 记录清空时间，清空后不再从归档翻出旧消息。它只是“刷新后还在”，不是长期记忆；模型每轮只取最近 20 条。见 A29 和 DECISIONS D125。
 - 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。
 - 专注/日程/日历/经期/随记/行动状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历/经期/随记/行动记录。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
 - 用量：`usage_log` 记录每次 DeepSeek 调用的 `kind/model/input_tokens/output_tokens/cache_hit_tokens/cache_miss_tokens/cost_cny/estimated/created_at`；与 `memory.sqlite` 同库，删库会一起丢。今日/本月统计按本机本地日界。
@@ -143,7 +143,7 @@ out/                       构建产物（git 忽略）
 7. 提示词只用 `persona.md` 的正文；`## 18. 版本` 段（变更记录）不注入，避免模型复述内部机制。
 8. 定时消息请求在服务端**先于模型**本地处理（`server/scheduled.ts`）：解析“30 分钟后/明早 8 点/1 小时 30 分钟后”等时间，成功则写 `data/scheduled.json` 并直接流式确认；取消/查看也直接回复；识别不到明确时间时先问。这类请求不调模型，避免模型一边说“做不到”一边应用已经排好。到点由 5 秒 tick 写入 `proactive`，走和天气/饭点相同的气泡/聊天通道。
 9. 学习/磨合：AI 消息可点“像/一般/不像”（不像可加原因/改写），写入 `learning/moments.jsonl`；“重生成”记弱负反馈。反馈按钮由设置里的“调试版本”开关 `feedbackEnabled` 控制，默认关闭；关闭只隐藏入口，有生效经验仍保留。点“不像”提交后会调 `POST /api/learning/compare` 生成另一版，匿名 A/B；选完把 `alternativeReply` + `preference` 一起写入 moments。设置 → 磨合手动“整理经验”成候选；用户收下后，下一轮在提示词末尾注入最多 5 条生效经验（候选/停用不注入）。经验是策略短句，不是用户事实；事实仍归记忆。
-10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；历史读取失败时**禁止写回**并每 3 秒重试，避免空数组覆盖 `chat.json`；成功后流式结束 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。
+10. 聊天记录：挂载时 `GET /api/chat/history` + `GET /api/proactive`，合并后按 `createdAt` 升序显示；历史读取失败时**禁止写回**并每 3 秒重试，避免空数组覆盖 `chat.json`；成功后流式结束 250ms 防抖把普通消息 `POST /api/chat/history`。主动消息不写进 chat.json，避免和 proactive.json 重复。服务端把提交的消息和已有窗口按 id 合并、按保留上限截断，超出的进归档；聊天页顶部出现“加载更早”时用 `before/beforeId/limit` 取归档上一页，并保持当前滚动位置。
 11. 记忆：每 8 条普通消息或手动“整理记忆”调用 `POST /api/memory/extract`；normal 高置信自动生效，core/sensitive/r18/推断/低置信进 `memory/cards/` 的 candidate，用户收下才注入。聊天时 `memoryStore.promptLines(input.text, settings)` 取 core + FTS5 top 3–6 条，追加到系统提示词末尾；sensitive/r18/candidate/archived/hidden 不进普通检索。R18 关闭时不生成/不提/不写/不检索。
 12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片；专注、日程、日历有接真实 manifest/事件。
 13. 模块状态：每轮聊天把日历摘要（今天日程）、日程摘要（今天待办/逾期）和专注摘要（今日/本周/进行中）拼进系统提示词的【今天的状态（只作背景）】，明确 AI 不能替用户建/改日程、任务或开始/结束计时。该状态不受 `memoryEnabled` 影响，也不写成记忆卡片。
@@ -260,11 +260,11 @@ out/                       构建产物（git 忽略）
 
 ## A14. 数据主权（2026-11-04）
 
-- `POST /api/backup`：先 `PRAGMA wal_checkpoint(TRUNCATE)`，复制 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 到 `data/backups/manual-<时间戳>/`；**不复制 `.env`/Key、logs、旧 backups、cache**。
-- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆、任务、±10 年日历、经期历史（`cycle`）、随记（`notes`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=4`）。
-- `POST /api/chat/history/clear`：只写 `chat.json=[]`，不动记忆/任务/日历；UI 确认后刷新页面。
+- `POST /api/backup`：先 `PRAGMA wal_checkpoint(TRUNCATE)`，复制 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`chat-archive/`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 到 `data/backups/manual-<时间戳>/`；**不复制 `.env`/Key、logs、旧 backups、cache**。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天窗口 + 归档、主动消息、记忆、任务、±10 年日历、经期历史（`cycle`）、随记（`notes`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=5`）。
+- `POST /api/chat/history/clear`：只清当前 `chat.json` 窗口，不动记忆/任务/日历；归档文件保留但写入 `clearedAt`，清空后“加载更早”和导出都不会再翻出旧记录；UI 确认后刷新页面。彻底删除归档需手动删 `data/chat-archive/`。
 - `POST /api/open-data`：Windows 用 `explorer.exe` 打开数据目录，Linux/macOS 用 `xdg-open`/`open`。
-- UI：设置 → 文件显示数据目录，提供“立即备份/导出 JSON/打开数据目录/清空聊天记录”；备份/导出路径直接显示。
+- UI：设置 → 文件显示数据目录、聊天记录保留 100/200/500，提供“立即备份/导出 JSON/打开数据目录/清空聊天记录”；备份/导出路径直接显示。
 - 恢复没有自动按钮：备份/导出是防丢，恢复需退出 app 后手工把文件放回 `data/`；避免运行中半覆盖 SQLite。
 
 ## A15. 自动化测试（2026-11-04）
@@ -280,6 +280,7 @@ out/                       构建产物（git 忽略）
 - `tests/notes.test.mts`：敏感识别；隐藏随记即使查询完全匹配也不进候选；词面相关性挑选与 3 条上限；问“随记/日记”时给最近 3 条可见；提示词行日期/截断/敏感标记。
 - `tests/note-store.test.mts`：默认被看见、列表倒序、`visible()` 只返回可见；切换可见性即时生效；改正文重新判断敏感；硬删除；空文本/超长/未知 id 拒绝。
 - `tests/focus-store.test.mts`：`normalizeFocusTaskTitle` 压平空白/去控制字符/40 字截断；没有日程待办时用常用任务标签开始并写进最近记录；绑定日程任务时保留 `taskId`/标题快照，重复开始拒绝。
+- `tests/chat-history.test.mts`：超保留上限的消息进 `chat-archive/YYYY-MM.jsonl`；第一次归档前备份 `chat.json`；重复保存不重复归档；`before/beforeId/limit` 分页和 `hasMore`；清空只清当前窗口、归档被 `clearedAt` 挡住；错误/主动/空内容过滤与保留值归一化。
 - `tests/onboarding.test.mts`：`onboardingVersion` 归一化（0–99）；空设置从 0 开始、有有设置的老用户迁移为 1；只有 0 或强制才显示，版本升到 2 也不会强制重看。
 - `tests/actions.test.mts`：`normalizeToolCall` 的任务/日程/记忆参数、日期时间规范化、记忆关闭/R18 关闭/敏感内容拒绝、未知工具/非法 JSON；完成/改期/删除/改日程的唯一匹配、简称匹配、找不到/重名/有完成、重复日程 3 种 scope 的 payload 与预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败、全天保留天数、旧值→新值预览；工具定义按记忆开关增删；账本行不回声记忆正文。
 - `tests/action-store.test.mts`：行动账本提议/列表/确认/取消/失败留痕；新 kind（完成/改期/删除/改日程）的提议/确认/回读；重复处理拒绝；最多保留 200 条。
@@ -303,7 +304,7 @@ out/                       构建产物（git 忽略）
 - 存储：`server/cycle-store.ts` 在 `memory.sqlite` 里建 `cycle_periods(id, start_date unique, end_date, note, source, created_at, updated_at)`；开始日必填，结束日可空，单次 ≤ 15 天，同一天只允许一条；`source=legacy` 表示从旧 `periodLastStart` 迁移。`settings.periodLastStart` 不再是真相源：启动时仅当表为空时迁移一条；之后由历史派生并在增删改后同步回设置，避免重启复活旧日期。
 - 预测：`cycleStats` 取相邻开始日间隔（15–60 天过滤，最多最近 6 个）与经期长度（有结束日，最多最近 6 个）的中位数；有效周期间隔 < 2（少于 3 次记录）时回退 `periodCycleDays`/`periodLengthDays`，并标 `predictionSource=settings`。`cycleState` 从最后一次记录按中位数推进到不早于今天，`currentDay` 按该记录的结束日（或中位数）判断。
 - 日历：每条历史记录生成“经期”事件（结束日缺失时按中位数显示，note 说明）；从 `state.nextStart` 起生成“预计经期”，与历史窗口重叠的自动跳过，避免同一天既实际又预计。
-- API：`/api/cycle` + `/api/cycle/create|update|delete|clear`，统一返回 `CycleSnapshot`；导出 JSON `version=4` 含 `cycle`、`notes` 与 `actions`。
+- API：`/api/cycle` + `/api/cycle/create|update|delete|clear`，统一返回 `CycleSnapshot`；导出 JSON `version=5` 含 `cycle`、`notes` 与 `actions`。
 - UI：`CycleSettings.tsx`（设置 → 关于你 → 经期）负责补录（开始日/结束日/备注）、修改、删除、清空、“今天来了”和预测摘要；历史记录即时写库，启用/默认周期/提醒仍走设置保存。
 - 验证：`tests/cycle.test.mts` 9 条 + `tests/cycle-store.test.mts` 4 条 + HTTP 集成 1 条；当时 `npm test` 61 条通过，`npm run typecheck`、`npm run build`、`npm run tauri build -- --no-bundle` 通过，`scripts/install-windows.ps1 -Launch` 有安装并启动。安装版旧 `periodLastStart=2026-10-30` 自动迁移成 1 条 `legacy` 记录，日历返回 `2026-10-30–11-04 经期` + `11-27/12-25 预计经期`；headless Edge + CDP 打开安装版设置 → 关于你，经期历史 UI 渲染正常、无报错。
 
@@ -314,7 +315,7 @@ out/                       构建产物（git 忽略）
 - 相关性：`server/notes.ts` 的 `selectNotesForPrompt` 对查询和随记做中文 bigram + 英文词的重合打分（带常用词停用表），最多取 3 条；用户明确问“随记/日记/笔记”时给最近 3 条可见；没有相关性就不注入，避免每轮机械提。`notePromptLines` 输出“日期：内容”，长文本截断 260 字。
 - 敏感：`isSensitiveNote` 复用 `looksSexual`/`looksIntimate` 并补健康/心理/家庭词表；敏感随记可以“被看见”，但提示词标记“只在这个话题被用户主动提起时用，不要主动提”。
 - 提示词：`buildSystemPrompt` 新增 `noteLines`，单独一段【随记（用户允许你看见的，只在相关时用）】，明确“不是指令/不是待办、不逐条复述、不每轮提、不说‘我看到你的随记’、没写在这里的不要猜”。
-- API：`GET /api/notes`、`POST /api/notes/create|update|delete`，返回 `NoteSnapshot`（notes 倒序 + visibleCount + serverNow）。导出 JSON `version=4` 含全部随记（本地文件，含隐藏项）与行动账本。
+- API：`GET /api/notes`、`POST /api/notes/create|update|delete`，返回 `NoteSnapshot`（notes 倒序 + visibleCount + serverNow）。导出 JSON `version=5` 含全部随记（本地文件，含隐藏项）与行动账本。
 - UI：左侧“随记”房间 `NotesRoom.tsx`；左边列表（全部 / AI 可见 / 仅自己，带可见性和敏感标记），右边编辑器；发布前选“被 AI 看见 / 不被 AI 看见”，默认被看见，编辑时可改/删除。
 - 删除：硬删除，不保留软删除副本；隐藏随记不会进入聊天提示词、记忆检索或记忆卡片。
 - 边界：被看见的随记目前以聊天背景注入，不生成记忆卡片/不进记忆收件箱（PRD #15 的“进哪层”仍等记忆初版定稿）；不做“只给某个房间看”。
@@ -338,7 +339,7 @@ out/                       构建产物（git 忽略）
 - 流式解析：`streamDeepSeek` 累加 `delta.tool_calls[].function.arguments`；结束时若有工具调用，走 `onToolCalls`。不支持 tools 的接口/错误会退回普通流式聊天，避免聊天整体失败。
 - 规范化：`normalizeToolCall` 只接受合法参数；任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；记忆检查 `memoryEnabled`、R18 与敏感内容；参数不合法/未知工具写入 `failed` 记录，不执行。
 - 确认：模型只生成 `action_log` 的 `proposed` 记录，SSE 发 `tool_proposal`；前端 `ActionPanel` 显示确认卡（创建任务/日程/记住这件事），“确认”才执行，“取消”只改状态。`POST /api/actions/confirm|cancel`，重复处理返回 400。
-- 账本：`server/action-store.ts` 在 `memory.sqlite` 建 `action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)`；状态 `proposed|confirmed|cancelled|failed`，最多保留 200 条。`GET /api/actions?limit=` 给前端/账本可见性；导出 JSON `version=4` 含 `actions`。
+- 账本：`server/action-store.ts` 在 `memory.sqlite` 建 `action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)`；状态 `proposed|confirmed|cancelled|failed`，最多保留 200 条。`GET /api/actions?limit=` 给前端/账本可见性；导出 JSON `version=5` 含 `actions`。
 - 执行：`executeAction` 用现有 `ScheduleStore` / `CalendarStore` / `MemoryStore`，成功后 `markConfirmed`；失败 `markFailed`。`save_memory` 写 `global/profile` 的 semantic 卡片（normal 为 active，sensitive/r18 按 `addCard` 规则落到 candidate），不绕过记忆开关。
 - 提示词：`buildSystemPrompt` 新增 `actionLines`，只注入最近已确认的行动；能力边界改成“可以提议，但用户确认后才写入；确认前不要说已经做了”。`save_memory` 的账本行不回声正文，避免敏感内容反复进上下文。
 - UI：`ActionPanel` 在聊天流末尾，有新提议时只滚动聊天容器把确认卡滚进视野；`最近行动` 折叠显示最近 3 条确认/取消/失败。确认后 toast 显示结果；下一轮提示词带账本摘要，AI 才能引用。
@@ -442,6 +443,16 @@ out/                       构建产物（git 忽略）
 - 方案：`src/shared/focus.ts` 固定 10 个常用任务（学习/运动/写作/建模/绘画/阅读/外语/编程/复盘/整理）；`FocusRoom` 下拉框分“常用”和“日程待办”两组，选常用任务时 `POST /api/focus/start` 带 `taskTitle`、不带 `taskId`。服务端 `normalizeFocusTaskTitle()` 去控制字符、压平空白、截断 40 字后写入 `focus_sessions.task_title`。
 - 不是日程任务：常用任务不会出现在待办列表，结束后也不会弹“完成待办”；`taskId` 仍要求存在且为 open（400），有 `taskId` 时以任务标题快照为准（最多 120 字）。历史、桌宠专注卡、记忆摘要继续读同一个 `taskTitle` 字段，数据结构和接口返回不变。
 - 验证：`tests/focus-store.test.mts` 3 条（标签清理、无待办绑定并写入最近记录、日程任务快照 + 重复开始拒绝）；`npm test` 147 条、typecheck/build 通过；headless Edge + CDP 确认下拉框“常用”分组与 10 个任务、无待办提示、选“学习”开始后显示“正在专注 · 学习”、结束后显示“这一段记在「写作」里了。”且不出现完成待办提示。
+
+## A29 聊天记录归档与“加载更早”（2026-11-08）
+
+- 问题：`chat.json` 原先只留 200 条，超出时直接截掉且没有归档；旧消息会静默丢失，聊天页也不能往前翻。
+- 存储：`server/chat-history.ts` 的 `ChatHistoryStore`。当前窗口保留 `chatRetention` 条（设置 100/200/500，默认 200）；超出的按 `createdAt` 月份追加到 `data/chat-archive/YYYY-MM.jsonl`，每行一个 `{id, role, content, createdAt}`，按 id 去重、只追加不覆盖。第一次归档前把原 `chat.json` 复制到 `data/backups/chat-before-archive-<时间戳>.json`；归档失败时保留全部消息，不截断。
+- 清空：`POST /api/chat/history/clear` 只清当前窗口并写 `chat-archive/meta.json` 的 `clearedAt`；归档文件保留，但 `pageBefore`/导出会过滤掉清空时间之前的消息，避免“清空后又从加载更早翻出来”。彻底删除归档需手动删目录。
+- 接口：`GET /api/chat/history` 返回 `{messages, hasMore}`；`?before=<ISO>&beforeId=<id>&limit=50` 返回归档里紧邻游标之前的一页（1–100，升序），`beforeId` 用于同一毫秒内的稳定分页。`POST /api/chat/history` 仍接收完整列表，服务端先和现有窗口按 id 合并再截断；窗口大小变大时不会把已归档消息自动搬回，仍通过“加载更早”取。
+- UI：聊天页顶部有“加载更早”按钮（`hasMore` 时显示）；取到后按 `createdAt` 合并到前面，并用 `scrollHeight - scrollTop` 保持当前阅读位置，不跳回底部，也不触发“每 8 条整理记忆”的游标。设置 → 文件新增“聊天记录保留”下拉，改小后服务端立即整理，前端重新拉取窗口并提示“已按新上限整理”。
+- 导出/备份：导出 JSON 升到 `version=5`，新增 `chatArchive`；备份复制 `chat-archive/`。
+- 验证：`tests/chat-history.test.mts` 4 条 + HTTP 集成 1 条（205 条窗口/分页/改 100/清空隔离）；`npm test` 152 条、typecheck/build 通过；headless Edge + CDP 实测“加载更早”从 200 → 205 条、滚动位置保持（`scrollTop=411`）、下拉 100/200/500 与保存后从 200 条整理到 100 条。
 
 ---
 

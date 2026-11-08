@@ -169,7 +169,15 @@ interface SettingsSaveInput extends LabSettings { apiKey?: string }
 
 interface ChatSendInput { requestId: string; text: string; history: ChatMessage[] }
 interface ChatHistorySaveInput { messages: ChatMessage[] }
-interface ChatHistoryResponse { messages: ChatMessage[] }
+interface ChatHistoryQuery {
+  before?: string;             // 当前最早一条的 createdAt
+  beforeId?: string;           // 同一毫秒内的稳定分页
+  limit?: number;              // 1–100，默认 50
+}
+interface ChatHistoryResponse {
+  messages: ChatMessage[];
+  hasMore?: boolean;           // 归档里还有更早的
+}
 type ChatEvent =
   | { requestId: string; type: 'chunk'; text: string }
   | { requestId: string; type: 'done' }
@@ -528,19 +536,19 @@ interface NoteSnapshot {
 
 ## A8. 聊天记录（本地持久化）
 
-- `GET /api/chat/history` → `{ messages: ChatMessage[] }`；`POST /api/chat/history` 保存最近 200 条普通聊天。
-- 只存 `user` / `assistant`、非 `proactive`、非 `[错误]` 开头的消息；服务端按 `createdAt` 升序排序，超长内容截断 8000 字。
-- 模型上下文只取最近 20 条（`toHistory().slice(-20)`），所以 200 条不是全部发给模型；主动消息另存 `proactive.json`。
-- **当前上限**：`server/index.mts` 的 `MAX_CHAT_MESSAGES=200`。**未做**：`GET /api/chat/history?before=&limit=` 分页、`chat-archive-YYYY-MM.jsonl` 归档、“加载更早”；这些是下一步候选，不能在没有迁移/测试前直接删旧消息。
-- 文件：开发版仓库根 `chat.json`，发布版 `data/chat.json`，已在 `.gitignore`；不是长期记忆，只是“刷新后还在”。
+- `GET /api/chat/history` → `{ messages: ChatMessage[], hasMore: boolean }`（当前窗口）；`GET /api/chat/history?before=<ISO>&beforeId=<id>&limit=50` → 归档里紧邻游标之前的一页（升序，1–100，默认 50，`hasMore` 表示前面还有）。
+- `POST /api/chat/history` 接收完整消息列表：服务端先和现有窗口按 id 合并、按保留上限（100/200/500，默认 200）截断，超出的按月份追加到 `chat-archive/YYYY-MM.jsonl` 后返回 `{ ok, count }`。窗口上限改大不会自动把归档搬回，仍走“加载更早”。
+- 只存 `user` / `assistant`、非 `proactive`、非 `[错误]` 开头的消息；`createdAt` 统一成 ISO 升序，超长内容截断 8000 字。归档按 id 去重，只追加不覆盖；第一次归档前把原 `chat.json` 备份到 `backups/chat-before-archive-*.json`。
+- 模型上下文只取最近 20 条（`toHistory().slice(-20)`），所以窗口条数不是全部发给模型；主动消息另存 `proactive.json`。
+- 文件：开发版仓库根 `chat.json` + `chat-archive/`，发布版 `data/` 下同名目录，均已 `.gitignore`；不是长期记忆，只是“刷新后还在”。
 - 主动消息仍存 `proactive.json`；前端加载时把两者按 `createdAt` 合并排序，避免“网断了/网恢复了”倒序。
-- 前端在流式结束后 250ms 防抖保存；保存失败不影响当前聊天。
-- `POST /api/chat/history/clear` 只写 `[]` 到 `chat.json`，不动记忆/任务/日历；UI 清空后刷新页面。
+- 前端在流式结束后 250ms 防抖保存；保存失败不影响当前聊天。聊天页有“加载更早”时用上面的分页参数取归档，并保持滚动位置。
+- `POST /api/chat/history/clear` 只清当前窗口，不动记忆/任务/日历；归档文件保留，但 `chat-archive/meta.json` 写入 `clearedAt`，之后分页和导出都过滤清空前的消息。UI 清空后刷新页面。
 
 ### A8.1 备份 / 导出
 
-- `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache**。返回 `{ path, createdAt, files }`。
-- `GET /api/export`：把设置（无 Key）、偏好、聊天、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、英语设置与词卡（`language`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=4`）；返回 `{ path, createdAt, bytes }`。
+- `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`chat-archive/`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache**。返回 `{ path, createdAt, files }`。
+- `GET /api/export`：把设置（无 Key）、偏好、聊天窗口与归档（`chat` + `chatArchive`）、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、英语设置与词卡（`language`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=5`）；返回 `{ path, createdAt, bytes }`。
 - `POST /api/open-data`：Windows `explorer.exe`，Linux `xdg-open`，macOS `open`；返回 `{ ok: true }`。
 - 备份/导出都是本地文件，不经过网络；恢复没有自动按钮，需退出 app 后手工放回。
 
@@ -603,7 +611,7 @@ interface NoteSnapshot {
 - 预测：`cycleStats` 取相邻开始日间隔（15–60 天，最多最近 6 个）和经期长度（有结束日的记录，最多最近 6 个）的中位数；周期间隔不足 2 个（少于 3 次记录）时回退 `periodCycleDays`，并在 `predictionSource` 里标 `settings`。`cycleState` 从最后一次记录按中位数逐周期推进到不早于今天。
 - 日历：每条历史记录生成只读“经期”事件（结束日缺失时按中位数显示）；从 `state.nextStart` 往后生成“预计经期”，与历史窗口重叠的预计自动跳过。`source: "cycle"`，不写 `calendar_events`。
 - 提醒与提示词：`scheduler.ts` 用同一份中位数预测，预计前 2 天 + 经期每天一条（8:00–22:00，按 key 每日去重）；提示词只注入一句摘要（共记录 N 次 / 最近 M 次中位数 / 预计下次 / 今天第几天）+ 边界（不诊断、不推荐药物、不作为避孕依据）。不建记忆卡。
-- 导出：`GET /api/export` 的 JSON `version=4`，含 `cycle: CycleSnapshot`、`notes: NoteSnapshot`、`language: { settings, cards }` 与 `actions: ActionSnapshot`；备份靠复制 `memory.sqlite`。
+- 导出：`GET /api/export` 的 JSON `version=5`，含 `cycle: CycleSnapshot`、`notes: NoteSnapshot`、`language: { settings, cards }` 与 `actions: ActionSnapshot`；备份靠复制 `memory.sqlite`。
 
 ## A11.2 随记接口
 
@@ -613,7 +621,7 @@ interface NoteSnapshot {
 - `POST /api/notes/update`：`id` 必填；可改 `text` / `visible`；改正文会重新判断敏感；返回最新 `NoteSnapshot`。
 - `POST /api/notes/delete`：硬删除，不保留软删除副本、索引或记忆卡片。
 - 注入：只从 `visible=1` 里按查询词面相关性挑最多 3 条（用户问“随记/日记/笔记”时给最近 3 条），放进【随记（用户允许你看见的，只在相关时用）】；没有相关性就不注入。`sensitive=1` 的行会标“不要主动提”。
-- 导出：`GET /api/export` 的 `version=4` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）、`language`（设置与词卡）与 `actions`。
+- 导出：`GET /api/export` 的 `version=5` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）、`language`（设置与词卡）与 `actions`。
 
 ## A11.3 首次引导状态
 
@@ -636,7 +644,7 @@ interface NoteSnapshot {
 - 参数规范化：任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；`reschedule_task` 的新时间与原来相同直接拒绝；`update_calendar_event` 至少改一项，只改开始时间时保持原时长，定时日程拒绝只给日期；`save_memory` 检查 `memoryEnabled`、R18 与敏感内容；非法 JSON/未知工具写 `failed` 记录，不执行。
 - 预览/账本：`preview` 写旧值 → 新值（改期、改日程、完成都带目标标题）；`payload` 存解析后的 id 和旧/新值，只由服务端执行。
 - 账本上限 200 条；提示词只注入最近 5 条 `confirmed`（`save_memory` 只写“保存了一条记忆”，不回声正文）。
-- 导出：`version=4` 含 `actions`。
+- 导出：`version=5` 含 `actions`。
 
 ## A11.5 日历二期：拖拽/单次例外/CSV
 

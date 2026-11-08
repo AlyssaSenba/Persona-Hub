@@ -962,3 +962,11 @@
 - 决定：`src/shared/focus.ts` 固定 10 个常用任务（学习/运动/写作/建模/绘画/阅读/外语/编程/复盘/整理）；`FocusRoom` 下拉框分“常用”和“日程待办”两组；选常用任务时 `POST /api/focus/start` 带 `taskTitle`，服务端 `normalizeFocusTaskTitle()` 清理后写 `focus_sessions.task_title`，不创建 `tasks`，结束后也不弹完成待办。
 - 理由：这些是持续活动/类别，不是一次性待办；自动建任务会在日程里堆重复项，“完成”也不符合语义。用会话标签可以让历史、桌宠专注卡、记忆摘要直接复用现有 `taskTitle`，不改表结构和返回结构。
 - 后果：常用任务不会出现在日程/日历，也不参与待办统计；要完成真实待办仍需先在日程建任务并从“日程待办”分组绑定。`taskId` 校验和标题快照保持原样（open 才可绑，最多 120 字），标签最多 40 字、去控制字符；`npm test` 144 → 147 条。
+
+## D125 聊天记录归档：窗口保留 + 月度 JSONL + 清空隔离
+
+- 状态：accepted（2026-11-08）
+- 问题：`chat.json` 原先只留 200 条，超出直接截断，旧消息静默丢失；聊天页不能往前翻，也没有迁移/备份。
+- 决定：`server/chat-history.ts` 的 `ChatHistoryStore` 管理当前窗口（设置 100/200/500，默认 200）。超出的消息按 `createdAt` 月份追加到 `chat-archive/YYYY-MM.jsonl`，按 id 去重、只追加不覆盖；第一次归档前把原 `chat.json` 复制到 `backups/chat-before-archive-*.json`；归档失败时保留全部消息，不截断。`GET /api/chat/history` 返回 `{messages, hasMore}`，`?before=&beforeId=&limit=` 用 `beforeId` 解决同一毫秒内的稳定分页；聊天页顶部“加载更早”合并到前面并保持 `scrollHeight - scrollTop`。清空只清当前窗口并写 `chat-archive/meta.json` 的 `clearedAt`，归档文件保留但分页/导出都过滤清空前的消息。导出 JSON 升到 `version=5` 含 `chatArchive`，备份包含 `chat-archive/`。
+- 理由：归档比硬删更符合数据主权；JSONL 可 grep、可人工恢复，月度文件避免单文件无限增长；`clearedAt` 既让“清空”在 UI 上彻底消失，又不破坏“归档只追加”的原则。窗口调大不自动把归档搬回，避免每次读大文件。
+- 后果：归档是本地明文，会持续占空间；彻底删除需手动删 `data/chat-archive/`；清空前只有一份自动备份；`chat.json` 从数组/对象两种旧格式都能读，写回统一为 `{messages}`。`npm test` 147 → 152 条。
