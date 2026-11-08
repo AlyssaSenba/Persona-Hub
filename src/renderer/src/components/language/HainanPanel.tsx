@@ -22,8 +22,8 @@ import {
   readHainanWeek,
 } from '../../hainanWeek';
 
-type HainanSection = 'vocab' | 'week' | 'mock' | 'speaking' | 'assessment';
-type MockSection = 'reading' | 'listening' | 'writing';
+type HainanSection = 'vocab' | 'week' | 'mock' | 'assessment';
+type MockSection = 'reading' | 'listening' | 'writing' | 'speaking';
 
 function clock(total: number): string {
   const value = Math.max(0, Math.floor(total));
@@ -38,6 +38,7 @@ const MOCK_SECONDS: Record<MockSection, number> = {
   reading: 40 * 60,
   listening: 20 * 60,
   writing: 50 * 60,
+  speaking: 0,
 };
 
 const CLOUD_COURSE: Record<HainanCourseId, string> = {
@@ -241,22 +242,13 @@ export function HainanPanel({
           本周
         </button>
         {course === 'eap' ? (
-          <>
-            <button
-              type="button"
-              className={`ghost small${section === 'mock' ? ' is-active' : ''}`}
-              onClick={() => setSection('mock')}
-            >
-              MOS 模考
-            </button>
-            <button
-              type="button"
-              className={`ghost small${section === 'speaking' ? ' is-active' : ''}`}
-              onClick={() => setSection('speaking')}
-            >
-              口语卡
-            </button>
-          </>
+          <button
+            type="button"
+            className={`ghost small${section === 'mock' ? ' is-active' : ''}`}
+            onClick={() => setSection('mock')}
+          >
+            MOS 模考
+          </button>
         ) : null}
         <button
           type="button"
@@ -372,41 +364,58 @@ export function HainanPanel({
           <div className="hainan-mock-head">
             <div>
               <h4>{HAINAN_MOS.title}</h4>
-              <p className="muted">{HAINAN_MOS.subtitle}</p>
+              <p className="muted">
+                {mockSection === 'speaking'
+                  ? 'Speaking cards · 按 LS Lesson 抽卡练习，不录音/不评分'
+                  : HAINAN_MOS.subtitle}
+              </p>
             </div>
-            <div className="hainan-mock-timer">
-              <b>{clock(remaining)}</b>
-              <button type="button" className="ghost small" onClick={() => setRunning((v) => !v)}>
-                {running ? '暂停' : '开始'}
-              </button>
-              <button
-                type="button"
-                className="ghost small"
-                onClick={() => {
-                  setRemaining(MOCK_SECONDS[mockSection]);
-                  setRunning(false);
-                }}
-              >
-                重置
-              </button>
-            </div>
+            {mockSection === 'speaking' ? (
+              <span className="hainan-mock-mode-note">Speaking practice</span>
+            ) : (
+              <div className="hainan-mock-timer">
+                <b>{clock(remaining)}</b>
+                <button type="button" className="ghost small" onClick={() => setRunning((v) => !v)}>
+                  {running ? '暂停' : '开始'}
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => {
+                    setRemaining(MOCK_SECONDS[mockSection]);
+                    setRunning(false);
+                  }}
+                >
+                  重置
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="hainan-tabs">
-            {(['reading', 'listening', 'writing'] as MockSection[]).map((item) => (
+            {(['reading', 'listening', 'writing', 'speaking'] as MockSection[]).map((item) => (
               <button
                 key={item}
                 type="button"
                 className={`ghost small${mockSection === item ? ' is-active' : ''}`}
                 onClick={() => changeMockSection(item)}
               >
-                {item === 'reading' ? 'Reading' : item === 'listening' ? 'Listening' : 'Writing'}
+                {item === 'reading'
+                  ? 'Reading'
+                  : item === 'listening'
+                    ? 'Listening'
+                    : item === 'writing'
+                      ? 'Writing'
+                      : 'Speaking'}
               </button>
             ))}
           </div>
 
-          <div className="ielts-cbt hainan-mock-body">
-            <div className="ielts-cbt-paper">
+          {mockSection === 'speaking' ? (
+            <HainanSpeaking />
+          ) : (
+            <div className="ielts-cbt hainan-mock-body">
+              <div className="ielts-cbt-paper">
               <div className="ielts-cbt-paper-head">
                 <b>题目</b>
                 <span className="muted">
@@ -495,10 +504,11 @@ export function HainanPanel({
                   </p>
                 </div>
               )}
-            </aside>
-          </div>
+              </aside>
+            </div>
+          )}
 
-          {result ? (
+          {result && mockSection !== 'speaking' ? (
             <div className="hainan-result">
               <div className="hainan-result-head">
                 <b>
@@ -524,8 +534,6 @@ export function HainanPanel({
           ) : null}
         </div>
       ) : null}
-
-      {section === 'speaking' && course === 'eap' ? <HainanSpeaking /> : null}
 
       {section === 'assessment' ? (
         <div className="hainan-assessment">
