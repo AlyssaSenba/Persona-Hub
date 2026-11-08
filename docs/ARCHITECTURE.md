@@ -489,14 +489,16 @@ out/                       构建产物（git 忽略）
 - 不做：不录音、不 ASR、不评分/批改、不写数据库、不计时；只在卡片下方提示“准备 1 分钟、说 1–2 分钟，可自己计时”。ACW 不显示这个页签。
 - 验证：`tests/hainan.test.mts` 新增 1 条（8 lesson × 4 张、32 张、每卡 3 个 bullets、lesson/command 对应、5.1 为 AI 讨论题）；`npm test` 155 条、typecheck/build 通过；1680×998 headless Edge + CDP 实测课程页签为“词汇/本周/MOS 模考/评估”，MOS 子页签为“Reading/Listening/Writing/Speaking”；选 Speaking 后计时器/题面/答题卡都隐藏，默认 LS 5、4 张卡；切 LS 7 显示 Compare 4 张，无 audio/textarea。
 
-## A34 Academic Phrasebank 词表（2026-11-08）
+## A34 学术句式工作台（Phrasebank，2026-11-09）
 
-- 来源：[University of Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/)；精选 52 条通用句式，6 个论文部分（Introducing work / Referring to sources / Describing methods / Reporting results / Discussing findings / Writing conclusions）各 6 条 + 8 个 General Functions 各 2 条，放在 `server/decks/phrasebank.ts`。中文写作情境和英文例句由本项目补写；官网版权与再分发边界见 `THIRD_PARTY_NOTICES.md`。
-- 数据模型：复用 `language_decks` / `language_cards` / FSRS，不新表。`LanguageDeckDef` 增加可选 `kind: 'word' | 'phrase'`，`phrasebank` 标为 `phrase`；`LanguageDeck.kind` 必填，内置词表由定义推导，自定义词表固定 `word`。卡片仍存 `lemma`（英文句式）、`meaning`（中文情境）、`example`（自写例句）、`tags`（`phrasebank` + 论文部分 + 功能）。
-- 词卡交互：`LanguageRoom` 用 `isPhraseDeck` 分支。普通词表不变；短语词表正面只显示中文 `meaning` + 论文部分标签（不显示英文、不显示音标/朗读），点“显示答案”后显示英文 `lemma` + 朗读 + `example`，再按忘记/模糊/正确走原 FSRS 评分。这样练的是“从写作需求回忆句式”，不是英→中识别。
-- 规模/计数：内置词表 16 → 17 套（12 个海南 `hidden` 不变），自定义词表断言相应 17 → 18；`GET /api/language` 的 `decks` 增加 `kind`。
-- 边界：只做 6 个论文部分 + 8 个 General Functions 的首批 52 条，不做“按功能筛选/随机抽句/写作检查”；官网新增内容不自动同步。
-- 验证：`tests/language-store.test.mts` 新增 1 条（52 条、Introducing work 6 条、Being cautious 2 条、14 个分类、每条 `meaning` 带“｜”、`example` > 20 字符、队列 10 条、复习进入 review）；`npm test` 156 条、typecheck/build 通过；1680×998 headless Edge 选 `phrasebank`：下拉显示“学术句式（Phrasebank）（52）”，首次设置保存后正面显示“引用｜引述作者观点…”+“Referring to sources”，无英文/音标；翻面显示 `According to Smith (2020), …` + 例句 + 三档评分，卡片高度 291px 未溢出。
+- 来源：[University of Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/)；精选 52 条通用句式，6 个论文部分各 6 条 + 8 个 General Functions 各 2 条，放在 `server/decks/phrasebank.ts`。中文写作情境和英文例句由本项目补写；官网版权与再分发边界见 `THIRD_PARTY_NOTICES.md`。
+- 数据：保留 `phrasebank` 词表作为 52 条数据源和兼容层，但 `decks()` 标记 `hidden:true`，不再出现在词表下拉；`settings()` 遇到旧配置回退 `cet4`，`saveSettings()` 拒绝直接切过去。新增 `GET /api/language/phrasebank`，返回 `{ id, section, fn, cue, pattern, example }`；`id` 用英文句式本身，保证收藏/错题引用稳定。
+- 入口：`LanguageRoom` 英语词表新增一级“句式”页签（日语不显示）；`cbtMode` 下隐藏右侧词库栏，把宽度让给面板。`PhrasebankRoom` 内部分 **面板 / 每日 4 题 / 写作路线图** 三个模式。
+- 面板：左栏按 6 个论文部分 + 8 个功能 + 收藏过滤，中间搜索/句式列表（中文意图、英文句式、例句），右栏段落编辑器；“插入”把 `pattern` 插到光标处，另有复制、收藏、最近插入。草稿/收藏/最近插入存 localStorage。
+- 每日 4 题：按本地日期确定性抽 4 条（同一天同一组），每题 3 个选项，干扰项优先来自不同论文部分/功能；选完显示正误、正确句式和例句；错题 ID 存 localStorage，可“重练错题”。不写数据库、不调模型。
+- 路线图：8 步（背景/研究空白/研究目的/方法/结果/讨论/局限/结论），每步按 section/fn 选 3 条候选；点候选填入草稿，也可自己改；最后生成带 Topic 的提纲并可复制。提纲状态存 localStorage。
+- 边界：不做 AI 评分、不录音、不自动判分；每日练习和提纲只存在本机浏览器 localStorage，不跨设备；只做精选 52 条，不自动同步官网；旧的 `kind:'phrase'` 词卡分支保留，但词表已隐藏，不再作为主入口。
+- 验证：`tests/language-store.test.mts` 覆盖 52 条、14 个分类、hidden、`queue(..., 'phrasebank')` 复习；`tests/http-security.test.mts` 覆盖 `/api/language/phrasebank` 52 条且 id 唯一；`npm test` 156 条、typecheck/build 通过；1680×998 headless Edge + CDP 实测：词表下拉无 phrasebank，一级页签为“词汇/输入/输出/听力/句式/复盘”；面板 52 条、插入后编辑器出现 `X is a major contributor to …`；每日 4 题显示中文情境 + 3 个英文选项，答对显示“答对了”+例句；路线图 8 步，选“背景”候选后生成 `Topic: [未填写]` 提纲。
 
 ---
 
