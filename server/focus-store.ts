@@ -14,6 +14,8 @@ const MIN_PLANNED_SEC = 10;
 const MAX_PLANNED_SEC = 4 * 60 * 60;
 /** 少于 10 分钟的专注只记事件，不进记忆收件箱，避免碎片卡片。 */
 const CARD_MIN_SEC = 10 * 60;
+const MAX_FOCUS_TASK_TITLE = 40;
+const MAX_SNAPSHOT_TASK_TITLE = 120;
 
 interface FocusRow {
   id: string;
@@ -36,6 +38,23 @@ function clampNumber(value: unknown, min: number, max: number): number {
   const number = Number(value);
   if (!Number.isFinite(number)) return min;
   return Math.min(max, Math.max(min, Math.floor(number)));
+}
+
+/**
+ * 专注任务标签：内置常用任务和任务标题共用同一套清理。
+ * 去掉控制字符、压平空白，避免把换行/制表符写进历史和桌宠气泡。
+ */
+export function normalizeFocusTaskTitle(
+  value: unknown,
+  max = MAX_FOCUS_TASK_TITLE,
+): string | undefined {
+  const title = String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, Math.max(1, max))
+    .trim();
+  return title || undefined;
 }
 
 function localDayKey(value: Date | string): string {
@@ -217,6 +236,8 @@ export class FocusStore {
     const now = nowIso();
     const id = randomUUID();
     const taskId = input.taskId ? String(input.taskId).slice(0, 80) : null;
+    // 日程任务保留完整标题快照（最多 120 字）；常用任务标签最多 40 字。
+    const title = normalizeFocusTaskTitle(taskTitle, MAX_SNAPSHOT_TASK_TITLE) ?? null;
     this.memory.connection
       .prepare(
         `insert into focus_sessions(
@@ -224,7 +245,7 @@ export class FocusStore {
           status, task_id, task_title, interruptions, note, created_at, updated_at
         ) values (?, ?, ?, 0, ?, ?, null, 'running', ?, ?, 0, '', ?, ?)`,
       )
-      .run(id, kind, plannedSec, now, now, taskId, taskTitle ?? null, now, now);
+      .run(id, kind, plannedSec, now, now, taskId, title, now, now);
     return this.state();
   }
 

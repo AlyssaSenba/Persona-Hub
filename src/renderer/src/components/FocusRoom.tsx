@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FOCUS_PRESET_TASKS } from '@shared/focus';
 import type {
   FocusKind,
   FocusSession,
@@ -9,6 +10,10 @@ import type {
 interface Props {
   onNotice: (text: string) => void;
 }
+
+/** 下拉框里的值：preset:学习 / task:<id>，空串表示不绑定。 */
+const PRESET_PREFIX = 'preset:';
+const TASK_PREFIX = 'task:';
 
 function formatClock(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -48,7 +53,7 @@ export function FocusRoom({ onNotice }: Props) {
   const [tasks, setTasks] = useState<ScheduleTask[]>([]);
   const [kind, setKind] = useState<FocusKind>('countdown');
   const [minutes, setMinutes] = useState(25);
-  const [taskId, setTaskId] = useState('');
+  const [binding, setBinding] = useState('');
   const [clock, setClock] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState<FocusSession | null>(null);
@@ -125,12 +130,19 @@ export function FocusRoom({ onNotice }: Props) {
 
   async function start(): Promise<void> {
     const plannedSec = kind === 'countdown' ? Math.max(1, Math.round(minutes)) * 60 : undefined;
+    const taskId = binding.startsWith(TASK_PREFIX)
+      ? binding.slice(TASK_PREFIX.length)
+      : undefined;
+    const taskTitle = binding.startsWith(PRESET_PREFIX)
+      ? binding.slice(PRESET_PREFIX.length)
+      : undefined;
     await mutate(
       () =>
         window.lab.startFocus({
           kind,
           plannedSec,
-          taskId: taskId || undefined,
+          taskId,
+          taskTitle,
         }),
       kind === 'countdown' ? `开始 ${minutes} 分钟专注。` : '开始正计时。',
     );
@@ -180,6 +192,7 @@ export function FocusRoom({ onNotice }: Props) {
       await window.lab.updateTask({ id: suggestTask.id, status: 'done' });
       onNotice('任务已完成。');
       setSuggestTask(null);
+      setBinding('');
       await load();
     } catch (reason) {
       onNotice(reason instanceof Error ? reason.message : String(reason));
@@ -273,17 +286,35 @@ export function FocusRoom({ onNotice }: Props) {
                 </div>
               ) : null}
               <div className="focus-start-row">
-                <label className="inline-field task-pick">
-                  <span>绑定任务（可选）</span>
-                  <select value={taskId} onChange={(event) => setTaskId(event.target.value)}>
-                    <option value="">不绑定</option>
-                    {openTasks.map((task) => (
-                      <option key={task.id} value={task.id}>
-                        {task.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="task-pick">
+                  <label className="inline-field">
+                    <span>绑定任务（可选）</span>
+                    <select value={binding} onChange={(event) => setBinding(event.target.value)}>
+                      <option value="">不绑定</option>
+                      <optgroup label="常用">
+                        {FOCUS_PRESET_TASKS.map((preset) => (
+                          <option key={preset} value={`${PRESET_PREFIX}${preset}`}>
+                            {preset}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {openTasks.length > 0 ? (
+                        <optgroup label="日程待办">
+                          {openTasks.map((task) => (
+                            <option key={task.id} value={`${TASK_PREFIX}${task.id}`}>
+                              {task.title}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
+                    </select>
+                  </label>
+                  <small className="task-pick-note">
+                    {openTasks.length > 0
+                      ? '常用任务不用建待办；日程待办结束后会问要不要完成。'
+                      : '日程里还没有待办：先选常用任务，或到日程里新建。'}
+                  </small>
+                </div>
                 <button type="button" className="primary" onClick={() => void start()} disabled={busy}>
                   开始专注
                 </button>
@@ -348,9 +379,11 @@ export function FocusRoom({ onNotice }: Props) {
             <div>
               <strong>刚结束：{formatMinutes(finished.elapsedSec)}</strong>
               <p>
-                {finished.taskTitle
+                {finished.taskId && finished.taskTitle
                   ? `绑定的任务「${finished.taskTitle}」还在待办里。`
-                  : '这一段已经记进统计；超过 10 分钟会进记忆收件箱。'}
+                  : finished.taskTitle
+                    ? `这一段记在「${finished.taskTitle}」里了。`
+                    : '这一段已经记进统计；超过 10 分钟会进记忆收件箱。'}
               </p>
             </div>
             <button type="button" className="ghost small" onClick={() => setFinished(null)}>
