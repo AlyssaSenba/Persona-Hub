@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { LabSettings, PersonaPatch, PublicSettings } from '@shared/types';
-import { familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
+import type { ChatRetention, LabSettings, PersonaPatch, PublicSettings } from '@shared/types';
+import { CHAT_RETENTION_OPTIONS, familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
 import type { ThemeSettings } from '../theme';
 import { AppearanceSettings } from './AppearanceSettings';
 import { CycleSettings } from './CycleSettings';
@@ -523,6 +523,29 @@ export function SettingsModal(props: Props) {
                 <p className="hint">
                   数据目录：{dataDir || '（未知）'}。patch 会写到 config/persona-patches/，不会改 persona.md。
                 </p>
+                <div className="chat-retention">
+                  <label className="field">
+                    <span>聊天记录保留</span>
+                    <select
+                      value={form.chatRetention}
+                      onChange={(event) =>
+                        props.onFormChange({
+                          chatRetention: Number(event.target.value) as ChatRetention,
+                        })
+                      }
+                    >
+                      {CHAT_RETENTION_OPTIONS.map((value) => (
+                        <option key={value} value={value}>
+                          最近 {value} 条
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="hint">
+                    超出的旧消息会追加到 data/chat-archive/，不会直接删除；聊天页可以“加载更早”。
+                    改小后立即按新上限整理，刷新聊天页生效。
+                  </p>
+                </div>
                 <div className="file-actions">
                   <button type="button" className="ghost small" onClick={() => void backup()} disabled={fileBusy}>
                     {fileBusy ? '处理中…' : '立即备份'}

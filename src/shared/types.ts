@@ -53,6 +53,10 @@ export function familyRoleLabel(role: FamilyRole): string {
   return FAMILY_ROLE_OPTIONS.find((option) => option.value === role)?.label ?? '';
 }
 
+/** 聊天记录当前窗口保留条数；超出部分归档到 chat-archive/，不会直接删除。 */
+export const CHAT_RETENTION_OPTIONS = [100, 200, 500] as const;
+export type ChatRetention = (typeof CHAT_RETENTION_OPTIONS)[number];
+
 export interface LabSettings {
   aiName: string;
   aiNickname: string;
@@ -71,6 +75,8 @@ export interface LabSettings {
   feedbackEnabled: boolean;
   /** 记忆层总开关；关闭后不抽取、不检索、不注入。 */
   memoryEnabled: boolean;
+  /** 聊天页保留最近多少条；更早的消息归档，可在聊天页“加载更早”。 */
+  chatRetention: ChatRetention;
   /** R18 模式；默认关闭，必须先用 r18ConfirmedAt 做 18+ 确认。 */
   r18Enabled: boolean;
   /** 18+ 确认时间；空字符串表示未确认。 */
@@ -158,8 +164,18 @@ export interface ChatHistorySaveInput {
   messages: ChatMessage[];
 }
 
+/** 聊天页“加载更早”：before 为当前最早一条的 createdAt，beforeId 用于同一毫秒内的稳定分页。 */
+export interface ChatHistoryQuery {
+  before?: string;
+  beforeId?: string;
+  /** 1–100，默认 50。 */
+  limit?: number;
+}
+
 export interface ChatHistoryResponse {
   messages: ChatMessage[];
+  /** 归档里是否还有更早的消息。 */
+  hasMore?: boolean;
 }
 
 export type ActionKind =
@@ -1387,7 +1403,7 @@ export interface LabApi {
   clearApiKey(): Promise<PublicSettings>;
   getPersona(): Promise<{ text: string; path: string }>;
   sendChat(input: ChatSendInput): Promise<{ started: boolean }>;
-  getChatHistory(): Promise<ChatHistoryResponse>;
+  getChatHistory(query?: ChatHistoryQuery): Promise<ChatHistoryResponse>;
   saveChatHistory(input: ChatHistorySaveInput): Promise<{ ok: boolean; count: number }>;
   cancelChat(requestId: string): Promise<{ cancelled: boolean }>;
   onChatEvent(callback: (event: ChatEvent) => void): () => void;

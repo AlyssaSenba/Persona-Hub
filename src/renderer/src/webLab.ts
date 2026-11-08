@@ -9,6 +9,7 @@ import type {
   CalendarEventUpdateInput,
   CalendarSnapshot,
   ChatEvent,
+  ChatHistoryQuery,
   ChatHistoryResponse,
   ChatHistorySaveInput,
   CompareReplyInput,
@@ -243,7 +244,16 @@ export function createWebLab(): LabApi {
       return { started: true };
     },
 
-    getChatHistory: () => request<ChatHistoryResponse>('/api/chat/history'),
+    getChatHistory: (query?: ChatHistoryQuery) => {
+      const params = new URLSearchParams();
+      if (query?.before) params.set('before', query.before);
+      if (query?.beforeId) params.set('beforeId', query.beforeId);
+      if (query?.limit) params.set('limit', String(query.limit));
+      const suffix = params.toString();
+      return request<ChatHistoryResponse>(
+        `/api/chat/history${suffix ? `?${suffix}` : ''}`,
+      );
+    },
     saveChatHistory: (input: ChatHistorySaveInput) =>
       request<{ ok: boolean; count: number }>('/api/chat/history', {
         method: 'POST',

@@ -377,7 +377,7 @@ test('随记：隐藏条目只在本地，可见性可切换，删除后不残�
     notes: { notes: Array<{ text: string }> };
     actions: { actions: Array<{ kind: string; status: string }> };
   };
-  assert.equal(exported.version, 4);
+  assert.equal(exported.version, 5);
   assert.equal(exported.notes.notes.length, 1);
   assert.doesNotMatch(JSON.stringify(exported.notes), /测试惊喜/);
   assert.equal(Array.isArray(exported.actions.actions), true);
@@ -1472,4 +1472,79 @@ test('今日费用超过预算时，聊天在调用模型前返回预算错误',
   assert.equal(response.status, 200);
   const body = await response.text();
   assert.match(body, /预算已用完/);
+});
+
+test('聊天历史：窗口保留、归档分页、改小上限立即生效、清空后不翻出旧记录', async () => {
+  const messages = Array.from({ length: 205 }, (_, index) => ({
+    id: `h-${String(index).padStart(3, '0')}`,
+    role: index % 2 === 0 ? 'user' : 'assistant',
+    content: `历史消息 ${index}`,
+    createdAt: new Date(Date.parse('2026-01-01T00:00:00.000Z') + index * 1000).toISOString(),
+  }));
+
+  const saved = await fetch(`http://127.0.0.1:${port}/api/chat/history`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages }),
+  });
+  assert.equal(saved.status, 200);
+
+  const initial = (await (await fetch(`http://127.0.0.1:${port}/api/chat/history`)).json()) as {
+    messages: Array<{ id: string; createdAt: string }>;
+    hasMore: boolean;
+  };
+  assert.equal(initial.messages.length, 200);
+  assert.equal(initial.messages[0]?.id, 'h-005');
+  assert.equal(initial.hasMore, true);
+  assert.equal(fs.existsSync(path.join(dir, 'chat-archive')), true);
+  assert.equal(
+    fs.readdirSync(path.join(dir, 'backups')).some((name) => name.startsWith('chat-before-archive-')),
+    true,
+  );
+
+  const oldest = initial.messages[0] as { id: string; createdAt: string };
+  const page = (await (
+    await fetch(
+      `http://127.0.0.1:${port}/api/chat/history?before=${encodeURIComponent(oldest.createdAt)}&beforeId=${oldest.id}&limit=10`,
+    )
+  ).json()) as { messages: Array<{ id: string }>; hasMore: boolean };
+  assert.deepEqual(
+    page.messages.map((message) => message.id),
+    ['h-000', 'h-001', 'h-002', 'h-003', 'h-004'],
+  );
+  assert.equal(page.hasMore, false);
+
+  const settingsResponse = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chatRetention: 100 }),
+  });
+  assert.equal(settingsResponse.status, 200);
+  const trimmed = (await (await fetch(`http://127.0.0.1:${port}/api/chat/history`)).json()) as {
+    messages: Array<{ id: string }>;
+    hasMore: boolean;
+  };
+  assert.equal(trimmed.messages.length, 100);
+  assert.equal(trimmed.messages[0]?.id, 'h-105');
+  assert.equal(trimmed.hasMore, true);
+
+  const cleared = await fetch(`http://127.0.0.1:${port}/api/chat/history/clear`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(cleared.status, 200);
+  const empty = (await (await fetch(`http://127.0.0.1:${port}/api/chat/history`)).json()) as {
+    messages: unknown[];
+    hasMore: boolean;
+  };
+  assert.equal(empty.messages.length, 0);
+  assert.equal(empty.hasMore, false);
+
+  const afterClear = (await (
+    await fetch(
+      `http://127.0.0.1:${port}/api/chat/history?before=${encodeURIComponent(oldest.createdAt)}&beforeId=${oldest.id}&limit=10`,
+    )
+  ).json()) as { messages: unknown[] };
+  assert.equal(afterClear.messages.length, 0);
 });

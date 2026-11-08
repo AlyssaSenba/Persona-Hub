@@ -80,6 +80,7 @@ const SETTINGS: LabSettings = {
   demoMode: false,
   feedbackEnabled: false,
   memoryEnabled: true,
+  chatRetention: 200,
   r18Enabled: false,
   r18ConfirmedAt: '',
   dailyBudgetCny: 2,
