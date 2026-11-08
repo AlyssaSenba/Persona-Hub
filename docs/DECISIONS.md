@@ -992,3 +992,11 @@
 - 决定：删除这条单列覆盖；MOS 模考直接复用雅思 CBT 的布局类（`.ielts-cbt` / `.ielts-cbt-paper` / `.ielts-cbt-side` / `.ielts-answer-card` / `.ielts-cbt-row`）。左栏题面带 paper head 和页数、独立滚动；右栏 sticky 答题卡 2 列、38px 输入、已填计数、交卷按钮；听力音频移到右栏；写作仍左题面右编辑。
 - 理由：同一套做题交互已经验证过，复用类比再写一套海南专用布局省维护，也符合用户“改成雅思那种”的预期。
 - 后果：<1100px 仍按媒体查询单列；答题卡仍是阅读 1–25 / 听力 1–20；只改布局，不动判分/计时/草稿逻辑；`npm test` 154 条不变。
+
+## D129 MOS Speaking Cards 只做静态题卡，不做录音/评分
+
+- 状态：accepted（2026-11-08）
+- 来源：用户提供的《ALC1 MOS Speaking Cards.docx》，8 个 LS Lesson × 4 张卡，共 32 张；每张卡有 command word、prompt 和 3 个 cover points。整理成 `src/shared/hainan-speaking.ts` 的静态数据，不复制 docx 的版式/页面。
+- 决定：EAP 课程页新增“口语卡”页签，按 lesson 展示 command/focus/作答要求 + 2×2 卡片；默认 lesson 取当前教学周（限制 1–8）。不录音、不 ASR、不评分/批改、不写数据库、不计时，只在底部提示自己准备 1 分钟、说 1–2 分钟。
+- 理由：用户明确说“不用批改也不用录音，先搞成类似雅思真题那样、每个 lesson 分开的卡片式”；静态题卡能先覆盖“看题、按 cover points 练”的核心，不引入音频权限/模型评分/数据表。
+- 后果：没有练习记录和回放；以后要加录音/评分时另做数据与权限设计；ACW 不显示这个页签；`npm test` 154 → 155 条。

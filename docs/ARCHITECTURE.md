@@ -436,6 +436,7 @@ out/                       构建产物（git 忽略）
 - 教学周联动：`src/shared/hainan.ts` 用 2026-11-02（第 5 周周一）做锚点算 `hainanWeekForDate()`；`CalendarRoom` 在选中日期变化和周视图 `datesSet` 时把周次写 `localStorage['persona.hainanWeek']` 并派发 `persona:hainan-week`，`HainanPanel` 挂载/收到事件时切到对应周（限制在 1–6 周）。
 - 课表导入：`四班课表最新.html` 的行政周 1–18 按“教学周 = 行政周 − 4”换算成日期（行政周 1 周一起 2026-09-07），50 条规则展开为 229 条 `calendar_events`（类别 `study`，notes 保留教师/地点/行政周/教学周；军事训练两周合并为一条全天日程）；按用户要求删除不上课的 88 条（体育/思政/军事理论/大学生心理健康/军事训练），保留 141 条（学术英语/实践/高数/线代/选修）。
 - MOS 模考：`server/hainan-mos.ts` 保存 MOC 答案键（阅读 25 题 30 分、听力 20 题 30 分），`POST /api/hainan/mos/grade` 交卷后判分；原卷 13 页渲染到 `data/hainan/mos/pages/`，听力 `listening.wav` 支持 Range；前端用雅思 CBT 同款双栏：左题面（paper head + 可滚动页图）、右 sticky 答题卡（2 列 38px 输入 + 已填计数 + 交卷），阅读/听力/写作分节计时，写作草稿存 `data/hainan/progress.json`。课程地图在 `src/shared/hainan.ts`，答案键只在服务端，原卷/音频/进度在 `data/hainan`（gitignore，不进安装包）。
+- 口语卡：`src/shared/hainan-speaking.ts` 从《ALC1 MOS Speaking Cards.docx》整理 8 个 LS Lesson × 4 张卡（32 张）；EAP 课程页新增“口语卡”页签，按 lesson 展示 command/focus/作答要求/prompt + 3 个 cover points，只做展示，不录音、不评分、不写数据库。见 A33。
 - 边界：目前只接第 1–6 周和一份 MOS MOC；EOS 模考、Cloud Campus 自动同步、H5P 互动题导入、TTS/口语 ASR/评分未接；ACW Poster 只做提纲，不生成海报图。
 
 ## A28 专注常用任务标签（2026-11-08）
@@ -480,6 +481,13 @@ out/                       构建产物（git 忽略）
 - 方案：去掉课程模式的单列覆盖；MOS 模考直接复用雅思 CBT 的布局类：`.ielts-cbt` / `.ielts-cbt-paper` / `.ielts-cbt-side` / `.ielts-answer-card` / `.ielts-cbt-grid` / `.ielts-cbt-row`。左栏题面带 paper head + 页数、独立滚动；右栏 sticky 答题卡 2 列、38px 输入、已填计数、交卷按钮；听力音频移到右栏；写作仍是左题面、右编辑框。
 - 边界：<1100px 仍按媒体查询单列；答题卡仍是阅读 1–25 / 听力 1–20；只改布局，不新增/改动判分逻辑；原卷页图仍从 `/api/hainan/mos/page` 读。
 - 验证：1680×998 headless Edge + CDP 实测 `.ielts-cbt` 两列 `502.688px / 411.312px`，题面和答题卡 top 均为 407、左右并排，25 个答题格、首格输入宽 145px；截图确认左题面右答题卡，不再上下堆叠。
+
+## A33 ALC1 MOS Speaking Cards（2026-11-08）
+
+- 来源：用户提供的《ALC1 MOS Speaking Cards.docx》，含 8 个 LS Lesson × 4 张卡，共 32 张；每张卡有 command word、prompt 和 3 个 cover points，lesson 另有 focus 和 command 的作答要求。数据整理到 `src/shared/hainan-speaking.ts`（`HAINAN_MOS_SPEAKING`，`card.id` 形如 `5.1`），不复制 docx 原文/样式，只保留题库内容。
+- UI：EAP 课程页新增“口语卡”页签（与词汇/本周/MOS 模考/评估并列），`HainanSpeaking` 按 lesson 展示：LS 1–8 切换、command/focus、作答要求、2×2 卡片（Card id、command、prompt、You should cover + 3 bullets）。默认 lesson 取当前教学周（限制 1–8）。
+- 不做：不录音、不 ASR、不评分/批改、不写数据库、不计时；只在卡片下方提示“准备 1 分钟、说 1–2 分钟，可自己计时”。ACW 不显示这个页签。
+- 验证：`tests/hainan.test.mts` 新增 1 条（8 lesson × 4 张、32 张、每卡 3 个 bullets、lesson/command 对应、5.1 为 AI 讨论题）；`npm test` 155 条、typecheck/build 通过；1680×998 headless Edge 实测页签为“词汇/本周/MOS 模考/口语卡/评估”，默认 LS 5，显示 4 张卡；切 LS 7 显示 Compare 4 张，无 audio/textarea。
 
 ---
 
