@@ -145,6 +145,12 @@ export function LanguageRoom({ onNotice }: Props) {
 
   const current = queue[index] ?? null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
+  const allDecks = snapshot?.decks ?? [];
+  const hainanDecks = allDecks.filter((deck) => deck.id.startsWith('hainan-'));
+  const englishDecks = allDecks.filter(
+    (deck) => deck.language === 'en' && !deck.id.startsWith('hainan-'),
+  );
+  const japaneseDecks = allDecks.filter((deck) => deck.language === 'ja');
   const isJapanese = currentDeck?.language === 'ja';
   // 雅思只保留 词汇/听力(真题)/阅读/写作/复盘；日常英语保留输入/输出/听力仿真；日语不显示听力。
   const skillsEnabled = currentDeck?.id === 'ielts';
@@ -295,9 +301,9 @@ export function LanguageRoom({ onNotice }: Props) {
   }
 
   /** 在右栏选择词表就立即切换左边（统计/队列/词库/复习往期都跟着变），不用再点保存。 */
-  async function switchDeck(deck: LanguageDeckId): Promise<void> {
-    if (!form || deck === snapshot?.settings.deck) return;
-    if (!snapshot?.settings.configured) {
+  async function switchDeck(deck: LanguageDeckId, force = false): Promise<void> {
+    if (!form || (!force && deck === snapshot?.settings.deck)) return;
+    if (!snapshot?.settings.configured && !force) {
       setForm({ ...form, deck });
       onNotice('选好后点“保存并开始”才会生效。');
       return;
@@ -329,6 +335,13 @@ export function LanguageRoom({ onNotice }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** 海南课程页“背这一周”：关掉课程面板，直接切到该周内置词表并开始复习。 */
+  function studyHainanVocab(deckId: string): void {
+    setCourse(null);
+    setTab('vocab');
+    void switchDeck(deckId as LanguageDeckId, true);
   }
 
   /** 右栏“词表”同时是模块选择器：词汇词表走原逻辑，EAP/ACW 走海南课程面板。 */
@@ -686,7 +699,11 @@ export function LanguageRoom({ onNotice }: Props) {
         )}
 
         {course ? (
-          <HainanPanel onNotice={onNotice} course={course} />
+          <HainanPanel
+            onNotice={onNotice}
+            course={course}
+            onStudyVocab={studyHainanVocab}
+          />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}
@@ -1232,14 +1249,35 @@ export function LanguageRoom({ onNotice }: Props) {
               disabled={busy}
               onChange={(event) => selectModule(event.target.value)}
             >
-              <option value="hainan-eap">EAP 课程（海南）</option>
-              <option value="hainan-acw">ACW 课程（海南）</option>
-              {(snapshot?.decks ?? []).map((deck) => (
-                <option key={deck.id} value={deck.id}>
-                  {deck.language === 'ja' ? '日语 · ' : ''}
-                  {deck.name}（{deck.count}）
-                </option>
-              ))}
+              <optgroup label="海南课程">
+                <option value="hainan-eap">EAP 课程（海南）</option>
+                <option value="hainan-acw">ACW 课程（海南）</option>
+              </optgroup>
+              <optgroup label="英语词表">
+                {englishDecks.map((deck) => (
+                  <option key={deck.id} value={deck.id}>
+                    {deck.name}（{deck.count}）
+                  </option>
+                ))}
+              </optgroup>
+              {hainanDecks.length > 0 ? (
+                <optgroup label="海南词汇">
+                  {hainanDecks.map((deck) => (
+                    <option key={deck.id} value={deck.id}>
+                      {deck.name}（{deck.count}）
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {japaneseDecks.length > 0 ? (
+                <optgroup label="日语词表">
+                  {japaneseDecks.map((deck) => (
+                    <option key={deck.id} value={deck.id}>
+                      日语 · {deck.name}（{deck.count}）
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
             </select>
           </label>
           <p className="muted lang-hint">
