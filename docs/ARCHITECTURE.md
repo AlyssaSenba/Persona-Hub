@@ -494,11 +494,11 @@ out/                       构建产物（git 忽略）
 - 来源：[University of Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/)；精选 52 条通用句式，6 个论文部分各 6 条 + 8 个 General Functions 各 2 条，放在 `server/decks/phrasebank.ts`。中文写作情境和英文例句由本项目补写；官网版权与再分发边界见 `THIRD_PARTY_NOTICES.md`。
 - 数据：保留 `phrasebank` 词表作为 52 条数据源，**不隐藏**，作为英语词表下拉里的独立小词表；选中后 `LanguageRoom` 直接渲染工作台，不走普通词卡队列。新增 `GET /api/language/phrasebank`，返回 `{ id, section, fn, cue, pattern, example }`；`id` 用英文句式本身，保证收藏/错题引用稳定。
 - 入口：英语词表下拉选中“学术句式（Phrasebank）”（52 条）后直接显示 `PhrasebankRoom`，**顶栏不出现“句式”页签**；右侧只保留词表选择，加词/新建/导入/词库等卡片设置用 `.language-room.is-phrasebank` 隐藏。内部三个模式：面板 / 每日 4 题 / 写作路线图。
-- 面板：左栏按 6 个论文部分 + 8 个功能 + 收藏过滤，中间搜索/句式列表（中文意图、英文句式、例句），右栏段落编辑器；“插入”把 `pattern` 插到光标处，另有复制、收藏、最近插入。草稿/收藏/最近插入存 localStorage。
+- 面板：顶部搜索 + 分类下拉（全部/收藏/6 个论文部分/8 个功能），下面是**全宽单列**句式列表（中文意图、英文句式、例句、部分·功能、插入/复制/收藏）；“写作台”按需展开在列表上方，插入时自动打开并滚动到可见位置。不再用三栏常驻布局，窄窗口也不会把卡片挤成窄条。草稿/收藏/最近插入存 localStorage。
 - 每日 4 题：按本地日期确定性抽 4 条（同一天同一组），每题 3 个选项，干扰项优先来自不同论文部分/功能；选完显示正误、正确句式和例句；错题 ID 存 localStorage，可“重练错题”。不写数据库、不调模型。
 - 路线图：8 步（背景/研究空白/研究目的/方法/结果/讨论/局限/结论），每步按 section/fn 选 3 条候选；点候选填入草稿，也可自己改；最后生成带 Topic 的提纲并可复制。提纲状态存 localStorage。
 - 边界：不做 AI 评分、不录音、不自动判分；每日练习和提纲只存在本机浏览器 localStorage，不跨设备；只做精选 52 条，不自动同步官网；旧的 `kind:'phrase'` 词卡分支保留，但工作台不调用队列。
-- 验证：`tests/language-store.test.mts` 覆盖 52 条、14 个分类、可选中、`queue` 复习；`tests/http-security.test.mts` 覆盖 `/api/language/phrasebank` 52 条且 id 唯一；`npm test` 156 条、typecheck/build 通过；1680×998 headless Edge + CDP 实测：词表下拉有“学术句式（Phrasebank）（52）”，选中并保存后顶栏无页签、`.lang-tabs` 数量 0、面板 52 条、右侧 5 个 block 只显示 1 个；面板插入后编辑器出现 `X is a major contributor to …`；每日 4 题显示中文情境 + 3 个英文选项；路线图 8 步，生成 `Topic: [未填写]` 提纲。
+- 验证：`tests/language-store.test.mts` 覆盖 52 条、14 个分类、可选中、`queue` 复习；`tests/http-security.test.mts` 覆盖 `/api/language/phrasebank` 52 条且 id 唯一；`npm test` 156 条、typecheck/build 通过；1095×979 headless Edge + CDP 实测：词表下拉有“学术句式（Phrasebank）（52）”，选中后顶栏无页签、`.lang-tabs=0`、`.lang-side` 隐藏、单列句式行 715px、英文句式 601px、无横向溢出；插入后写作台 715px 出现在列表上方且可见，textarea 181px，文字为 `X is a major contributor to …`；每日 4 题仍为中文情境 + 3 个英文选项；路线图 8 步可生成 `Topic: [未填写]` 提纲。
 
 ---
 
