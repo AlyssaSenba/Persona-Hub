@@ -7161,6 +7161,12 @@ button.small {
   font-variant-numeric: tabular-nums;
 }
 
+.hainan-mock-mode-note {
+  padding-top: 6px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
 .hainan-mock-body {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(330px, 0.9fr);
