@@ -470,7 +470,7 @@ out/                       构建产物（git 忽略）
 - 目标：海南 EAP/ACW 每周词汇不再只做课程页列表，而是和“外语 → 词汇”一样能按 FSRS 复习；不另写一套复习界面。
 - 方案：`src/shared/hainan.ts` 增加 `hainanVocabDeckId(course, week)`；`server/language-decks.ts` 从 `HAINAN_EAP_WEEKS` / `HAINAN_ACW_WEEKS` 生成 12 个内置词表（`hainan-eap-w1..w6`、`hainan-acw-w1..w6`），词卡 `lemma=term`、`meaning=中文释义`、`example=Definition: 英文释义`（EAP 没有英文释义时留空），`tags=['hainan', course, 'wN']`。选中词表时仍由 `LanguageStore.seedDeck()` 灌卡，沿用每日新词/复习上限、分组、复习往期、统计和记忆汇总。
 - UI：右侧词表选择器按“海南课程 / 英语词表 / 海南词汇 / 日语词表”分组；课程页“本周词汇”卡片加“背这一周”，`LanguageRoom.studyHainanVocab()` 关闭课程面板、切到词汇页并用 `switchDeck(deck, true)` 直接保存当前周词表（未配置过也会直接生效）。ACW 的 H5P 英文释义作为卡片补充段落显示，中文释义仍在主位置。
-- 边界：课程页仍保留原词汇列表；词表是内置卡组，不能改名/删除；英文释义只存在 `example` 字段，不改词卡表结构；EAP 没有英文释义，卡片只显示中文；输入/输出素材仍是日常英语素材，不会自动换成 EAP/ACW 课程材料。
+- 边界：课程页仍保留原词汇列表；词表是内置卡组，不能改名/删除；英文释义只存在 `example` 字段，不改词卡表结构；EAP 没有英文释义，卡片只显示中文；输入/输出素材仍是日常英语素材，不会自动换成 EAP/ACW 课程材料；卡片高度随释义增长（`flex-shrink:0` + `.lang-main` 滚动），长 ACW 释义不会溢出边框。
 - 验证：`tests/language-store.test.mts` 新增 1 条（EAP W5 = 6 词、选表灌卡、FSRS 复习、ACW W1 = 9 词且 example 以 `Definition:` 开头），内置词表总数 4 → 16（含 12 个海南周词表）；`npm test` 154 条、typecheck/build 通过；headless Edge + CDP 实测词表分组为“海南课程/英语词表/海南词汇/日语词表”，课程页“背这一周”→ 词汇页显示 `EAP 第5周词汇（6）`、新词 6、卡片 `difference`，切 `hainan-acw-w1` 后新词 9、显示答案看到中文释义 + `Definition: A system of symbols...`。
 
 ---
