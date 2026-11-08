@@ -95,6 +95,7 @@ import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
 import { NoteStore } from './note-store.ts';
 import { LanguageStore } from './language-store.ts';
+import { PHRASEBANK_WORDS } from './decks/phrasebank.ts';
 import { xlsxToTsv } from './xlsx.ts';
 import { checkListeningDrill, listListeningDrills } from './language-listening.ts';
 import { IeltsLibrary } from './ielts-library.ts';
@@ -2109,6 +2110,19 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (method === 'GET' && p === '/api/language') {
     json(res, 200, languageStore.snapshot());
+    return;
+  }
+  if (method === 'GET' && p === '/api/language/phrasebank') {
+    json(res, 200, {
+      phrases: PHRASEBANK_WORDS.map((word) => ({
+        id: word.lemma,
+        section: word.tags[1] ?? 'Academic',
+        fn: word.tags[2] ?? '',
+        cue: word.meaning,
+        pattern: word.lemma,
+        example: word.example,
+      })),
+    });
     return;
   }
   if (method === 'GET' && p === '/api/language/state') {

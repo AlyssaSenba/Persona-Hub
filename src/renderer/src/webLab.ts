@@ -49,6 +49,7 @@ import type {
   LanguageOutput,
   LanguageOutputPrompt,
   LanguageQueue,
+  PhrasebankResponse,
   LanguageRating,
   LanguageReadingCheckResult,
   LanguageReadingExercise,
@@ -420,6 +421,7 @@ export function createWebLab(): LabApi {
       request<LanguageQueue>(
         `/api/language/queue?mode=${mode}${group ? `&group=${group}` : ''}${deck ? `&deck=${encodeURIComponent(deck)}` : ''}`,
       ),
+    getPhrasebank: () => request<PhrasebankResponse>('/api/language/phrasebank'),
     getLanguageGroups: () => request<LanguageGroupsResponse>('/api/language/groups'),
     reviewLanguageCard: (input: { cardId: string; rating: LanguageRating }) =>
       request<LanguageReviewResult>('/api/language/review', {

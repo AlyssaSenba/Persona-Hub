@@ -722,6 +722,8 @@ export class LanguageStore {
     if (!this.deckExists(next.deck)) next.deck = 'cet4';
     // 海南周词表只从课程页“词汇”进入；旧版本可能把它存成当前词表，这里回退。
     if (next.deck.startsWith('hainan-')) next.deck = 'cet4';
+    // 学术句式已改到“句式”工作台，旧配置不再指向卡片词表。
+    if (next.deck === 'phrasebank') next.deck = 'cet4';
     next.language = this.deckLanguage(next.deck);
     return next;
   }
@@ -730,6 +732,7 @@ export class LanguageStore {
     const next = normalizeLanguageSettings(input);
     if (!this.deckExists(next.deck)) throw new Error('词表不存在，可能已经被删除了。');
     if (next.deck.startsWith('hainan-')) throw new Error('海南词汇请在课程页的“词汇”里复习。');
+    if (next.deck === 'phrasebank') throw new Error('学术句式请在“句式”页里使用。');
     next.language = this.deckLanguage(next.deck);
     writeJsonAtomic(this.settingsFile(), next);
     this.seedDeck(next.deck);
@@ -838,8 +841,8 @@ export class LanguageStore {
         count: builtin ? Math.max(definition?.words.length ?? 0, countOf(deck.id)) : countOf(deck.id),
         builtin,
         kind: definition?.kind === 'phrase' ? ('phrase' as const) : ('word' as const),
-        // 海南周词表只从课程页进入，不出现在“词表”下拉里。
-        hidden: deck.id.startsWith('hainan-'),
+        // 海南周词表只从课程页进入；学术句式已改到“句式”工作台，都不出现在词表下拉里。
+        hidden: deck.id.startsWith('hainan-') || deck.id === 'phrasebank',
       };
     });
   }

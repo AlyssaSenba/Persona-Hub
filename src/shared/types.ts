@@ -640,6 +640,19 @@ export interface LanguageDeck {
   hidden?: boolean;
 }
 
+export interface PhrasebankPhrase {
+  id: string;
+  section: string;
+  fn: string;
+  cue: string;
+  pattern: string;
+  example: string;
+}
+
+export interface PhrasebankResponse {
+  phrases: PhrasebankPhrase[];
+}
+
 export interface LanguageCard {
   id: string;
   language: LanguageId;
@@ -1465,6 +1478,7 @@ export interface LabApi {
     group?: number,
     deck?: LanguageDeckId,
   ): Promise<LanguageQueue>;
+  getPhrasebank(): Promise<PhrasebankResponse>;
   getLanguageGroups(): Promise<LanguageGroupsResponse>;
   reviewLanguageCard(input: {
     cardId: string;

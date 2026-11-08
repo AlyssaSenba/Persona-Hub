@@ -23,6 +23,7 @@ import { ListeningPanel } from './language/ListeningPanel';
 import { IeltsLibraryPanel } from './language/IeltsLibraryPanel';
 import { HainanPanel } from './language/HainanPanel';
 import { errorText, speak } from './language/shared';
+import { PhrasebankRoom } from './PhrasebankRoom';
 
 interface Props {
   onNotice: (text: string) => void;
@@ -106,6 +107,7 @@ export function LanguageRoom({ onNotice }: Props) {
     | 'ielts'
     | 'reading'
     | 'writing'
+    | 'phrase'
   >('vocab');
   const [course, setCourse] = useState<'eap' | 'acw' | null>(null);
   const [ieltsTarget, setIeltsTarget] = useState<{
@@ -158,19 +160,22 @@ export function LanguageRoom({ onNotice }: Props) {
   const tabItems = useMemo(() => {
     const items: Array<[string, string]> = [['vocab', '词汇']];
     if (skillsEnabled) {
-      items.push(['ielts', '听力'], ['reading', '阅读'], ['writing', '写作'], ['review', '复盘']);
+      items.push(['ielts', '听力'], ['reading', '阅读'], ['writing', '写作']);
+      if (!isJapanese) items.push(['phrase', '句式']);
+      items.push(['review', '复盘']);
     } else {
       items.push(['input', '输入'], ['output', '输出']);
       if (dailyListeningEnabled) items.push(['listening', '听力']);
+      if (!isJapanese) items.push(['phrase', '句式']);
       items.push(['review', '复盘']);
     }
     return items;
-  }, [dailyListeningEnabled, skillsEnabled]);
+  }, [dailyListeningEnabled, isJapanese, skillsEnabled]);
   const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
   const cbtMode =
     !course &&
-    skillsEnabled &&
-    (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing');
+    (activeTab === 'phrase' ||
+      (skillsEnabled && (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing')));
 
   useEffect(() => {
     if (activeTab !== tab) setTab('vocab');
@@ -637,7 +642,9 @@ export function LanguageRoom({ onNotice }: Props) {
                   ? isJapanese
                     ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
                     : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
-                  : activeTab === 'input'
+                  : activeTab === 'phrase'
+                    ? '学术句式工作台：按论文部分/功能查句式，插入段落；每日 4 题 + 写作路线图。'
+                    : activeTab === 'input'
                     ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
                     : activeTab === 'output'
                       ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
@@ -693,6 +700,8 @@ export function LanguageRoom({ onNotice }: Props) {
 
         {course ? (
           <HainanPanel onNotice={onNotice} course={course} />
+        ) : activeTab === 'phrase' ? (
+          <PhrasebankRoom onNotice={onNotice} />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}
