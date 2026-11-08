@@ -1759,8 +1759,22 @@ button.small {
 }
 
 .task-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   min-width: 260px;
   max-width: 340px;
+}
+
+.task-pick .inline-field {
+  width: 100%;
+}
+
+.task-pick-note {
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: left;
 }
 
 .focus-running-actions {

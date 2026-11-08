@@ -553,7 +553,10 @@ export interface FocusStartInput {
   kind: FocusKind;
   /** 倒计时必填，10 秒–4 小时。 */
   plannedSec?: number;
+  /** 绑定日程里的 open 任务；和 taskTitle 二选一。 */
   taskId?: string;
+  /** 没有对应日程任务时的会话标签（如内置常用任务），最多 40 字。 */
+  taskTitle?: string;
 }
 
 export interface FocusFinishInput {

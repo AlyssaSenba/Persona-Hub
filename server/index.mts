@@ -88,7 +88,7 @@ import { scheduleModule } from './modules/schedule.ts';
 import { calendarModule } from './modules/calendar.ts';
 import { languageModule } from './modules/language.ts';
 import { startMemoryWorker } from './memory-worker.ts';
-import { FocusStore } from './focus-store.ts';
+import { FocusStore, normalizeFocusTaskTitle } from './focus-store.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
@@ -1902,7 +1902,9 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         json(res, 400, { error: '绑定的任务不存在或已经完成。' });
         return;
       }
-      json(res, 200, focusStore.start(input, task?.title));
+      // 有日程任务时以任务标题快照为准；没有时允许用内置常用任务标签绑定。
+      const taskTitle = task ? task.title : normalizeFocusTaskTitle(input.taskTitle);
+      json(res, 200, focusStore.start(input, taskTitle));
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
