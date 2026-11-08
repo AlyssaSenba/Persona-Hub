@@ -233,7 +233,17 @@ function wordCount(text: string): number {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
 }
 
-export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void }) {
+export function PhrasebankRoom({
+  onNotice,
+  currentDeckId,
+  moduleOptions,
+  onModuleChange,
+}: {
+  onNotice: (text: string) => void;
+  currentDeckId: string;
+  moduleOptions: Array<{ value: string; label: string }>;
+  onModuleChange: (value: string) => void;
+}) {
   const [phrases, setPhrases] = useState<PhrasebankPhrase[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -246,6 +256,7 @@ export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void 
   );
   const [draft, setDraft] = useState(() => localStorage.getItem(DRAFT_KEY) ?? '');
   const [recent, setRecent] = useState<string[]>(() => readStringArray(RECENT_KEY));
+  const [editorOpen, setEditorOpen] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
 
   const [wrongIds, setWrongIds] = useState<Set<string>>(
@@ -300,6 +311,11 @@ export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void 
     localStorage.setItem(OUTLINE_KEY, JSON.stringify(outline));
   }, [outline]);
 
+  useEffect(() => {
+    if (!editorOpen) return;
+    editorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [editorOpen]);
+
   const todayQuestions = useMemo(
     () => buildDrill(phrases, `phrasebank-${localDateKey()}`),
     [phrases],
@@ -334,6 +350,26 @@ export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void 
     });
   }, [favorites, filter, phrases, query]);
 
+  const filterValue =
+    filter.kind === 'all'
+      ? 'all'
+      : filter.kind === 'favorites'
+        ? 'favorites'
+        : `${filter.kind}:${filter.value ?? ''}`;
+
+  function changeFilter(value: string): void {
+    if (value === 'all') {
+      setFilter({ kind: 'all' });
+      return;
+    }
+    if (value === 'favorites') {
+      setFilter({ kind: 'favorites' });
+      return;
+    }
+    const [kind, ...rest] = value.split(':');
+    setFilter({ kind: kind === 'fn' ? 'fn' : 'section', value: rest.join(':') });
+  }
+
   const currentStep = OUTLINE_STEPS[outlineStep] ?? OUTLINE_STEPS[0];
   const stepCandidates = useMemo(
     () => uniqueCandidates(phrases, currentStep),
@@ -349,15 +385,21 @@ export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void 
 
   function insertPhrase(phrase: PhrasebankPhrase): void {
     const textarea = editorRef.current;
-    const start = textarea?.selectionStart ?? draft.length;
-    const end = textarea?.selectionEnd ?? start;
+    if (!editorOpen || !textarea) {
+      const separator = draft && !/\s$/.test(draft) ? ' ' : '';
+      setDraft(`${draft}${separator}${phrase.pattern}`);
+      setEditorOpen(true);
+      setRecent((previous) => [phrase.id, ...previous.filter((id) => id !== phrase.id)].slice(0, 5));
+      return;
+    }
+    const start = textarea.selectionStart ?? draft.length;
+    const end = textarea.selectionEnd ?? start;
     const separator = start > 0 && !/\s$/.test(draft.slice(0, start)) ? ' ' : '';
     const inserted = `${separator}${phrase.pattern}`;
     const next = `${draft.slice(0, start)}${inserted}${draft.slice(end)}`;
     setDraft(next);
     setRecent((previous) => [phrase.id, ...previous.filter((id) => id !== phrase.id)].slice(0, 5));
     requestAnimationFrame(() => {
-      if (!textarea) return;
       textarea.focus();
       const position = start + inserted.length;
       textarea.setSelectionRange(position, position);
@@ -451,52 +493,23 @@ export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void 
           </button>
         ))}
         <span className="phrasebank-total">{phrases.length} 条 · 14 类</span>
+        <select
+          className="phrasebank-deck-select"
+          value={currentDeckId}
+          onChange={(event) => onModuleChange(event.target.value)}
+          aria-label="切换词表"
+        >
+          {moduleOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {mode === 'board' ? (
         <div className="phrasebank-board">
-          <aside className="phrasebank-filters">
-            <button
-              type="button"
-              className={filter.kind === 'all' ? 'is-active' : ''}
-              onClick={() => setFilter({ kind: 'all' })}
-            >
-              全部 <span>{phrases.length}</span>
-            </button>
-            <button
-              type="button"
-              className={filter.kind === 'favorites' ? 'is-active' : ''}
-              onClick={() => setFilter({ kind: 'favorites' })}
-            >
-              收藏 <span>{favorites.size}</span>
-            </button>
-            <h4>论文部分</h4>
-            {SECTIONS.map((section) => (
-              <button
-                key={section}
-                type="button"
-                className={
-                  filter.kind === 'section' && filter.value === section ? 'is-active' : ''
-                }
-                onClick={() => setFilter({ kind: 'section', value: section })}
-              >
-                {section}
-              </button>
-            ))}
-            <h4>写作功能</h4>
-            {FUNCTIONS.map((fn) => (
-              <button
-                key={fn}
-                type="button"
-                className={filter.kind === 'fn' && filter.value === fn ? 'is-active' : ''}
-                onClick={() => setFilter({ kind: 'fn', value: fn })}
-              >
-                {fn}
-              </button>
-            ))}
-          </aside>
-
-          <section className="phrasebank-list">
+          <div className="phrasebank-toolbar">
             <div className="phrasebank-search">
               <input
                 value={query}
@@ -506,9 +519,103 @@ export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void 
               />
               <span>{filtered.length} 条</span>
             </div>
-            <div className="phrasebank-items">
-              {filtered.map((phrase) => (
-                <article className="phrasebank-item" key={phrase.id}>
+            <select
+              className="phrasebank-filter"
+              value={filterValue}
+              onChange={(event) => changeFilter(event.target.value)}
+              aria-label="筛选句式"
+            >
+              <option value="all">全部（{phrases.length}）</option>
+              <option value="favorites">收藏（{favorites.size}）</option>
+              <optgroup label="论文部分">
+                {SECTIONS.map((section) => (
+                  <option key={section} value={`section:${section}`}>
+                    {section}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="写作功能">
+                {FUNCTIONS.map((fn) => (
+                  <option key={fn} value={`fn:${fn}`}>
+                    {fn}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+            <button
+              type="button"
+              className="ghost small phrasebank-editor-toggle"
+              onClick={() => setEditorOpen((previous) => !previous)}
+            >
+              {editorOpen ? '收起写作台' : `写作台 · ${wordCount(draft)} words`}
+            </button>
+          </div>
+
+          {editorOpen ? (
+            <section className="phrasebank-editor">
+              <div className="phrasebank-editor-head">
+                <b>写作台</b>
+                <span>{wordCount(draft)} words</span>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => setEditorOpen(false)}
+                >
+                  收起
+                </button>
+              </div>
+              <textarea
+                ref={editorRef}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder="点列表里的「插入」把句式放进这里，再改成你自己的内容…"
+                rows={7}
+              />
+              <div className="phrasebank-editor-actions">
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => void copyText(draft, '段落')}
+                  disabled={!draft.trim()}
+                >
+                  复制段落
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => setDraft('')}
+                  disabled={!draft}
+                >
+                  清空
+                </button>
+              </div>
+              <div className="phrasebank-recent">
+                <span className="muted">最近插入</span>
+                {recent.length === 0 ? (
+                  <span className="muted">还没有</span>
+                ) : (
+                  recent.map((id) => {
+                    const phrase = phrases.find((item) => item.id === id);
+                    return phrase ? (
+                      <button
+                        key={id}
+                        type="button"
+                        className="ghost small"
+                        onClick={() => insertPhrase(phrase)}
+                      >
+                        {phrase.fn || phrase.section}
+                      </button>
+                    ) : null;
+                  })
+                )}
+              </div>
+            </section>
+          ) : null}
+
+          <div className="phrasebank-items">
+            {filtered.map((phrase) => (
+              <article className="phrasebank-item" key={phrase.id}>
+                <div className="phrasebank-item-main">
                   <div className="phrasebank-item-head">
                     <span className="phrasebank-cue">{phrase.cue}</span>
                     <button
@@ -523,82 +630,32 @@ export function PhrasebankRoom({ onNotice }: { onNotice: (text: string) => void 
                   </div>
                   <p className="phrasebank-pattern">{phrase.pattern}</p>
                   <p className="phrasebank-example">{phrase.example}</p>
-                  <div className="phrasebank-item-actions">
-                    <button
-                      type="button"
-                      className="primary small"
-                      onClick={() => insertPhrase(phrase)}
-                    >
-                      插入
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost small"
-                      onClick={() => void copyText(phrase.pattern, '句式')}
-                    >
-                      复制
-                    </button>
-                    <span className="phrasebank-tag">{phrase.fn}</span>
+                  <div className="phrasebank-item-meta">
+                    {phrase.section} · {phrase.fn}
                   </div>
-                </article>
-              ))}
-              {filtered.length === 0 ? (
-                <p className="muted phrasebank-empty">没有匹配的句式，换个关键词或分类。</p>
-              ) : null}
-            </div>
-          </section>
-
-          <aside className="phrasebank-editor">
-            <div className="phrasebank-editor-head">
-              <b>我的段落</b>
-              <span>{wordCount(draft)} words</span>
-            </div>
-            <textarea
-              ref={editorRef}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="点左侧「插入」把句式放进这里，再改成你自己的内容…"
-              rows={12}
-            />
-            <div className="phrasebank-editor-actions">
-              <button
-                type="button"
-                className="ghost small"
-                onClick={() => void copyText(draft, '段落')}
-                disabled={!draft.trim()}
-              >
-                复制段落
-              </button>
-              <button
-                type="button"
-                className="ghost small"
-                onClick={() => setDraft('')}
-                disabled={!draft}
-              >
-                清空
-              </button>
-            </div>
-            <div className="phrasebank-recent">
-              <span className="muted">最近插入</span>
-              {recent.length === 0 ? (
-                <span className="muted">还没有</span>
-              ) : (
-                recent.map((id) => {
-                  const phrase = phrases.find((item) => item.id === id);
-                  return phrase ? (
-                    <button
-                      key={id}
-                      type="button"
-                      className="ghost small"
-                      onClick={() => insertPhrase(phrase)}
-                    >
-                      {phrase.fn || phrase.section}
-                    </button>
-                  ) : null;
-                })
-              )}
-            </div>
-          </aside>
+                </div>
+                <div className="phrasebank-item-actions">
+                  <button
+                    type="button"
+                    className="primary small"
+                    onClick={() => insertPhrase(phrase)}
+                  >
+                    插入
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => void copyText(phrase.pattern, '句式')}
+                  >
+                    复制
+                  </button>
+                </div>
+              </article>
+            ))}
+            {filtered.length === 0 ? (
+              <p className="muted phrasebank-empty">没有匹配的句式，换个关键词或分类。</p>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
