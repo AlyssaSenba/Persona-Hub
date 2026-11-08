@@ -6,6 +6,7 @@ import test from 'node:test';
 import { gradeHainanMos, newHainanMosAttempt } from '../server/hainan-mos.ts';
 import { HainanStore } from '../server/hainan-store.ts';
 import { HAINAN_ACW_WEEKS, hainanWeekForDate } from '../src/shared/hainan.ts';
+import { HAINAN_MOS_SPEAKING } from '../src/shared/hainan-speaking.ts';
 
 const READING: Record<string, string> = {
   1: 'B',
@@ -87,6 +88,32 @@ test('海南 MOS 模考：阅读 30 + 听力 30，TFNG/填空忽略大小写', (
   assert.equal(attempt.total, 60);
   assert.ok(attempt.id);
   assert.ok(attempt.createdAt);
+});
+
+test('海南 MOS Speaking Cards：8 个 lesson × 4 张，题卡字段完整', () => {
+  assert.equal(HAINAN_MOS_SPEAKING.length, 8);
+  assert.equal(
+    HAINAN_MOS_SPEAKING.reduce((total, lesson) => total + lesson.cards.length, 0),
+    32,
+  );
+  assert.deepEqual(
+    HAINAN_MOS_SPEAKING.map((lesson) => lesson.lesson),
+    [1, 2, 3, 4, 5, 6, 7, 8],
+  );
+  for (const lesson of HAINAN_MOS_SPEAKING) {
+    assert.equal(lesson.cards.length, 4);
+    assert.ok(lesson.command);
+    assert.ok(lesson.focus);
+    assert.ok(lesson.requirement);
+    for (const card of lesson.cards) {
+      assert.ok(card.id.startsWith(`${lesson.lesson}.`));
+      assert.ok(card.prompt.length > 10);
+      assert.equal(card.bullets.length, 3);
+      assert.equal(card.command, lesson.command);
+    }
+  }
+  assert.equal(HAINAN_MOS_SPEAKING[4]?.command, 'Discuss');
+  assert.match(HAINAN_MOS_SPEAKING[4]?.cards[0]?.prompt ?? '', /artificial intelligence/i);
 });
 
 test('海南课程进度：模考记录、写作草稿、评估日期/成绩可回读', () => {
