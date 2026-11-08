@@ -1005,6 +1005,6 @@
 
 - 状态：accepted（2026-11-08）
 - 来源：用户要求把曼大 Academic Phrasebank 放进新建词库，并复用已有词库、不要重复造轮子。官网内容不是单词，而是按论文部分/写作功能组织的通用句式；直接照搬会变成“看英文认短语”，对写作产出帮助有限。
-- 决定：新增内置词表 `phrasebank`，精选 36 条（6 个论文部分 × 6 条），复用 `language_decks` / `language_cards` / FSRS；`LanguageDeckDef`/`LanguageDeck` 增加 `kind: 'word' | 'phrase'`。短语卡正面只显示 `meaning`（中文写作情境）+ 论文部分标签，翻面显示 `lemma`（英文句式）+ 自写 `example`，再按原三档评分复习。
+- 决定：新增内置词表 `phrasebank`，精选 52 条（6 个论文部分 × 6 条 + 8 个 General Functions × 2 条），复用 `language_decks` / `language_cards` / FSRS；`LanguageDeckDef`/`LanguageDeck` 增加 `kind: 'word' | 'phrase'`。短语卡正面只显示 `meaning`（中文写作情境）+ 论文部分/功能标签，翻面显示 `lemma`（英文句式）+ 自写 `example`，再按原三档评分复习。
 - 理由：用户要的是“能在写 EAP/ACW 时想起来”的句式，不是英→中识别；中文情境正面强迫从写作需求回忆英文表达，仍然共用现有队列/统计/每日上限，不需要新表或新复习系统。
-- 后果：内置词表 16 → 17 套（12 个海南 `hidden` 不变），自定义词表断言 17 → 18；首批只做 6 个论文部分、不含 8 个 General Functions；不自动同步官网、不做筛选/随机抽句/写作检查；官网版权与再分发边界写进 `THIRD_PARTY_NOTICES.md`；`npm test` 155 → 156 条。
+- 后果：内置词表 16 → 17 套（12 个海南 `hidden` 不变），自定义词表断言 17 → 18；首批做 6 个论文部分 + 8 个 General Functions、共 52 条；不自动同步官网、不做筛选/随机抽句/写作检查；官网版权与再分发边界写进 `THIRD_PARTY_NOTICES.md`；`npm test` 155 → 156 条。

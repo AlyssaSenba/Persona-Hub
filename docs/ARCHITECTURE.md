@@ -491,12 +491,12 @@ out/                       构建产物（git 忽略）
 
 ## A34 Academic Phrasebank 词表（2026-11-08）
 
-- 来源：[University of Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/)；精选 36 条通用句式，按 6 个论文部分（Introducing work / Referring to sources / Describing methods / Reporting results / Discussing findings / Writing conclusions）各 6 条，放在 `server/decks/phrasebank.ts`。中文写作情境和英文例句由本项目补写；官网版权与再分发边界见 `THIRD_PARTY_NOTICES.md`。
+- 来源：[University of Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/)；精选 52 条通用句式，6 个论文部分（Introducing work / Referring to sources / Describing methods / Reporting results / Discussing findings / Writing conclusions）各 6 条 + 8 个 General Functions 各 2 条，放在 `server/decks/phrasebank.ts`。中文写作情境和英文例句由本项目补写；官网版权与再分发边界见 `THIRD_PARTY_NOTICES.md`。
 - 数据模型：复用 `language_decks` / `language_cards` / FSRS，不新表。`LanguageDeckDef` 增加可选 `kind: 'word' | 'phrase'`，`phrasebank` 标为 `phrase`；`LanguageDeck.kind` 必填，内置词表由定义推导，自定义词表固定 `word`。卡片仍存 `lemma`（英文句式）、`meaning`（中文情境）、`example`（自写例句）、`tags`（`phrasebank` + 论文部分 + 功能）。
 - 词卡交互：`LanguageRoom` 用 `isPhraseDeck` 分支。普通词表不变；短语词表正面只显示中文 `meaning` + 论文部分标签（不显示英文、不显示音标/朗读），点“显示答案”后显示英文 `lemma` + 朗读 + `example`，再按忘记/模糊/正确走原 FSRS 评分。这样练的是“从写作需求回忆句式”，不是英→中识别。
 - 规模/计数：内置词表 16 → 17 套（12 个海南 `hidden` 不变），自定义词表断言相应 17 → 18；`GET /api/language` 的 `decks` 增加 `kind`。
-- 边界：只做 6 个论文部分的首批 36 条，不含 8 个 General Functions；不做“按功能筛选/随机抽句/写作检查”；官网新增内容不自动同步。
-- 验证：`tests/language-store.test.mts` 新增 1 条（36 条、6 个 Introducing work、每条 `meaning` 带“｜”、`meaning` 中文情境、`example` > 20 字符、队列 10 条、复习进入 review）；`npm test` 156 条、typecheck/build 通过；1680×998 headless Edge 选 `phrasebank`：下拉显示“学术句式（Phrasebank）（36）”，首次设置保存后正面显示“引用｜引述作者观点…”+“Referring to sources”，无英文/音标；翻面显示 `According to Smith (2020), …` + 例句 + 三档评分，卡片高度 291px 未溢出。
+- 边界：只做 6 个论文部分 + 8 个 General Functions 的首批 52 条，不做“按功能筛选/随机抽句/写作检查”；官网新增内容不自动同步。
+- 验证：`tests/language-store.test.mts` 新增 1 条（52 条、Introducing work 6 条、Being cautious 2 条、14 个分类、每条 `meaning` 带“｜”、`example` > 20 字符、队列 10 条、复习进入 review）；`npm test` 156 条、typecheck/build 通过；1680×998 headless Edge 选 `phrasebank`：下拉显示“学术句式（Phrasebank）（52）”，首次设置保存后正面显示“引用｜引述作者观点…”+“Referring to sources”，无英文/音标；翻面显示 `According to Smith (2020), …` + 例句 + 三档评分，卡片高度 291px 未溢出。
 
 ---
 
