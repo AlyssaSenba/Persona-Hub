@@ -74,6 +74,6 @@ SOFTWARE.
 
 - 来源：[University of Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/)
 - 版权：Academic Phrasebank is the Intellectual Property of the University of Manchester；Copyright © 2023 The University of Manchester
-- 用途：精选 36 条通用学术句式，按论文部分（Introducing work / Referring to sources / Describing methods / Reporting results / Discussing findings / Writing conclusions）整理成词表
+- 用途：精选 52 条通用学术句式，按 6 个论文部分与 8 个通用写作功能整理成词表
 - 修改说明：只保留通用句式框架，补中文写作情境和自写英文例句；未复制官网版式、图片或完整分类，例句不是官网原句
 - 说明：本项目仅作个人学习用途；如再分发或商用，请先向 University of Manchester 确认授权
