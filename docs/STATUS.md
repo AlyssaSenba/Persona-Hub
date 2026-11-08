@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-09 01:04（最新交接见 0.0；最近安装版 01:03）
+> 更新时间：2026-11-09 01:09（最新交接见 0.0；最近安装版 01:08）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -30,7 +30,7 @@
 - **归档是只追加的本地明文**：不要清 `chat-archive/` 来“释放空间”；清空聊天只写 `clearedAt`，归档保留但不再显示。归档丢失无法从 `chat.json` 恢复；第一次归档前的备份在 `backups/chat-before-archive-*.json`。聊天记录不是长期记忆，长期事实仍走记忆卡片。
 - **对话滚动**：不要再把 `.chat` 改回 `scroll-behavior:smooth`；从其他房间切回时要保留 `view` 依赖 + 下一帧滚动。
 - **日历**：高 DPI 下列表视图的 `.fc-list` 必须有独立滚动容器；日期头必须不透明，否则滚动会穿模。
-- 本机日历数据/课表/海南原卷音频都在 `%LOCALAPPDATA%\PersonaHub\data`，不随 Git 提交；当前安装版 01:03、便携包 71 项 40,100,267 字节，`main` 本地领先、未 push。
+- 本机日历数据/课表/海南原卷音频都在 `%LOCALAPPDATA%\PersonaHub\data`，不随 Git 提交；当前安装版 01:08、便携包 71 项 40,100,021 字节，`main` 本地领先、未 push。
 
 ## 0.1 2026-11-07 交接
 
@@ -739,12 +739,12 @@
 - **来源**：曼大 [Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/)；精选 52 条通用句式，6 个论文部分各 6 条 + 8 个 General Functions 各 2 条，放 `server/decks/phrasebank.ts`。中文情境和英文例句由项目补写；版权/再分发边界见 `THIRD_PARTY_NOTICES.md`。
 - **入口**：英语词表下拉里的独立小词表“学术句式（Phrasebank）”（52 条），选中后直接渲染 `PhrasebankRoom`，顶栏不再出现“句式”页签；右侧 `.lang-side` 和其他词表一样保留（设置/加词/新建/导入/词库都在）。内部三个模式：**面板 / 每日 4 题 / 写作路线图**。
 - **面板**：顶部搜索 + 分类下拉（全部/收藏/论文部分/功能）；**全宽单列**句式列表，显示中文意图、英文句式、例句、部分·功能，行尾插入/复制/收藏；搜索栏和写作台在 `.phrasebank-sticky` 里固定，列表滚动时不消失；“写作台”按需展开，插入时自动打开并滚到可见位置。不再是三栏常驻布局。草稿、收藏、最近插入存 localStorage。
-- **全屏**：复用顶部现有 `sidebarHidden` / `.app.is-sidebar-hidden`，不新增状态；全屏时左侧菜单、外语 `.lang-tabs`、句式 `.phrasebank-subtabs` 一起隐藏，保留“退出全屏”，Esc 恢复；右侧词表栏仍可见。
+- **全屏**：复用顶部现有 `sidebarHidden` / `.app.is-sidebar-hidden`，不新增状态；全屏只隐藏左侧菜单和右侧 `.lang-side`，`.language-room` 改单栏；外语标题和页签保留，顶部“退出全屏”，Esc 恢复。
 - **每日 4 题**：按本地日期确定性抽 4 条，每题 3 个选项，干扰项优先来自不同论文部分/功能；答完显示正误、正确句式、例句；错题 ID 存 localStorage，可“重练错题”；不写数据库、不调模型。
 - **路线图**：8 步（背景/研究空白/研究目的/方法/结果/讨论/局限/结论），每步按 section/fn 给 3 条候选，点选填入草稿，可改；生成带 Topic 的提纲并可复制；状态存 localStorage。
 - **词表**：`phrasebank` 是可见的内置小词表（52 条），选中后走工作台；旧 `kind:'phrase'` 卡片分支保留，但工作台不调用队列，不占每日新词/复习。
-- **验证**：`tests/language-store.test.mts` 覆盖 52 条、14 个分类、可选中、`queue` 复习；`tests/http-security.test.mts` 覆盖 `/api/language/phrasebank` 52 条且 id 唯一；`npm test` **156 条全过**、typecheck/build 通过；1680×998 headless Edge 实测：右侧栏 360px、主区 968px、单列句式行 926px；`.lang-main` 滚到 500 后搜索栏/写作台仍可见；点全屏后 `.sidebar` 和 `.phrasebank-subtabs` 均隐藏、按钮变“退出全屏”，再点恢复；1095 宽下写作台 715px 可见；每日 4 题 3 个选项；路线图 8 步，生成 `Topic: [未填写]` 提纲。
-- **构建/安装**：`npm run tauri build -- --no-bundle`（01:03）通过，`scripts/install-windows.ps1 -Launch` 安装并启动；安装版 sidecar（端口 39631）`/api/health` 正常；安装 CSS 为 `index-Cf7UFdQo.css`，含 `phrasebank-sticky` 和 `is-sidebar-hidden .language-room .lang-tabs`；1680×998 headless Edge 实测右侧栏 360px、主区 968px、单列句式行 926px，滚动后搜索栏/写作台仍可见，全屏隐藏左侧菜单和外语页签、退出恢复；便携包 01:03 重打（71 项，40,100,267 字节）。
+- **验证**：`tests/language-store.test.mts` 覆盖 52 条、14 个分类、可选中、`queue` 复习；`tests/http-security.test.mts` 覆盖 `/api/language/phrasebank` 52 条且 id 唯一；`npm test` **156 条全过**、typecheck/build 通过；1680×998 headless Edge 实测：右侧栏 360px、主区 968px、单列句式行 926px；`.lang-main` 滚到 500 后搜索栏/写作台仍可见；点全屏后 `.sidebar`/`.lang-side` 隐藏、主区单栏，`.lang-head`/`.phrasebank-subtabs` 保留，按钮变“退出全屏”，再点恢复；1095 宽下写作台 715px 可见；每日 4 题 3 个选项；路线图 8 步，生成 `Topic: [未填写]` 提纲。
+- **构建/安装**：`npm run tauri build -- --no-bundle`（01:08）通过，`scripts/install-windows.ps1 -Launch` 安装并启动；安装版 sidecar（端口 15277）`/api/health` 正常；安装 CSS 为 `index-DhJIlrwn.css`，只含 `is-sidebar-hidden .language-room .lang-side` 隐藏规则，不再隐藏 `.lang-head`/`.lang-tabs`；JS 含“隐藏左右侧栏”提示；便携包 01:08 重打（71 项，40,100,021 字节）。
 
 ## 3. 注意与备注
 
@@ -774,7 +774,7 @@
 - **专注/日程/日历/随记状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引、专注/任务/日历状态、经期历史、随记和行动账本。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有 Windows 系统通知（桌面提醒走桌宠气泡）；日历已支持拖拽/缩放、单次例外/此后所有、CSV 导入，日程还没有导入/条件任务。
 - **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-08 03:05 版本（约 40.0MB / 67 项，含英语（雅思 1,625 词，随机新词/加练/按组复习往期/选词表即时联动/自定义词表/导入预览/记忆汇总）、侧栏布局修复、工具链/删除/重复日程 scope、专注卡跟随主题、下拉菜单主题化、日历表单布局修复、日历二期、工具调用/行动账本、首次引导、随记、经期历史/中位数预测、日历、用量预算、看门狗、雅思写作 Task 2 批改/草稿持久化/复查修复、海南学习 EAP/ACW 1–6 周 + MOS 模考）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；2026-11-05 00:29 重建 exe 并安装经期最小版，01:33 又安装前端资源（经期 + 日历重复新建入口清理）；14:32 又构建并安装经期历史/中位数预测版。当前安装版在运行，`/api/health` 正常。**经期历史**：新版本启动时会自动建 `cycle_periods` 表，并把旧的 `periodLastStart=2026-10-30` 迁移成一条 `legacy` 记录；已有设置/Key/记忆卡片不受影响，下一次预计从 2026-11-27 起。**2026-11-06 12:54 已再次安装并重打便携包（53 项，39,922,656 字节），以 0.1 为准。**
 - **首次引导（已实现，2026-11-05）**：3 步（称呼 / AI 名字 / 关系）+ 选填“关于你”；`onboardingVersion` 0/1，旧 settings 自动迁移为 1；设置 → 文件“重新查看首次引导（重启后生效）”只改回 0，**重启后**下次启动才显示，不删聊天/记忆/Key/日历；版本升级不强制重看。开发预览 `?onboarding=1` / `?onboarding=preview` 不写状态，`PERSONA_ONBOARDING=force` 启动强制显示。模块“待设定”徽标不做（用户 2026-11-05 明确：不要占位入口，直接挑模块做；英语词汇已落地）。
-- **测试与安装版**：`npm test` **156 条**通过、约 8 秒；`cargo test` 8 条通过；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。2026-11-09 已重建安装/便携包；最近一次是**右侧栏恢复 + 搜索/写作台固定 + 全屏收起外语页签**（01:03）重建安装，便携包同步重打（71 项，40,100,267 字节）；安装版 exe 与 release 哈希一致（`BBB08B9F…4AD4`），`/api/health` 正常，`data/hainan` 原卷/音频仍只在本机数据目录。下次源码改动后同样要重建安装并重打便携包。
+- **测试与安装版**：`npm test` **156 条**通过、约 8 秒；`cargo test` 8 条通过；CI `.github/workflows/test.yml` 尚未在 GitHub 跑过（未 push）。2026-11-09 已重建安装/便携包；最近一次是**全屏只收起左右侧栏、保留外语页签**（01:08）重建安装，便携包同步重打（71 项，40,100,021 字节）；安装版 exe 与 release 哈希一致（`66DD78DE…A185`），`/api/health` 正常，`data/hainan` 原卷/音频仍只在本机数据目录。下次源码改动后同样要重建安装并重打便携包。
 - **工具链现状**：可用 `create_task` / `complete_task` / `reschedule_task` / `delete_task` / `create_calendar_event` / `update_calendar_event` / `delete_calendar_event` / `save_memory`；没有自动执行/多步；删除必须前端两次确认。重复日程的改/删必须带 `scope`（仅这一次/此后所有/整个系列），缺省或非法失败卡；`all` 改期按位移换算主事件，保留系列锚点。改/完成/删除已有条目必须先按标题唯一匹配，找不到/重名出失败卡。确认后才会写入，账本只引用 confirmed。
 - **数据备份/导出**：设置 → 文件“立即备份”写到 `data/backups/manual-*`，**不含 `.env`/Key/日志**，包含 `chat-archive/`；“导出 JSON”写到 `data/exports/persona-export-*.json`（version=5，含 `chat` + `chatArchive`、`cycle` 经期历史、`notes` 随记与 `actions` 行动账本），不含 Key；清空聊天只清当前 `chat.json` 窗口、写 `clearedAt`，归档保留但不再显示，不动记忆/任务/日历/经期/随记/账本。恢复需退出 app 后手工放回，避免运行中半覆盖 SQLite。
 - **工作区协作**：工作区当前干净；`初步要求.txt` 已在 2026-11-05 经用户确认后单独提交（补月经/随记原始需求），`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。
