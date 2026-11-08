@@ -221,10 +221,10 @@ out/                       构建产物（git 忽略）
 
 ## A10. 专注与日程（最小切片）
 
-- 专注状态机：`running → paused → running → completed|abandoned`。`focus_sessions` 存 `planned_sec`、`accumulated_sec`、`running_since`、`task_id/task_title`、`interruptions`；elapsed 每次按绝对时间重算，不靠前端 `setInterval` 累加。暂停把当前运行段折进 `accumulated_sec`；结束/放弃写 `ended_at` 和状态。服务启动时不需要修复表：running 会话的 `running_since` 还在，elapsed 自动包含停机时间；倒计时由 5 秒 tick 检查到点并自动结束。
+- 专注状态机：`running → paused → running → completed|abandoned`。`focus_sessions` 存 `planned_sec`、`accumulated_sec`、`running_since`、`task_id/task_title`、`interruptions`；elapsed 每次按绝对时间重算，不靠前端 `setInterval` 累加。暂停把当前运行段折进 `accumulated_sec`；结束/放弃写 `ended_at` 和状态。服务启动时不需要修复表：running 会话的 `running_since` 还在，elapsed 自动包含停机时间；倒计时由 5 秒 tick 检查到点并自动结束。`FocusSnapshot.taskStats` 把本周 completed 会话按 `task_title` 汇总（空标题归“自由专注”，最多 8 个，按本周秒数倒序，同时带今日秒数和段数）。
 - 日程：`tasks` 存标题、备注、`due_at`、`duration_min`、`priority`、`tags`、`status`、`remind`、`reminded_at`、`source`、`completed_at`。完成时写 `completedAt` + `task.completed` 事件；改到期时间/重新打开会重置 `reminded_at`。提醒 tick 每 15 秒取最近 30 分钟到点的 open 任务，最多 3 条写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
 - 记忆：专注完成 ≥60 秒写 `focus.completed` 事件；worker 只对 ≥10 分钟的会话生成 `rooms/focus` candidate。任务完成总是写 `rooms/schedule` candidate。事件 id 幂等：`focus.completed:<sessionId>`、`schedule.task.completed:<taskId>:<completedAt>`。
-- UI：`App` 用 `view = chat|focus|schedule` 切换房间，聊天状态保留在父组件；`FocusRoom` 每 5 秒拉一次状态并用 `serverNow` 本地走秒；专注页“绑定任务”分“常用”（`FOCUS_PRESET_TASKS`，不需要日程待办）和“日程待办”（open 任务）两组；`CalendarRoom` 负责日历/任务/提醒，写操作后立即刷新当前范围。聊天提示词通过 `moduleLines` 带今日摘要，AI 只读，不写。
+- UI：`App` 用 `view = chat|focus|schedule` 切换房间，聊天状态保留在父组件；`FocusRoom` 每 5 秒拉一次状态并用 `serverNow` 本地走秒；专注页“绑定任务”分“常用”（`FOCUS_PRESET_TASKS`，不需要日程待办）和“日程待办”（open 任务）两组；统计条下方“本周按任务”用横条展示各任务时长（按最长任务归一，显示段数和今日时长）；`CalendarRoom` 负责日历/任务/提醒，写操作后立即刷新当前范围。聊天提示词通过 `moduleLines` 带今日摘要，AI 只读，不写。
 - 边界：无系统通知、无导入/条件任务、无自定义番茄循环/免打扰联动；任务提醒只在应用/sidecar 运行时发生。任务/专注字段在本地输入时截断、压平空白；常用任务只是专注会话标签，不写 `tasks`，也不参与待办完成。以后做导入时必须把外部文本当不可信内容。
 
 ## A11. 日历（v1）
@@ -279,7 +279,7 @@ out/                       构建产物（git 忽略）
 - `tests/cycle-store.test.mts`：临时 `MemoryStore`；补录/倒序/最近一次开始日；重复开始日、结束日早于开始日、超 15 天、非法日期拒绝；修改开始日/结束日/备注与清空结束日；单条删除、全部清空、`seedLegacy` 只在空表时迁移一次。
 - `tests/notes.test.mts`：敏感识别；隐藏随记即使查询完全匹配也不进候选；词面相关性挑选与 3 条上限；问“随记/日记”时给最近 3 条可见；提示词行日期/截断/敏感标记。
 - `tests/note-store.test.mts`：默认被看见、列表倒序、`visible()` 只返回可见；切换可见性即时生效；改正文重新判断敏感；硬删除；空文本/超长/未知 id 拒绝。
-- `tests/focus-store.test.mts`：`normalizeFocusTaskTitle` 压平空白/去控制字符/40 字截断；没有日程待办时用常用任务标签开始并写进最近记录；绑定日程任务时保留 `taskId`/标题快照，重复开始拒绝。
+- `tests/focus-store.test.mts`：`normalizeFocusTaskTitle` 压平空白/去控制字符/40 字截断；没有日程待办时用常用任务标签开始并写进最近记录；绑定日程任务时保留 `taskId`/标题快照，重复开始拒绝；按任务统计分周/今日/自由专注、排序和聊天摘要。
 - `tests/chat-history.test.mts`：超保留上限的消息进 `chat-archive/YYYY-MM.jsonl`；第一次归档前备份 `chat.json`；重复保存不重复归档；`before/beforeId/limit` 分页和 `hasMore`；清空只清当前窗口、归档被 `clearedAt` 挡住；错误/主动/空内容过滤与保留值归一化。
 - `tests/onboarding.test.mts`：`onboardingVersion` 归一化（0–99）；空设置从 0 开始、有有设置的老用户迁移为 1；只有 0 或强制才显示，版本升到 2 也不会强制重看。
 - `tests/actions.test.mts`：`normalizeToolCall` 的任务/日程/记忆参数、日期时间规范化、记忆关闭/R18 关闭/敏感内容拒绝、未知工具/非法 JSON；完成/改期/删除/改日程的唯一匹配、简称匹配、找不到/重名/有完成、重复日程 3 种 scope 的 payload 与预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败、全天保留天数、旧值→新值预览；工具定义按记忆开关增删；账本行不回声记忆正文。
@@ -453,6 +453,16 @@ out/                       构建产物（git 忽略）
 - UI：聊天页顶部有“加载更早”按钮（`hasMore` 时显示）；取到后按 `createdAt` 合并到前面，并用 `scrollHeight - scrollTop` 保持当前阅读位置，不跳回底部，也不触发“每 8 条整理记忆”的游标。设置 → 文件新增“聊天记录保留”下拉，改小后服务端立即整理，前端重新拉取窗口并提示“已按新上限整理”。
 - 导出/备份：导出 JSON 升到 `version=5`，新增 `chatArchive`；备份复制 `chat-archive/`。
 - 验证：`tests/chat-history.test.mts` 4 条 + HTTP 集成 1 条（205 条窗口/分页/改 100/清空隔离）；`npm test` 152 条、typecheck/build 通过；headless Edge + CDP 实测“加载更早”从 200 → 205 条、滚动位置保持（`scrollTop=411`）、下拉 100/200/500 与保存后从 200 条整理到 100 条。
+
+## A30 专注按任务统计（2026-11-08）
+
+- 目标：常用任务/日程待办已经能绑定，但专注页只能看总时长；补一个“时间花在哪个任务上”的视图，并让聊天背景能按任务说一句。
+- 数据：不新增表。`FocusStore.taskStats()` 直接聚合 `focus_sessions` 里本周 `status='completed'` 的会话：按 `task_title` 分组，空标题归“自由专注”，最多 8 组，按本周秒数倒序；每组同时算 `today_sec`（`ended_at >= 今天 0 点`）、`week_sec` 和段数。只统计 `week_sec > 0` 的组。
+- 接口：`FocusSnapshot` 新增 `taskStats: FocusTaskStat[]`（`{title,todaySec,weekSec,sessions}`）。`GET /api/focus` 一次返回，桌宠页忽略这个字段即可；`FocusRoom` 每 5 秒轮询时自动更新。
+- UI：统计条下方新增“本周按任务”面板，横条宽度按本周最长任务归一（最小 4%），显示本周时长、段数、今天时长；没有记录时显示空态说明。
+- 聊天：`contextLine()` 和 `summaryLines()` 追加“本周按任务：学习 90 分钟、写作 45 分钟…”（最多 3 个），拼进【今天的状态（只作背景）】；AI 只读，不据此自动建任务或改计时。
+- 边界：只算 completed 会话，abandoned 不计；任务标题是开始时的快照，之后改日程任务标题不会追溯改历史；跨周按本机本地周一起算（和今日/本周统计一致）。
+- 验证：`tests/focus-store.test.mts` 新增 1 条（本周/今日/自由专注/排序/摘要）；`npm test` 153 条、typecheck/build 通过；临时 4199 实例插入 5 条 completed 会话后，headless Edge + CDP 确认“学习 1 小时 30 分（100%）、写作 45 分钟（50%）、运动 30、阅读 15、自由专注 10”，统计条 2 小时 25 分 / 3 小时 10 分一致。
 
 ---
 

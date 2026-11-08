@@ -970,3 +970,10 @@
 - 决定：`server/chat-history.ts` 的 `ChatHistoryStore` 管理当前窗口（设置 100/200/500，默认 200）。超出的消息按 `createdAt` 月份追加到 `chat-archive/YYYY-MM.jsonl`，按 id 去重、只追加不覆盖；第一次归档前把原 `chat.json` 复制到 `backups/chat-before-archive-*.json`；归档失败时保留全部消息，不截断。`GET /api/chat/history` 返回 `{messages, hasMore}`，`?before=&beforeId=&limit=` 用 `beforeId` 解决同一毫秒内的稳定分页；聊天页顶部“加载更早”合并到前面并保持 `scrollHeight - scrollTop`。清空只清当前窗口并写 `chat-archive/meta.json` 的 `clearedAt`，归档文件保留但分页/导出都过滤清空前的消息。导出 JSON 升到 `version=5` 含 `chatArchive`，备份包含 `chat-archive/`。
 - 理由：归档比硬删更符合数据主权；JSONL 可 grep、可人工恢复，月度文件避免单文件无限增长；`clearedAt` 既让“清空”在 UI 上彻底消失，又不破坏“归档只追加”的原则。窗口调大不自动把归档搬回，避免每次读大文件。
 - 后果：归档是本地明文，会持续占空间；彻底删除需手动删 `data/chat-archive/`；清空前只有一份自动备份；`chat.json` 从数组/对象两种旧格式都能读，写回统一为 `{messages}`。`npm test` 147 → 152 条。
+
+## D126 专注按任务统计：直接聚合 focus_sessions，不建新表
+
+- 状态：accepted（2026-11-08）
+- 决定：`FocusStore.taskStats()` 直接在 `focus_sessions` 上按 `task_title` 聚合本周 completed 会话，空标题归“自由专注”，最多 8 组，按本周秒数倒序，同时算今日秒数和段数。`FocusSnapshot` 增加 `taskStats`；专注页统计条下方用横条展示；`contextLine()`/`summaryLines()` 增加“本周按任务：学习 90 分钟、写作 45 分钟…”（最多 3 个）。
+- 理由：`task_title` 已经是开始时的快照，不需要新表或新事件；一次 `group by` 比前端从最近 8 条里凑更完整，也不会漏掉更早的本周会话。只读注入聊天背景，不据此自动建任务或改计时。
+- 后果：只统计 completed，abandoned 不计；之后改日程任务标题不会追溯改历史快照；跨周按本机本地周一起算；面板最多 8 组；`npm test` 152 → 153 条。

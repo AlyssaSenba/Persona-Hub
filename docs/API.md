@@ -369,10 +369,19 @@ interface FocusStats {
   streakDays: number; totalSessions: number;
 }
 
+/** 专注按任务汇总；没有绑定任务的会话归到“自由专注”。 */
+interface FocusTaskStat {
+  title: string;
+  todaySec: number;
+  weekSec: number;
+  sessions: number;
+}
+
 interface FocusSnapshot {
   active: FocusSession | null;
   recent: FocusSession[];
   stats: FocusStats;
+  taskStats: FocusTaskStat[]; // 本周有完成记录的任务，按 weekSec 倒序，最多 8 个
   serverNow: string;           // 前端用它计算运行中的 elapsed
 }
 
@@ -567,7 +576,7 @@ interface NoteSnapshot {
 - **M1 命名空间**：卡片多 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；M0 卡片迁移为 `global/core|profile|sensitive`、`module=chat`、`room=chat`、`share=global`。`contextPack` 默认只取 `global/core` + `global/profile` + 本房间，再拼 24h 的 focus/task/review 简报；咨询/private、游戏 role、sensitive/r18 不进普通上下文。
 - **M1 outbox**：模块写自己的状态 + `memory_events` 同事务；worker 每 2 秒消费，失败重试 3 次进 dead letter，事件保留 90 天。
 - **M1 契约**：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 访问记忆层，不直接写 `memory/` 或 `memory.sqlite`；manifest 定义 namespace/events/read-scope/budget/privacy/probes。当前 demo 模块 `rooms/demo`，`POST /api/memory/demo` 验证 outbox → 卡片；`POST /api/memory/context` 返回 `MemoryContextPack`。
-- 模块状态注入：每轮聊天把 `calendarStore.summaryLines()` + `scheduleStore.summaryLines()` + `focusStore.summaryLines()` 拼进系统提示词的【今天的状态（只作背景）】；这些不是记忆卡片，不受 `memoryEnabled` 开关影响。任务/日程标题会截断/压平空白，作为本地数据注入，不是外部网页内容。
+- 模块状态注入：每轮聊天把 `calendarStore.summaryLines()` + `scheduleStore.summaryLines()` + `focusStore.summaryLines()` 拼进系统提示词的【今天的状态（只作背景）】；专注摘要会带“本周按任务：学习 90 分钟…”（最多 3 个）。这些不是记忆卡片，不受 `memoryEnabled` 开关影响。任务/日程标题会截断/压平空白，作为本地数据注入，不是外部网页内容。
 
 ## A10. 专注与日程接口
 
@@ -577,7 +586,7 @@ interface NoteSnapshot {
   - `POST /api/focus/pause`：把当前运行段折进 `accumulatedSec`，`interruptions+1`，状态变 `paused`。
   - `POST /api/focus/resume`：重新写 `runningSince`；elapsed 仍按绝对时间算。
   - `POST /api/focus/finish`：`abandon=true` 记 `abandoned`，否则 `completed`；倒计时记录时长夹到 `plannedSec`，超过计划 5 分钟自动记 `abandoned`（关机一夜不会再记成 1440 分钟）；elapsed ≥ 60 秒会写 `focus.completed` 事件（不足 10 分钟只记事件，不生成卡片）。倒计时到点（含暂停在 00:00）由 5 秒 tick 自动结算，并写一条 `system` 主动消息。
-  - `GET /api/focus`：返回 active、最近 8 条、今日/本周统计、连续天数、累计段数；`elapsedSec` 已含当前运行段。桌宠页每秒轮询此接口（允许 Origin），据此显示/隐藏专注计时气泡。
+  - `GET /api/focus`：返回 active、最近 8 条、今日/本周统计、连续天数、累计段数、`taskStats`（本周按任务/自由专注汇总，含今日时长与段数）；`elapsedSec` 已含当前运行段。桌宠页每秒轮询此接口（允许 Origin），据此显示/隐藏专注计时气泡。
 - 日程：
   - `POST /api/schedule/create`：标题必填，截断 120 字；`dueAt` 接受 ISO/可解析时间，空值表示没定时间；`durationMin` 0–1440；`priority` 0–3；`remind` 默认开。
   - `POST /api/schedule/update`：部分字段更新；`status` 变 `done` 时写 `completedAt` 和 `task.completed` 事件，重复完成不重复写；到期时间/提醒开关变化会重置 `remindedAt`，重新打开任务也会重置。
