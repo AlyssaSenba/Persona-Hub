@@ -89,6 +89,7 @@ import { calendarModule } from './modules/calendar.ts';
 import { languageModule } from './modules/language.ts';
 import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore, normalizeFocusTaskTitle } from './focus-store.ts';
+import { ChatHistoryStore, normalizeChatRetention } from './chat-history.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
@@ -155,8 +156,6 @@ const DATA_DIR = path.resolve(process.env.PERSONA_DATA_DIR ?? ROOT);
 const CONFIG_DIR = path.join(DATA_DIR, 'config');
 const PATCH_DIR = path.join(CONFIG_DIR, 'persona-patches');
 const LEARNING_DIR = path.join(DATA_DIR, 'learning');
-const CHAT_FILE = path.join(DATA_DIR, 'chat.json');
-const MAX_CHAT_MESSAGES = 200;
 const SETTINGS_FILE = path.join(CONFIG_DIR, 'web-settings.json');
 const ENV_FILE = path.join(DATA_DIR, '.env');
 const PERSONA_FILE = path.resolve(
@@ -219,6 +218,7 @@ const languageStore = new LanguageStore(memoryStore, CONFIG_DIR, (summary) => {
   }
 });
 const actionStore = new ActionStore(memoryStore);
+const chatHistoryStore = new ChatHistoryStore(DATA_DIR, () => loadSettings().chatRetention);
 const ieltsLibrary = new IeltsLibrary(CONFIG_DIR);
 const ieltsWrong = new IeltsWrongStore(path.join(DATA_DIR, 'ielts-wrong.json'));
 const hainanStore = new HainanStore(DATA_DIR);
@@ -251,6 +251,7 @@ const DEFAULT_SETTINGS: LabSettings = {
   demoMode: true,
   feedbackEnabled: false,
   memoryEnabled: true,
+  chatRetention: 200,
   r18Enabled: false,
   r18ConfirmedAt: '',
   dailyBudgetCny: 2,
@@ -383,44 +384,13 @@ function writeJson(file: string, value: unknown): void {
   writeJsonAtomic(file, value);
 }
 
-/** 聊天记录只做“刷新后还在”，不是长期记忆；过滤错误/主动消息，最多 200 条。 */
-function sanitizeChatMessages(input: unknown): ChatMessage[] {
-  if (!Array.isArray(input)) return [];
-  return input
-    .filter((item): item is ChatMessage => {
-      const message = item as Partial<ChatMessage>;
-      return Boolean(
-        message &&
-          (message.role === 'user' || message.role === 'assistant') &&
-          typeof message.content === 'string' &&
-          message.content.trim() &&
-          !message.content.startsWith('[错误]') &&
-          !message.proactive &&
-          typeof message.id === 'string' &&
-          message.id.length > 0 &&
-          typeof message.createdAt === 'string' &&
-          Number.isFinite(Date.parse(message.createdAt)),
-      );
-    })
-    .map((message) => ({
-      id: message.id,
-      role: message.role,
-      content: message.content.slice(0, 8000),
-      createdAt: message.createdAt,
-    }))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .slice(-MAX_CHAT_MESSAGES);
-}
-
+/** 聊天记录只做“刷新后还在”，不是长期记忆；窗口大小和归档由 ChatHistoryStore 管。 */
 function loadChatHistory(): ChatMessage[] {
-  const raw = readJson<{ messages?: unknown }>(CHAT_FILE, { messages: [] });
-  return sanitizeChatMessages(raw.messages);
+  return chatHistoryStore.load();
 }
 
 function saveChatHistory(input: unknown): ChatMessage[] {
-  const messages = sanitizeChatMessages(input);
-  writeJson(CHAT_FILE, { messages });
-  return messages;
+  return chatHistoryStore.save(input);
 }
 
 function loadSettings(): LabSettings {
@@ -438,6 +408,7 @@ function loadSettings(): LabSettings {
     relationship: normalizeRelationship(raw.relationship),
     feedbackEnabled: Boolean(raw.feedbackEnabled),
     memoryEnabled: raw.memoryEnabled === undefined ? true : Boolean(raw.memoryEnabled),
+    chatRetention: normalizeChatRetention(raw.chatRetention),
     r18ConfirmedAt: clampText(raw.r18ConfirmedAt, 40),
     r18Enabled: Boolean(raw.r18Enabled) && Boolean(clampText(raw.r18ConfirmedAt, 40)),
     dailyBudgetCny: normalizeBudget(raw.dailyBudgetCny),
@@ -483,6 +454,7 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
     demoMode: Boolean(input.demoMode ?? current.demoMode),
     feedbackEnabled: Boolean(input.feedbackEnabled ?? current.feedbackEnabled),
     memoryEnabled: Boolean(input.memoryEnabled ?? current.memoryEnabled),
+    chatRetention: normalizeChatRetention(input.chatRetention ?? current.chatRetention),
     r18ConfirmedAt: String(input.r18ConfirmedAt ?? current.r18ConfirmedAt).slice(0, 40),
     r18Enabled:
       Boolean(input.r18Enabled ?? current.r18Enabled) &&
@@ -522,6 +494,12 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
     apiKey = input.apiKey.trim();
   }
   writeJson(SETTINGS_FILE, next);
+  try {
+    // 保留上限改小时立即按新值截断，超出部分进归档。
+    chatHistoryStore.trim();
+  } catch (error) {
+    console.warn('[chat] 保存设置后整理聊天记录失败：', error);
+  }
   return next;
 }
 
@@ -1207,6 +1185,7 @@ function backupData(): { path: string; createdAt: string; files: string[] } {
   copyDir('learning');
   copyFile('persona.md');
   copyFile('chat.json');
+  copyDir('chat-archive');
   copyFile('proactive.json');
   copyFile('scheduled.json');
   copyFile('memory.sqlite');
@@ -1222,12 +1201,18 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
   const now = new Date();
   const rangeStart = new Date(now.getFullYear() - 10, 0, 1).toISOString();
   const rangeEnd = new Date(now.getFullYear() + 10, 0, 1).toISOString();
+  const chat = loadChatHistory();
+  const chatIds = new Set(chat.map((message) => message.id));
+  const chatArchive = chatHistoryStore
+    .archivedMessages()
+    .filter((message) => !chatIds.has(message.id));
   const bundle = {
-    version: 4,
+    version: 5,
     exportedAt: createdAt,
     settings: publicSettings(loadSettings()),
     preferences: loadPreferences(CONFIG_DIR),
-    chat: loadChatHistory(),
+    chat,
+    chatArchive,
     proactive: proactiveStore.list(100),
     memory: memoryStore.snapshot(),
     schedule: scheduleStore.snapshot(),
@@ -1251,7 +1236,8 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
 }
 
 function clearChatHistory(): void {
-  writeJson(CHAT_FILE, []);
+  // 只清当前窗口；归档仍在，但 clearedAt 会挡住“加载更早”和导出。
+  chatHistoryStore.clear();
 }
 
 function openDataDir(): void {
@@ -1728,7 +1714,22 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'GET' && p === '/api/chat/history') {
-    json(res, 200, { messages: loadChatHistory() });
+    const before = url.searchParams.get('before') ?? '';
+    const beforeId = url.searchParams.get('beforeId') ?? '';
+    const limit = Number(url.searchParams.get('limit') ?? '');
+    if (before && Number.isFinite(Date.parse(before))) {
+      json(
+        res,
+        200,
+        chatHistoryStore.pageBefore(new Date(Date.parse(before)).toISOString(), beforeId, limit),
+      );
+      return;
+    }
+    const messages = loadChatHistory();
+    json(res, 200, {
+      messages,
+      hasMore: chatHistoryStore.hasEarlier(messages[0]),
+    });
     return;
   }
   if (method === 'POST' && p === '/api/chat/history') {

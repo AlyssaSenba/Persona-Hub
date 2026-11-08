@@ -363,6 +363,13 @@ select option:disabled {
   scroll-behavior: auto;
 }
 
+.chat-earlier {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  margin-bottom: -6px;
+}
+
 .empty {
   max-width: 520px;
   margin: auto;
@@ -789,6 +796,17 @@ button.small {
 .field {
   display: grid;
   gap: 6px;
+}
+
+.chat-retention {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.chat-retention .hint {
+  margin: 0;
 }
 
 .field span {

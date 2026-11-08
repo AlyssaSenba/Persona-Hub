@@ -21,6 +21,7 @@ tmp/
 proactive.json
 scheduled.json
 chat.json
+chat-archive/
 *.sqlite
 *.sqlite3
 *.db

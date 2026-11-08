@@ -54,6 +54,7 @@ const DEFAULT_FORM: LabSettings = {
   demoMode: true,
   feedbackEnabled: false,
   memoryEnabled: true,
+  chatRetention: 200,
   r18Enabled: false,
   r18ConfirmedAt: '',
   dailyBudgetCny: 2,
@@ -106,6 +107,8 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeSettings>(() => loadTheme());
   const [form, setForm] = useState<LabSettings>(DEFAULT_FORM);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [patches, setPatches] = useState<PersonaPatch[]>([]);
   const [personaPath, setPersonaPath] = useState('');
   const [input, setInput] = useState('');
@@ -151,6 +154,7 @@ export default function App() {
   const assistantRef = useRef<string | null>(null);
   const lastMemoryCountRef = useRef(0);
   const chatRef = useRef<HTMLElement | null>(null);
+  const preserveScrollRef = useRef<number | null>(null);
   const actionRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const historyRetryTimer = useRef<number | null>(null);
@@ -323,6 +327,9 @@ export default function App() {
         setMessages((previous) =>
           mergeMessages(previous, [...history, ...proactiveMessages([], proactive)]),
         );
+        setHistoryHasMore(
+          historyResult.status === 'fulfilled' && historyResult.value.hasMore === true,
+        );
         lastMemoryCountRef.current = history.length;
         setHistoryLoaded(true);
         if (historyResult.status === 'fulfilled') {
@@ -352,6 +359,7 @@ export default function App() {
         const result = await window.lab.getChatHistory();
         if (cancelled) return;
         setMessages((previous) => mergeMessages(previous, result.messages));
+        setHistoryHasMore(result.hasMore === true);
         lastMemoryCountRef.current = result.messages.length;
         setHistoryOk(true);
       } catch {
@@ -383,6 +391,41 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [messages, streaming, ready, historyLoaded, historyOk]);
 
+  // 从归档里往前翻一页；保持当前阅读位置，不要跳回最底部。
+  async function loadEarlier(): Promise<void> {
+    if (loadingEarlier) return;
+    const oldest = messages.find(
+      (message) => !message.proactive && !message.content.startsWith('[错误]'),
+    );
+    if (!oldest) {
+      setHistoryHasMore(false);
+      return;
+    }
+    const chat = chatRef.current;
+    const offset = chat ? chat.scrollHeight - chat.scrollTop : null;
+    setLoadingEarlier(true);
+    try {
+      const result = await window.lab.getChatHistory({
+        before: oldest.createdAt,
+        beforeId: oldest.id,
+        limit: 50,
+      });
+      if (result.messages.length === 0) {
+        setHistoryHasMore(false);
+        return;
+      }
+      preserveScrollRef.current = offset;
+      setMessages((previous) => mergeMessages(previous, result.messages));
+      // 往前的历史不算新消息，别触发“每 8 条整理一次记忆”的游标。
+      lastMemoryCountRef.current += result.messages.length;
+      setHistoryHasMore(result.hasMore === true);
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
+
   // 每 8 条普通消息整理一次记忆；失败静默，不打断聊天。
   useEffect(() => {
     if (!ready || streaming || !settings?.memoryEnabled) return;
@@ -413,6 +456,13 @@ export default function App() {
     if (view !== 'chat' || pendingActionCount > 0) return;
     const chat = chatRef.current;
     if (!chat) return;
+    // “加载更早”是往上翻历史：保持当前阅读位置，不强制滚到底部。
+    if (preserveScrollRef.current !== null) {
+      const offset = preserveScrollRef.current;
+      preserveScrollRef.current = null;
+      chat.scrollTop = Math.max(0, chat.scrollHeight - offset);
+      return;
+    }
     // 从别的房间切回对话时，DOM 刚挂载；下一帧再滚，确保拿到的 scrollHeight 是最新高度。
     const frame = window.requestAnimationFrame(() => {
       chat.scrollTo({ top: chat.scrollHeight, behavior: 'auto' });
@@ -799,14 +849,26 @@ export default function App() {
     setSaving(true);
     setError('');
     try {
+      const previousRetention = settings?.chatRetention;
       const saved = await window.lab.saveSettings({
         ...form,
         apiKey: apiKeyInput.trim() || undefined,
       });
       setSettings(saved);
       setApiKeyInput('');
+      if (previousRetention !== undefined && saved.chatRetention !== previousRetention) {
+        const history = await window.lab.getChatHistory();
+        setMessages((previous) => {
+          const proactive = previous.filter((message) => message.proactive);
+          return mergeMessages(history.messages, proactive);
+        });
+        lastMemoryCountRef.current = history.messages.length;
+        setHistoryHasMore(history.hasMore === true);
+        setNotice('设置已保存；聊天记录已按新上限整理。');
+      } else {
+        setNotice('设置已保存。');
+      }
       setSettingsOpen(false);
-      setNotice('设置已保存。');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -1142,6 +1204,18 @@ export default function App() {
         {view === 'chat' ? (
           <>
         <section className="chat" aria-live="polite" ref={chatRef}>
+          {historyHasMore ? (
+            <div className="chat-earlier">
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => void loadEarlier()}
+                disabled={loadingEarlier}
+              >
+                {loadingEarlier ? '正在加载…' : '加载更早'}
+              </button>
+            </div>
+          ) : null}
           {messages.length === 0 ? (
             <div className="empty">
               <div className="empty-title">先聊一句</div>
