@@ -666,7 +666,7 @@ interface NoteSnapshot {
 
 ## A11.6 外语（英语/日语词汇 + 输入/听力 + 本地真题 + 阅读/写作，2026-11-05/06）
 
-- `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false, jaDisplay=kanji, chatCorrection=off, balanceNew=true`）；`decks` 内置四套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，11 个主题分类 + 1,585 词音标）、`ja-n5`（60 词，`language=ja`），再加自定义词表。GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
+- `GET /api/language` → `LanguageSnapshot`：`{ settings, decks, stats, serverNow }`。`settings` 读 `config/language.json`（默认 `deck=cet4, dailyNew=8, dailyReview=30, showPhonetic=true, configured=false, jaDisplay=kanji, chatCorrection=off, balanceNew=true`）；`decks` 内置 16 套：`cet4`（20 词）、`daily`（12 词）、`ielts`（1,625 词，11 个主题分类 + 1,585 词音标）、`ja-n5`（60 词，`language=ja`），以及海南 `hainan-eap-w1..w6` / `hainan-acw-w1..w6`（每周 6–13 词，`language=en`；中文释义在 `meaning`，ACW 的 H5P 英文释义在 `example` 的 `Definition:` 段），再加自定义词表。GET 时会把当前词表灌入 `language_cards`（`insert or ignore`，不覆盖已有进度）。
 - `GET /api/language/state` → `LanguageState`：在 snapshot 基础上一次返回 `queue`（due）、`groups`、`today`、`cards`（当前词表），供房间首屏一次加载；旧接口保留。
 - `POST /api/language/settings`：body `LanguageSettings`（`deck` 必须是存在的词表；`language` 由词表决定，服务端强制 `configured=true`；`jaDisplay=kanji|kana|romaji`；`chatCorrection=off|recast|summary|strict`；`balanceNew` 布尔）；返回最新 `LanguageSnapshot`。切换词表只补该词表，不删旧词；各词表进度独立保存。
 - `GET /api/language/queue?mode=due|extra|review|weak&group=` → `{ cards, stats, serverNow }`：只取**当前词表**的卡。
@@ -679,7 +679,7 @@ interface NoteSnapshot {
 - `POST /api/language/review`：`{ cardId, rating }`，`rating` 只能是 `1 忘记 / 2 模糊 / 3 正确`。服务端用 FSRS-5 计算下一次（忘记固定 +10 分钟），写 `language_reviews`，返回 `{ card, stats, scheduledDays }`；非法评分/未知卡 400。**时间由服务端决定，请求里没有时间字段。**
 - `POST /api/language/add`：`{ lemma, meaning, kana?, romaji?, phonetic?, example?, tags? }`；重复（忽略大小写）或空字段 400；返回最新 `LanguageSnapshot`。日语卡可以不带假名/罗马音，但 UI 会按当前词表语言显示对应输入框。
 - `POST /api/language/decks`：`{ name, description?, language? }`；新建自定义词表（名称 1–40 字、不能重名；`language=en|ja`，默认 en），返回 `{ deck, snapshot }`。自定义词表 id 形如 `custom-xxxxxxxx`。
-- `POST /api/language/decks/update`：`{ id, name?, description? }`；只允许自定义词表，名称仍去重；返回 `{ deck, snapshot }`。内置四套 400。
+- `POST /api/language/decks/update`：`{ id, name?, description? }`；只允许自定义词表，名称仍去重；返回 `{ deck, snapshot }`。内置词表（含海南周词表）400。
 - `POST /api/language/decks/delete`：`{ id }`；只允许自定义词表；删除该词表及其词卡（复习历史保留，全局统计不回退）；如果删的是当前词表，设置落回 `cet4`；返回最新 `LanguageSnapshot`。内置 400。
 - `POST /api/language/import/preview`：`{ text? , deck?, file?: { name, base64 } }`；解析粘贴/上传的 CSV/TSV 或 `.xlsx`（逗号/制表符分隔；英语列：单词, 释义, 音标, 例句；日语列：单词, 释义, 假名, 罗马音, 例句；自动跳过表头），**不写库**，返回 `{ deck, deckName, rows, summary }`。每行 `status=ok|duplicate|invalid`（重复包括词表已有和本次重复；缺单词/释义为 invalid），最多 2000 行；`.xlsx` 只读第一个工作表、不处理公式/日期格式，文件 base64 上限约 4MB（body 5MB）。
 - `POST /api/language/import`：`{ words?: LanguageAddInput[], text?: string, deck? }`；`text` 与 `words` 二选一（`words` 用于前端勾选部分行后提交）；`deck` 默认当前词表；最多 2000 条，重复/缺字段跳过；返回 `{ added, skipped, snapshot }`。`text` 会先走同样的解析/去重规则，只导入 `ok` 行。
