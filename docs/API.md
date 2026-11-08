@@ -372,6 +372,7 @@ interface FocusStartInput {
   kind: FocusKind;
   plannedSec?: number;         // 倒计时 10 秒–4 小时
   taskId?: string;             // 必须是 open 任务
+  taskTitle?: string;          // 没有日程任务时的标签（常用任务），最多 40 字
 }
 interface FocusFinishInput { abandon?: boolean; note?: string }
 interface FocusFinishResult { state: FocusSnapshot; finished: FocusSession | null }
@@ -564,7 +565,7 @@ interface NoteSnapshot {
 
 - 存储：`focus_sessions`、`tasks` 和 `memory_events` 都在 `memory.sqlite`；模块状态 + 事件用同一连接、同一事务写，模块不直接写 `memory/cards/`。
 - 专注：
-  - `POST /api/focus/start`：`kind=countdown` 时 `plannedSec` 夹到 10 秒–4 小时，`countup` 时忽略；已有 running/paused 会话返回 400；`taskId` 必须指向 open 任务，服务端会把任务标题快照进会话。
+  - `POST /api/focus/start`：`kind=countdown` 时 `plannedSec` 夹到 10 秒–4 小时，`countup` 时忽略；已有 running/paused 会话返回 400；`taskId` 必须指向 open 任务，服务端会把任务标题快照进会话。没有对应日程任务时可传 `taskTitle`（专注页内置的常用任务），服务端去控制字符/压平空白后最多保留 40 字，只作为会话标签写进 `task_title`，不会创建或完成 `tasks`；同时传 `taskId` 时以任务标题为准。
   - `POST /api/focus/pause`：把当前运行段折进 `accumulatedSec`，`interruptions+1`，状态变 `paused`。
   - `POST /api/focus/resume`：重新写 `runningSince`；elapsed 仍按绝对时间算。
   - `POST /api/focus/finish`：`abandon=true` 记 `abandoned`，否则 `completed`；倒计时记录时长夹到 `plannedSec`，超过计划 5 分钟自动记 `abandoned`（关机一夜不会再记成 1440 分钟）；elapsed ≥ 60 秒会写 `focus.completed` 事件（不足 10 分钟只记事件，不生成卡片）。倒计时到点（含暂停在 00:00）由 5 秒 tick 自动结算，并写一条 `system` 主动消息。

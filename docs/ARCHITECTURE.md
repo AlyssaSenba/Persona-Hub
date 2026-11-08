@@ -224,8 +224,8 @@ out/                       构建产物（git 忽略）
 - 专注状态机：`running → paused → running → completed|abandoned`。`focus_sessions` 存 `planned_sec`、`accumulated_sec`、`running_since`、`task_id/task_title`、`interruptions`；elapsed 每次按绝对时间重算，不靠前端 `setInterval` 累加。暂停把当前运行段折进 `accumulated_sec`；结束/放弃写 `ended_at` 和状态。服务启动时不需要修复表：running 会话的 `running_since` 还在，elapsed 自动包含停机时间；倒计时由 5 秒 tick 检查到点并自动结束。
 - 日程：`tasks` 存标题、备注、`due_at`、`duration_min`、`priority`、`tags`、`status`、`remind`、`reminded_at`、`source`、`completed_at`。完成时写 `completedAt` + `task.completed` 事件；改到期时间/重新打开会重置 `reminded_at`。提醒 tick 每 15 秒取最近 30 分钟到点的 open 任务，最多 3 条写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
 - 记忆：专注完成 ≥60 秒写 `focus.completed` 事件；worker 只对 ≥10 分钟的会话生成 `rooms/focus` candidate。任务完成总是写 `rooms/schedule` candidate。事件 id 幂等：`focus.completed:<sessionId>`、`schedule.task.completed:<taskId>:<completedAt>`。
-- UI：`App` 用 `view = chat|focus|schedule` 切换房间，聊天状态保留在父组件；`FocusRoom` 每 5 秒拉一次状态并用 `serverNow` 本地走秒；`CalendarRoom` 负责日历/任务/提醒，写操作后立即刷新当前范围。聊天提示词通过 `moduleLines` 带今日摘要，AI 只读，不写。
-- 边界：无系统通知、无导入/条件任务、无自定义番茄循环/免打扰联动；任务提醒只在应用/sidecar 运行时发生。任务/专注字段在本地输入时截断、压平空白；以后做导入时必须把外部文本当不可信内容。
+- UI：`App` 用 `view = chat|focus|schedule` 切换房间，聊天状态保留在父组件；`FocusRoom` 每 5 秒拉一次状态并用 `serverNow` 本地走秒；专注页“绑定任务”分“常用”（`FOCUS_PRESET_TASKS`，不需要日程待办）和“日程待办”（open 任务）两组；`CalendarRoom` 负责日历/任务/提醒，写操作后立即刷新当前范围。聊天提示词通过 `moduleLines` 带今日摘要，AI 只读，不写。
+- 边界：无系统通知、无导入/条件任务、无自定义番茄循环/免打扰联动；任务提醒只在应用/sidecar 运行时发生。任务/专注字段在本地输入时截断、压平空白；常用任务只是专注会话标签，不写 `tasks`，也不参与待办完成。以后做导入时必须把外部文本当不可信内容。
 
 ## A11. 日历（v1）
 
@@ -279,6 +279,7 @@ out/                       构建产物（git 忽略）
 - `tests/cycle-store.test.mts`：临时 `MemoryStore`；补录/倒序/最近一次开始日；重复开始日、结束日早于开始日、超 15 天、非法日期拒绝；修改开始日/结束日/备注与清空结束日；单条删除、全部清空、`seedLegacy` 只在空表时迁移一次。
 - `tests/notes.test.mts`：敏感识别；隐藏随记即使查询完全匹配也不进候选；词面相关性挑选与 3 条上限；问“随记/日记”时给最近 3 条可见；提示词行日期/截断/敏感标记。
 - `tests/note-store.test.mts`：默认被看见、列表倒序、`visible()` 只返回可见；切换可见性即时生效；改正文重新判断敏感；硬删除；空文本/超长/未知 id 拒绝。
+- `tests/focus-store.test.mts`：`normalizeFocusTaskTitle` 压平空白/去控制字符/40 字截断；没有日程待办时用常用任务标签开始并写进最近记录；绑定日程任务时保留 `taskId`/标题快照，重复开始拒绝。
 - `tests/onboarding.test.mts`：`onboardingVersion` 归一化（0–99）；空设置从 0 开始、有有设置的老用户迁移为 1；只有 0 或强制才显示，版本升到 2 也不会强制重看。
 - `tests/actions.test.mts`：`normalizeToolCall` 的任务/日程/记忆参数、日期时间规范化、记忆关闭/R18 关闭/敏感内容拒绝、未知工具/非法 JSON；完成/改期/删除/改日程的唯一匹配、简称匹配、找不到/重名/有完成、重复日程 3 种 scope 的 payload 与预览、`occurrenceDate` 选期、缺 scope/非法 scope/该日无期失败、全天保留天数、旧值→新值预览；工具定义按记忆开关增删；账本行不回声记忆正文。
 - `tests/action-store.test.mts`：行动账本提议/列表/确认/取消/失败留痕；新 kind（完成/改期/删除/改日程）的提议/确认/回读；重复处理拒绝；最多保留 200 条。
@@ -434,6 +435,13 @@ out/                       构建产物（git 忽略）
 - 课表导入：`四班课表最新.html` 的行政周 1–18 按“教学周 = 行政周 − 4”换算成日期（行政周 1 周一起 2026-09-07），50 条规则展开为 229 条 `calendar_events`（类别 `study`，notes 保留教师/地点/行政周/教学周；军事训练两周合并为一条全天日程）；按用户要求删除不上课的 88 条（体育/思政/军事理论/大学生心理健康/军事训练），保留 141 条（学术英语/实践/高数/线代/选修）。
 - MOS 模考：`server/hainan-mos.ts` 保存 MOC 答案键（阅读 25 题 30 分、听力 20 题 30 分），`POST /api/hainan/mos/grade` 交卷后判分；原卷 13 页渲染到 `data/hainan/mos/pages/`，听力 `listening.wav` 支持 Range；前端 `/api/hainan/mos/page` 显示题面页 + 1–45 答题卡 + 阅读/听力/写作分节计时，写作草稿存 `data/hainan/progress.json`。课程地图在 `src/shared/hainan.ts`，答案键只在服务端，原卷/音频/进度在 `data/hainan`（gitignore，不进安装包）。
 - 边界：目前只接第 1–6 周和一份 MOS MOC；EOS 模考、Cloud Campus 自动同步、H5P 互动题导入、TTS/口语 ASR/评分未接；ACW Poster 只做提纲，不生成海报图。
+
+## A28 专注常用任务标签（2026-11-08）
+
+- 问题：专注页的“绑定任务”只列日程里 `status=open` 的任务；日程为空时下拉框只有“不绑定”，看起来像不能绑定。
+- 方案：`src/shared/focus.ts` 固定 10 个常用任务（学习/运动/写作/建模/绘画/阅读/外语/编程/复盘/整理）；`FocusRoom` 下拉框分“常用”和“日程待办”两组，选常用任务时 `POST /api/focus/start` 带 `taskTitle`、不带 `taskId`。服务端 `normalizeFocusTaskTitle()` 去控制字符、压平空白、截断 40 字后写入 `focus_sessions.task_title`。
+- 不是日程任务：常用任务不会出现在待办列表，结束后也不会弹“完成待办”；`taskId` 仍要求存在且为 open（400），有 `taskId` 时以任务标题快照为准（最多 120 字）。历史、桌宠专注卡、记忆摘要继续读同一个 `taskTitle` 字段，数据结构和接口返回不变。
+- 验证：`tests/focus-store.test.mts` 3 条（标签清理、无待办绑定并写入最近记录、日程任务快照 + 重复开始拒绝）；`npm test` 147 条、typecheck/build 通过；headless Edge + CDP 确认下拉框“常用”分组与 10 个任务、无待办提示、选“学习”开始后显示“正在专注 · 学习”、结束后显示“这一段记在「写作」里了。”且不出现完成待办提示。
 
 ---
 
