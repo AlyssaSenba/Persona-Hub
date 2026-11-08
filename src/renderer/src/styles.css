@@ -8092,8 +8092,11 @@ button.small {
   box-shadow: 0 8px 14px -16px rgba(0, 0, 0, 0.9);
 }
 
-/* 全屏时复用左侧栏收起逻辑，同时收起外语页签；顶部“退出全屏”仍在。 */
-.app.is-sidebar-hidden .language-room .lang-tabs,
-.app.is-sidebar-hidden .language-room .phrasebank-subtabs {
+/* 全屏只收起左右两侧栏；外语标题和页签保留。 */
+.app.is-sidebar-hidden .language-room {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app.is-sidebar-hidden .language-room .lang-side {
   display: none;
 }
