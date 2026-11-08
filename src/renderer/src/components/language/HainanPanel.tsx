@@ -14,6 +14,7 @@ import {
 } from '@shared/hainan';
 import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
+import { HainanSpeaking } from './HainanSpeaking';
 import { HainanVocab } from './HainanVocab';
 import {
   HAINAN_WEEK_EVENT,
@@ -21,7 +22,7 @@ import {
   readHainanWeek,
 } from '../../hainanWeek';
 
-type HainanSection = 'vocab' | 'week' | 'mock' | 'assessment';
+type HainanSection = 'vocab' | 'week' | 'mock' | 'speaking' | 'assessment';
 type MockSection = 'reading' | 'listening' | 'writing';
 
 function clock(total: number): string {
@@ -240,13 +241,22 @@ export function HainanPanel({
           本周
         </button>
         {course === 'eap' ? (
-          <button
-            type="button"
-            className={`ghost small${section === 'mock' ? ' is-active' : ''}`}
-            onClick={() => setSection('mock')}
-          >
-            MOS 模考
-          </button>
+          <>
+            <button
+              type="button"
+              className={`ghost small${section === 'mock' ? ' is-active' : ''}`}
+              onClick={() => setSection('mock')}
+            >
+              MOS 模考
+            </button>
+            <button
+              type="button"
+              className={`ghost small${section === 'speaking' ? ' is-active' : ''}`}
+              onClick={() => setSection('speaking')}
+            >
+              口语卡
+            </button>
+          </>
         ) : null}
         <button
           type="button"
@@ -514,6 +524,8 @@ export function HainanPanel({
           ) : null}
         </div>
       ) : null}
+
+      {section === 'speaking' && course === 'eap' ? <HainanSpeaking /> : null}
 
       {section === 'assessment' ? (
         <div className="hainan-assessment">
