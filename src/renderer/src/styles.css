@@ -6918,6 +6918,13 @@ button.small {
   font-size: 13px;
 }
 
+.hainan-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .hainan-card ul {
   display: grid;
   gap: 5px;

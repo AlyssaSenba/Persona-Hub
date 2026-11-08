@@ -1,5 +1,11 @@
 import fs from 'node:fs';
 import type { LanguageDeckId, LanguageId } from '../src/shared/types.ts';
+import {
+  HAINAN_ACW_WEEKS,
+  HAINAN_EAP_WEEKS,
+  hainanVocabDeckId,
+  type HainanWeek,
+} from '../src/shared/hainan.ts';
 import { JA_N5_WORDS } from './decks/ja-n5.ts';
 
 export interface DeckWord {
@@ -68,6 +74,28 @@ function readIeltsDeck(): { description: string; words: DeckWord[] } {
 }
 
 const IELTS_DECK = readIeltsDeck();
+
+/**
+ * 海南 EAP/ACW 每周词汇直接复用现有词表/FSRS 体系：一周一个内置词表，
+ * 不另做复习界面。英文释义放在 example（卡片上的补充段落），中文释义仍放 meaning。
+ */
+function buildHainanDecks(): LanguageDeckDef[] {
+  const build = (course: 'eap' | 'acw', weeks: HainanWeek[]): LanguageDeckDef[] =>
+    weeks.map((week) => ({
+      id: hainanVocabDeckId(course, week.week),
+      name: `${course.toUpperCase()} 第${week.week}周词汇`,
+      description: `海南 ${course.toUpperCase()} 第${week.week}周：${week.title}（${week.vocab.length} 词）`,
+      language: 'en',
+      words: week.vocab.map((item) => ({
+        lemma: item.term,
+        phonetic: '',
+        meaning: item.meaning,
+        example: item.definition ? `Definition: ${item.definition}` : '',
+        tags: ['hainan', course, `w${week.week}`],
+      })),
+    }));
+  return [...build('eap', HAINAN_EAP_WEEKS), ...build('acw', HAINAN_ACW_WEEKS)];
+}
 
 /**
  * 内置词表：四级/日常是手写小样，雅思是从 MIT 词表转来的完整主题词表，
@@ -144,6 +172,7 @@ export const LANGUAGE_DECKS: LanguageDeckDef[] = [
       tags: ['ja', 'n5'],
     })),
   },
+  ...buildHainanDecks(),
 ];
 
 export function languageDeck(id: string): LanguageDeckDef | null {

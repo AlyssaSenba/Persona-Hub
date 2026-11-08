@@ -9,6 +9,7 @@ import {
   HAINAN_EAP_ASSESSMENTS,
   HAINAN_EAP_WEEKS,
   HAINAN_MOS,
+  hainanVocabDeckId,
   type HainanCourseId,
 } from '@shared/hainan';
 import { errorText, type LanguagePanelProps } from './shared';
@@ -46,7 +47,11 @@ const CLOUD_COURSE: Record<HainanCourseId, string> = {
 export function HainanPanel({
   onNotice,
   course,
-}: LanguagePanelProps & { course: HainanCourseId }) {
+  onStudyVocab,
+}: LanguagePanelProps & {
+  course: HainanCourseId;
+  onStudyVocab: (deckId: string) => void;
+}) {
   const [week, setWeek] = useState(() => readHainanWeek());
   const [currentWeek, setCurrentWeek] = useState(() => readHainanWeek());
   const [section, setSection] = useState<HainanSection>('week');
@@ -291,7 +296,16 @@ export function HainanPanel({
           </div>
 
           <div className="hainan-card">
-            <h4>本周词汇</h4>
+            <div className="hainan-card-head">
+              <h4>本周词汇</h4>
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => onStudyVocab(hainanVocabDeckId(course, activeWeek.week))}
+              >
+                背这一周
+              </button>
+            </div>
             <div className="hainan-vocab">
               {activeWeek.vocab.map((item) => (
                 <div className="hainan-vocab-item" key={item.term}>

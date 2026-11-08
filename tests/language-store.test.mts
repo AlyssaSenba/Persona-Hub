@@ -61,9 +61,10 @@ test('设置：默认未配置；保存后灌入词表并给出新词队列', ()
 
     const snapshot = f.store.snapshot();
     assert.equal(snapshot.stats.newCount, 12);
-    assert.equal(snapshot.decks.length, 4);
+    assert.equal(snapshot.decks.length, 16);
     assert.equal(snapshot.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
     assert.equal(snapshot.decks.find((deck) => deck.id === 'ja-n5')?.language, 'ja');
+    assert.equal(snapshot.decks.find((deck) => deck.id === 'hainan-eap-w5')?.count, 6);
 
     const queue = f.store.queue();
     assert.equal(queue.length, 5);
@@ -91,6 +92,38 @@ test('雅思词表：内置 1625 词，选它后可以直接开始', () => {
     // 新词按 11 个主题分类轮流取，不会 5 个全来自同一类。
     const categories = new Set(queue.map((card) => card.tags[0]));
     assert.ok(categories.size >= 4);
+  } finally {
+    f.close();
+  }
+});
+
+test('海南课程词汇：每周一个内置词表，直接复用 FSRS 复习', () => {
+  const f = fixture();
+  try {
+    const eap5 = f.store.decks().find((deck) => deck.id === 'hainan-eap-w5');
+    assert.equal(eap5?.name, 'EAP 第5周词汇');
+    assert.equal(eap5?.builtin, true);
+    assert.equal(eap5?.count, 6);
+    assert.equal(eap5?.language, 'en');
+
+    f.store.saveSettings(configured({ deck: 'hainan-eap-w5', dailyNew: 10, dailyReview: 10 }));
+    assert.equal(f.store.countCards(), 6);
+    const cards = f.store.listCards('', 'hainan-eap-w5');
+    assert.equal(cards.length, 6);
+    assert.equal(cards.find((card) => card.lemma === 'concluding sentence')?.meaning, '结论句');
+    assert.ok(cards.every((card) => card.tags.includes('hainan') && card.tags.includes('eap')));
+    const queue = f.store.queue();
+    assert.equal(queue.length, 6);
+    const result = f.store.review(queue[0].id, 3);
+    assert.equal(result.card.state, 'review');
+    assert.equal(f.store.settings().deck, 'hainan-eap-w5');
+
+    // ACW 的 H5P 英文释义放在卡片补充段落里，中文释义仍在 meaning。
+    f.store.saveSettings(configured({ deck: 'hainan-acw-w1', dailyNew: 20, dailyReview: 10 }));
+    const acw = f.store.listCards('', 'hainan-acw-w1');
+    assert.ok(acw.length >= 9);
+    assert.ok(acw.every((card) => card.example.startsWith('Definition: ')));
+    assert.ok(acw.some((card) => card.lemma === 'Algorithm'));
   } finally {
     f.close();
   }
@@ -471,13 +504,13 @@ test('旧库自定义词表：补 builtin/sort 列，内置词表 seed 后仍可
     `);
     const store = new LanguageStore(memory, configDir);
     const decks = store.decks();
-    assert.equal(decks.length, 5);
+    assert.equal(decks.length, 17);
     assert.equal(decks.find((deck) => deck.id === 'custom-old')?.builtin, false);
     assert.equal(decks.find((deck) => deck.id === 'cet4')?.builtin, true);
     const renamed = store.updateDeck({ id: 'custom-old', name: '旧词表改名' });
     assert.equal(renamed.name, '旧词表改名');
     store.removeDeck('custom-old');
-    assert.equal(store.decks().length, 4);
+    assert.equal(store.decks().length, 16);
   } finally {
     memory.connection.close();
     fs.rmSync(dir, { recursive: true, force: true });

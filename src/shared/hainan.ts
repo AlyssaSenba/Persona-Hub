@@ -7,6 +7,11 @@
 
 export type HainanCourseId = 'eap' | 'acw';
 
+/** 海南课程每周词汇在“外语 → 词汇”里的内置词表 id；课程页和词表种子共用。 */
+export function hainanVocabDeckId(course: HainanCourseId, week: number): string {
+  return `hainan-${course}-w${week}`;
+}
+
 /** 当前教学周；用户 2026-11-08 确认是第 5 周。 */
 export const HAINAN_CURRENT_WEEK = 5;
 
