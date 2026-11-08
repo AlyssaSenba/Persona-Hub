@@ -7949,3 +7949,137 @@ button.small {
     width: auto;
   }
 }
+
+/* 句式面板 v2：单列列表 + 按需写作台，避免三栏挤压 */
+.phrasebank-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.phrasebank-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.phrasebank-toolbar .phrasebank-search {
+  flex: 1;
+  min-width: 220px;
+  margin: 0;
+}
+
+.phrasebank-toolbar .phrasebank-search input {
+  width: 100%;
+}
+
+.phrasebank-filter {
+  max-width: 220px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.phrasebank-editor-toggle {
+  flex-shrink: 0;
+}
+
+.phrasebank-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phrasebank-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 14px;
+}
+
+.phrasebank-item-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.phrasebank-item-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.phrasebank-item-actions .primary,
+.phrasebank-item-actions .ghost {
+  width: 100%;
+}
+
+.phrasebank-item-meta {
+  color: var(--faint);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.phrasebank-item .phrasebank-star {
+  margin-left: auto;
+}
+
+.phrasebank-editor {
+  position: static;
+  margin-top: 4px;
+}
+
+.phrasebank-editor textarea {
+  min-height: 180px;
+}
+
+.phrasebank-editor-head .ghost {
+  margin-left: auto;
+}
+
+@media (max-width: 700px) {
+  .phrasebank-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phrasebank-item-actions {
+    flex-direction: row;
+  }
+
+  .phrasebank-item-actions .primary,
+  .phrasebank-item-actions .ghost {
+    width: auto;
+  }
+
+  .phrasebank-filter {
+    max-width: none;
+    flex: 1;
+  }
+}
+
+.phrasebank-deck-select {
+  flex-shrink: 0;
+  max-width: 220px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.phrasebank-board {
+  align-items: stretch;
+}
+
+.phrasebank-items,
+.phrasebank-editor {
+  width: 100%;
+}
