@@ -61,7 +61,7 @@ test('设置：默认未配置；保存后灌入词表并给出新词队列', ()
 
     const snapshot = f.store.snapshot();
     assert.equal(snapshot.stats.newCount, 12);
-    assert.equal(snapshot.decks.length, 16);
+    assert.equal(snapshot.decks.length, 17);
     assert.equal(snapshot.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
     assert.equal(snapshot.decks.find((deck) => deck.id === 'ja-n5')?.language, 'ja');
     assert.equal(snapshot.decks.find((deck) => deck.id === 'hainan-eap-w5')?.count, 6);
@@ -133,6 +133,32 @@ test('海南课程词汇：每周一个内置词表，按 deck 覆盖复用 FSRS
     const acw = f.store.listCards('', 'hainan-acw-w1');
     assert.ok(acw.every((card) => card.example.startsWith('Definition: ')));
     assert.ok(acw.some((card) => card.lemma === 'Algorithm'));
+  } finally {
+    f.close();
+  }
+});
+
+test('学术句式词表：中文情境 → 英文句式，按论文部分分组', () => {
+  const f = fixture();
+  try {
+    const deck = f.store.decks().find((item) => item.id === 'phrasebank');
+    assert.equal(deck?.name, '学术句式（Phrasebank）');
+    assert.equal(deck?.kind, 'phrase');
+    assert.equal(deck?.count, 36);
+
+    f.store.saveSettings(configured({ deck: 'phrasebank', dailyNew: 10, dailyReview: 10 }));
+    assert.equal(f.store.countCards(), 36);
+    const cards = f.store.listCards('', 'phrasebank');
+    assert.equal(cards.length, 36);
+    assert.equal(cards.filter((card) => card.tags[1] === 'Introducing work').length, 6);
+    assert.ok(cards.every((card) => card.meaning.includes('｜')));
+    assert.ok(cards.every((card) => card.example.length > 20));
+
+    const queue = f.store.queue();
+    assert.equal(queue.length, 10);
+    assert.ok(queue.every((card) => card.deck === 'phrasebank'));
+    const result = f.store.review(queue[0].id, 3);
+    assert.equal(result.card.state, 'review');
   } finally {
     f.close();
   }
@@ -513,13 +539,13 @@ test('旧库自定义词表：补 builtin/sort 列，内置词表 seed 后仍可
     `);
     const store = new LanguageStore(memory, configDir);
     const decks = store.decks();
-    assert.equal(decks.length, 17);
+    assert.equal(decks.length, 18);
     assert.equal(decks.find((deck) => deck.id === 'custom-old')?.builtin, false);
     assert.equal(decks.find((deck) => deck.id === 'cet4')?.builtin, true);
     const renamed = store.updateDeck({ id: 'custom-old', name: '旧词表改名' });
     assert.equal(renamed.name, '旧词表改名');
     store.removeDeck('custom-old');
-    assert.equal(store.decks().length, 16);
+    assert.equal(store.decks().length, 17);
   } finally {
     memory.connection.close();
     fs.rmSync(dir, { recursive: true, force: true });

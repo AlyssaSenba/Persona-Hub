@@ -145,6 +145,7 @@ export function LanguageRoom({ onNotice }: Props) {
 
   const current = queue[index] ?? null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
+  const isPhraseDeck = currentDeck?.kind === 'phrase';
   const allDecks = snapshot?.decks ?? [];
   const englishDecks = allDecks.filter(
     (deck) => deck.language === 'en' && !deck.hidden,
@@ -1039,41 +1040,70 @@ export function LanguageRoom({ onNotice }: Props) {
                     ))}
                   </div>
                 ) : null}
-                <div className="lang-word-line">
-                  <div className={`lang-lemma${isJapanese ? ' is-ja' : ''}`}>{front.main}</div>
-                  <button
-                    type="button"
-                    className="lang-speak"
-                    aria-label="朗读"
-                    title="朗读"
-                    onClick={() =>
-                      speak(
-                        current.language === 'ja' ? current.kana || current.lemma : current.lemma,
-                        current.language,
-                      )
-                    }
-                  >
-                    🔊
-                  </button>
-                </div>
-                {isJapanese
-                  ? front.sub
-                    ? <div className="lang-phonetic">{front.sub}</div>
-                    : null
-                  : snapshot?.settings.showPhonetic && current.phonetic
-                    ? <div className="lang-phonetic">{current.phonetic}</div>
-                    : null}
+                {isPhraseDeck ? (
+                  <>
+                    <div className="lang-phrase-tag">{current.tags[1] ?? 'Academic phrase'}</div>
+                    <div className="lang-prompt">{current.meaning}</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="lang-word-line">
+                      <div className={`lang-lemma${isJapanese ? ' is-ja' : ''}`}>{front.main}</div>
+                      <button
+                        type="button"
+                        className="lang-speak"
+                        aria-label="朗读"
+                        title="朗读"
+                        onClick={() =>
+                          speak(
+                            current.language === 'ja' ? current.kana || current.lemma : current.lemma,
+                            current.language,
+                          )
+                        }
+                      >
+                        🔊
+                      </button>
+                    </div>
+                    {isJapanese
+                      ? front.sub
+                        ? <div className="lang-phonetic">{front.sub}</div>
+                        : null
+                      : snapshot?.settings.showPhonetic && current.phonetic
+                        ? <div className="lang-phonetic">{current.phonetic}</div>
+                        : null}
+                  </>
+                )}
                 {revealed ? (
                   <>
-                    <div className="lang-meaning">{current.meaning}</div>
-                    {isJapanese &&
-                    (current.lemma !== current.kana || current.romaji) ? (
-                      <p className="lang-forms">
-                        汉字：{current.lemma || '—'} · 假名：{current.kana || '—'} · 罗马音：
-                        {current.romaji || '—'}
-                      </p>
-                    ) : null}
-                    {current.example ? <p className="lang-example">{current.example}</p> : null}
+                    {isPhraseDeck ? (
+                      <>
+                        <div className="lang-phrase-line">
+                          <div className="lang-phrase">{current.lemma}</div>
+                          <button
+                            type="button"
+                            className="lang-speak"
+                            aria-label="朗读"
+                            title="朗读"
+                            onClick={() => speak(current.lemma, 'en')}
+                          >
+                            🔊
+                          </button>
+                        </div>
+                        {current.example ? <p className="lang-example">{current.example}</p> : null}
+                      </>
+                    ) : (
+                      <>
+                        <div className="lang-meaning">{current.meaning}</div>
+                        {isJapanese &&
+                        (current.lemma !== current.kana || current.romaji) ? (
+                          <p className="lang-forms">
+                            汉字：{current.lemma || '—'} · 假名：{current.kana || '—'} · 罗马音：
+                            {current.romaji || '—'}
+                          </p>
+                        ) : null}
+                        {current.example ? <p className="lang-example">{current.example}</p> : null}
+                      </>
+                    )}
                     <div className="lang-rating">
                       {([1, 2, 3] as LanguageRating[]).map((rating) => (
                         <button
