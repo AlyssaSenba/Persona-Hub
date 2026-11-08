@@ -206,6 +206,9 @@ export function HainanPanel({
     if (mockSection === 'listening') return HAINAN_MOS.listeningPages;
     return [HAINAN_MOS.writingPage];
   }, [mockSection]);
+  const answerGroup = mockSection === 'reading' ? 'reading' : 'listening';
+  const answerCount = mockSection === 'reading' ? HAINAN_MOS.readingCount : HAINAN_MOS.listeningCount;
+  const answeredCount = Object.values(answers[answerGroup]).filter((value) => value.trim()).length;
 
   return (
     <div className="lang-skill hainan-panel">
@@ -392,51 +395,68 @@ export function HainanPanel({
             ))}
           </div>
 
-          <div className="hainan-mock-body">
-            <div className="hainan-mock-paper">
-              {mockSection === 'listening' ? (
-                <audio className="hainan-audio" controls preload="metadata" src="/api/hainan/mos/audio" />
-              ) : null}
+          <div className="ielts-cbt hainan-mock-body">
+            <div className="ielts-cbt-paper">
+              <div className="ielts-cbt-paper-head">
+                <b>题目</b>
+                <span className="muted">
+                  {mockSection === 'writing'
+                    ? 'Writing 题面'
+                    : `${mockSection === 'reading' ? 'Reading' : 'Listening'} · 共 ${mockPages.length} 页`}
+                </span>
+              </div>
               {mockPages.map((page) => (
                 <img
                   key={page}
-                  className="hainan-paper-page"
+                  className="ielts-question-page"
                   src={`/api/hainan/mos/page?n=${page}`}
                   alt={`MOS 模考第 ${page} 页`}
+                  loading="lazy"
                 />
               ))}
             </div>
 
-            <div className="hainan-mock-side">
-              {mockSection === 'reading' ? (
-                <div className="hainan-answer-grid">
-                  {Array.from({ length: HAINAN_MOS.readingCount }, (_, index) => index + 1).map(
-                    (number) => (
-                      <label key={number} className="hainan-answer-row">
-                        <span>{number}</span>
+            <aside className="ielts-cbt-side">
+              {mockSection === 'listening' ? (
+                <audio className="hainan-audio" controls preload="metadata" src="/api/hainan/mos/audio" />
+              ) : null}
+
+              {mockSection !== 'writing' ? (
+                <div className="ielts-answer-card">
+                  <div className="ielts-answer-head">
+                    <b>答题卡</b>
+                    <span className="muted">
+                      {mockSection === 'reading' ? 'Reading' : 'Listening'} 1–{answerCount} · 已填 {answeredCount}
+                    </span>
+                  </div>
+                  <div className="ielts-cbt-grid">
+                    {Array.from({ length: answerCount }, (_, index) => index + 1).map((number) => (
+                      <label className="ielts-cbt-row" key={number}>
+                        <span className="ielts-cbt-number">{number}</span>
                         <input
-                          value={answers.reading[String(number)] ?? ''}
-                          onChange={(event) => setAnswer('reading', number, event.target.value)}
-                          placeholder={number >= 21 ? '≤2 words' : 'A/B/C/D or TRUE...'}
+                          value={answers[answerGroup][String(number)] ?? ''}
+                          onChange={(event) => setAnswer(answerGroup, number, event.target.value)}
+                          placeholder={
+                            mockSection === 'reading'
+                              ? number >= 21
+                                ? '≤2 words'
+                                : 'A/B/C/D or TRUE...'
+                              : number >= 11
+                                ? '≤2 words'
+                                : 'A/B/C/D or TRUE...'
+                          }
                         />
                       </label>
-                    ),
-                  )}
-                </div>
-              ) : mockSection === 'listening' ? (
-                <div className="hainan-answer-grid">
-                  {Array.from({ length: HAINAN_MOS.listeningCount }, (_, index) => index + 1).map(
-                    (number) => (
-                      <label key={number} className="hainan-answer-row">
-                        <span>{number}</span>
-                        <input
-                          value={answers.listening[String(number)] ?? ''}
-                          onChange={(event) => setAnswer('listening', number, event.target.value)}
-                          placeholder={number >= 11 ? '≤2 words' : 'A/B/C/D or TRUE...'}
-                        />
-                      </label>
-                    ),
-                  )}
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="primary small"
+                    onClick={() => void submitMock()}
+                    disabled={busy}
+                  >
+                    {busy ? '判分中…' : '交卷判分（阅读 + 听力）'}
+                  </button>
                 </div>
               ) : (
                 <div className="hainan-writing">
@@ -465,18 +485,7 @@ export function HainanPanel({
                   </p>
                 </div>
               )}
-
-              {mockSection !== 'writing' ? (
-                <button
-                  type="button"
-                  className="primary small"
-                  onClick={() => void submitMock()}
-                  disabled={busy}
-                >
-                  {busy ? '判分中…' : '交卷判分（阅读 + 听力）'}
-                </button>
-              ) : null}
-            </div>
+            </aside>
           </div>
 
           {result ? (
