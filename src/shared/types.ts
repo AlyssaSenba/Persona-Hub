@@ -558,10 +558,20 @@ export interface FocusStats {
   totalSessions: number;
 }
 
+/** 专注按任务汇总；没有绑定任务的会话归到“自由专注”。 */
+export interface FocusTaskStat {
+  title: string;
+  todaySec: number;
+  weekSec: number;
+  sessions: number;
+}
+
 export interface FocusSnapshot {
   active: FocusSession | null;
   recent: FocusSession[];
   stats: FocusStats;
+  /** 本周有完成记录的任务，按 weekSec 倒序，最多 8 个。 */
+  taskStats: FocusTaskStat[];
   serverNow: string;
 }
 
