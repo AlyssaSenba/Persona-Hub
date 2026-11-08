@@ -7341,6 +7341,11 @@ button.small {
 }
 
 /* 学术句式工作台：面板 / 每日 4 题 / 写作路线图 */
+/* 选中 phrasebank 词表时只保留右侧词表选择，不显示加词/导入/词库等卡片设置。 */
+.language-room.is-phrasebank .lang-side-block:nth-of-type(n + 2) {
+  display: none;
+}
+
 .phrasebank-room {
   display: flex;
   flex-direction: column;

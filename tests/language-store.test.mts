@@ -138,17 +138,19 @@ test('海南课程词汇：每周一个内置词表，按 deck 覆盖复用 FSRS
   }
 });
 
-test('学术句式词表：中文情境 → 英文句式，按论文部分分组', () => {
+test('学术句式词表：作为英语小词表可选中，52 条按论文部分分组', () => {
   const f = fixture();
   try {
     const deck = f.store.decks().find((item) => item.id === 'phrasebank');
     assert.equal(deck?.name, '学术句式（Phrasebank）');
     assert.equal(deck?.kind, 'phrase');
     assert.equal(deck?.count, 52);
-    assert.equal(deck?.hidden, true);
+    assert.equal(deck?.hidden, false);
 
-    const queue = f.store.queue(new Date(), 'due', undefined, 'phrasebank');
-    assert.equal(queue.length, 8);
+    f.store.saveSettings(configured({ deck: 'phrasebank', dailyNew: 10, dailyReview: 10 }));
+    assert.equal(f.store.countCards(), 52);
+    const queue = f.store.queue();
+    assert.equal(queue.length, 10);
     assert.ok(queue.every((card) => card.deck === 'phrasebank'));
 
     const cards = f.store.listCards('', 'phrasebank');

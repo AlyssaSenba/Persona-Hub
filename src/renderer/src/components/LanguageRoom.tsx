@@ -107,7 +107,6 @@ export function LanguageRoom({ onNotice }: Props) {
     | 'ielts'
     | 'reading'
     | 'writing'
-    | 'phrase'
   >('vocab');
   const [course, setCourse] = useState<'eap' | 'acw' | null>(null);
   const [ieltsTarget, setIeltsTarget] = useState<{
@@ -148,6 +147,7 @@ export function LanguageRoom({ onNotice }: Props) {
   const current = queue[index] ?? null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
   const isPhraseDeck = currentDeck?.kind === 'phrase';
+  const isPhrasebankDeck = currentDeck?.id === 'phrasebank';
   const allDecks = snapshot?.decks ?? [];
   const englishDecks = allDecks.filter(
     (deck) => deck.language === 'en' && !deck.hidden,
@@ -160,22 +160,19 @@ export function LanguageRoom({ onNotice }: Props) {
   const tabItems = useMemo(() => {
     const items: Array<[string, string]> = [['vocab', '词汇']];
     if (skillsEnabled) {
-      items.push(['ielts', '听力'], ['reading', '阅读'], ['writing', '写作']);
-      if (!isJapanese) items.push(['phrase', '句式']);
-      items.push(['review', '复盘']);
+      items.push(['ielts', '听力'], ['reading', '阅读'], ['writing', '写作'], ['review', '复盘']);
     } else {
       items.push(['input', '输入'], ['output', '输出']);
       if (dailyListeningEnabled) items.push(['listening', '听力']);
-      if (!isJapanese) items.push(['phrase', '句式']);
       items.push(['review', '复盘']);
     }
     return items;
-  }, [dailyListeningEnabled, isJapanese, skillsEnabled]);
+  }, [dailyListeningEnabled, skillsEnabled]);
   const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
   const cbtMode =
     !course &&
-    (activeTab === 'phrase' ||
-      (skillsEnabled && (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing')));
+    skillsEnabled &&
+    (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing');
 
   useEffect(() => {
     if (activeTab !== tab) setTab('vocab');
@@ -628,38 +625,42 @@ export function LanguageRoom({ onNotice }: Props) {
     : 0;
 
   return (
-    <div className={`language-room${cbtMode ? ' is-cbt' : ''}${course ? ' is-course' : ''}`}>
+    <div
+      className={`language-room${cbtMode ? ' is-cbt' : ''}${course ? ' is-course' : ''}${
+        isPhrasebankDeck ? ' is-phrasebank' : ''
+      }`}
+    >
       <section className="lang-main" aria-label="外语练习">
         <div className="lang-head">
           <div>
             <h2>外语练习</h2>
             <p className="muted">
-              {course
-                ? course === 'eap'
-                  ? 'EAP101/ALC1：第 1–6 周读写/听说 + MOS 模考；从右侧“词表”切回词汇或其他课程。'
-                  : 'ACW1：第 1–6 周 CS 主题 + 读写/听说任务；从右侧“词表”切回词汇或其他课程。'
-                : activeTab === 'vocab'
-                  ? isJapanese
-                    ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
-                    : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
-                  : activeTab === 'phrase'
-                    ? '学术句式工作台：按论文部分/功能查句式，插入段落；每日 4 题 + 写作路线图。'
+              {isPhrasebankDeck
+                ? '学术句式工作台：面板查句式、每日 4 题、写作路线图；不占每日新词/复习。'
+                : course
+                  ? course === 'eap'
+                    ? 'EAP101/ALC1：第 1–6 周读写/听说 + MOS 模考；从右侧“词表”切回词汇或其他课程。'
+                    : 'ACW1：第 1–6 周 CS 主题 + 读写/听说任务；从右侧“词表”切回词汇或其他课程。'
+                  : activeTab === 'vocab'
+                    ? isJapanese
+                      ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
+                      : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
                     : activeTab === 'input'
-                    ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
-                    : activeTab === 'output'
-                      ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
-                      : activeTab === 'review'
-                        ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
-                        : activeTab === 'reading'
-                          ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
-                          : activeTab === 'listening'
-                            ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
-                            : activeTab === 'ielts'
-                              ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
-                              : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
+                      ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
+                      : activeTab === 'output'
+                        ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
+                        : activeTab === 'review'
+                          ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
+                          : activeTab === 'reading'
+                            ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
+                            : activeTab === 'listening'
+                              ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
+                              : activeTab === 'ielts'
+                                ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
+                                : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
             </p>
           </div>
-          {!course && activeTab === 'vocab' ? (
+          {!course && !isPhrasebankDeck && activeTab === 'vocab' ? (
             <div className="lang-head-actions">
               <button
                 type="button"
@@ -681,7 +682,7 @@ export function LanguageRoom({ onNotice }: Props) {
           ) : null}
         </div>
 
-        {course ? null : (
+        {course || isPhrasebankDeck ? null : (
           <div className="lang-tabs" role="tablist" aria-label="练习类型">
             {tabItems.map(([key, label]) => (
               <button
@@ -698,10 +699,10 @@ export function LanguageRoom({ onNotice }: Props) {
           </div>
         )}
 
-        {course ? (
-          <HainanPanel onNotice={onNotice} course={course} />
-        ) : activeTab === 'phrase' ? (
+        {isPhrasebankDeck ? (
           <PhrasebankRoom onNotice={onNotice} />
+        ) : course ? (
+          <HainanPanel onNotice={onNotice} course={course} />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}
