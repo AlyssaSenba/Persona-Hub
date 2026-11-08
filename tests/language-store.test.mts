@@ -144,13 +144,15 @@ test('学术句式词表：中文情境 → 英文句式，按论文部分分组
     const deck = f.store.decks().find((item) => item.id === 'phrasebank');
     assert.equal(deck?.name, '学术句式（Phrasebank）');
     assert.equal(deck?.kind, 'phrase');
-    assert.equal(deck?.count, 36);
+    assert.equal(deck?.count, 52);
 
     f.store.saveSettings(configured({ deck: 'phrasebank', dailyNew: 10, dailyReview: 10 }));
-    assert.equal(f.store.countCards(), 36);
+    assert.equal(f.store.countCards(), 52);
     const cards = f.store.listCards('', 'phrasebank');
-    assert.equal(cards.length, 36);
+    assert.equal(cards.length, 52);
     assert.equal(cards.filter((card) => card.tags[1] === 'Introducing work').length, 6);
+    assert.equal(cards.filter((card) => card.tags[1] === 'Being cautious').length, 2);
+    assert.equal(new Set(cards.map((card) => card.tags[1])).size, 14);
     assert.ok(cards.every((card) => card.meaning.includes('｜')));
     assert.ok(cards.every((card) => card.example.length > 20));
 

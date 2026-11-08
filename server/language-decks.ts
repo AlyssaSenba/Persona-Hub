@@ -163,7 +163,7 @@ export const LANGUAGE_DECKS: LanguageDeckDef[] = [
   {
     id: 'phrasebank',
     name: '学术句式（Phrasebank）',
-    description: `曼大 Academic Phrasebank 精选 ${PHRASEBANK_WORDS.length} 条；按论文部分分类，正面给中文写作情境，翻面看英文句式 + 例句。`,
+    description: `曼大 Academic Phrasebank 精选 ${PHRASEBANK_WORDS.length} 条；按论文部分 + 通用写作功能分类，正面给中文写作情境，翻面看英文句式 + 例句。`,
     language: 'en',
     kind: 'phrase',
     words: PHRASEBANK_WORDS,

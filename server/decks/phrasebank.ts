@@ -1,7 +1,7 @@
 import type { DeckWord } from '../language-decks.ts';
 
 /**
- * Academic Phrasebank 精选句式（36 条）。
+ * Academic Phrasebank 精选句式（52 条）。
  *
  * 内容改编自 University of Manchester 的 Academic Phrasebank
  * (https://www.phrasebank.manchester.ac.uk/)，仅供个人学习使用。
@@ -270,5 +270,119 @@ export const PHRASEBANK_WORDS: DeckWord[] = [
     meaning: '结论｜转折收束：承认局限后强调研究仍有价值。',
     example: 'Despite these limitations, the study offers a useful starting point for future research.',
     tags: ['phrasebank', 'Writing conclusions', 'limitations'],
+  },
+
+  // General functions
+  {
+    lemma: 'These findings should be interpreted with caution.',
+    phonetic: '',
+    meaning: '谨慎｜提醒不要过度解读：指出结果不能直接推广。',
+    example: 'These findings should be interpreted with caution because the sample was small.',
+    tags: ['phrasebank', 'Being cautious', 'caution'],
+  },
+  {
+    lemma: 'This may be due, in part, to …',
+    phonetic: '',
+    meaning: '谨慎｜部分归因：留有余地地解释某个结果。',
+    example: 'This may be due, in part, to differences in prior experience.',
+    tags: ['phrasebank', 'Being cautious', 'attribution'],
+  },
+  {
+    lemma: 'However, this argument fails to account for …',
+    phonetic: '',
+    meaning: '批判｜指出论证漏洞：说明某个观点忽略了什么。',
+    example: 'However, this argument fails to account for the role of socioeconomic background.',
+    tags: ['phrasebank', 'Being critical', 'critique'],
+  },
+  {
+    lemma: 'The study is limited by …',
+    phonetic: '',
+    meaning: '批判｜指出研究局限：点出某研究受什么限制。',
+    example: 'The study is limited by its reliance on self-reported data.',
+    tags: ['phrasebank', 'Being critical', 'limitations'],
+  },
+  {
+    lemma: 'X can be divided into three main categories.',
+    phonetic: '',
+    meaning: '分类｜划分类型：把概念或对象分成几类。',
+    example: 'Learning strategies can be divided into three main categories.',
+    tags: ['phrasebank', 'Classifying and listing', 'categories'],
+  },
+  {
+    lemma: 'The first …; the second …; the third …',
+    phonetic: '',
+    meaning: '列举｜逐项展开：用序数词清楚地列出几个方面。',
+    example: 'The first factor is motivation; the second is time; the third is feedback.',
+    tags: ['phrasebank', 'Classifying and listing', 'listing'],
+  },
+  {
+    lemma: 'For the purposes of this study, X is defined as …',
+    phonetic: '',
+    meaning: '定义｜限定术语：给本研究中的 X 一个操作定义。',
+    example: 'For the purposes of this study, engagement is defined as the time students spend on task.',
+    tags: ['phrasebank', 'Defining terms', 'definition'],
+  },
+  {
+    lemma: 'X refers to …',
+    phonetic: '',
+    meaning: '定义｜解释术语：说明 X 指的是什么。',
+    example: "Academic buoyancy refers to students' ability to overcome everyday academic setbacks.",
+    tags: ['phrasebank', 'Defining terms', 'definition'],
+  },
+  {
+    lemma: 'In contrast to X, Y …',
+    phonetic: '',
+    meaning: '对比｜突出差异：把 X 和 Y 放在一起对照。',
+    example: 'In contrast to traditional lectures, flipped classrooms require students to prepare before class.',
+    tags: ['phrasebank', 'Comparing and contrasting', 'contrast'],
+  },
+  {
+    lemma: 'X and Y share a number of similarities.',
+    phonetic: '',
+    meaning: '比较｜说明共同点：引出两者的相似之处。',
+    example: 'Online and face-to-face discussions share a number of similarities.',
+    tags: ['phrasebank', 'Comparing and contrasting', 'similarity'],
+  },
+  {
+    lemma: 'This may be because …',
+    phonetic: '',
+    meaning: '因果｜解释原因：说明结果可能由什么导致。',
+    example: 'This may be because students received more individual feedback.',
+    tags: ['phrasebank', 'Explaining causality', 'cause'],
+  },
+  {
+    lemma: 'As a result, …',
+    phonetic: '',
+    meaning: '因果｜说明结果：引出某个原因造成的后果。',
+    example: 'As a result, students were more likely to revise their drafts.',
+    tags: ['phrasebank', 'Explaining causality', 'effect'],
+  },
+  {
+    lemma: 'For example, …',
+    phonetic: '',
+    meaning: '举例｜具体说明：用例子支撑前面的观点。',
+    example: 'For example, students can use the phrase bank to open a paragraph.',
+    tags: ['phrasebank', 'Giving examples', 'example'],
+  },
+  {
+    lemma: 'A case in point is …',
+    phonetic: '',
+    meaning: '举例｜典型案例：举一个特别贴切的例子。',
+    example: 'A case in point is the shift to online assessment during the pandemic.',
+    tags: ['phrasebank', 'Giving examples', 'example'],
+  },
+  {
+    lemma: 'Having outlined X, this section now turns to …',
+    phonetic: '',
+    meaning: '过渡｜从上一部分转到下一部分：先回顾已讲内容，再引出下文。',
+    example: 'Having outlined the research aims, this section now turns to the methods.',
+    tags: ['phrasebank', 'Signalling transition', 'transition'],
+  },
+  {
+    lemma: 'In addition, …',
+    phonetic: '',
+    meaning: '过渡｜补充信息：在前文基础上再加一点。',
+    example: "In addition, the interviews provided insights into students' attitudes.",
+    tags: ['phrasebank', 'Signalling transition', 'addition'],
   },
 ];
