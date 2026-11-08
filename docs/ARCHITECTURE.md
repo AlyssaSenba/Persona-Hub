@@ -32,7 +32,7 @@
    开发：项目根目录；发布：%LOCALAPPDATA%\PersonaHub\data
 ```
 
-**一句话**：窗口只做 UI；模型调用、文件读写、API Key 都在本地 Node 服务里；服务只监听回环地址。开发版由外部 `npm start` 提供 4173 服务；发布版由 Tauri 启动 `resources/app` 里的 Node sidecar（随机端口），退出时一并结束。主窗口是 React 构建；桌宠是独立静态页（Tauri 本地资源），点一下打开主窗口；关闭主窗口隐藏到托盘。主窗口顶部栏有全局“全屏 / 退出全屏”按钮：只给 `.app` 加 `is-sidebar-hidden` 收起左侧房间栏，主内容区自适应铺满，顶部栏保留退出入口，Esc 也可退出；不调用系统级 fullscreen。
+**一句话**：窗口只做 UI；模型调用、文件读写、API Key 都在本地 Node 服务里；服务只监听回环地址。开发版由外部 `npm start` 提供 4173 服务；发布版由 Tauri 启动 `resources/app` 里的 Node sidecar（随机端口），退出时一并结束。主窗口是 React 构建；桌宠是独立静态页（Tauri 本地资源），点一下打开主窗口；关闭主窗口隐藏到托盘。主窗口顶部栏有全局“全屏 / 退出全屏”按钮：只给 `.app` 加 `is-sidebar-hidden` 收起左侧房间栏；外语房间同时收起右侧词表栏并改单栏；外语标题/页签保留；顶部栏保留退出入口，Esc 也可退出；不调用系统级 fullscreen。
 
 ## A2. 技术栈与平台
 
@@ -498,7 +498,7 @@ out/                       构建产物（git 忽略）
 - 全屏：不新增状态，复用顶部 `sidebarHidden` / `.app.is-sidebar-hidden`；全屏只隐藏左侧菜单和右侧 `.lang-side`，`.language-room` 改为单栏；外语 `.lang-head` / `.lang-tabs` / `.phrasebank-subtabs` 保留，顶部“退出全屏”仍在，Esc 恢复。
 - 每日 4 题：按本地日期确定性抽 4 条（同一天同一组），每题 3 个选项，干扰项优先来自不同论文部分/功能；选完显示正误、正确句式和例句；错题 ID 存 localStorage，可“重练错题”。不写数据库、不调模型。
 - 路线图：8 步（背景/研究空白/研究目的/方法/结果/讨论/局限/结论），每步按 section/fn 选 3 条候选；点候选填入草稿，也可自己改；最后生成带 Topic 的提纲并可复制。提纲状态存 localStorage。
-- 边界：不做 AI 评分、不录音、不自动判分；每日练习和提纲只存在本机浏览器 localStorage，不跨设备；只做精选 52 条，不自动同步官网；旧的 `kind:'phrase'` 词卡分支保留，但工作台不调用队列。
+- 边界：不做 AI 评分、不录音、不自动判分；每日练习和提纲只存在本机浏览器 localStorage，不跨设备；只做精选 52 条，不自动同步官网；旧的 `kind:'phrase'` 词卡分支保留，但工作台不调用队列；窄屏（<1200px）右侧栏仍固定 360px，会压缩主区，当前未做折叠侧栏/抽屉，后续如常在窄窗使用再补。
 - 验证：`tests/language-store.test.mts` 覆盖 52 条、14 个分类、可选中、`queue` 复习；`tests/http-security.test.mts` 覆盖 `/api/language/phrasebank` 52 条且 id 唯一；`npm test` 156 条、typecheck/build 通过；1680×998 headless Edge + CDP 实测：右侧 `.lang-side` 可见 360px、主区 968px、单列句式行 926px；`.lang-main` 滚到 500 后搜索栏/写作台仍可见（top 134/179）；点全屏后 `.sidebar` 和 `.lang-side` 均 `display:none`、主区单栏，`.lang-head`/`.phrasebank-subtabs` 仍可见，按钮变“退出全屏”，再点恢复；插入后写作台 715px（1095 宽）可见；每日 4 题仍为中文情境 + 3 个英文选项；路线图 8 步可生成 `Topic: [未填写]` 提纲。
 
 ---
