@@ -4104,6 +4104,8 @@ button.small {
 .lang-card {
   display: flex;
   flex-direction: column;
+  /* 卡片在 .lang-main 的 flex 列里；长释义不能被压缩到 min-height，否则文字会溢出边框。 */
+  flex-shrink: 0;
   gap: 12px;
   min-height: 260px;
   padding: 22px 24px;
@@ -4154,6 +4156,7 @@ button.small {
   color: var(--text);
   font-size: 19px;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .lang-example {
@@ -4161,6 +4164,7 @@ button.small {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .lang-rating {
