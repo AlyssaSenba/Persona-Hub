@@ -7341,11 +7341,6 @@ button.small {
 }
 
 /* 学术句式工作台：面板 / 每日 4 题 / 写作路线图 */
-/* 选中 phrasebank 词表时只保留右侧词表选择，不显示加词/导入/词库等卡片设置。 */
-.language-room.is-phrasebank .lang-side-block:nth-of-type(n + 2) {
-  display: none;
-}
-
 .phrasebank-room {
   display: flex;
   flex-direction: column;
@@ -8082,4 +8077,23 @@ button.small {
 .phrasebank-items,
 .phrasebank-editor {
   width: 100%;
+}
+
+/* 句式面板：搜索 + 写作台固定在顶部，列表单独滚动 */
+.phrasebank-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 8px;
+  background: var(--panel);
+  box-shadow: 0 8px 14px -16px rgba(0, 0, 0, 0.9);
+}
+
+/* 全屏时复用左侧栏收起逻辑，同时收起外语页签；顶部“退出全屏”仍在。 */
+.app.is-sidebar-hidden .language-room .lang-tabs,
+.app.is-sidebar-hidden .language-room .phrasebank-subtabs {
+  display: none;
 }

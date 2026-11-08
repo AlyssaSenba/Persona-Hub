@@ -149,19 +149,6 @@ export function LanguageRoom({ onNotice }: Props) {
   const isPhraseDeck = currentDeck?.kind === 'phrase';
   const isPhrasebankDeck = currentDeck?.id === 'phrasebank';
   const allDecks = snapshot?.decks ?? [];
-  const moduleOptions = useMemo(() => {
-    const options = [
-      { value: 'hainan-eap', label: 'EAP 课程（海南）' },
-      { value: 'hainan-acw', label: 'ACW 课程（海南）' },
-    ];
-    for (const deck of allDecks.filter((item) => !item.hidden)) {
-      options.push({
-        value: deck.id,
-        label: `${deck.language === 'ja' ? '日语 · ' : ''}${deck.name}（${deck.count}）`,
-      });
-    }
-    return options;
-  }, [allDecks]);
   const englishDecks = allDecks.filter(
     (deck) => deck.language === 'en' && !deck.hidden,
   );
@@ -184,8 +171,8 @@ export function LanguageRoom({ onNotice }: Props) {
   const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
   const cbtMode =
     !course &&
-    (isPhrasebankDeck ||
-      (skillsEnabled && (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing')));
+    skillsEnabled &&
+    (activeTab === 'ielts' || activeTab === 'reading' || activeTab === 'writing');
 
   useEffect(() => {
     if (activeTab !== tab) setTab('vocab');
@@ -713,12 +700,7 @@ export function LanguageRoom({ onNotice }: Props) {
         )}
 
         {isPhrasebankDeck ? (
-          <PhrasebankRoom
-            onNotice={onNotice}
-            currentDeckId={snapshot?.settings.deck ?? 'phrasebank'}
-            moduleOptions={moduleOptions}
-            onModuleChange={selectModule}
-          />
+          <PhrasebankRoom onNotice={onNotice} />
         ) : course ? (
           <HainanPanel onNotice={onNotice} course={course} />
         ) : activeTab === 'input' ? (
