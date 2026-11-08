@@ -845,7 +845,7 @@ test('外语：设置、队列、复习、导入与删除', async () => {
     stats: { newCount: number };
   }>('/api/language');
   assert.equal(initial.settings.configured, false);
-  assert.equal(initial.decks.length, 16);
+  assert.equal(initial.decks.length, 17);
   assert.equal(initial.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
   assert.equal(
     (initial.decks.find((deck) => deck.id === 'ja-n5') as { language?: string } | undefined)

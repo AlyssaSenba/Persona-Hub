@@ -7,6 +7,7 @@ import {
   type HainanWeek,
 } from '../src/shared/hainan.ts';
 import { JA_N5_WORDS } from './decks/ja-n5.ts';
+import { PHRASEBANK_WORDS } from './decks/phrasebank.ts';
 
 export interface DeckWord {
   lemma: string;
@@ -25,6 +26,8 @@ export interface LanguageDeckDef {
   name: string;
   description: string;
   language: LanguageId;
+  /** 普通单词卡，或“中文情境 → 英文句式”的短语卡。 */
+  kind?: 'word' | 'phrase';
   words: DeckWord[];
 }
 
@@ -156,6 +159,14 @@ export const LANGUAGE_DECKS: LanguageDeckDef[] = [
     description: IELTS_DECK.description,
     language: 'en',
     words: IELTS_DECK.words,
+  },
+  {
+    id: 'phrasebank',
+    name: '学术句式（Phrasebank）',
+    description: `曼大 Academic Phrasebank 精选 ${PHRASEBANK_WORDS.length} 条；按论文部分分类，正面给中文写作情境，翻面看英文句式 + 例句。`,
+    language: 'en',
+    kind: 'phrase',
+    words: PHRASEBANK_WORDS,
   },
   {
     id: 'ja-n5',

@@ -671,6 +671,7 @@ export class LanguageStore {
       count: 0,
       builtin: false,
       language,
+      kind: 'word',
     };
   }
 
@@ -697,6 +698,7 @@ export class LanguageStore {
       count: this.decks().find((deck) => deck.id === id)?.count ?? 0,
       builtin: false,
       language: this.deckLanguage(id),
+      kind: 'word',
     };
   }
 
@@ -835,6 +837,7 @@ export class LanguageStore {
         // 内置词表可能被继续导入，显示实际卡数（至少是词表本身的数量）。
         count: builtin ? Math.max(definition?.words.length ?? 0, countOf(deck.id)) : countOf(deck.id),
         builtin,
+        kind: definition?.kind === 'phrase' ? ('phrase' as const) : ('word' as const),
         // 海南周词表只从课程页进入，不出现在“词表”下拉里。
         hidden: deck.id.startsWith('hainan-'),
       };

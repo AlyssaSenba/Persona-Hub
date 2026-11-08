@@ -4919,6 +4919,37 @@ button.small {
   font-family: 'Yu Gothic UI', 'Yu Gothic', 'Meiryo', 'Noto Sans JP', 'Microsoft YaHei', sans-serif;
 }
 
+.lang-phrase-tag {
+  color: var(--accent-text);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lang-prompt {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.lang-phrase-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lang-phrase {
+  min-width: 0;
+  color: var(--text);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .lang-speak {
   flex-shrink: 0;
   padding: 5px 8px;

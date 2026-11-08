@@ -634,6 +634,8 @@ export interface LanguageDeck {
   /** 内置词表不能删；自定义词表由用户创建。 */
   builtin: boolean;
   language: LanguageId;
+  /** 普通单词卡，或“中文情境 → 英文句式”的短语卡。 */
+  kind: 'word' | 'phrase';
   /** 不在“词表”下拉里显示（海南周词表从课程页进入）。 */
   hidden?: boolean;
 }
