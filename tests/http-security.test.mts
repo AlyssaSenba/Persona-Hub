@@ -852,6 +852,17 @@ test('外语：设置、队列、复习、导入与删除', async () => {
       ?.language,
     'ja',
   );
+
+  const phrasebank = await get<{
+    phrases: Array<{ id: string; section: string; cue: string; pattern: string; example: string }>;
+  }>('/api/language/phrasebank');
+  assert.equal(phrasebank.phrases.length, 52);
+  assert.equal(new Set(phrasebank.phrases.map((phrase) => phrase.id)).size, 52);
+  assert.ok(
+    phrasebank.phrases.every(
+      (phrase) => phrase.section && phrase.cue && phrase.pattern && phrase.example,
+    ),
+  );
   assert.equal(initial.stats.newCount, 20);
 
   const saved = await post('/api/language/settings', {
