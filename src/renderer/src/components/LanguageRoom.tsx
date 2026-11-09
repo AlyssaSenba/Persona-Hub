@@ -148,6 +148,9 @@ export function LanguageRoom({ onNotice }: Props) {
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
   const isPhraseDeck = currentDeck?.kind === 'phrase';
   const isPhrasebankDeck = currentDeck?.id === 'phrasebank';
+  // 课程模块（EAP/ACW）优先于句式工作台：句式页只改 course 不改 settings.deck，
+  // 所以这里必须先排除 course，否则右栏选了课程主面板仍停在句式工作台。
+  const showPhrasebank = !course && isPhrasebankDeck;
   const allDecks = snapshot?.decks ?? [];
   const englishDecks = allDecks.filter(
     (deck) => deck.language === 'en' && !deck.hidden,
@@ -627,7 +630,7 @@ export function LanguageRoom({ onNotice }: Props) {
   return (
     <div
       className={`language-room${cbtMode ? ' is-cbt' : ''}${course ? ' is-course' : ''}${
-        isPhrasebankDeck ? ' is-phrasebank' : ''
+        showPhrasebank ? ' is-phrasebank' : ''
       }`}
     >
       <section className="lang-main" aria-label="外语练习">
@@ -635,12 +638,12 @@ export function LanguageRoom({ onNotice }: Props) {
           <div>
             <h2>外语练习</h2>
             <p className="muted">
-              {isPhrasebankDeck
-                ? '学术句式工作台：面板查句式、每日 4 题、写作路线图；不占每日新词/复习。'
-                : course
-                  ? course === 'eap'
-                    ? 'EAP101/ALC1：第 1–6 周读写/听说 + MOS 模考；从右侧“词表”切回词汇或其他课程。'
-                    : 'ACW1：第 1–6 周 CS 主题 + 读写/听说任务；从右侧“词表”切回词汇或其他课程。'
+              {course
+                ? course === 'eap'
+                  ? 'EAP101/ALC1：第 1–6 周读写/听说 + MOS 模考；从右侧“词表”切回词汇或其他课程。'
+                  : 'ACW1：第 1–6 周 CS 主题 + 读写/听说任务；从右侧“词表”切回词汇或其他课程。'
+                : showPhrasebank
+                  ? '学术句式工作台：面板查句式、每日 4 题、写作路线图；不占每日新词/复习。'
                   : activeTab === 'vocab'
                     ? isJapanese
                       ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
@@ -660,7 +663,7 @@ export function LanguageRoom({ onNotice }: Props) {
                                 : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
             </p>
           </div>
-          {!course && !isPhrasebankDeck && activeTab === 'vocab' ? (
+          {!course && !showPhrasebank && activeTab === 'vocab' ? (
             <div className="lang-head-actions">
               <button
                 type="button"
@@ -699,10 +702,10 @@ export function LanguageRoom({ onNotice }: Props) {
           </div>
         )}
 
-        {isPhrasebankDeck ? (
-          <PhrasebankRoom onNotice={onNotice} />
-        ) : course ? (
+        {course ? (
           <HainanPanel onNotice={onNotice} course={course} />
+        ) : showPhrasebank ? (
+          <PhrasebankRoom onNotice={onNotice} />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}

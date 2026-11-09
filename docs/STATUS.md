@@ -1,12 +1,13 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-09 01:24（最新交接见 0.0；最近安装版 01:08）
+> 更新时间：2026-11-09 16:45（最新交接见 0.0；最近安装版 01:08）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **句式页切不到 EAP/ACW 修复**：在“学术句式（Phrasebank）”页从右栏“词表”选 EAP/ACW 时，之前只有下拉变化、主面板仍停在句式工作台；现在课程优先，能真正切到海南课程面板，切回句式也正常。见 2.56。
 - **学术句式工作台（Phrasebank）**：英语词表下拉新增独立小词表“学术句式（Phrasebank）”，选中后直接进入工作台（不是一级页签）；内含面板（查/收藏/插入段落）、每日 4 题（情境选择 + 错题本）、写作路线图（8 步选句式生成提纲）；52 条数据复用，不再占每日新词队列。见 2.55。
 - **句式工作台布局**：右侧 `.lang-side` 恢复；面板从三栏改成“顶部搜索 + 分类下拉 + 全宽单列列表”，搜索栏/写作台放在 `.phrasebank-sticky` 里固定，列表单独滚动；全屏复用 `sidebarHidden`，只收起左右两侧栏，外语标题和页签保留。见 2.55。
 - **ALC1 MOS Speaking Cards**：从用户 docx 整理 8 个 LS Lesson × 4 张卡（32 张），并入 **MOS 模考** 子页签（Reading/Listening/Writing/Speaking）；选 Speaking 时隐藏题面/答题卡/计时，按 lesson 展示 command/focus/作答要求 + 2×2 题卡（prompt + 3 个 cover points），不录音、不评分、不计时、不写数据库。见 2.54。
@@ -22,7 +23,7 @@
 - **海南学习**：右侧“词表”中的 EAP/ACW 课程入口，1–6 周课程地图/MOS 模考/ACW H5P 英文释义词汇；日历切周联动。
 
 ### 接下来（按优先级）
-1. **句式工作台真机复核**：在安装版 Tauri 里按 1680×998 复测右侧栏 360px、搜索/写作台滚动固定、全屏只收左右侧栏且外语页签保留、Esc 恢复；再用 1095 宽确认单列列表仍可读。
+1. **句式工作台真机复核**：在安装版 Tauri 里按 1680×998 复测右侧栏 360px、搜索/写作台滚动固定、全屏只收左右侧栏且外语页签保留、Esc 恢复；再用 1095 宽确认单列列表仍可读；并在安装版里点一次“句式 → 右栏选 EAP/ACW → 切回句式”，确认 2.56 的修复在 WebView2 里同样生效。
 2. **窄屏侧栏**：`<1200px` 时右侧 360px + 左侧导航会把主区压到约 383px；如果常用窄窗口，下一步做“侧栏抽屉/可折叠”，不要直接再隐藏（用户明确要保留右侧栏）。
 3. **句式内容/持久化（可选）**：52 条够用后再扩 General Functions 或收藏夹；每日练习/错题/提纲目前只在本机 localStorage，若要跨设备再迁到 SQLite/接口。
 4. **海南课程下一步**：EOS 模考（需要 week 7–15 内容）、Cloud Campus 自动同步（按用户选择的本机 `.env`，不得写进仓库）、H5P 更多周导入、EAP 写作按 ALC1 rubric AI 批改。
@@ -32,6 +33,7 @@
 ### 必要备注
 - **全屏语义（最新）**：只隐藏左侧 `.sidebar` 和外语右侧 `.lang-side`，`.language-room` 改单栏；外语 `.lang-head`、`.lang-tabs`、`.phrasebank-subtabs` 必须保留；顶部“退出全屏”始终可见，Esc 恢复。不要再把外语页签/标题加进全屏隐藏规则。
 - **句式工作台入口**：`phrasebank` 是英语词表下拉里的可见小词表（52 条），选中后渲染 `PhrasebankRoom`，不是一级页签；右侧设置/加词/导入/词库保留；它不参与普通词卡队列，但 `kind:'phrase'` 卡片分支仍在。
+- **课程优先于句式工作台**：`course` 是本地 UI 状态，选 EAP/ACW 不会改 `settings.deck`，所以判断句式页必须用 `showPhrasebank = !course && isPhrasebankDeck`，渲染顺序必须 `course → HainanPanel` 在 `showPhrasebank → PhrasebankRoom` 之前。不要再把 `isPhrasebankDeck` 放前面，否则在句式页选课程只换下拉、面板不动（2026-11-09 录屏问题）。
 - **句式布局**：面板为“顶部搜索 + 分类下拉 + 全宽单列列表”；搜索栏/写作台在 `.phrasebank-sticky`（`position:sticky; top:0`），列表在 `.lang-main` 里滚动；写作台按需展开，插入时自动打开并滚到可见位置。不要改回三栏常驻。
 - **窄屏风险**：1680×998 下右侧栏 360、主区 968、单列行 926，正常；1095 宽有右侧栏时主区约 383，会再次拥挤。若用户常在窄窗口用，优先做可折叠侧栏/抽屉，而不是删侧栏。
 - **本地状态**：句式收藏、每日错题、草稿、最近插入、路线图都存在浏览器 localStorage（`persona.phrasebankFavorites/Wrong/Draft/Recent/Outline`）；清 WebView 数据会丢，服务端不持久化。
@@ -754,6 +756,13 @@
 - **词表**：`phrasebank` 是可见的内置小词表（52 条），选中后走工作台；旧 `kind:'phrase'` 卡片分支保留，但工作台不调用队列，不占每日新词/复习。
 - **验证**：`tests/language-store.test.mts` 覆盖 52 条、14 个分类、可选中、`queue` 复习；`tests/http-security.test.mts` 覆盖 `/api/language/phrasebank` 52 条且 id 唯一；`npm test` **156 条全过**、typecheck/build 通过；1680×998 headless Edge 实测：右侧栏 360px、主区 968px、单列句式行 926px；`.lang-main` 滚到 500 后搜索栏/写作台仍可见；点全屏后 `.sidebar`/`.lang-side` 隐藏、主区单栏，`.lang-head`/`.phrasebank-subtabs` 保留，按钮变“退出全屏”，再点恢复；1095 宽下写作台 715px 可见；每日 4 题 3 个选项；路线图 8 步，生成 `Topic: [未填写]` 提纲。
 - **构建/安装**：`npm run tauri build -- --no-bundle`（01:08）通过，`scripts/install-windows.ps1 -Launch` 安装并启动；安装版 sidecar（端口 15277）`/api/health` 正常；安装 CSS 为 `index-DhJIlrwn.css`，只含 `is-sidebar-hidden .language-room .lang-side` 隐藏规则，不再隐藏 `.lang-head`/`.lang-tabs`；JS 含“隐藏左右侧栏”提示；便携包 01:08 重打（71 项，40,100,021 字节）。
+
+### 2.56 句式工作台切不到 EAP/ACW 修复（2026-11-09）
+
+- **问题**：在“学术句式（Phrasebank）”页，从右栏“词表”选 **EAP 课程（海南）/ ACW 课程（海南）**，下拉值会变，但主面板仍停在句式工作台，课程面板不出现；用户录屏复现（左栏房间和外语页签都正常，只是内容不换）。
+- **原因**：`course` 只是 `LanguageRoom` 的本地 UI 状态，`selectModule('hainan-eap')` 不写 `settings.deck`（仍保留 `phrasebank`）；而渲染顺序是 `isPhrasebankDeck → PhrasebankRoom` 在 `course → HainanPanel` 之前，标题、头部按钮和 `is-phrasebank` class 也都先判断句式页。结果 DOM 同时带 `is-course is-phrasebank`，课程面板被句式工作台挡住。
+- **修复**：`LanguageRoom` 新增 `showPhrasebank = !course && isPhrasebankDeck`，渲染顺序改为 `course → HainanPanel`、`showPhrasebank → PhrasebankRoom`；标题文案、头部“复习往期/重新取一组”、`is-phrasebank` class 统一用这个口径。`settings.deck` 仍保持 `phrasebank`，所以切回句式时不需要额外保存，也不会误换词表。
+- **验证**：headless Edge + CDP 在临时数据目录复现/回归。旧代码选 EAP 后 `deckSelect=hainan-eap` 但 `phrasebank:true / hainan:false`、class 为 `is-course is-phrasebank`；修复后 EAP → `hainan:true`、徽标 `EAP101/ALC1`，ACW → `ACW1`，再选回 `phrasebank` → 恢复句式工作台；`npm test` **156 条全过**、`npm run typecheck`、`npm run build` 通过。安装版/便携包尚未因这次修复重建。
 
 ## 3. 注意与备注
 
