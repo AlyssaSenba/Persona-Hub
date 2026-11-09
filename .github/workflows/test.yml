@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+env:
+  # 本地日界/定时测试依赖固定时区；显式固定，避免 runner 时区变化。
+  TZ: Asia/Shanghai
+
 jobs:
   node-tests:
     runs-on: ubuntu-latest
@@ -16,4 +20,21 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run build
       - run: npm test
+
+  windows-shell:
+    # 桌面壳只在 Windows 发布；这里至少编译一次 Rust 并跑单元测试，
+    # 防止只改前端/服务端时把 Tauri 侧改坏却没人发现。
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
