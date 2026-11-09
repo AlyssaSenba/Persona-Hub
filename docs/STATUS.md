@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **数据主权：自动备份 + 一键恢复（2026-11-09 晚）**：备份范围补上海南课程/雅思错题；自动每天一份、保留 7 天（只带状态，不带 52MB 课程文件）；设置 → 文件可列备份并“恢复（重启后生效）”，启动时在数据库打开前替换、旧数据留在 `backups/pre-restore-*`。测试 181 → **186**。见 2.68。
 - **Phase 3：内存瘦身 + 里程碑重建（2026-11-09 晚）**：三个窗口共用同一个 WebView2 用户数据目录，安装版实测从约 1.15GB 降到 **752.7MB**（WebView2 998.6→560.4MB，少一个 GPU/browser/utility 进程组）；同时重建安装版（18:41）与便携包（18:44，917 项，41,696,710 字节），真机验证主窗/桌宠/气泡、token（有 token 200 / 无 token 401）、0 console error。见 2.67。
 - **Phase 2：样式按房间拆文件（2026-11-09 晚）**：`styles.css` 只保留 `@import` 入口，8,102 行按房间拆成 `styles/base|settings|rooms|calendar|notes-onboarding|language|hainan.css`；构建产物 CSS 名称/体积与拆分前完全一致（`index-DhJIlrwn.css` 114.52 kB），说明层叠顺序与内容未变。见 2.66。
 - **Phase 2：TanStack Query + Zustand 试点（专注房间，2026-11-09 晚）**：`main.tsx` 挂 `QueryClientProvider`（retry 0、不随窗口聚焦重拉、staleTime 10s）；`FocusRoom` 改成 `useQuery`（focus 5s 轮询 / schedule 30s stale）+ `setQueryData`，删掉手写 load+timer；专注页的正计时/倒计时、分钟数、绑定任务用 Zustand + `persist` 记住。headless Edge 实测专注页正常、0 console error。见 2.65。
@@ -869,6 +870,15 @@
 - **便携包**：18:44 重打，917 项，41,696,710 字节（比之前多出的项主要是 `node_modules/zod`，服务端运行时依赖）；安装版 exe 与 release 哈希一致（`7F740A51…FAF9`）。
 - **注意**：`PERSONA_API_TOKEN` 在发布版生效、开发版不设；删除旧 `webview-pet`/`webview-bubble` 只影响旧缓存，不影响数据。
 
+### 2.68 数据主权：自动备份 + 一键恢复（2026-11-09 晚）
+
+- **背景**：审计指出备份不含 `data/hainan`、`ielts-wrong.json`，导出不含练习/专注记录；恢复要退出应用手工拷文件，和“数据主权”承诺不符。
+- **备份范围**：新增 `hainan/`（课程音频/原卷，约 52MB）与 `ielts-wrong.json`；仍不含 `.env`/Key、logs、旧备份、cache、exports。逻辑抽到 `server/backup.ts`，`index.mts` 只保留调用。
+- **自动备份**：启动时 + 每 10 分钟检查，每天一份 `backups/auto-YYYY-MM-DD`，保留最近 7 天；**自动备份只带状态，不带 52MB 的 `hainan/`**，手动备份才带，避免每天多占 50MB。
+- **恢复**：`POST /api/backup/restore` 只校验并写 `restore-pending.json`；下次启动时在任何 store 打开数据库之前，把当前条目移到 `backups/pre-restore-<时间>/` 再复制备份内容，成功后删除标记。设置 → 文件新增“从备份恢复（重启后生效）”下拉。
+- **验证**：`tests/backup.test.mts` 4 条（范围/排除 Key、自动 7 天保留、恢复替换 + pre-restore、无标记返回 null）；`http-security` 新增自动备份存在、恢复登记 `restartRequired`、`../escape` 被拒；`npm test` **186 条全过**；typecheck/build/build:app 通过。
+- **边界**：恢复要重启应用才生效（不运行中替换 SQLite）；旧 `hainan` 若某份备份没带，恢复时保持现状不会被删。
+
 ## 3. 注意与备注
 
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
@@ -897,7 +907,7 @@
 - **专注/日程/日历/随记状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引、专注/任务/日历状态、经期历史、随记和行动账本。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有 Windows 系统通知（桌面提醒走桌宠气泡）；日历已支持拖拽/缩放、单次例外/此后所有、CSV 导入，日程还没有导入/条件任务。
 - **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-08 03:05 版本（约 40.0MB / 67 项，含英语（雅思 1,625 词，随机新词/加练/按组复习往期/选词表即时联动/自定义词表/导入预览/记忆汇总）、侧栏布局修复、工具链/删除/重复日程 scope、专注卡跟随主题、下拉菜单主题化、日历表单布局修复、日历二期、工具调用/行动账本、首次引导、随记、经期历史/中位数预测、日历、用量预算、看门狗、雅思写作 Task 2 批改/草稿持久化/复查修复、海南学习 EAP/ACW 1–6 周 + MOS 模考）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；2026-11-05 00:29 重建 exe 并安装经期最小版，01:33 又安装前端资源（经期 + 日历重复新建入口清理）；14:32 又构建并安装经期历史/中位数预测版。当前安装版在运行，`/api/health` 正常。**经期历史**：新版本启动时会自动建 `cycle_periods` 表，并把旧的 `periodLastStart=2026-10-30` 迁移成一条 `legacy` 记录；已有设置/Key/记忆卡片不受影响，下一次预计从 2026-11-27 起。**2026-11-06 12:54 已再次安装并重打便携包（53 项，39,922,656 字节），以 0.1 为准。**
 - **首次引导（已实现，2026-11-05）**：3 步（称呼 / AI 名字 / 关系）+ 选填“关于你”；`onboardingVersion` 0/1，旧 settings 自动迁移为 1；设置 → 文件“重新查看首次引导（重启后生效）”只改回 0，**重启后**下次启动才显示，不删聊天/记忆/Key/日历；版本升级不强制重看。开发预览 `?onboarding=1` / `?onboarding=preview` 不写状态，`PERSONA_ONBOARDING=force` 启动强制显示。模块“待设定”徽标不做（用户 2026-11-05 明确：不要占位入口，直接挑模块做；英语词汇已落地）。
-- **测试与安装版**：`npm test` **181 条**通过、约 8 秒；`cargo test` 8 条通过；CI 已加 `npm run build` + Windows/Rust job（尚未在 GitHub 跑过，未 push）。2026-11-09 18:41 重建安装、18:44 重打便携包（917 项，41,696,710 字节）；安装版 exe 与 release 哈希一致（`7F740A51…FAF9`）；启动后主窗/桌宠/气泡三个窗口都在，token 注入 32 位（带 token `/api/settings` 200、不带 401），0 console error；WebView2 只保留一个 `webview` 配置目录，内存从约 1.15GB 降到 752.7MB。`data/hainan` 原卷/音频仍只在本机数据目录。
+- **测试与安装版**：`npm test` **186 条**通过、约 9 秒；`cargo test` 8 条通过；CI 已加 `npm run build` + Windows/Rust job（尚未在 GitHub 跑过，未 push）。2026-11-09 18:41 重建安装、18:44 重打便携包（917 项，41,696,710 字节）；安装版 exe 与 release 哈希一致（`7F740A51…FAF9`）；启动后主窗/桌宠/气泡三个窗口都在，token 注入 32 位（带 token `/api/settings` 200、不带 401），0 console error；WebView2 只保留一个 `webview` 配置目录，内存从约 1.15GB 降到 752.7MB。`data/hainan` 原卷/音频仍只在本机数据目录。
 - **工具链现状**：可用 `create_task` / `complete_task` / `reschedule_task` / `delete_task` / `create_calendar_event` / `update_calendar_event` / `delete_calendar_event` / `save_memory`；没有自动执行/多步；删除必须前端两次确认。重复日程的改/删必须带 `scope`（仅这一次/此后所有/整个系列），缺省或非法失败卡；`all` 改期按位移换算主事件，保留系列锚点。改/完成/删除已有条目必须先按标题唯一匹配，找不到/重名出失败卡。确认后才会写入，账本只引用 confirmed。
 - **数据备份/导出**：设置 → 文件“立即备份”写到 `data/backups/manual-*`，**不含 `.env`/Key/日志**，包含 `chat-archive/`；“导出 JSON”写到 `data/exports/persona-export-*.json`（version=5，含 `chat` + `chatArchive`、`cycle` 经期历史、`notes` 随记与 `actions` 行动账本），不含 Key；清空聊天只清当前 `chat.json` 窗口、写 `clearedAt`，归档保留但不再显示，不动记忆/任务/日历/经期/随记/账本。恢复需退出 app 后手工放回，避免运行中半覆盖 SQLite。
 - **工作区协作**：工作区当前干净；`初步要求.txt` 已在 2026-11-05 经用户确认后单独提交（补月经/随记原始需求），`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。

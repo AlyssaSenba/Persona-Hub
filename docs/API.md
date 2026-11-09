@@ -20,7 +20,9 @@
 |---|---|---|---|---|
 | GET | `/api/settings` | `getSettings` | — | `PublicSettings` |
 | GET | `/api/usage` | `getUsage` | — | `UsageSnapshot`（今日/本月 tokens、估算费用、预算/剩余） |
-| POST | `/api/backup` | `backupData` | — | `BackupResult`（写入 `data/backups/manual-*`，不含 `.env`/Key） |
+| POST | `/api/backup` | `backupData` | — | `BackupResult`（`data/backups/manual-*`，含海南课程/雅思错题，不含 `.env`/Key） |
+| GET | `/api/backups` | `listBackups` | — | `{ backups: BackupEntry[] }`（`manual-*` / `auto-*`，按时间倒序） |
+| POST | `/api/backup/restore` | `restoreBackup` | `{ name }` | `{ ok, name, requestedAt, restartRequired: true }`（只登记；下次启动替换文件） |
 | GET | `/api/export` | `exportData` | — | `ExportResult`（`data/exports/*.json`，不含 Key） |
 | POST | `/api/chat/history/clear` | `clearChatHistory` | — | `{ ok: true }`（只清 chat.json） |
 | POST | `/api/open-data` | `openDataDir` | — | `{ ok: true }`（打开数据目录） |
@@ -556,10 +558,13 @@ interface NoteSnapshot {
 
 ### A8.1 备份 / 导出
 
-- `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`persona.md`、`chat.json`、`chat-archive/`、`proactive.json`、`scheduled.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache**。返回 `{ path, createdAt, files }`。
+- `POST /api/backup`：先 checkpoint SQLite WAL，再把 `config/`、`memory/`、`learning/`、`chat-archive/`、`hainan/`、`persona.md`、`chat.json`、`proactive.json`、`scheduled.json`、`ielts-wrong.json`、`memory.sqlite*` 复制到 `data/backups/manual-<时间戳>/`；**不含 `.env`/Key、logs、旧备份、cache、exports**。返回 `{ path, createdAt, files }`。
+- `GET /api/backups`：列 `data/backups/` 下的 `manual-*` 与 `auto-*`，返回 `{ backups: [{ name, kind, createdAt, bytes }] }`。
+- `POST /api/backup/restore`：只做参数校验并写 `data/restore-pending.json`，返回 `restartRequired: true`；下次 sidecar/应用启动、数据库打开之前，`server/backup.ts` 把当前条目移到 `data/backups/pre-restore-<时间>/`，再复制备份内容，成功后删除请求标记。
+- **自动备份**：启动时和每 10 分钟检查一次，每天最多一份 `auto-YYYY-MM-DD`，只保留最近 7 天；自动备份只带状态（config/memory/learning/chat-archive/chat/sqlite/ielts-wrong），**不带 52MB 的 `hainan/`**（手动备份才带）。
 - `GET /api/export`：把设置（无 Key）、偏好、聊天窗口与归档（`chat` + `chatArchive`）、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、英语设置与词卡（`language`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=5`）；返回 `{ path, createdAt, bytes }`。
 - `POST /api/open-data`：Windows `explorer.exe`，Linux `xdg-open`，macOS `open`；返回 `{ ok: true }`。
-- 备份/导出都是本地文件，不经过网络；恢复没有自动按钮，需退出 app 后手工放回。
+- 备份/导出都是本地文件，不经过网络；恢复必须在重启前登记，避免运行中半覆盖 SQLite。
 
 ## A9. 记忆接口（M0 + M1 内核）
 
