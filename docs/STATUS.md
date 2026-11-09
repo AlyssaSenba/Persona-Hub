@@ -1,12 +1,14 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-09 16:50（最新交接见 0.0；最近安装版 16:48）
+> 更新时间：2026-11-09 17:55（最新交接见 0.0；最近安装版 16:48，之后改动等里程碑再重建）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **审计后的第一批修复（2026-11-09 晚）**：定时消息改成“先写主动消息、成功后再 ack”（写失败不再丢提醒）；静态文件/音频/PDF 统一走 `sendFileStream` 并监听 `error`（读失败不再可能带走 sidecar）；“忘记”重排队列按本轮 8 次封顶（原判断恒为真、会无限增长）；`build:app` 增加产物新鲜度校验（单独跑不会再装旧前端）。测试 156 → **159**。见 2.57。
+- **下一步计划（2026-11-09 已确认）**：Phase 1 剩余高危 bug（行动确认幂等、memory outbox 原子性、FSRS 3 分制、日历提前提醒窗口、海南教学周、随记/隐私硬边界）；Phase 2 架构（拆 routes + Zod、schema_version/PRAGMA/索引、TanStack Query + Zustand、样式拆文件、组件测试/Biome/CI）；Phase 3 内存（三窗口共享 WebView2 数据目录原型 → 按需气泡 → 房间懒加载）；Phase 4 content pack + L1 记忆 + 自动备份/恢复 + 本地 API token。见 D132。
 - **句式页切不到 EAP/ACW 修复**：在“学术句式（Phrasebank）”页从右栏“词表”选 EAP/ACW 时，之前只有下拉变化、主面板仍停在句式工作台；现在课程优先，能真正切到海南课程面板，切回句式也正常。见 2.56。
 - **学术句式工作台（Phrasebank）**：英语词表下拉新增独立小词表“学术句式（Phrasebank）”，选中后直接进入工作台（不是一级页签）；内含面板（查/收藏/插入段落）、每日 4 题（情境选择 + 错题本）、写作路线图（8 步选句式生成提纲）；52 条数据复用，不再占每日新词队列。见 2.55。
 - **句式工作台布局**：右侧 `.lang-side` 恢复；面板从三栏改成“顶部搜索 + 分类下拉 + 全宽单列列表”，搜索栏/写作台放在 `.phrasebank-sticky` 里固定，列表单独滚动；全屏复用 `sidebarHidden`，只收起左右两侧栏，外语标题和页签保留。见 2.55。
@@ -762,8 +764,18 @@
 - **问题**：在“学术句式（Phrasebank）”页，从右栏“词表”选 **EAP 课程（海南）/ ACW 课程（海南）**，下拉值会变，但主面板仍停在句式工作台，课程面板不出现；用户录屏复现（左栏房间和外语页签都正常，只是内容不换）。
 - **原因**：`course` 只是 `LanguageRoom` 的本地 UI 状态，`selectModule('hainan-eap')` 不写 `settings.deck`（仍保留 `phrasebank`）；而渲染顺序是 `isPhrasebankDeck → PhrasebankRoom` 在 `course → HainanPanel` 之前，标题、头部按钮和 `is-phrasebank` class 也都先判断句式页。结果 DOM 同时带 `is-course is-phrasebank`，课程面板被句式工作台挡住。
 - **修复**：`LanguageRoom` 新增 `showPhrasebank = !course && isPhrasebankDeck`，渲染顺序改为 `course → HainanPanel`、`showPhrasebank → PhrasebankRoom`；标题文案、头部“复习往期/重新取一组”、`is-phrasebank` class 统一用这个口径。`settings.deck` 仍保持 `phrasebank`，所以切回句式时不需要额外保存，也不会误换词表。
-- **验证**：headless Edge + CDP 在临时数据目录复现/回归。旧代码选 EAP 后 `deckSelect=hainan-eap` 但 `phrasebank:true / hainan:false`、class 为 `is-course is-phrasebank`；修复后 EAP → `hainan:true`、徽标 `EAP101/ALC1`，ACW → `ACW1`，再选回 `phrasebank` → 恢复句式工作台；`npm test` **156 条全过**、`npm run typecheck`、`npm run build` 通过。
+- **验证**：headless Edge + CDP 在临时数据目录复现/回归。旧代码选 EAP 后 `deckSelect=hainan-eap` 但 `phrasebank:true / hainan:false`、class 为 `is-course is-phrasebank`；修复后 EAP → `hainan:true`、徽标 `EAP101/ALC1`，ACW → `ACW1`，再选回 `phrasebank` → 恢复句式工作台；`npm test` **159 条全过**、`npm run typecheck`、`npm run build` 通过。
 - **构建/安装**：`npm run tauri build -- --no-bundle`（16:47）通过，`scripts/install-windows.ps1 -Launch` 安装并启动（16:48），安装版 sidecar `/api/health` 正常；安装的 `index-DR3ShFbP.js` 与验证过的 `out/renderer` 包 SHA256 一致；便携包 16:49 重打（71 项，40,100,073 字节）。
+
+### 2.57 审计后第一批修复（2026-11-09 晚）
+
+- **背景**：全仓库审计（前端/后端/功能域/工程化四路）合并 80+ 条，高 15 条；按“先修高危 bug”的原则先落 4 个低风险、可验证的修复。方向与分批见 D132。
+- **定时消息不再丢**：`takeDue()` 改成只读取不删除，新增 `ack(ids)`；tick 先 `proactive.append` 成功后再 ack，写失败时消息留在列表里下个 tick 重试；超过 15 分钟补发窗口的仍然直接丢弃。见 `server/scheduled.ts`。
+- **流式文件不再可能崩 sidecar**：新增 `sendFileStream()`，统一处理 `createReadStream` 的 `error` 与响应关闭；静态资源、本地音频、PDF Range 三处都改用它。见 `server/index.mts`。
+- **“忘记”队列不再无限增长**：原来的 `next.length < previous.length + 8` 恒为真；改为 `requeuedRef` 计数，本轮最多重排 8 次，取新队列/切词表时归零。见 `LanguageRoom.tsx`。
+- **build:app 不再装旧前端**：脚本先比较 `out/renderer/index.html` 与 `src/renderer`/`src/shared`/`server`/`persona.md` 的最新 mtime，过期直接退出 1 并提示先 `npm run build`；`npm run tauri build` 自带 build 所以不受影响。
+- **验证**：`npm run typecheck` 通过；`npm test` **159 条全过**（新增 `tests/scheduled-store.test.mts` 3 条：takeDue 不删、ack 后删、过期丢弃/ack 未知 id）；`npm run build` 通过；stale 时 `npm run build:app` 实测退出 1，build 后通过。
+- **边界**：本批不改安装版/便携包（按约定里程碑再重建）；FSRS、行动确认、memory outbox、日历提醒窗口、海南教学周等仍在 Phase 1 待办。
 
 ## 3. 注意与备注
 

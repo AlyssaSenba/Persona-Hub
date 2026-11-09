@@ -1016,3 +1016,21 @@
 - 决定：复用现有 `sidebarHidden` / `.app.is-sidebar-hidden`，只给 `.language-room` 加单栏、隐藏 `.lang-side` 和 `.sidebar`；外语标题、`.lang-tabs`、`.phrasebank-subtabs` 保留。顶部“退出全屏”始终可见，Esc 恢复。
 - 理由：全屏的目标是去掉两侧占用宽度的栏，不是去掉导航；保留页签才能在全屏里继续切换词汇/听力/句式模式，也不用新增状态或按钮。
 - 后果：全屏时右侧词表栏不可用，需退出全屏才能切换词表；外语页签保留；`npm test` 156 条不变。
+
+## D132 2026-11-09 审计后的方向：先稳定、中等重构、内存瘦身
+
+- 状态：accepted（2026-11-09）
+- 背景：用户要求“扫描全部文件找 bug 与架构问题 + 社区最佳实践”，四路只读审计（前端/后端/功能域/工程化）合并 80+ 条、高 15 条；同时实测安装版内存 ≈1.37GB（主窗 433MB + 桌宠 386MB + 气泡 369MB 三套 WebView2 环境 1.19GB，Node sidecar 92MB，Tauri 宿主 95MB）。用户追加要求“精简架构、减少内存”，并明确功能冻结。
+- 决定：
+  1. 顺序：先修高危 bug，再做架构，再做内存；安装版/便携包改成**里程碑再重建**。
+  2. 重构尺度取“中等”：新增 **Zod**（参数校验）、**TanStack Query**（服务端数据缓存/取消/竞态）、**Zustand**（跨房间 UI 状态）、**Biome**（lint+format）；**不引入 Hono/ORM/原生 SQLite 依赖**。
+  3. 后端保留 `node:http`，把 `server/index.mts` 按资源拆成 `routes/*` + 统一错误/校验包装。
+  4. 数据层继续 `node:sqlite`，补 `schema_migrations`、`busy_timeout=5000`、`synchronous=NORMAL`、按查询补索引；**迁移只加列/加索引**，不重建表，迁移前自动做一致快照。
+  5. 前端：Query 管服务端数据、Zustand 管界面状态；`styles.css` 按房间拆文件（视觉不变）；房间做 `React.lazy` 懒加载。
+  6. 质量：Vitest + Testing Library + happy-dom 组件测试、Biome、CI 增加 `npm run build` / Windows job / `cargo test`。
+  7. 安全：本地 API 加每次启动随机 token（Tauri 注入前端，请求带 header）；Origin 白名单收紧。
+  8. 数据主权：每日自动备份保留 7 天 + 一键恢复，并把 `data/hainan`、`ielts-wrong.json`、练习/专注记录纳入备份/导出。
+  9. 内存：先做“三个窗口共用同一个 WebView2 数据目录”原型并实测；按需创建气泡窗口、房间懒加载随其后；Node sidecar 暂不重写。
+  10. 暂缓：Tauri updater（等应用稳定）、content pack、记忆 L1（排在 Phase 4）、新功能（口语/Task 1/系统通知）。
+- 理由：审计里最危险的不是“代码不好看”，而是提醒丢失、行动重复、备份缺口、隐私软过滤和打包不一致；先修这些收益最大、风险最低。用户明确要“稳定 + 中等重构”，所以引入四个小库解决竞态和状态，但不换框架/ORM，避免大改。内存的大头是 WebView2 环境数，不是代码量，所以共享数据目录是投入产出比最高的一步。
+- 后果：依赖增加 4 个（都是可移除的小库）；`server/index.mts` 与 `App.tsx` 会分阶段变薄；数据库只增量迁移，旧数据不动；安装版/便携包在一批改动完成前不重建，所以桌面版暂时看不到新修复；`npm test` 从 156 条起持续增加。审计条目、分批与验收写进 `docs/STATUS.md` 0.0 与 2.57，后续每批单独提交。
