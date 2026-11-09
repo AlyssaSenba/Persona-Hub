@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **Phase 2：拆出第一个 routes 模块 + 外语房间视图判定收敛（2026-11-09 晚）**：新增 `server/http.ts`（json）、`server/errors.ts`（HttpError）、`server/validation.ts`（parseBody）、`server/routes/actions.ts`（actions 列表/确认/取消），`index.mts` 只保留一行路由调用；外语房间的“课程优先于句式页”抽成 `resolveLanguageView()` 并补 3 条纯函数测试。测试 178 → **181**。见 2.64。
 - **Phase 2 起步：Zod 校验 + 打包运行时依赖（2026-11-09 晚）**：新增 `server/schemas.ts` 与 `parseBody()`，chat / settings / chat history / language review / actions confirm+cancel 的请求体统一校验并返回 400；`build:app` 把 `zod` 复制进 `resources/app/node_modules`，并用打包后的 node.exe 做了启动烟测。测试 174 → **178**。见 2.63。
 - **工程化：CI 加 build 与 Windows/Rust job（2026-11-09 晚）**：Ubuntu job 增加 `npm run build`；新增 `windows-shell` job 跑 `typecheck` + `npm test` + `cargo test`；两个 job 固定 `TZ=Asia/Shanghai`。本地等价命令均通过（174 + 8 条）。见 2.62。
 - **审计第五批（2026-11-09 晚）**：本地 API 加每次启动的随机 token（Tauri 注入主窗/桌宠，EventSource 走 query），没有 token 的 `/api/*` 请求返回 401；sidecar 重启沿用同一 token。测试 169 → **174**。见 2.61。
@@ -832,6 +833,14 @@
 - **打包烟测**：用 `resources/app/node.exe` 启动 `server/index.mts`（临时数据目录 + 固定端口），`/api/health` 返回 200，确认资源布局与依赖都齐。
 - **副作用**：`npm install zod` 顺带清掉了 `node_modules` 里 extraneous 的 `rrule`/`tslib`（审计项）。
 - **验证**：`npm test` **178 条全过**（新增 4 条 400 校验）；typecheck、build、build:app、打包烟测通过。
+
+### 2.64 Phase 2：第一个 routes 模块 + 视图判定收敛（2026-11-09 晚）
+
+- **拆分模式**：新增 `server/http.ts`（统一 `json()`）、`server/errors.ts`（`HttpError`）、`server/validation.ts`（`parseBody`）、`server/routes/actions.ts`（`/api/actions`、`/api/actions/confirm`、`/api/actions/cancel`）。`index.mts` 现在只写一行 `if (await handleActionsRoute({ actionStore, readBody, executeAction }, ...)) return;`。
+- **依赖注入约定**：routes 模块只做 HTTP/状态码，执行副作用（`executeAction`）和 `readBody` 由 index 注入，避免 routes 反向依赖巨大的 index.mts；后续 chat/language/calendar 按同一模式搬。
+- **外语视图收敛**：把“课程优先于句式工作台”从组件内联判断抽成 `src/renderer/src/components/languageView.ts` 的 `resolveLanguageView()`，并新增 `tests/language-view.test.mts` 3 条（EAP/ACW 时句式页不显示、无课程时显示、普通词表不显示）。
+- **验证**：`npm test` **181 条全过**；typecheck、build、build:app、打包态 `/api/health` + `/api/actions` 烟测通过。
+- **未做**：组件测试依赖（vitest/testing-library/happy-dom）安装遇到 npm registry 卡顿，本轮中止未写入依赖；下一轮重试，或改用纯函数/HTTP 测试覆盖同类回归。
 
 ## 3. 注意与备注
 
