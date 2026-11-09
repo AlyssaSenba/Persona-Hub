@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { ChatRetention, LabSettings, PersonaPatch, PublicSettings } from '@shared/types';
+import type {
+  BackupEntry,
+  ChatRetention,
+  LabSettings,
+  PersonaPatch,
+  PublicSettings,
+} from '@shared/types';
 import { CHAT_RETENTION_OPTIONS, familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
 import type { ThemeSettings } from '../theme';
 import { AppearanceSettings } from './AppearanceSettings';
@@ -64,7 +70,25 @@ export function SettingsModal(props: Props) {
   const inactivePatches = patches.filter((patch) => !patch.active);
   const [fileBusy, setFileBusy] = useState(false);
   const [fileNotice, setFileNotice] = useState('');
+  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backupChoice, setBackupChoice] = useState('');
   const dataDir = personaPath ? personaPath.replace(/[\\/][^\\/]+$/, '') : '';
+
+  useEffect(() => {
+    if (active !== 'files') return;
+    let mounted = true;
+    window.lab
+      .listBackups()
+      .then((result) => {
+        if (mounted) setBackups(result.backups);
+      })
+      .catch(() => {
+        // 备份列表读失败不影响其它文件操作。
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [active]);
 
   async function backup(): Promise<void> {
     setFileBusy(true);
@@ -72,6 +96,30 @@ export function SettingsModal(props: Props) {
     try {
       const result = await window.lab.backupData();
       setFileNotice(`已备份到：${result.path}`);
+      const list = await window.lab.listBackups();
+      setBackups(list.backups);
+    } catch (reason) {
+      setFileNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
+  async function restore(): Promise<void> {
+    if (!backupChoice) return;
+    if (
+      !window.confirm(
+        `用「${backupChoice}」覆盖当前聊天/记忆/设置/课程文件？\n恢复会在下次启动时执行，当前应用需要退出重开。`,
+      )
+    ) {
+      return;
+    }
+    setFileBusy(true);
+    setFileNotice('');
+    try {
+      const result = await window.lab.restoreBackup(backupChoice);
+      setFileNotice(`已安排恢复「${result.name}」，退出并重新打开应用后生效。`);
+      setBackupChoice('');
     } catch (reason) {
       setFileNotice(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -561,8 +609,41 @@ export function SettingsModal(props: Props) {
                   </button>
                 </div>
                 <p className="hint">
-                  备份写到 data/backups/，不含 .env/Key 和日志；导出包含聊天、记忆卡片、任务、日程、日历、经期历史、随记和设置（不含 Key）。
+                  备份写到 data/backups/，不含 .env/Key 和日志；包含设置、记忆卡片、聊天、学习、海南课程文件和雅思错题本。
+                  自动备份每天一份、保留最近 7 天；导出 JSON 另外包含任务、日程、日历、经期、随记（不含 Key）。
                 </p>
+                <label className="field">
+                  <span>从备份恢复</span>
+                  <select
+                    value={backupChoice}
+                    onChange={(event) => setBackupChoice(event.target.value)}
+                    disabled={fileBusy}
+                  >
+                    <option value="">选择一份备份…</option>
+                    {backups.map((item) => (
+                      <option key={item.name} value={item.name}>
+                        {item.kind === 'auto' ? '自动' : '手动'} ·{' '}
+                        {new Date(item.createdAt).toLocaleString('zh-CN', {
+                          month: '2-digit',
+                          day: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        · {Math.max(1, Math.round(item.bytes / 1024))}KB
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="file-actions">
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => void restore()}
+                    disabled={!backupChoice || fileBusy}
+                  >
+                    恢复（重启后生效）
+                  </button>
+                </div>
                 {fileNotice ? <p className="path-line file-notice">{fileNotice}</p> : null}
 
                 <div className="onboarding-reset">

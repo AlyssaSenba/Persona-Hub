@@ -225,6 +225,35 @@ test('导出 JSON 不含 API Key，备份不含 .env', async () => {
   assert.equal(fs.existsSync(path.join(result.path, '.env')), false);
 });
 
+test('自动备份每天一份；恢复只登记请求，重启前不动数据', async () => {
+  const listed = await fetch(`http://127.0.0.1:${port}/api/backups`);
+  assert.equal(listed.status, 200);
+  const body = (await listed.json()) as {
+    backups: Array<{ name: string; kind: string; bytes: number }>;
+  };
+  const auto = body.backups.find((item) => item.kind === 'auto');
+  assert.ok(auto, '启动时应生成当天自动备份');
+  assert.match(auto.name, /^auto-\d{4}-\d{2}-\d{2}$/);
+
+  const staged = await fetch(`http://127.0.0.1:${port}/api/backup/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: auto.name }),
+  });
+  assert.equal(staged.status, 200);
+  const stagedBody = (await staged.json()) as { restartRequired: boolean; name: string };
+  assert.equal(stagedBody.restartRequired, true);
+  assert.equal(stagedBody.name, auto.name);
+  assert.ok(fs.existsSync(path.join(dir, 'restore-pending.json')));
+
+  const rejected = await fetch(`http://127.0.0.1:${port}/api/backup/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: '../escape' }),
+  });
+  assert.equal(rejected.status, 400);
+});
+
 test('首次引导状态：新数据从 0 开始，完成后为 1，重置只改回 0 且保留其他设置', async () => {
   const initial = (await (await fetch(`http://127.0.0.1:${port}/api/settings`)).json()) as {
     onboardingVersion: number;

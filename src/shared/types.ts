@@ -141,6 +141,22 @@ export interface ExportResult {
   bytes: number;
 }
 
+/** 备份列表里的一条（manual-* / auto-*）。 */
+export interface BackupEntry {
+  name: string;
+  kind: 'manual' | 'auto';
+  createdAt: string;
+  bytes: number;
+}
+
+/** 登记恢复请求：文件替换在下次启动、数据库打开之前执行。 */
+export interface RestoreStageResult {
+  ok: boolean;
+  name: string;
+  requestedAt: string;
+  restartRequired: boolean;
+}
+
 export interface SettingsSaveInput extends LabSettings {
   apiKey?: string;
 }
@@ -1425,6 +1441,8 @@ export interface LabApi {
   getUsage(): Promise<UsageSnapshot>;
   backupData(): Promise<BackupResult>;
   exportData(): Promise<ExportResult>;
+  listBackups(): Promise<{ backups: BackupEntry[] }>;
+  restoreBackup(name: string): Promise<RestoreStageResult>;
   clearChatHistory(): Promise<{ ok: boolean }>;
   openDataDir(): Promise<{ ok: boolean }>;
   clearApiKey(): Promise<PublicSettings>;
