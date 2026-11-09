@@ -15,13 +15,13 @@
    git log --oneline -5
    git rev-list --count origin/main..main
    ```
-   期望：工作区干净；`main` 本地领先、**未 push**（截至 2026-11-09 23:10 为 288 个提交）。
+   期望：工作区干净；`main` 本地领先、**未 push**（截至 2026-11-09 23:32 为 293 个提交）。
 3. 跑一遍基线（约 1 分钟）：
    ```powershell
    npm run typecheck
    npm run lint
    npm test          # 190 条服务端测试
-   npm run test:ui   # 5 条组件测试（Vitest + Testing Library）
+   npm run test:ui   # 9 条组件测试（Vitest + Testing Library）
    ```
 4. 读第 5 节的“未完成清单”，挑一项；按“一个逻辑变更一个 commit”推进，**不 push**。
 5. 如果目标 goal 处于 `blocked / round-limit`，见第 2 节恢复方法（需要用户明确说“继续”）。
@@ -32,12 +32,12 @@
 
 | 项 | 状态 |
 |---|---|
-| 分支 | `main`，本地领先 `origin/main` **288** 个提交，**未 push**，工作区干净 |
-| 最新提交 | 本轮 P0：`/api/chat` 流式主流程拆到 `chat-stream.ts`（见 `git log -1`） |
+| 分支 | `main`，本地领先 `origin/main` **293** 个提交，**未 push**，工作区干净 |
+| 最新提交 | `9f8f364` 架构: 外语房间迁移 TanStack Query 缓存 |
 | 服务端测试 | `npm test` **190 条全过**（约 8–15 秒；新增 chat-stream 4 条） |
 | 组件测试 | `npm run test:ui` **9 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
-| 构建 | `npm run build` 通过；主包约 **347KB**（房间已懒加载） |
+| 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
 | 打包烟测 | `npm run build:app && npm run verify:package` 通过 |
 | 安装版 exe | `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`，**2026-11-09 18:40**，SHA256 `7F740A51D596DB2DA7296FA3822A7BC983DFCCAF7791A7B4A672821E3DC5FAF9`（`lib.rs` 自 18:40 后未改，exe 没变） |
 | 安装版资源 | `%LOCALAPPDATA%\PersonaHub\app\app`，**2026-11-09 22:52**（已包含 2.78 媒体 token 修复、routes/data、routes/chat、routes/language-ai 等） |
@@ -76,8 +76,8 @@
 | 高危 bug | 定时消息先写后 ack、静态文件流错误处理、忘记队列封顶、`build:app` 新鲜度守卫、FSRS Good、日历提前提醒窗口、海南教学周 1–6、outbox 事务+origin 幂等、行动确认 CAS/中断恢复、随记敏感硬过滤、记忆重建单文件失败、Origin 收紧、SQLite PRAGMA/迁移/索引 | 2.57–2.62 |
 | 数据主权 | 手动/自动每日备份（保留 7 天；自动不带 52MB 海南）、备份范围补全（海南/雅思错题/聊天归档）、设置里“恢复（重启后生效）”、启动时在 DB 打开前替换、旧数据留 `pre-restore-*` | 2.68 |
 | 基础模块 | `http.ts` / `errors.ts` / `validation.ts` / `schemas.ts`（Zod）/ `text.ts`；路由依赖注入模式 | 2.63–2.64 |
-| 路由拆分 | `routes/actions.ts`、`calendar.ts`、`language.ts`（24 纯本地）、`language-ai.ts`（12 模型）、`chat.ts`（历史/取消）、`data.ts`（备份/设置/偏好/天气/用量） | 2.71–2.76 |
-| 前端架构 | TanStack Query 试点：`FocusRoom`、`CalendarRoom`（修快速翻月竞态 + datesSet 循环）；Zustand persist 专注偏好；房间 `React.lazy`（主包 855→347KB）；按房间拆 CSS | 2.65–2.66, 2.69, 2.72 |
+| 路由拆分 | `routes/actions.ts`、`calendar.ts`、`language.ts`（24 纯本地）、`language-ai.ts`（12 模型）、`chat.ts`（流式/历史/取消）、`data.ts`；`server/chat-stream.ts` 承接 `/api/chat` 主流程 | 2.71–2.80 |
+| 前端架构 | TanStack Query：`FocusRoom`、`CalendarRoom`、`NotesRoom`、`LanguageRoom`、设置文件页备份；Zustand persist：`focusPrefs` + `notesPrefs`；房间 `React.lazy`（主包约 357KB）；按房间拆 CSS | 2.65–2.66, 2.69, 2.72, 2.80 |
 | 内存 | 主窗/桌宠/气泡共享一个 WebView2 用户数据目录：安装版约 1.15GB → **752.7MB**，WebView2 998.6→560.4MB | 2.67 |
 | 工程化 | Biome 2.6.6（基础规则、0 告警）、`scripts/verify-package.mjs` 打包烟测、CI（lint/build/verify/Windows/Rust/TZ）、Vitest + happy-dom + Testing Library（5 条 UI 测试） | 2.70, 2.77 |
 | 发布版媒体 401 | `<img>/<audio>/PDF` 不能带 header：新增 `src/renderer/src/apiUrl.ts` 的 `apiAssetUrl()`（query token），海南/雅思所有媒体统一走它；安装版 CDP 实测 7 页图 + 音频正常 | 2.78 |
@@ -200,7 +200,7 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 ```
 /api/ielts 18、/api/hainan 7、/api/memory 6、/api/debug 6、/api/focus 5、
 /api/cycle 5、/api/schedule 4、/api/learning 4、/api/notes 4、
-/api/chat 1（handleChat）、/api/feedback 1、/api/proactive 1、/api/events 1
+/api/feedback 1、/api/proactive 1、/api/events 1（`/api/chat` 已拆到 chat-stream）
 ```
 
 推荐顺序：`focus`/`schedule`/`notes`/`cycle`（纯 store + 少量 settings）→ `memory`（需 memoryStore/settings/模型）→ `hainan`/`ielts`（文件/媒体/索引，依赖多）→ `debug`（persona patch，最后）。
@@ -360,7 +360,7 @@ Remove-Item -Recurse -Force $stage
 - **index.mts 剩余路由**：IELTS/Hainan 依赖多、`/api/chat` 未拆；拆的时候注意 SSE/媒体/文件流。
 - **Biome a11y/hooks**：约 54 个历史错误（按钮键盘可达性、autoFocus、数组 index key、hooks 依赖、嵌套 hook 等），未修；不要一次开全量规则。
 - **全仓格式化**：未执行；`format:check` 会报大量差异。
-- **组件测试覆盖**：只有 ActionPanel + apiUrl；LanguageRoom/CalendarRoom/Settings 关键回归还没覆盖。
+- **组件测试覆盖**：只有 ActionPanel + apiUrl + NotesRoom；LanguageRoom/CalendarRoom/Settings 关键回归还没覆盖。
 - **CI**：未 push，GitHub Actions 从未真正跑过；push 后先看 Ubuntu + Windows job。
 - **便携包 20:15 过期**；NSIS 安装包未验证；Windows 通知/气泡 E2E/绿色版仍在收尾。
 - **次要架构重复**：时间/日期工具、雅思 book 列表、练习 kind 注册、海南 JSON 存储等仍有多处重复（审计里提过，未动）；改前先 grep 确认调用面。
