@@ -40,9 +40,6 @@ import {
   type IeltsReadingCheckResult,
   type IeltsReadingAttempt,
   type IeltsWrongQuestion,
-  type LanguageOutput,
-  type LanguageReadingLevel,
-  type LanguageWritingFeedbackInput,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
@@ -102,6 +99,8 @@ import { parseBody } from './validation.ts';
 import { handleActionsRoute } from './routes/actions.ts';
 import { handleCalendarRoute } from './routes/calendar.ts';
 import { handleLanguageStoreRoute } from './routes/language.ts';
+import { handleLanguageAiRoute } from './routes/language-ai.ts';
+import { clampText } from './text.ts';
 import {
   applyPendingRestore,
   autoBackupIfDue,
@@ -109,25 +108,9 @@ import {
   listBackups,
   stageRestore,
 } from './backup.ts';
-import {
-  builtinReading,
-  checkReading,
-  countEnglishWords,
-  normalizeReadingLevel,
-  parseReading,
-  parseWritingFeedback,
-  pickWritingPrompt,
-  readingPrompt,
-  writingPromptForModel,
-} from './language-practice.ts';
+import { countEnglishWords } from './language-practice.ts';
 import { ieltsWritingPrompt } from './ielts-writing-prompts.ts';
 import { ieltsWritingPromptForModel, parseIeltsWritingReview } from './ielts-writing.ts';
-import {
-  normalizeOutputPrompt,
-  outputPromptForModel,
-  parseOutputFeedback,
-  pickOutputPrompt,
-} from './language-output.ts';
 import { notePromptLines } from './notes.ts';
 import { ActionStore } from './action-store.ts';
 import {
@@ -321,12 +304,6 @@ function normalizeAddressPreference(value: unknown): LabSettings['addressPrefere
 }
 
 /** 用户资料是自由文本，截断以避免把提示词预算吃光。 */
-function clampText(value: unknown, maxLength: number): string {
-  return String(value ?? '')
-    .trim()
-    .slice(0, maxLength);
-}
-
 function normalizeBudget(value: unknown): number {
   const number = Number(value);
   if (!Number.isFinite(number)) return DEFAULT_SETTINGS.dailyBudgetCny;
@@ -2470,250 +2447,26 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, { state: hainanStore.snapshot() });
     return;
   }
-  if (method === 'GET' && p === '/api/language/output/prompt') {
-    const language: LanguageId =
-      url.searchParams.get('language') === 'ja'
-        ? 'ja'
-        : url.searchParams.get('language') === 'en'
-          ? 'en'
-          : languageStore.settings().language;
-    const variant = Number(url.searchParams.get('variant')) || 0;
-    json(res, 200, { prompt: pickOutputPrompt(language, variant) });
-    return;
-  }
-  if (method === 'POST' && p === '/api/language/output') {
-    const input = (await readBody(req)) as {
-      language?: unknown;
-      prompt?: unknown;
-      text?: unknown;
-    };
-    const language: LanguageId = input.language === 'ja' ? 'ja' : 'en';
-    const text = clampText(input.text, 6000).trim();
-    if (!text || text.length < (language === 'ja' ? 10 : 20)) {
-      json(res, 400, {
-        error: language === 'ja' ? '至少写 10 个字符再提交。' : '至少写一两句完整的英文再提交。',
-      });
-      return;
-    }
-    const prompt =
-      normalizeOutputPrompt(input.prompt, language) ??
-      pickOutputPrompt(language, 0, new Date());
-    const base: LanguageOutput = {
-      id: randomUUID(),
-      language,
-      prompt,
-      text,
-      feedback: null,
-      createdAt: new Date().toISOString(),
-    };
-    const settings = loadSettings();
-    const key = resolveApiKey().key;
-    if (!key || settings.demoMode) {
-      languageStore.saveOutput(base);
-      json(res, 200, { output: base, graded: false });
-      return;
-    }
-    if (budgetBlocked()) {
-      json(res, 429, { error: budgetError().message });
-      return;
-    }
-    try {
-      const modelPrompt = outputPromptForModel(prompt, text);
-      const raw = await completeDeepSeek(
-        key,
-        [
-          { role: 'system', content: modelPrompt.system },
-          { role: 'user', content: modelPrompt.user },
-        ],
-        { jsonMode: true, maxTokens: 1000, temperature: 0.4, usageKind: 'language.output' },
-      );
-      const output: LanguageOutput = { ...base, feedback: parseOutputFeedback(raw) };
-      languageStore.saveOutput(output);
-      json(res, 200, { output, graded: true });
-    } catch (error) {
-      json(res, 502, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'GET' && p === '/api/language/outputs') {
-    const language: LanguageId =
-      url.searchParams.get('language') === 'ja'
-        ? 'ja'
-        : url.searchParams.get('language') === 'en'
-          ? 'en'
-          : languageStore.settings().language;
-    const limit = Number(url.searchParams.get('limit')) || 5;
-    json(res, 200, { outputs: languageStore.listOutputs(language, limit) });
-    return;
-  }
-  if (method === 'POST' && p === '/api/language/errors') {
-    const input = (await readBody(req)) as {
-      original?: unknown;
-      suggestion?: unknown;
-      reason?: unknown;
-    };
-    try {
-      const result = languageStore.addError({
-        original: String(input.original ?? ''),
-        suggestion: String(input.suggestion ?? ''),
-        reason: input.reason === undefined ? '' : String(input.reason),
-      });
-      json(res, 200, result);
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'GET' && p === '/api/language/errors') {
-    json(res, 200, { errors: languageStore.errors() });
-    return;
-  }
-  if (method === 'GET' && p === '/api/language/weekly') {
-    const language: LanguageId =
-      url.searchParams.get('language') === 'ja'
-        ? 'ja'
-        : url.searchParams.get('language') === 'en'
-          ? 'en'
-          : languageStore.settings().language;
-    json(res, 200, languageStore.weekly(language));
-    return;
-  }
-  if (method === 'POST' && p === '/api/language/weekly/archive') {
-    const settings = languageStore.settings();
-    const summary = languageStore.weekly(settings.language);
-    const languageName = settings.language === 'ja' ? '日语' : '英语';
-    try {
-      languageMemoryClient.ingest({
-        id: `language.weekly:${randomUUID()}`,
-        kind: 'language.weekly',
-        occurredAt: new Date().toISOString(),
-        payload: { ...summary, languageName },
-      });
-      json(res, 200, {
-        saved: true,
-        message: `本周${languageName}复盘已写入记忆候选；到设置 → 记忆里批准后才会被检索。`,
-      });
-    } catch (error) {
-      json(res, 500, { error: error instanceof Error ? error.message : String(error) });
-    }
+  if (
+    await handleLanguageAiRoute(
+      {
+        languageStore,
+        readBody,
+        loadSettings,
+        resolveApiKey,
+        budgetBlocked,
+        budgetError,
+        completeDeepSeek,
+        languageMemoryClient,
+      },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
 
-  if (method === 'POST' && p === '/api/language/reading/generate') {
-    const input = (await readBody(req)) as { level?: unknown };
-    const level = normalizeReadingLevel(input.level);
-    if (languageStore.settings().deck !== 'ielts') {
-      json(res, 400, { error: '阅读/写作目前只对雅思词表开放；先在右栏切到「雅思」。' });
-      return;
-    }
-    const settings = loadSettings();
-    const key = resolveApiKey().key;
-    if (!key || settings.demoMode) {
-      const exercise = builtinReading(level);
-      languageStore.saveReading(exercise);
-      json(res, 200, { exercise });
-      return;
-    }
-    if (budgetBlocked()) {
-      json(res, 429, { error: budgetError().message });
-      return;
-    }
-    try {
-      const prompt = readingPrompt(level);
-      const raw = await completeDeepSeek(
-        key,
-        [
-          { role: 'system', content: prompt.system },
-          { role: 'user', content: prompt.user },
-        ],
-        { jsonMode: true, maxTokens: 1400, temperature: 0.8, usageKind: 'language.reading' },
-      );
-      const exercise = parseReading(raw, level);
-      languageStore.saveReading(exercise);
-      json(res, 200, { exercise });
-    } catch (error) {
-      json(res, 502, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/language/reading/check') {
-    const input = (await readBody(req)) as { id?: unknown; answers?: unknown };
-    const exercise = languageStore.getReading(String(input.id ?? ''));
-    if (!exercise) {
-      json(res, 404, { error: '这篇阅读题已经不在了，请重新生成。' });
-      return;
-    }
-    const answers = Array.isArray(input.answers) ? input.answers : [];
-    json(res, 200, checkReading(exercise, answers as Array<number | null>));
-    return;
-  }
-  if (method === 'GET' && p === '/api/language/writing/prompt') {
-    if (languageStore.settings().deck !== 'ielts') {
-      json(res, 400, { error: '阅读/写作目前只对雅思词表开放；先在右栏切到「雅思」。' });
-      return;
-    }
-    json(res, 200, { prompt: pickWritingPrompt(url.searchParams.get('topic') ?? undefined) });
-    return;
-  }
-  if (method === 'POST' && p === '/api/language/writing/feedback') {
-    const input = (await readBody(req)) as LanguageWritingFeedbackInput;
-    if (languageStore.settings().deck !== 'ielts') {
-      json(res, 400, { error: '阅读/写作目前只对雅思词表开放；先在右栏切到「雅思」。' });
-      return;
-    }
-    const text = clampText(input.text, 20_000).trim();
-    if (!text || text.length < 40) {
-      json(res, 400, { error: '至少写一两句完整的英文再提交。' });
-      return;
-    }
-    const rawPrompt = (input.prompt ?? {}) as Partial<LanguageWritingFeedbackInput['prompt']>;
-    const prompt =
-      rawPrompt && typeof rawPrompt.prompt === 'string' && rawPrompt.prompt.trim()
-        ? {
-            id: String(rawPrompt.id ?? 'custom').slice(0, 60),
-            title: String(rawPrompt.title ?? '自定义题目').slice(0, 80),
-            prompt: rawPrompt.prompt.slice(0, 2000),
-            tips: Array.isArray(rawPrompt.tips)
-              ? rawPrompt.tips.map((tip) => String(tip).slice(0, 120)).slice(0, 5)
-              : [],
-            minWords: Math.max(40, Math.min(800, Number(rawPrompt.minWords) || 250)),
-          }
-        : pickWritingPrompt();
-    const settings = loadSettings();
-    const key = resolveApiKey().key;
-    if (!key || settings.demoMode) {
-      json(res, 400, {
-        error: '写作批改要调用模型，先在设置里填 API Key（并关闭演示模式）；阅读可以先看内置短文。',
-      });
-      return;
-    }
-    if (budgetBlocked()) {
-      json(res, 429, { error: budgetError().message });
-      return;
-    }
-    try {
-      const modelPrompt = writingPromptForModel(prompt, text);
-      const raw = await completeDeepSeek(
-        key,
-        [
-          { role: 'system', content: modelPrompt.system },
-          { role: 'user', content: modelPrompt.user },
-        ],
-        { jsonMode: true, maxTokens: 2200, temperature: 0.4, usageKind: 'language.writing' },
-      );
-      const feedback = parseWritingFeedback(raw, prompt, text);
-      languageStore.saveWriting(feedback);
-      json(res, 200, { feedback });
-    } catch (error) {
-      json(res, 502, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'GET' && p === '/api/language/writings') {
-    const limit = Number(url.searchParams.get('limit')) || 5;
-    json(res, 200, { writings: languageStore.listWritings(limit) });
-    return;
-  }
   if (await handleActionsRoute({ actionStore, readBody, executeAction }, req, res, url)) {
     return;
   }
