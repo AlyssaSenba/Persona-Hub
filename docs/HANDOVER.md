@@ -34,7 +34,7 @@
 |---|---|
 | 分支 | `main`，本地领先 `origin/main` **312** 个提交，**未 push**，工作区干净 |
 | 最新提交 | 本轮 P0–P4（`git log -1`；chat-stream + Query 迁移 + content catalog + L1 episodes + focus/schedule/notes/cycle/learning/memory 路由） |
-| 服务端测试 | `npm test` **203 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 6 + 路由回归 3） |
+| 服务端测试 | `npm test` **204 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 6 + 路由回归 4） |
 | 组件测试 | `npm run test:ui` **12 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4 + `language-room` 3） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
@@ -123,6 +123,7 @@ routes/notes.ts           /api/notes*（随记列表/建/改/删）
 routes/cycle.ts           /api/cycle*（经期历史/增删改清空）
 routes/learning.ts        /api/feedback + /api/learning*
 routes/memory.ts          /api/memory*（快照/重建/上下文/demo/更新/抽取）
+routes/debug.ts           /api/debug*（patch 列表/提案/预览/应用/停用/启用）
 routes/data.ts            备份/导出/设置/偏好/主题/天气/用量（13 个）
 ```
 
@@ -201,11 +202,11 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - **未接**：提示词注入、用户查看/删除 UI、模型改写摘要。
 - **下一步**：先做 L1 注入的预算/评测（敏感不召回、过期不召回、一次性闲聊不记），再决定是否把最近 2–3 条放进系统提示词；随后进入 P4 剩余路由拆分。
 
-### P4 — 剩余路由拆分（进行中，STATUS 2.86–2.89）
+### P4 — 剩余路由拆分（进行中，STATUS 2.86–2.90）
 
-- **已完成**：`focus`（5）、`schedule`（4）、`notes`（4）、`cycle`（5）、`learning`（5）、`memory`（6）；`index.mts` 2,437 → **2,085 行**。
-- **剩余**：`/api/debug`、`/api/ielts`、`/api/hainan`、`/api/proactive`、`/api/events`。
-- 推荐下一组：`debug`（6 个，persona patch）或 `ielts`（18 个，文件/媒体/索引）；每拆一组保持接口/错误文案不变并跑全量测试。
+- **已完成**：`focus`（5）、`schedule`（4）、`notes`（4）、`cycle`（5）、`learning`（5）、`memory`（6）、`debug`（6）；`index.mts` 2,437 → **1,943 行**。
+- **剩余**：`/api/ielts`、`/api/hainan`、`/api/proactive`、`/api/events`。
+- 推荐下一组：`proactive`/`events`（小，SSE）或 `ielts`（18 个，文件/媒体/索引）；每拆一组保持接口/错误文案不变并跑全量测试。
 
 `index.mts` 里剩余路由组（粗略计数，`Select-String` 复核）：
 
@@ -397,7 +398,7 @@ server/chat-stream.ts     /api/chat 流式主流程
 server/memory-episodes.ts L1 情节记忆纯函数
 server/content/catalog.ts 只读内容包目录
 server/routes/content.ts  GET /api/content
-server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/schedule/notes/cycle/learning/memory/data）
+server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/schedule/notes/cycle/learning/memory/debug/data）
 server/backup.ts          备份/恢复
 src/renderer/src/apiUrl.ts  媒体 URL token
 src/renderer/src/components/CalendarRoom.tsx / FocusRoom.tsx / LanguageRoom.tsx / NotesRoom.tsx

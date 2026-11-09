@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P4：拆出 debug 路由（2026-11-09 深夜）**：新增 `server/routes/debug.ts` 接管 6 个调试路由，index 2,085 → 1,943 行；新增 demo patch 全流程 HTTP 测试，`npm test` 204 条。见 2.90。
 - **P4：拆出 memory 路由（2026-11-09 深夜）**：新增 `server/routes/memory.ts` 接管 6 个记忆路由，index 2,229 → 2,085 行；新增 context/update/extract 早退 HTTP 测试，`npm test` 203 条。见 2.89。
 - **P4：拆出 learning 路由（2026-11-09 深夜）**：新增 `server/routes/learning.ts` 接管 feedback/learning 5 个路由，index 2,324 → 2,229 行；新增反馈/参数校验 HTTP 测试，`npm test` 202 条。见 2.88。
 - **P4：拆出 schedule/notes/cycle 路由（2026-11-09 深夜）**：新增 `server/routes/{schedule,notes,cycle}.ts`，index 2,420 → 2,324 行；既有 HTTP 测试继续覆盖，`npm test` 201 条。见 2.87。
@@ -1083,6 +1084,15 @@
 - **测试**：`http-security` 新增“记忆路由拆分后 context/update/extract 早退路径”1 条（不触发模型）；给测试用 `DatabaseSync` 连接补 `busy_timeout=5000`，避免与 sidecar WAL checkpoint 瞬时锁。`npm test` 202 → **203 条**，连续两次全过。
 - **验证**：typecheck、lint（177 文件 0 告警）、`npm test` 203 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **边界**：extract 的模型分支仍未在自动测试里跑；只验证无消息早退。剩余 `/api/debug`、`/api/ielts`、`/api/hainan`、`/api/proactive`、`/api/events`。
+
+### 2.90 P4：拆出 debug 路由（2026-11-09 深夜）
+
+- **新增 `server/routes/debug.ts`**：接管 `GET /api/debug/patches` 与 `POST /api/debug/propose|preview|apply|revert|activate` 6 个；`demoProposal`/`parseProposal`/本地 `delay` 随路由移走。
+- **依赖注入**：`loadSettings/resolveApiKey/budgetBlocked/budgetError/completeDeepSeek/getPersonaText/activePatches/listPatches/savePatch/deactivatePatch/activatePatch/publicSettings`；patch 文件读写仍由 index 的 helper 负责。
+- **index.mts**：2,085 → **1,943 行**；删除 6 个内联分支、3 个 proposal helper 和 Debug/persona prompt import。
+- **测试**：新增“调试路由拆分后 patch 列表/demo 提案/预览/应用/停用/启用”1 条（demo 模式，不调模型；结束时清掉生效 patch）。`npm test` 203 → **204 条**。
+- **验证**：typecheck、lint（178 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **边界**：真实模型的 propose/preview 分支仍未自动测；剩余 `/api/ielts`、`/api/hainan`、`/api/proactive`、`/api/events`。
 
 ## 3. 注意与备注
 

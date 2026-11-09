@@ -4,7 +4,6 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
-  demoReply,
   type ChatStreamContext,
   type RecordChatUsage,
 } from './chat-stream.ts';
@@ -12,10 +11,6 @@ import {
   FAMILY_ROLE_OPTIONS,
   isFamilyRoleAllowed,
   type ChatMessage,
-  type DebugApplyInput,
-  type DebugPreviewInput,
-  type DebugProposeInput,
-  type DebugRevertInput,
   type FamilyRole,
   type CalendarEditScope,
   type CalendarEventInput,
@@ -40,7 +35,6 @@ import {
   type ThemeSettings,
   type UserGender,
 } from '../src/shared/types.ts';
-import { buildPatchProposalPrompt, buildPreviewSystemPrompt, buildSystemPrompt } from './persona.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
 import { ensureWeather, searchPlaces } from './weather.ts';
 import { ProactiveStore } from './proactive.ts';
@@ -78,6 +72,7 @@ import { handleLanguageAiRoute } from './routes/language-ai.ts';
 import { handleChatRoute } from './routes/chat.ts';
 import { handleContentRoute } from './routes/content.ts';
 import { handleDataRoute } from './routes/data.ts';
+import { handleDebugRoute } from './routes/debug.ts';
 import { handleFocusRoute } from './routes/focus.ts';
 import { handleLearningRoute } from './routes/learning.ts';
 import { handleMemoryRoute } from './routes/memory.ts';
@@ -795,48 +790,6 @@ function activatePatch(patchId: string): LabSettings {
     writeJson(SETTINGS_FILE, settings);
   }
   return settings;
-}
-
-function demoProposal(instruction: string): PersonaPatchProposal {
-  return {
-    title: '演示 patch',
-    summary: '演示模式只展示流程，不会真的改模型。',
-    rules: [
-      `按用户指令调整：${instruction.trim()}`,
-      '保持短句、自然；不默认“回应 + 反问”；不为了显得像人而加戏。',
-    ],
-    examples: [demoReply('今天好累。'), demoReply('你哄哄我。')],
-  };
-}
-
-function parseProposal(raw: string, instruction: string): PersonaPatchProposal {
-  const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start < 0 || end <= start) throw new Error('模型没有返回可解析的 JSON。');
-    parsed = JSON.parse(cleaned.slice(start, end + 1));
-  }
-  const obj = parsed as { title?: unknown; summary?: unknown; rules?: unknown; examples?: unknown };
-  const rules = Array.isArray(obj.rules)
-    ? obj.rules.map((rule) => String(rule).trim()).filter(Boolean).slice(0, 6)
-    : [];
-  if (!rules.length) throw new Error('模型没有给出可执行的规则，请把指令说得更具体一点。');
-  return {
-    title: String(obj.title ?? '人设 patch').trim() || '人设 patch',
-    summary: String(obj.summary ?? instruction).trim(),
-    rules,
-    examples: Array.isArray(obj.examples)
-      ? obj.examples.map((example) => String(example).trim()).filter(Boolean).slice(0, 4)
-      : [],
-  };
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function completeDeepSeek(
@@ -1843,123 +1796,28 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   if (await handleActionsRoute({ actionStore, readBody, executeAction }, req, res, url)) {
     return;
   }
-  if (method === 'GET' && p === '/api/debug/patches') {
-    json(res, 200, listPatches());
-    return;
-  }
-  if (method === 'POST' && p === '/api/debug/propose') {
-    const input = (await readBody(req)) as DebugProposeInput;
-    const settings = loadSettings();
-    const key = resolveApiKey().key;
-    if (!key || settings.demoMode) {
-      await delay(500);
-      json(res, 200, demoProposal(input.instruction));
-      return;
-    }
-    if (budgetBlocked()) {
-      json(res, 429, { error: budgetError().message });
-      return;
-    }
-    const raw = await completeDeepSeek(
-      key,
-      [
-        {
-          role: 'system',
-          content: buildPatchProposalPrompt({
-            personaText: getPersonaText().text,
-            settings,
-            active: activePatches(),
-            instruction: input.instruction,
-            selectedMessage: input.selectedMessage,
-          }),
-        },
-        { role: 'user', content: input.instruction },
-      ],
-      { jsonMode: true, maxTokens: 900, temperature: 0.4, usageKind: 'debug.propose' },
-    );
-    json(res, 200, parseProposal(raw, input.instruction));
-    return;
-  }
-  if (method === 'POST' && p === '/api/debug/preview') {
-    const input = (await readBody(req)) as DebugPreviewInput;
-    const settings = loadSettings();
-    const key = resolveApiKey().key;
-    const persona = getPersonaText().text;
-    const active = activePatches();
-    const samples = (Array.isArray(input.samples) ? input.samples : [])
-      .map((sample) => String(sample).trim())
-      .filter(Boolean)
-      .slice(0, 4);
-    if (samples.length === 0) {
-      json(res, 400, { error: '至少给一条预览样例。' });
-      return;
-    }
-    if (!key || settings.demoMode) {
-      json(res, 200, {
-        samples: samples.map((sample) => ({
-          input: sample,
-          before: demoReply(sample),
-          after: `${demoReply(sample)}\n（演示 patch 已套用：${input.proposal.title}）`,
-        })),
-      });
-      return;
-    }
-    if (budgetBlocked()) {
-      json(res, 429, { error: budgetError().message });
-      return;
-    }
-    const result = { samples: [] as Array<{ input: string; before: string; after: string }> };
-    for (const sample of samples) {
-      const before = await completeDeepSeek(
-        key,
-        [
-          { role: 'system', content: buildSystemPrompt(persona, settings, active) },
-          { role: 'user', content: sample },
-        ],
-        { maxTokens: 220, temperature: 0.6, usageKind: 'debug.preview' },
-      );
-      const after = await completeDeepSeek(
-        key,
-        [
-          {
-            role: 'system',
-            content: buildPreviewSystemPrompt(persona, settings, active, input.proposal),
-          },
-          { role: 'user', content: sample },
-        ],
-        { maxTokens: 220, temperature: 0.6, usageKind: 'debug.preview' },
-      );
-      result.samples.push({ input: sample, before, after });
-    }
-    json(res, 200, result);
-    return;
-  }
-  if (method === 'POST' && p === '/api/debug/apply') {
-    const input = (await readBody(req)) as DebugApplyInput;
-    const patch = savePatch(input.proposal, input.instruction);
-    json(res, 200, {
-      patch,
-      settings: publicSettings(loadSettings()),
-      patches: listPatches(),
-    });
-    return;
-  }
-  if (method === 'POST' && p === '/api/debug/revert') {
-    const input = (await readBody(req)) as DebugRevertInput;
-    deactivatePatch(input.patchId);
-    json(res, 200, {
-      settings: publicSettings(loadSettings()),
-      patches: listPatches(),
-    });
-    return;
-  }
-  if (method === 'POST' && p === '/api/debug/activate') {
-    const input = (await readBody(req)) as DebugRevertInput;
-    const settings = activatePatch(input.patchId);
-    json(res, 200, {
-      settings: publicSettings(settings),
-      patches: listPatches(),
-    });
+  if (
+    await handleDebugRoute(
+      {
+        readBody,
+        loadSettings,
+        resolveApiKey,
+        budgetBlocked,
+        budgetError,
+        completeDeepSeek,
+        getPersonaText,
+        activePatches,
+        listPatches,
+        savePatch,
+        deactivatePatch,
+        activatePatch,
+        publicSettings,
+      },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
 
