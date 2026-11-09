@@ -3034,20 +3034,22 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       json(res, 404, { error: '找不到这条行动，可能已经被清理了。' });
       return;
     }
-    if (action.status !== 'proposed') {
+    // 先原子地占用这条行动：重复确认/重试不会再执行一次副作用。
+    const started = actionStore.beginConfirm(action.id);
+    if (!started) {
       json(res, 400, { error: '这个行动已经处理过了。' });
       return;
     }
     try {
-      const { summary, result } = executeAction(action);
-      const updated = actionStore.markConfirmed(action.id, result);
+      const { summary, result } = executeAction(started);
+      const updated = actionStore.markConfirmed(started.id, result);
       const payload: ActionConfirmResult = { action: updated, message: summary };
       json(res, 200, payload);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       let updated: ActionRecord | null = null;
       try {
-        updated = actionStore.markFailed(action.id, message);
+        updated = actionStore.markFailed(started.id, message);
       } catch {
         // 状态已经被改过就不再覆盖。
       }

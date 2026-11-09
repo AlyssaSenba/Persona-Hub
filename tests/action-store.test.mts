@@ -154,3 +154,51 @@ test('行动账本：最多保留 200 条', () => {
     f.close();
   }
 });
+
+test('确认先 CAS 到 executing：重复占用被拒，确认后落库', () => {
+  const f = fixture();
+  try {
+    const action = f.store.propose({
+      kind: 'create_task',
+      preview: '创建任务「CAS」',
+      payload: { title: 'CAS' },
+    });
+    const started = f.store.beginConfirm(action.id);
+    assert.equal(started?.status, 'executing');
+    // 第二次占用失败，调用方就不会再执行一次副作用。
+    assert.equal(f.store.beginConfirm(action.id), null);
+    assert.throws(() => f.store.markCancelled(action.id), /已经处理过/);
+
+    const done = f.store.markConfirmed(action.id, { id: 't1', title: 'CAS' });
+    assert.equal(done.status, 'confirmed');
+  } finally {
+    f.close();
+  }
+});
+
+test('启动时把中断的 executing 标成 failed 并提示检查', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-actions-'));
+  const memory = new MemoryStore(dir);
+  try {
+    const first = new ActionStore(memory);
+    const action = first.propose({
+      kind: 'create_task',
+      preview: '创建任务「中断」',
+      payload: { title: '中断' },
+    });
+    assert.equal(first.beginConfirm(action.id)?.status, 'executing');
+
+    // 模拟执行中崩溃后重启：不能让用户再点一次确认，先标失败并提示检查。
+    const reopened = new ActionStore(memory);
+    const recovered = reopened.get(action.id);
+    assert.equal(recovered?.status, 'failed');
+    assert.match(recovered?.error ?? '', /中断/);
+  } finally {
+    try {
+      memory.connection.close();
+    } catch {
+      // 已关闭时忽略。
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

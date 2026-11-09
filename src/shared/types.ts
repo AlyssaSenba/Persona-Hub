@@ -188,7 +188,7 @@ export type ActionKind =
   | 'delete_calendar_event'
   | 'save_memory'
   | 'unknown';
-export type ActionStatus = 'proposed' | 'confirmed' | 'cancelled' | 'failed';
+export type ActionStatus = 'proposed' | 'executing' | 'confirmed' | 'cancelled' | 'failed';
 
 /** 行动账本：AI 提议、用户确认后才执行的本地操作。 */
 export interface ActionRecord {
