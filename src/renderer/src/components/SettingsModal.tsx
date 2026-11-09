@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  BackupEntry,
   ChatRetention,
   LabSettings,
   PersonaPatch,
@@ -14,6 +14,10 @@ import { LearningSettings } from './LearningSettings';
 import { MemorySettings } from './MemorySettings';
 import { WeatherSettings } from './WeatherSettings';
 import { UsageSettings } from './UsageSettings';
+
+function errorText(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
 
 interface Props {
   settings: PublicSettings;
@@ -68,44 +72,46 @@ export function SettingsModal(props: Props) {
   }, [props.initialSection]);
   const activePatches = patches.filter((patch) => patch.active);
   const inactivePatches = patches.filter((patch) => !patch.active);
-  const [fileBusy, setFileBusy] = useState(false);
+  const queryClient = useQueryClient();
   const [fileNotice, setFileNotice] = useState('');
-  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [fileBusyState, setFileBusy] = useState(false);
   const [backupChoice, setBackupChoice] = useState('');
   const dataDir = personaPath ? personaPath.replace(/[\\/][^\\/]+$/, '') : '';
 
-  useEffect(() => {
-    if (active !== 'files') return;
-    let mounted = true;
-    window.lab
-      .listBackups()
-      .then((result) => {
-        if (mounted) setBackups(result.backups);
-      })
-      .catch(() => {
-        // 备份列表读失败不影响其它文件操作。
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [active]);
+  const backupsQuery = useQuery({
+    queryKey: ['backups'],
+    queryFn: () => window.lab.listBackups(),
+    enabled: active === 'files',
+  });
+  const backups = backupsQuery.data?.backups ?? [];
 
-  async function backup(): Promise<void> {
-    setFileBusy(true);
-    setFileNotice('');
-    try {
-      const result = await window.lab.backupData();
+  const backupMutation = useMutation({
+    mutationFn: () => window.lab.backupData(),
+    onSuccess: (result) => {
       setFileNotice(`已备份到：${result.path}`);
-      const list = await window.lab.listBackups();
-      setBackups(list.backups);
-    } catch (reason) {
-      setFileNotice(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setFileBusy(false);
-    }
+      void queryClient.invalidateQueries({ queryKey: ['backups'] });
+    },
+    onError: (reason) => setFileNotice(errorText(reason)),
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (name: string) => window.lab.restoreBackup(name),
+    onSuccess: (result) => {
+      setFileNotice(`已安排恢复「${result.name}」，退出并重新打开应用后生效。`);
+      setBackupChoice('');
+      void queryClient.invalidateQueries({ queryKey: ['backups'] });
+    },
+    onError: (reason) => setFileNotice(errorText(reason)),
+  });
+
+  const fileBusy = fileBusyState || backupMutation.isPending || restoreMutation.isPending;
+
+  function backup(): void {
+    setFileNotice('');
+    backupMutation.mutate();
   }
 
-  async function restore(): Promise<void> {
+  function restore(): void {
     if (!backupChoice) return;
     if (
       !window.confirm(
@@ -114,17 +120,8 @@ export function SettingsModal(props: Props) {
     ) {
       return;
     }
-    setFileBusy(true);
     setFileNotice('');
-    try {
-      const result = await window.lab.restoreBackup(backupChoice);
-      setFileNotice(`已安排恢复「${result.name}」，退出并重新打开应用后生效。`);
-      setBackupChoice('');
-    } catch (reason) {
-      setFileNotice(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setFileBusy(false);
-    }
+    restoreMutation.mutate(backupChoice);
   }
 
   async function exportBundle(): Promise<void> {
