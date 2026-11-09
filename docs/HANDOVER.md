@@ -15,7 +15,7 @@
    git log --oneline -5
    git rev-list --count origin/main..main
    ```
-   期望：工作区干净；`main` 本地领先、**未 push**（截至 2026-11-10 00:34 为 324 个提交）。
+   期望：工作区干净；`main` 本地领先、**未 push**（截至 2026-11-10 00:37 为 326 个提交）。
 3. 跑一遍基线（约 1 分钟）：
    ```powershell
    npm run typecheck
@@ -32,8 +32,8 @@
 
 | 项 | 状态 |
 |---|---|
-| 分支 | `main`，本地领先 `origin/main` **324** 个提交，**未 push**，工作区干净 |
-| 最新提交 | 本轮 P0–P5（`git log -1`；路由拆分 + Settings/Calendar 组件测试） |
+| 分支 | `main`，本地领先 `origin/main` **326** 个提交，**未 push**，工作区干净 |
+| 最新提交 | 本轮 P0–P5（`git log -1`；路由拆分 + 组件测试 + L1 可选注入） |
 | 服务端测试 | `npm test` **204 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 6 + 路由回归 4） |
 | 组件测试 | `npm run test:ui` **17 条全过**（action-panel 3 + api-url 2 + notes-room 4 + language-room 3 + settings-modal 3 + calendar-room 2） |
 | 静态检查 | `npm run lint` **0 告警**（最近一次 183 文件；以命令输出为准） |
