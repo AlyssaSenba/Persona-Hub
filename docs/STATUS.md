@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **审计第四批（2026-11-09 晚）**：随记/R18 从“提示词软标签”改成硬过滤（敏感随记不参与关键词自动注入；R18 关闭时露骨内容一律不注入；敏感/性内容补英文模式）；记忆重建单文件失败只跳过并记录；本机 API 的 Origin 收紧到本服务端口；SQLite 补 `busy_timeout`/`synchronous`/`schema_migrations` 与复习队列索引。测试 164 → **169**。见 2.60。
 - **审计第三批（2026-11-09 晚）**：行动确认改成“先 CAS 到 executing 再执行”，重复确认/重试不会再建一次任务；启动时把中断的 executing 标成 failed 并提示先检查。测试 162 → **164**。见 2.59。
 - **审计第二批（2026-11-09 晚）**：FSRS 三档里的“正确”改回 FSRS Good（不再乘 Easy bonus）；日历“提前 3–7 天”提醒的扫描窗口按最大 remindBefore 扩展；海南教学周统一为 1–6，学期外不再改写课程周；memory outbox 的“写卡片 + 标记完成”进同一事务并按 origin 幂等。测试 159 → **162**。见 2.58。
 - **审计后的第一批修复（2026-11-09 晚）**：定时消息改成“先写主动消息、成功后再 ack”（写失败不再丢提醒）；静态文件/音频/PDF 统一走 `sendFileStream` 并监听 `error`（读失败不再可能带走 sidecar）；“忘记”重排队列按本轮 8 次封顶（原判断恒为真、会无限增长）；`build:app` 增加产物新鲜度校验（单独跑不会再装旧前端）。测试 156 → **159**。见 2.57。
@@ -795,6 +796,16 @@
 - **UI**：`ActionPanel` 状态文案增加 `executing: 正在执行`；只有 proposed 显示确认按钮。
 - **验证**：新增 action-store 2 条（CAS 占用/重复拒绝/确认落库；重启恢复 executing → failed）；`npm test` **164 条全过**、typecheck、build、build:app 通过；HTTP 安全测试里的重复确认用例仍为 400。
 - **未做**：随记/R18 的“注入前硬过滤”还需要产品语义（哪些敏感内容允许在话题相关时注入），留到下一批先出方案再改，不在这批静默改变行为。
+
+### 2.60 审计第四批：隐私硬边界 / 重建容错 / Origin / SQLite 地基（2026-11-09 晚）
+
+- **随记隐私**：`selectNotesForPrompt` 现在有两条硬规则——① 敏感随记不再靠关键词相关性自己冒出来，只有用户明确问“随记/日记/笔记”时才给；② `r18Enabled` 未开启时，露骨性内容即使被问也不注入。`notePromptLines` 增加 `{ r18Enabled }` 参数，聊天提示词传入 `settings.r18Enabled`。
+- **中英双语模式**：`looksSexual` 增加英文露骨词（单词边界匹配）；随记敏感识别增加英文医疗/心理/危机词（menstrual/depress/anxiety/suicid/self-harm/therapy/diagnos/insomnia/trauma/abuse/divorce），不把 period/hospital 这类歧义词算进去。
+- **记忆重建容错**：单个卡片文件读失败（被占用/权限/目录）只跳过并记入 `rebuildIssues()`，其余卡片照常入库；DB 级错误仍整体回滚，保留旧索引。
+- **本地 API Origin**：本机 `http(s)` Origin 必须命中本服务实际端口（`PORT=0` 时用 listen 回调的实际端口），`tauri://localhost` 与 `tauri.localhost` 单独放行；不再接受任意端口的 localhost 页面。
+- **SQLite 地基**：`busy_timeout=5000`、`synchronous=NORMAL`；新增 `schema_migrations` 表并登记 baseline 1（后续迁移只用加列/加索引，见 D132）；`language_cards` 增加 `(deck,state,due_at)` 与 `(deck,group_no,state)` 组合索引。
+- **验证**：`npm test` **169 条全过**（新增随记硬过滤断言、记忆重建 1 条、schema 2 条、Origin 2 条）；typecheck/build/build:app 通过。
+- **未做**：本地 API token 需要 Rust 注入 + 桌宠/气泡/主窗口一起改，单独一批做；备份范围补全与恢复仍排 Phase 4。
 
 ## 3. 注意与备注
 
