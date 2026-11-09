@@ -105,6 +105,15 @@ import { gradeHainanMos, newHainanMosAttempt } from './hainan-mos.ts';
 import { gradeIeltsAnswers } from './ielts-answers.ts';
 import { gradeIeltsReading } from './ielts-reading-answers.ts';
 import {
+  ActionCancelSchema,
+  ActionConfirmSchema,
+  ChatHistorySaveSchema,
+  ChatSendSchema,
+  LanguageReviewSchema,
+  SettingsSaveSchema,
+} from './schemas.ts';
+import { z } from 'zod';
+import {
   builtinReading,
   checkReading,
   countEnglishWords,
@@ -1111,6 +1120,21 @@ class HttpError extends Error {
   }
 }
 
+/**
+ * 请求体统一在这里过 schema：不合法直接 400，不再靠 `as SomeInput` 假类型。
+ * 返回类型由调用方标注（schema 允许 extra 字段透传时，T 比 parse 输出更宽）。
+ */
+function parseBody<T>(schema: z.ZodTypeAny, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue?.path?.length ? issue.path.join('.') : 'body';
+    const message = issue?.message ?? '参数不合法';
+    throw new HttpError(400, `参数不合法：${where} ${message}`.trim());
+  }
+  return parsed.data as T;
+}
+
 function readBody(req: http.IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -1684,7 +1708,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/settings') {
-    const body = (await readBody(req)) as SettingsSaveInput;
+    const body = parseBody<SettingsSaveInput>(SettingsSaveSchema, await readBody(req));
     const saved = saveSettings(body);
     json(res, 200, publicSettings(saved));
     return;
@@ -1761,7 +1785,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/chat') {
-    await handleChat(req, res, (await readBody(req)) as ChatSendInput);
+    const input = parseBody<ChatSendInput>(ChatSendSchema, await readBody(req));
+    await handleChat(req, res, input);
     return;
   }
   if (method === 'POST' && p === '/api/cancel') {
@@ -1790,7 +1815,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/chat/history') {
-    const body = (await readBody(req)) as { messages?: unknown };
+    const body = parseBody<{ messages: unknown[] }>(ChatHistorySaveSchema, await readBody(req));
     const saved = saveChatHistory(body.messages);
     json(res, 200, { ok: true, count: saved.length });
     return;
@@ -2225,10 +2250,12 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/language/review') {
-    const input = (await readBody(req)) as { cardId?: unknown; rating?: unknown };
+    const input = parseBody<{ cardId: string; rating: LanguageRating }>(
+      LanguageReviewSchema,
+      await readBody(req),
+    );
     try {
-      const rating = Number(input.rating) as LanguageRating;
-      json(res, 200, languageStore.review(String(input.cardId ?? ''), rating));
+      json(res, 200, languageStore.review(input.cardId, input.rating));
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
@@ -3055,12 +3082,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/actions/confirm') {
-    const input = (await readBody(req)) as { id?: unknown };
-    const id = String(input.id ?? '');
-    if (!id) {
-      json(res, 400, { error: '缺少行动 id。' });
-      return;
-    }
+    const input = parseBody<{ id: string }>(ActionConfirmSchema, await readBody(req));
+    const id = input.id;
     const action = actionStore.get(id);
     if (!action) {
       json(res, 404, { error: '找不到这条行动，可能已经被清理了。' });
@@ -3090,12 +3113,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
   if (method === 'POST' && p === '/api/actions/cancel') {
-    const input = (await readBody(req)) as { id?: unknown };
-    const id = String(input.id ?? '');
-    if (!id) {
-      json(res, 400, { error: '缺少行动 id。' });
-      return;
-    }
+    const input = parseBody<{ id: string }>(ActionCancelSchema, await readBody(req));
+    const id = input.id;
     try {
       actionStore.markCancelled(id);
       json(res, 200, actionSnapshot());

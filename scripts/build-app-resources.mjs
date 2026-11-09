@@ -30,6 +30,15 @@ copyDir(path.join('src', 'shared'), path.join('src', 'shared'));
 copyDir(path.join('out', 'renderer'), 'renderer');
 copyFileSync(persona, path.join(appDir, 'persona.md'));
 
+// 服务端运行时依赖目前只有 zod（其余都是 Node 内置）；打包时必须一起带上，
+// 否则发布版 sidecar 启动就会 Cannot find package 'zod'。
+for (const name of ['zod']) {
+  const from = path.join(root, 'node_modules', name);
+  if (!existsSync(from)) fail(`缺少服务端运行时依赖 ${name}，先运行 npm ci。`);
+  mkdirSync(path.join(appDir, 'node_modules'), { recursive: true });
+  cpSync(from, path.join(appDir, 'node_modules', name), { recursive: true });
+}
+
 // 重复日程展开已改为 server 内的本地日期算法，不再需要 rrule/tslib。
 
 // 复制 npm 正在使用的 Node，保证 sidecar 和开发时版本一致。
