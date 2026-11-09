@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **Phase 3：房间按需加载（2026-11-09 晚）**：专注/外语/日程/随记改 `React.lazy` + `Suspense`，主包从 855KB 降到 **347KB**（gzip 248→104KB），日历 334KB、外语 166KB 只在打开对应房间时加载；headless 依次打开五个房间正常、0 console error。见 2.69。
 - **数据主权：自动备份 + 一键恢复（2026-11-09 晚）**：备份范围补上海南课程/雅思错题；自动每天一份、保留 7 天（只带状态，不带 52MB 课程文件）；设置 → 文件可列备份并“恢复（重启后生效）”，启动时在数据库打开前替换、旧数据留在 `backups/pre-restore-*`。测试 181 → **186**。见 2.68。
 - **Phase 3：内存瘦身 + 里程碑重建（2026-11-09 晚）**：三个窗口共用同一个 WebView2 用户数据目录，安装版实测从约 1.15GB 降到 **752.7MB**（WebView2 998.6→560.4MB，少一个 GPU/browser/utility 进程组）；同时重建安装版（18:41）与便携包（18:44，917 项，41,696,710 字节），真机验证主窗/桌宠/气泡、token（有 token 200 / 无 token 401）、0 console error。见 2.67。
 - **Phase 2：样式按房间拆文件（2026-11-09 晚）**：`styles.css` 只保留 `@import` 入口，8,102 行按房间拆成 `styles/base|settings|rooms|calendar|notes-onboarding|language|hainan.css`；构建产物 CSS 名称/体积与拆分前完全一致（`index-DhJIlrwn.css` 114.52 kB），说明层叠顺序与内容未变。见 2.66。
@@ -878,6 +879,14 @@
 - **恢复**：`POST /api/backup/restore` 只校验并写 `restore-pending.json`；下次启动时在任何 store 打开数据库之前，把当前条目移到 `backups/pre-restore-<时间>/` 再复制备份内容，成功后删除标记。设置 → 文件新增“从备份恢复（重启后生效）”下拉。
 - **验证**：`tests/backup.test.mts` 4 条（范围/排除 Key、自动 7 天保留、恢复替换 + pre-restore、无标记返回 null）；`http-security` 新增自动备份存在、恢复登记 `restartRequired`、`../escape` 被拒；`npm test` **186 条全过**；typecheck/build/build:app 通过。
 - **边界**：恢复要重启应用才生效（不运行中替换 SQLite）；旧 `hainan` 若某份备份没带，恢复时保持现状不会被删。
+
+### 2.69 Phase 3：房间按需加载（2026-11-09 晚）
+
+- **问题**：所有房间静态 import，日历（FullCalendar + chinese-days）和外语都进主包；构建产物是单个 855KB JS，聊天为主的用户每次启动都要解析它们。
+- **改动**：`App.tsx` 用 `React.lazy` 拆出 `FocusRoom` / `CalendarRoom` / `NotesRoom` / `LanguageRoom`，整段房间渲染包在 `Suspense` 里（fallback 是“正在打开房间…”）。聊天页保持同步加载。
+- **构建结果**：主包 `index-*.js` 855.24→**347.20KB**（gzip 248.37→103.63KB）；`CalendarRoom` 333.83KB、`LanguageRoom` 166.46KB、`hainanWeek` 21.74KB、`FocusRoom` 21.00KB、`NotesRoom` 5.40KB 按需加载。
+- **验证**：headless Edge 依次点开 专注/外语/日程/随记/对话，五个房间内容都正常渲染，**0 console error**；`npm test` 186 条不受影响。
+- **边界**：CSS 仍由 `styles.css` 一次性加载（已按房间拆文件，但还没按房间拆分加载）；Tauri 首次打开某房间会有一次本地 chunk 读取（毫秒级）。
 
 ## 3. 注意与备注
 
