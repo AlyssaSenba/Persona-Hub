@@ -22,20 +22,15 @@ import {
   type CompareReplyInput,
   type CalendarEditScope,
   type CalendarEventInput,
-  type CyclePeriodInput,
-  type CyclePeriodUpdateInput,
   type CycleSnapshot,
   type ActionRecord,
   type ActionSnapshot,
   type MemoryKind,
-  type NoteCreateInput,
   type NoteSnapshot,
-  type NoteUpdateInput,
   type MemoryExtractInput,
   type MemoryUpdateInput,
   type MemoryContextInput,
   type TaskCreateInput,
-  type TaskUpdateInput,
   type LanguageDeckUpdateInput,
   type LanguageId,
   type IeltsAttempt,
@@ -98,6 +93,9 @@ import { handleChatRoute } from './routes/chat.ts';
 import { handleContentRoute } from './routes/content.ts';
 import { handleDataRoute } from './routes/data.ts';
 import { handleFocusRoute } from './routes/focus.ts';
+import { handleNotesRoute } from './routes/notes.ts';
+import { handleScheduleRoute } from './routes/schedule.ts';
+import { handleCycleRoute } from './routes/cycle.ts';
 import { clampText } from './text.ts';
 import {
   applyPendingRestore,
@@ -1542,39 +1540,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   ) {
     return;
   }
-  if (method === 'GET' && p === '/api/schedule') {
-    json(res, 200, scheduleStore.snapshot());
-    return;
-  }
-  if (method === 'POST' && p === '/api/schedule/create') {
-    const input = (await readBody(req)) as TaskCreateInput;
-    try {
-      scheduleStore.create(input);
-      json(res, 200, scheduleStore.snapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/schedule/update') {
-    const input = (await readBody(req)) as TaskUpdateInput;
-    try {
-      scheduleStore.update(input);
-      json(res, 200, scheduleStore.snapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/schedule/delete') {
-    const input = (await readBody(req)) as { id?: unknown };
-    const id = String(input.id ?? '');
-    if (!id) {
-      json(res, 400, { error: '缺少任务 id。' });
-      return;
-    }
-    scheduleStore.remove(id);
-    json(res, 200, scheduleStore.snapshot());
+  if (await handleScheduleRoute({ readBody, scheduleStore }, req, res, url)) {
     return;
   }
   if (
@@ -1587,91 +1553,29 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   ) {
     return;
   }
-  if (method === 'GET' && p === '/api/cycle') {
-    json(res, 200, cycleSnapshot());
+  if (
+    await handleCycleRoute(
+      {
+        readBody,
+        cycleStore,
+        snapshot: cycleSnapshot,
+        persistLegacy: persistLegacyPeriodStart,
+      },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
-  if (method === 'POST' && p === '/api/cycle/create') {
-    const input = (await readBody(req)) as CyclePeriodInput;
-    try {
-      cycleStore.add(input);
-      persistLegacyPeriodStart();
-      json(res, 200, cycleSnapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/cycle/update') {
-    const input = (await readBody(req)) as CyclePeriodUpdateInput;
-    try {
-      cycleStore.update(input);
-      persistLegacyPeriodStart();
-      json(res, 200, cycleSnapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/cycle/delete') {
-    const input = (await readBody(req)) as { id?: unknown };
-    const id = String(input.id ?? '');
-    if (!id) {
-      json(res, 400, { error: '缺少经期记录 id。' });
-      return;
-    }
-    try {
-      cycleStore.remove(id);
-      persistLegacyPeriodStart();
-      json(res, 200, cycleSnapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/cycle/clear') {
-    cycleStore.clear();
-    persistLegacyPeriodStart();
-    json(res, 200, cycleSnapshot());
-    return;
-  }
-  if (method === 'GET' && p === '/api/notes') {
-    json(res, 200, noteSnapshot());
-    return;
-  }
-  if (method === 'POST' && p === '/api/notes/create') {
-    const input = (await readBody(req)) as NoteCreateInput;
-    try {
-      noteStore.create(input);
-      json(res, 200, noteSnapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/notes/update') {
-    const input = (await readBody(req)) as NoteUpdateInput;
-    try {
-      noteStore.update(input);
-      json(res, 200, noteSnapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/notes/delete') {
-    const input = (await readBody(req)) as { id?: unknown };
-    const id = String(input.id ?? '');
-    if (!id) {
-      json(res, 400, { error: '缺少随记 id。' });
-      return;
-    }
-    try {
-      noteStore.remove(id);
-      json(res, 200, noteSnapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
+  if (
+    await handleNotesRoute(
+      { readBody, noteStore, snapshot: noteSnapshot },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
   if (await handleLanguageStoreRoute({ languageStore, readBody }, req, res, url)) {
