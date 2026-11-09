@@ -145,6 +145,7 @@ interface LabSettings {
   demoMode: boolean;
   feedbackEnabled: boolean;    // 调试版本：显示“像/一般/不像”；关闭只隐藏入口
   memoryEnabled: boolean;      // 记忆总开关；关闭后不抽取/不检索/不注入
+  memoryEpisodesEnabled: boolean; // 实验：把最近 ≤2 条 normal 情节注入聊天提示词；默认 false，且要求 memoryEnabled=true
   r18Enabled: boolean;         // R18 模式；默认 false，必须有 r18ConfirmedAt
   r18ConfirmedAt: string;      // 18+ 确认时间；空字符串表示未确认
   dailyBudgetCny: number;      // 每日模型预算（元）；0 = 不限制

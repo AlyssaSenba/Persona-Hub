@@ -1,73 +1,165 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-09 23:10（Asia/Shanghai）
-> 用途：上下文重置 / 换新会话时，**先读这一份**，再按里面的指针去读细节文档。
-> 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”，具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
+> 最后更新：2026-11-10 01:05（Asia/Shanghai）
+> 状态：上一轮目标已 **complete**（15/15 轮，`goal-0cb376b6-773d-4893-be18-b3b844d4a0cb`）；新会话从这里开始，不要恢复旧 goal。
+> 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
+> 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话 5 分钟恢复清单
+## 0. 新会话入口（2026-11-10 01:05 收束版）
 
-1. 读 `AGENTS.md`、`README.md`、本文件、`docs/STATUS.md` 的 **0.0** 和 **2.56–2.78**、`docs/DECISIONS.md` 的 **D132/D133**。
-2. 确认工作区与提交：
-   ```powershell
-   git status --short
-   git log --oneline -5
-   git rev-list --count origin/main..main
-   ```
-   期望：工作区干净；`main` 本地领先、**未 push**（截至 2026-11-10 00:42 为 330 个提交）。
-3. 跑一遍基线（约 1 分钟）：
-   ```powershell
-   npm run typecheck
-   npm run lint
-   npm test          # 190 条服务端测试
-   npm run test:ui   # 15 条组件测试（Vitest + Testing Library）
-   ```
-4. 读第 5 节的“未完成清单”，挑一项；按“一个逻辑变更一个 commit”推进，**不 push**。
-5. 如果目标 goal 处于 `blocked / round-limit`，见第 2 节恢复方法（需要用户明确说“继续”）。
+### 0.1 一句话状态
 
----
+P0–P4 已全部完成，P5 的组件测试与 a11y 已落地；`server/index.mts` 只剩 `/api/health` 一个内联 API，其余路由都在 `server/routes/`。当前**唯一明确的 P5 遗留**是全仓 `biome format`。所有改动已本地提交，**未 push**。
 
-## 1. 当前快照（2026-11-09 23:10）
+### 0.2 5 分钟开工（先跑，别先改）
+
+```powershell
+git status --short          # 期望：空
+git log --oneline -5
+git rev-list --count origin/main..main
+npm run typecheck
+npm run lint                # 期望：184 文件 0 告警（a11y.recommended 已开）
+npm test                    # 期望：205 条全过
+npm run test:ui             # 期望：19 条全过
+```
+
+如果只是继续做小改动，不必先跑 complete build；提交前至少跑 typecheck/lint/test/test:ui，涉及渲染层再跑 build。
+
+### 0.3 本会话已完成（P0–P5）
+
+| 阶段 | 结果 | 关键文件 / 测试 |
+|---|---|---|
+| P0 | `/api/chat` 流式主流程拆出 | `server/chat-stream.ts`、`server/routes/chat.ts`、`tests/chat-stream.test.mts`（4 条） |
+| P1 | TanStack Query + Zustand 铺到随记/外语/设置文件页 | `NotesRoom.tsx`、`LanguageRoom.tsx`、`SettingsModal.tsx`、`store/notesPrefs.ts`；UI 测试覆盖 |
+| P2 | content pack 只读目录 | `server/content/catalog.ts`、`server/routes/content.ts`、`tests/content.test.mts`（3 条） |
+| P3 | L1 情节记忆 + 可选注入 | `server/memory-episodes.ts`、`server/memory.ts`（schema v2）、`memoryEpisodesEnabled`（默认 false）、`tests/memory-episodes.test.mts`（7 条） |
+| P4 | 全部主要路由拆分（除 health） | `server/routes/{actions,calendar,language,language-ai,chat,content,focus,schedule,notes,cycle,learning,memory,debug,proactive,hainan,ielts,data}.ts`；`index.mts` 2,437 → 1,594 行 |
+| P5 | 组件测试 + a11y | SettingsModal 3、CalendarRoom 2、MemorySettings 2；`biome.json` 开 `a11y.recommended`，全仓 0 告警 |
+
+关键数字：`npm test` **205**、`npm run test:ui` **19**、lint **184 文件 0 告警**、`index.mts` **1,594 行**。
+
+### 0.4 下一会话待办（按优先级）
+
+1. **全仓格式化（唯一明确 P5 遗留）**
+   - 现状：`npm run format:check` 会报大量历史格式差异；功能提交里没有混入全仓格式化。
+   - 做法：单独一个 commit，先 `npm run format`（即 `biome format --write src server tests scripts`），再跑 `npm run typecheck && npm run lint && npm test && npm run test:ui && npm run build && npm run build:app && npm run verify:package`。
+   - 注意：diff 可能很大，必须单独提交，不要和功能改动混在一起；不要格式化 `out/`、`src-tauri/resources/`、`node_modules/`、`data/`。
+
+2. **L1 情节注入评测（功能已可用，默认关）**
+   - 当前：`memoryEpisodesEnabled` 默认 false；只有同时 `memoryEnabled=true` 才注入；最多 2 条 `normal`，敏感/私密/归档默认排除；提示词在 `buildSystemPrompt` 的【最近情节（只作背景）】段。
+   - 需要评估：敏感不召回、过期情节不召回、一次性闲聊不记、查询相关度、token 预算、是否值得默认开。
+   - 涉及文件：`server/memory-episodes.ts`、`server/memory.ts`、`server/chat-stream.ts`、`server/persona.ts`、`MemorySettings.tsx`；测试 `tests/memory-episodes.test.mts`、`tests/ui/memory-settings.test.tsx`。
+   - 不要在没有评测/用户确认时把默认值改成 true。
+
+3. **真实模型分支手工回归（自动测试不调模型）**
+   - `/api/chat` 真实 DeepSeek 流式、取消、工具确认卡；`/api/ielts/writing/review` 模型 JSON 批改；`/api/memory/extract` 的 L1 写入与 `episodeId`；`/api/debug/propose|preview`。
+   - 用临时 `PERSONA_DATA_DIR` + `NO_OPEN=1`；只有用户明确授权才可用真实 Key。不要读/提交真实 `data/`、`.env`。
+   - 自动测试只覆盖演示/早退/参数分支；502/JSON 解析失败、真实 SSE 仍靠手工。
+
+4. **Settings 主表单是否 Query 化（P1 唯一未完成点）**
+   - 文件页备份已 Query 化；主设置表单仍由 `App.tsx` 的 `settings/form` 受控。
+   - 若迁移，先评估 `onboardingVersion` 缓存、保存后 form 回填、首次引导重置；现有 `tests/ui/settings-modal.test.tsx` 只覆盖文件页。
+
+5. **安装版 / 便携包（里程碑再做，不要现在主动重建）**
+   - 当前 staged 资源 `src-tauri/resources/app` 是 **2026-11-10 00:42**，已包含全部最新代码。
+   - 已安装 `%LOCALAPPDATA%\PersonaHub\app\app` 仍是 **2026-11-09 22:52**，落后；exe 仍是 **18:40**（`lib.rs` 未改，exe 不需要变）。
+   - 便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip` 仍是 **20:15**，已过期。
+   - 重建命令见第 6.3/6.4 节；复制前先停 `persona-hub` 进程；不要在未获用户同意时重建/分发。
+
+6. **CI / push**
+   - 本地领先 `origin/main` 约 330 个提交，**未 push**；GitHub Actions 从未真正跑过。
+   - 只有用户明确授权才能 push；push 后先看 Ubuntu 的 `build:app/verify:package` 和 Windows/Rust job。
+   - NSIS 安装包仍未验证。
+
+7. **a11y 豁免复核**
+   - 现在 `a11y.recommended` 已开且 0 告警；但有几处 `biome-ignore`：
+     - IELTS 页图 `onError`（3 个文件，加载失败兜底，不是交互）
+     - MOS/雅思听力 `<audio>` 无字幕轨（2 个文件）
+     - Notes 视觉卡片单选、InputPanel 只读正文 `role=textbox`、App 消息项/反馈行容器
+   - 如果以后要更严格，优先补真实字幕/把视觉单选换成原生 radio；不要直接删豁免。
+
+8. **已知架构重复（未动）**
+   - 时间/日期工具、雅思 book 列表、练习 kind 注册、海南 JSON 存储仍有多处重复；改前先 grep 调用面，别顺手重构。
+
+9. **文档**
+   - `docs/STATUS.md` 最新到 **2.98**；`docs/API.md` 已补 `memoryEpisodesEnabled`；`docs/MEMORY.md` 已写 L1 可选注入；`docs/ARCHITECTURE.md` 已写路由/测试/a11y。
+   - 每次功能提交同步更新 STATUS 对应小节；不要只改代码不改文档。
+
+### 0.5 不能破坏的约定（重要）
+
+1. **不 push**：除非用户当下明确授权；Agent 只做本地 commit。
+2. **一个逻辑变更一个 commit**；提交信息写真实意图，不写 `update`/`fix`/`misc`；不加 co-author。
+3. **媒体 URL**：任何 `<img>/<audio>/<video>/<a href>` 指向 `/api/...` 都必须用 `src/renderer/src/apiUrl.ts` 的 `apiAssetUrl()`（query token）；`fetch` 才用 `authHeaders()`。否则安装版 401/裂图。
+4. **路由拆分约定**：`handleXxxRoute(ctx, req, res, url): Promise<boolean>`；依赖通过 ctx 注入，不要在新文件 import `index.mts`；路径/错误文案保持原样；`/api/health` 故意留在 index。
+5. **聊天用量**：`chat-stream` 的 `recordUsage` 必须回调 index 的唯一 UsageStore，不要在模块里 new；预算/Key 校验顺序不要改。
+6. **L1 敏感边界**：`memoryEpisodesEnabled` 必须与 `memoryEnabled` 同时为真才注入；默认 false；只取 normal、最多 2 条；不要把 sensitive/private/archived 放进提示词。
+7. **服务端测试文件列表硬编码**在 `package.json` 的 `test` 脚本里；新增 `tests/*.test.mts` 必须把它加进列表，否则 `npm test` 不会跑。
+8. **UI 测试**：`tests/ui/**/*.test.tsx` 由 Vitest glob 自动收；断言用 `toBeTruthy()` / `toBeNull()`，不要用 `toBeInTheDocument()`（类型增强没生效）。
+9. **SQLite**：Node 24 导出 `DatabaseSync` 不是 `Database`；测试用临时数据目录；schema v2 迁移是 additive，不要降级/重建真实库。
+10. **PowerShell 不要用 `Set-Content` 改源码**（会把 UTF-8 中文写成 GBK/乱码）；用 `edit`/`write` 工具或 Node `fs.writeFileSync(path, text, 'utf8')`。`Get-Content` 在控制台乱码不代表文件坏，以 `read` 工具为准。
+11. **a11y**：`biome.json` 已开 `a11y.recommended`，新组件必须过；确需豁免时写 `biome-ignore` + 具体理由，不要全局关规则。
+12. **安装/发布**：安装版/便携包只在里程碑重建；不要主动改 updater/发布流程；不要提交 `out/`、`data/`、`.env`、构建产物。
+
+### 0.6 当前精确快照（2026-11-10 01:05）
 
 | 项 | 状态 |
 |---|---|
-| 分支 | `main`，本地领先 `origin/main` **330** 个提交，**未 push**，工作区干净 |
-| 最新提交 | 本轮 P0–P5（`git log -1`；路由拆分 + 组件测试 + L1 可选注入 + a11y） |
-| 服务端测试 | `npm test` **205 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 7 + 路由回归 4） |
-| 组件测试 | `npm run test:ui` **19 条全过**（action-panel 3 + api-url 2 + notes-room 4 + language-room 3 + settings-modal 3 + calendar-room 2 + memory-settings 2） |
-| 静态检查 | `npm run lint` **0 告警**（最近一次 184 文件；以命令输出为准） |
-| 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
-| 打包烟测 | `npm run build:app && npm run verify:package` 通过 |
-| 安装版 exe | `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`，**2026-11-09 18:40**，SHA256 `7F740A51D596DB2DA7296FA3822A7BC983DFCCAF7791A7B4A672821E3DC5FAF9`（`lib.rs` 自 18:40 后未改，exe 没变） |
-| 安装版资源 | `%LOCALAPPDATA%\PersonaHub\app\app`，**2026-11-09 22:52**（已包含 2.78 媒体 token 修复、routes/data、routes/chat、routes/language-ai 等） |
-| 便携包 | `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`，**2026-11-09 20:15**，923 项 / 41,703,587 字节 —— **已落后于安装版资源**（缺 2.78 及之后改动），分发前需重打 |
-| 运行中 | `persona-hub` 进程（22:55 启动，资源 22:52），三个窗口：主窗 / 桌宠 / 气泡 |
-| CI | `.github/workflows/test.yml` 已含 lint/build/build:app/verify/test/test:ui + Windows/Rust job；**尚未在 GitHub 跑过（未 push）** |
-| 目标 goal | `goal-3d86de19-9688-42b0-b786-0d2c67f6b317`，revision 5，**blocked（round-limit，16/16 轮用满），disarmed**；新一轮需用户说“继续”后恢复（见第 2 节） |
+| 分支 | `main`，本地领先 `origin/main` 约 **330** 个提交，**未 push**，工作区干净 |
+| 最新提交 | 本次收束文档提交（以 `git log -1` 为准；上一代码提交 `92d1b90`） |
+| 服务端测试 | `npm test` **205 条全过** |
+| 组件测试 | `npm run test:ui` **19 条全过**（7 个文件） |
+| 静态检查 | `npm run lint` **0 告警**（184 文件，含 a11y.recommended） |
+| 主包 | `npm run build` 通过；主包约 357KB，房间已懒加载 |
+| 打包烟测 | `npm run build:app && npm run verify:package` 通过（staged 资源 00:42） |
+| 已安装 exe | `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`，**2026-11-09 18:40**，SHA256 `7F740A51D596DB2DA7296FA3822A7BC983DFCCAF7791A7B4A672821E3DC5FAF9` |
+| 已安装资源 | `%LOCALAPPDATA%\PersonaHub\app\app`，**2026-11-09 22:52**（落后于 staged 00:42） |
+| 便携包 | `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`，**2026-11-09 20:15**，41,703,587 字节（已过期） |
+| 运行中 | `persona-hub` 进程（22:55 启动，资源 22:52） |
+| CI | `.github/workflows/test.yml` 含 lint/build/build:app/verify/test/test:ui + Windows/Rust；**未 push，从未在 GitHub 跑过** |
+| 旧 goal | `goal-0cb376b6-773d-4893-be18-b3b844d4a0cb`，revision 5，**complete**，disarmed；不要恢复，新会话如需长跑请 `create_goal` 新目标 |
 
-> 注意：`index.mts` 当前约 **1.6k 行**（从 3,339 降下来）；除 `/api/health` 外 API 都已拆到 `server/routes/`，`/api/chat` 流式主流程在 `chat-stream.ts`。`index.mts` 现在主要是启动、静态服务、host/token/CORS、DB/store 初始化、`completeDeepSeek`、`serveLocalFile` 等基础层。
+> `index.mts` 当前 **1,594 行**；除 `/api/health` 外 API 都在 `server/routes/`，`/api/chat` 主流程在 `server/chat-stream.ts`。`index.mts` 现在主要是启动、静态服务、host/token/CORS、DB/store 初始化、`completeDeepSeek`、`serveLocalFile`。
+
+### 0.7 阅读顺序
+
+1. `AGENTS.md` → `README.md` → 本节 → `docs/STATUS.md` 的 2.79–2.98。
+2. 具体改动看 `docs/ARCHITECTURE.md`（路由/测试/a11y）、`docs/API.md`（settings 字段）、`docs/MEMORY.md`（L1）。
+3. 第 5 节是历史路线图，状态以本节为准；第 10 节是历史风险清单，当前真实风险以 0.4 为准。
+
+---
+
+## 1. 历史快照（2026-11-09，保留）
+
+> 这一节记录上一轮交接时的安装/资源状态，方便对照“哪些已经过期”；当前值见 0.6。
+
+| 项 | 当时状态 |
+|---|---|
+| 分支 | `main`，本地领先、未 push，工作区干净 |
+| 最新提交 | P0–P5 收束期 |
+| 服务端测试 | 205 条 |
+| 组件测试 | 19 条 |
+| 静态检查 | 184 文件 0 告警 |
+| 安装版 exe | 2026-11-09 18:40，未变 |
+| 安装版资源 | 2026-11-09 22:52 |
+| 便携包 | 2026-11-09 20:15 |
+| 旧 goal | 上一轮已 complete，不再自动继续 |
 
 ---
 
-## 2. 目标与轮次（重要）
+## 2. 目标与轮次（历史）
 
-当前 goal：
+上一轮 goal：
 
-- id：`goal-3d86de19-9688-42b0-b786-0d2c67f6b317`
-- objective：继续按 D132 推进剩余项（自动备份/恢复、拆 chat/language/calendar 路由、Query/Zustand 铺开、组件测试与 Biome、content pack 与记忆 L1；每批 typecheck/test/build 验证并本地提交，不 push；安装版/便携包在里程碑重建）。
-- 状态：`blocked`，`blockedReason.code = round-limit`（配置上限 16 轮已用满），activation `disarmed`。
+- id：`goal-0cb376b6-773d-4893-be18-b3b844d4a0cb`
+- 状态：`complete`（15/15 轮），activation `disarmed`。
+- 结果：P0 chat-stream、P1 Query/Zustand、P2 content、P3 L1、P4 路由拆分、P5 组件测试/a11y 均已完成。
 
-**恢复方法（需要用户当下明确说“继续”或“恢复目标”）**：
+新会话**不要** resume 这个 goal；如需要长跑，先 `create_goal` 新目标，再按 0.4 的待办推进。只有用户明确说“继续/恢复目标”时，才对**当前新 goal**使用 edit+resume。
 
-1. `get_goal` 拿到最新 `id/revision`；
-2. `update_goal`，`action: "edit"`，同一 objective、把 `maxGoalRounds` 调大（例如 40）——`edit` 需要直接的人类请求；
-3. `update_goal`，`action: "resume"`；
-4. 之后每轮按本文件第 5 节推进。
+如果用户不想开新 goal，也可以按 0.4 逐项做；但**不要**在未获授权时 push / 重建安装包 / 改发布流程。
 
-如果用户不想继续旧 goal，也可以直接 `create_goal` 新目标；但**不要**在未获授权时 push / 重建安装包 / 改发布流程。
-
----
 
 ## 3. 已完成的工作（按主题，细节见 STATUS）
 
@@ -76,24 +168,25 @@
 | 高危 bug | 定时消息先写后 ack、静态文件流错误处理、忘记队列封顶、`build:app` 新鲜度守卫、FSRS Good、日历提前提醒窗口、海南教学周 1–6、outbox 事务+origin 幂等、行动确认 CAS/中断恢复、随记敏感硬过滤、记忆重建单文件失败、Origin 收紧、SQLite PRAGMA/迁移/索引 | 2.57–2.62 |
 | 数据主权 | 手动/自动每日备份（保留 7 天；自动不带 52MB 海南）、备份范围补全（海南/雅思错题/聊天归档）、设置里“恢复（重启后生效）”、启动时在 DB 打开前替换、旧数据留 `pre-restore-*` | 2.68 |
 | 基础模块 | `http.ts` / `errors.ts` / `validation.ts` / `schemas.ts`（Zod）/ `text.ts`；路由依赖注入模式 | 2.63–2.64 |
-| 路由拆分 | `routes/actions.ts`、`calendar.ts`、`language.ts`（24 纯本地）、`language-ai.ts`（12 模型）、`chat.ts`（流式/历史/取消）、`data.ts`；`server/chat-stream.ts` 承接 `/api/chat` 主流程 | 2.71–2.80 |
+| 路由拆分 | `routes/actions.ts`、`calendar.ts`、`language.ts`（24 纯本地）、`language-ai.ts`（12 模型）、`chat.ts`、`data.ts`、`focus/schedule/notes/cycle/learning/memory/debug/proactive/hainan/ielts`；除 `/api/health` 外全部拆完，`index.mts` 1,594 行 | 2.71–2.93 |
 | 前端架构 | TanStack Query：`FocusRoom`、`CalendarRoom`、`NotesRoom`、`LanguageRoom`、设置文件页备份；Zustand persist：`focusPrefs` + `notesPrefs`；房间 `React.lazy`（主包约 357KB）；按房间拆 CSS | 2.65–2.66, 2.69, 2.72, 2.80 |
 | 内存 | 主窗/桌宠/气泡共享一个 WebView2 用户数据目录：安装版约 1.15GB → **752.7MB**，WebView2 998.6→560.4MB | 2.67 |
-| 工程化 | Biome 2.6.6（基础规则、0 告警）、`scripts/verify-package.mjs` 打包烟测、CI（lint/build/verify/Windows/Rust/TZ）、Vitest + happy-dom + Testing Library（5 条 UI 测试） | 2.70, 2.77 |
+| 工程化 | Biome 2.6.6（基础规则 + `a11y.recommended`，184 文件 0 告警）、`scripts/verify-package.mjs` 打包烟测、CI（lint/build/verify/Windows/Rust/TZ）、Vitest + happy-dom + Testing Library（19 条 UI 测试） | 2.70, 2.77, 2.94–2.98 |
 | 发布版媒体 401 | `<img>/<audio>/PDF` 不能带 header：新增 `src/renderer/src/apiUrl.ts` 的 `apiAssetUrl()`（query token），海南/雅思所有媒体统一走它；安装版 CDP 实测 7 页图 + 音频正常 | 2.78 |
 
 **最近的提交（便于 `git log` 对照）**：
 
 ```
-bb3504a 修复: 发布版海南 MOS/雅思媒体 URL 补 API token
-72ec208 文档: 记录组件测试落地
-a0e457d 测试: 接入 Vitest + Testing Library, 首个 ActionPanel 组件测试
-1868425 文档: 记录 data 路由拆分
-f8b2aeb 架构: 拆出 data/settings 路由(13 个)
-5b35a17 文档: 记录 chat 历史路由拆分
-7b06f2c 架构: 拆出 chat 历史/取消路由
-75f094f 架构: 拆出 language-ai 路由, 外语 32 个路由全部拆完
-f55ce32 文档: 记录 language-ai 路由拆分
+92d1b90 文档: 更新 a11y 交接快照
+76e724b 工程: 开启 Biome a11y recommended 并清零历史告警
+6755a55 测试: 补 L1 提示词段与记忆开关回归
+666f74a 架构: 拆出 ielts 路由
+de51e92 架构: 拆出 hainan 路由
+864f036 架构: 拆出 proactive/events 路由
+9f09d55 架构: 拆出 debug 路由
+014f8f7 架构: 拆出 memory 路由
+c4b605a 架构: 拆出 learning 路由
+dcba8f2 文档: 更新 CalendarRoom 组件测试交接快照
 ```
 
 ---
@@ -176,13 +269,15 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 
 ---
 
-## 5. 接下来做什么（优先级从高到低）
+## 5. 接下来做什么（历史路线图，2026-11-09；当前待办看 0.4）
+
+> 这一节记录当时的优先级与“已完成”标记，其中不少条目现在已经完成；不要把这里的旧状态当成未完成项。当前真实待办、验收和风险以 **0.4/0.5** 为准。
 
 ### P0 — `/api/chat` 流式主流程拆出（已完成，STATUS 2.79）
 
 - **位置**：`server/chat-stream.ts`（`handleChatStream` + `ChatStreamContext`），路由在 `server/routes/chat.ts`。
 - **依赖清单**：`controllers`、`scheduledStore`、`loadSettings`、`resolveApiKey`、`getPersonaText`、`loadPreferences`、`ensureWeather`、`activePatches`、`stores`（learning/memory/calendar/schedule/focus/language/cycle/note/action）、`budgetBlocked`、`budgetError`、`actionContext`、`recordUsage`。
-- **验收**：`tests/chat-stream.test.mts` 4 条（localTimeReply/toHistory/演示 SSE/cancel）；`npm test` 190 条；typecheck/lint/build/build:app/verify:package 通过；安装版本轮未重建。
+- **验收**：`tests/chat-stream.test.mts` 4 条（localTimeReply/toHistory/演示 SSE/cancel）；当时 `npm test` 190 条（当前 205）；typecheck/lint/build/build:app/verify:package 通过；安装版本轮未重建。
 - **风险**：SSE 的 `res.on('close')`/`try-finally` 生命周期、`recordUsage` 必须回 index 的唯一 UsageStore、工具确认卡需要真 Key 才能回归。
 
 ### P1 — TanStack Query / Zustand 继续铺开（已完成，STATUS 2.80）
@@ -207,20 +302,11 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 
 ### P4 — 剩余路由拆分（已完成，STATUS 2.86–2.93）
 
-- **已完成**：`focus`、`schedule`、`notes`、`cycle`、`learning`、`memory`、`debug`、`proactive/events`、`hainan`、`ielts`；`index.mts` 2,437 → **1,589 行**。
+- **已完成**：`focus`、`schedule`、`notes`、`cycle`、`learning`、`memory`、`debug`、`proactive/events`、`hainan`、`ielts`；`index.mts` 2,437 → **1,594 行**。
 - **剩余**：只有 `/api/health` 故意留在 index；其余 API 都已拆到 `server/routes/`。
 - 下一步回到 **P5 工程化**：组件测试补齐（CalendarRoom/Settings）、Biome format 全仓、a11y/hooks 规则分批；或评估 L1 `contextPack` 是否注入提示词。
 
-`index.mts` 里剩余路由组（粗略计数，`Select-String` 复核）：
-
-```
-/api/ielts 18、/api/hainan 7、/api/memory 6、/api/debug 6、/api/focus 5、
-/api/cycle 5、/api/schedule 4、/api/learning 4、/api/notes 4、
-/api/feedback 1、/api/proactive 1、/api/events 1（`/api/chat` 已拆到 chat-stream）
-```
-
-推荐顺序：`focus`/`schedule`/`notes`/`cycle`（纯 store + 少量 settings）→ `memory`（需 memoryStore/settings/模型）→ `hainan`/`ielts`（文件/媒体/索引，依赖多）→ `debug`（persona patch，最后）。
-每拆一组都要：typecheck/lint/test/build/verify:package，并检查 index 里不再使用的 import。
+> 当时的“剩余路由组”清单（ielts/hainan/memory/debug/focus/cycle/schedule/learning/notes/feedback/proactive/events）已经全部拆完，保留这句话只作历史对照；不要再按旧清单去 index 找这些路由。
 
 ### P5 — 工程化收尾
 
@@ -369,13 +455,15 @@ Remove-Item -Recurse -Force $stage
 
 ---
 
-## 10. 已知遗留风险 / 次要审计项（未验证先别改）
+## 10. 已知遗留风险 / 次要审计项（历史清单；当前风险看 0.4）
 
-- **content pack 未开始**：词表/课程数据仍分散在 `server/decks/*`、`server/hainan*.ts`、`src/shared/hainan.ts`；先设计只读 catalog，再谈迁移。
+> 以下是 2026-11-09 的审计记录，部分条目已经完成（如 content pack、L1、路由拆分、a11y）；不要按这里的旧状态直接开工，先对照 0.3/0.4。
+
+- **content pack 已完成只读目录**：词表/课程数据仍分散在 `server/decks/*`、`server/hainan*.ts`、`src/shared/hainan.ts`；catalog 只登记来源/入口，未迁移数据。
 - **记忆 L1 第一/二阶段已做**：`memory_episodes` + 纯函数/Store + extract 后本地摘要（STATUS 2.83–2.84）；contextPack 注入、用户 UI 仍未接。
 - **IELTS/海南路径**：`D:\BaiduNetdiskDownload` 默认路径是机器相关的（README/代码已有）；雅思“15–20”与部分文档“15–22”存在口径差，动手前用 `server/ielts-library.ts` 实际扫描逻辑核对。
 - **index.mts 剩余路由**：IELTS/Hainan 依赖多、`/api/chat` 未拆；拆的时候注意 SSE/媒体/文件流。
-- **Biome a11y/hooks**：约 54 个历史错误（按钮键盘可达性、autoFocus、数组 index key、hooks 依赖、嵌套 hook 等），未修；不要一次开全量规则。
+- **Biome a11y/hooks**：a11y.recommended 已开并清零；hooks/format 仍按文件分批，未一次性开全量规则。
 - **全仓格式化**：未执行；`format:check` 会报大量差异。
 - **组件测试覆盖**：ActionPanel + apiUrl + NotesRoom + LanguageRoom + SettingsModal files + CalendarRoom（FullCalendar mock）。
 - **CI**：未 push，GitHub Actions 从未真正跑过；push 后先看 Ubuntu + Windows job。
