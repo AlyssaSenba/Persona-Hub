@@ -1547,6 +1547,49 @@ test('GET /api/content 返回只读内容包目录', async () => {
   assert.ok(body.packs.every((pack) => pack.entriesPath.trim()));
 });
 
+test('专注路由拆分后仍可开始/暂停/继续/结束', async () => {
+  const start = await fetch(`http://127.0.0.1:${port}/api/focus/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'countdown', plannedSec: 600, taskTitle: '学习' }),
+  });
+  assert.equal(start.status, 200);
+  const started = (await start.json()) as {
+    active: { status: string; taskTitle?: string } | null;
+  };
+  assert.equal(started.active?.status, 'running');
+  assert.equal(started.active?.taskTitle, '学习');
+
+  const pause = await fetch(`http://127.0.0.1:${port}/api/focus/pause`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(pause.status, 200);
+  assert.equal(((await pause.json()) as { active: { status: string } }).active.status, 'paused');
+
+  const resume = await fetch(`http://127.0.0.1:${port}/api/focus/resume`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(resume.status, 200);
+  assert.equal(((await resume.json()) as { active: { status: string } }).active.status, 'running');
+
+  const finish = await fetch(`http://127.0.0.1:${port}/api/focus/finish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ abandon: true }),
+  });
+  assert.equal(finish.status, 200);
+  const finished = (await finish.json()) as {
+    state: { active: unknown };
+    finished: { status: string } | null;
+  };
+  assert.equal(finished.state.active, null);
+  assert.equal(finished.finished?.status, 'abandoned');
+});
+
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {
   // 先关掉演示模式，否则聊天走本地演示、不会检查真实预算。
   const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {
