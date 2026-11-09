@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **工程化：CI 加 build 与 Windows/Rust job（2026-11-09 晚）**：Ubuntu job 增加 `npm run build`；新增 `windows-shell` job 跑 `typecheck` + `npm test` + `cargo test`；两个 job 固定 `TZ=Asia/Shanghai`。本地等价命令均通过（174 + 8 条）。见 2.62。
 - **审计第五批（2026-11-09 晚）**：本地 API 加每次启动的随机 token（Tauri 注入主窗/桌宠，EventSource 走 query），没有 token 的 `/api/*` 请求返回 401；sidecar 重启沿用同一 token。测试 169 → **174**。见 2.61。
 - **审计第四批（2026-11-09 晚）**：随记/R18 从“提示词软标签”改成硬过滤（敏感随记不参与关键词自动注入；R18 关闭时露骨内容一律不注入；敏感/性内容补英文模式）；记忆重建单文件失败只跳过并记录；本机 API 的 Origin 收紧到本服务端口；SQLite 补 `busy_timeout`/`synchronous`/`schema_migrations` 与复习队列索引。测试 164 → **169**。见 2.60。
 - **审计第三批（2026-11-09 晚）**：行动确认改成“先 CAS 到 executing 再执行”，重复确认/重试不会再建一次任务；启动时把中断的 executing 标成 failed 并提示先检查。测试 162 → **164**。见 2.59。
@@ -815,6 +816,13 @@
 - **前端**：`webLab` 的所有 fetch 自动带 header、`/api/events` 用 query；`pet.html` 的 `/api/focus` 带 header、EventSource 用 query；`bubble.html` 只走 IPC，不用改。
 - **验证**：新增 `tests/api-token.test.mts` 5 条（无 token/错误 token 401、header/query 放行、SSE 可订阅）；`npm test` **174 条全过**；typecheck、build、build:app 通过；`cargo check`、`cargo test`（8 条）通过。
 - **注意**：token 只在与 Tauri 一起构建的发布版生效；当前安装版仍是 16:48 的旧包，里程碑重建后才会启用。开发版（`npm start` / `tauri dev` 复用 4173）不受影响。
+
+### 2.62 工程化：CI 加 build 与 Windows/Rust job（2026-11-09 晚）
+
+- **改动**：`.github/workflows/test.yml` 的 Ubuntu job 增加 `npm run build`；新增 `windows-shell` job（`npm run typecheck` + `npm test` + `cargo test --manifest-path src-tauri/Cargo.toml`）；两个 job 固定 `TZ=Asia/Shanghai`，避免本地日界测试随时区漂移。
+- **理由**：审计发现 CI 只跑 typecheck/test，不构建、不碰 Rust/Windows，打包与桌面壳回归完全靠本地手测。
+- **验证**：工作流是 YAML，无法在本机跑 GitHub Actions；本地等价命令 `npm run build`、`npm test`（174 条）、`cargo test`（8 条）均通过。
+- **注意**：仓库尚未 push，CI 只在 push/PR 时触发；启用前先确认 runner 的 Rust/WebView2 依赖，失败时以本地结果为准再调。
 
 ## 3. 注意与备注
 
