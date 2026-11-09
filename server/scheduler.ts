@@ -61,7 +61,7 @@ export function startScheduler(options: SchedulerOptions): () => void {
   const { dataDir, configDir, store } = options;
   const stateFile = path.join(configDir, 'scheduler-state.json');
   const loaded = readJsonFile<unknown>(stateFile, {});
-  let state: Record<string, string> =
+  const state: Record<string, string> =
     loaded && typeof loaded === 'object' && !Array.isArray(loaded)
       ? (loaded as Record<string, string>)
       : {};

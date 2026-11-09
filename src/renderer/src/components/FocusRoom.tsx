@@ -119,7 +119,6 @@ export function FocusRoom({ onNotice }: Props) {
     : 0;
   const plannedRemaining = active?.plannedSec ? Math.max(0, active.plannedSec - elapsed) : 0;
   const running = active?.status === 'running';
-  const paused = active?.status === 'paused';
   const openTasks = useMemo(() => tasks.filter((task) => task.status === 'open'), [tasks]);
 
   async function mutate(action: () => Promise<FocusSnapshot>, success: string): Promise<void> {
