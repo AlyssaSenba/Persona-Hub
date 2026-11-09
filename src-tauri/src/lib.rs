@@ -895,13 +895,12 @@ pub fn run() {
                 _ => app.path().local_data_dir()?.join("PersonaHub"),
             };
             let data_dir = root.join("data");
+            // 三个窗口共用同一个 WebView2 用户数据目录：微软文档明确“一个 user data folder
+            // = 一套 WebView2 进程组（browser/GPU/utility）”，三套目录会把内存翻三倍。
+            // 共用后只保留一个进程组，各窗口仍有自己的 renderer；透明窗/主题/拖拽都不依赖它。
             let webview_dir = root.join("webview");
-            let pet_webview_dir = root.join("webview-pet");
-            let bubble_webview_dir = root.join("webview-bubble");
             std::fs::create_dir_all(&data_dir)?;
             std::fs::create_dir_all(&webview_dir)?;
-            std::fs::create_dir_all(&pet_webview_dir)?;
-            std::fs::create_dir_all(&bubble_webview_dir)?;
 
             app.manage(BubbleState(Mutex::new(BubbleData::empty())));
             app.manage(BubbleThemeState(Mutex::new(BubbleTheme::default())));
@@ -981,7 +980,7 @@ pub fn run() {
 
             #[cfg(windows)]
             {
-                builder = builder.data_directory(webview_dir);
+                builder = builder.data_directory(webview_dir.clone());
             }
 
             if background {
@@ -1035,7 +1034,7 @@ pub fn run() {
 
             #[cfg(windows)]
             {
-                pet_builder = pet_builder.data_directory(pet_webview_dir);
+                pet_builder = pet_builder.data_directory(webview_dir.clone());
             }
             pet_builder = pet_builder.initialization_script(token_script.clone());
 
@@ -1060,7 +1059,7 @@ pub fn run() {
 
             #[cfg(windows)]
             {
-                bubble_builder = bubble_builder.data_directory(bubble_webview_dir);
+                bubble_builder = bubble_builder.data_directory(webview_dir.clone());
             }
             bubble_builder = bubble_builder.initialization_script(token_script.clone());
 
