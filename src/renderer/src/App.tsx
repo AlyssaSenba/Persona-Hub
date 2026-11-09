@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -19,12 +21,22 @@ import type {
 import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { DebugModal } from './components/DebugModal';
 import { CompareModal } from './components/CompareModal';
-import { FocusRoom } from './components/FocusRoom';
-import { CalendarRoom } from './components/CalendarRoom';
-import { NotesRoom } from './components/NotesRoom';
-import { LanguageRoom } from './components/LanguageRoom';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { ActionPanel } from './components/ActionPanel';
+
+// 房间按需加载：聊天页不必为 FullCalendar/外语/日程付首屏解析成本。
+const FocusRoom = lazy(() =>
+  import('./components/FocusRoom').then((module) => ({ default: module.FocusRoom })),
+);
+const CalendarRoom = lazy(() =>
+  import('./components/CalendarRoom').then((module) => ({ default: module.CalendarRoom })),
+);
+const NotesRoom = lazy(() =>
+  import('./components/NotesRoom').then((module) => ({ default: module.NotesRoom })),
+);
+const LanguageRoom = lazy(() =>
+  import('./components/LanguageRoom').then((module) => ({ default: module.LanguageRoom })),
+);
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
 type View = 'chat' | 'focus' | 'language' | 'schedule' | 'notes';
@@ -1205,6 +1217,15 @@ export default function App() {
           </div>
         </header>
 
+        <Suspense
+          fallback={
+            <div className="room">
+              <div className="room-inner">
+                <p className="hint">正在打开房间…</p>
+              </div>
+            </div>
+          }
+        >
         {view === 'chat' ? (
           <>
         <section className="chat" aria-live="polite" ref={chatRef}>
@@ -1399,6 +1420,7 @@ export default function App() {
         ) : (
           <CalendarRoom onNotice={setNotice} />
         )}
+        </Suspense>
       </main>
 
       {settingsOpen && settings ? (
