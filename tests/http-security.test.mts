@@ -137,6 +137,42 @@ test('本服务自己的 Origin 放行', async () => {
   assert.equal(response.status, 200);
 });
 
+test('POST /api/settings 传数组返回 400', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '[]',
+  });
+  assert.equal(response.status, 400);
+});
+
+test('POST /api/chat 超长文本返回 400', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requestId: 'r1', text: 'a'.repeat(9000), history: [] }),
+  });
+  assert.equal(response.status, 400);
+});
+
+test('POST /api/language/review 评分越界返回 400', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/api/language/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardId: 'x', rating: 5 }),
+  });
+  assert.equal(response.status, 400);
+});
+
+test('POST /api/actions/confirm 缺 id 返回 400', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/api/actions/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(response.status, 400);
+});
+
 test('Tauri Origin 放行并回显 CORS', async () => {
   const response = await fetch(`http://127.0.0.1:${port}/api/settings`, {
     headers: { Origin: 'http://tauri.localhost' },
