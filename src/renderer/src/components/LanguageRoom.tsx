@@ -24,6 +24,7 @@ import { IeltsLibraryPanel } from './language/IeltsLibraryPanel';
 import { HainanPanel } from './language/HainanPanel';
 import { errorText, speak } from './language/shared';
 import { PhrasebankRoom } from './PhrasebankRoom';
+import { resolveLanguageView } from './languageView';
 
 interface Props {
   onNotice: (text: string) => void;
@@ -149,10 +150,12 @@ export function LanguageRoom({ onNotice }: Props) {
   const current = queue[index] ?? null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
   const isPhraseDeck = currentDeck?.kind === 'phrase';
-  const isPhrasebankDeck = currentDeck?.id === 'phrasebank';
   // 课程模块（EAP/ACW）优先于句式工作台：句式页只改 course 不改 settings.deck，
   // 所以这里必须先排除 course，否则右栏选了课程主面板仍停在句式工作台。
-  const showPhrasebank = !course && isPhrasebankDeck;
+  const { isPhrasebankDeck, showPhrasebank } = resolveLanguageView({
+    course,
+    deck: currentDeck,
+  });
   const allDecks = snapshot?.decks ?? [];
   const englishDecks = allDecks.filter(
     (deck) => deck.language === 'en' && !deck.hidden,
