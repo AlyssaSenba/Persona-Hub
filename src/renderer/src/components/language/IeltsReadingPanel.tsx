@@ -1,3 +1,4 @@
+// biome-ignore-all lint/a11y/noNoninteractiveElementInteractions: 题目页图 onError 只做加载失败兜底
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   IeltsLibrarySnapshot,

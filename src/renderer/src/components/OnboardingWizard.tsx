@@ -147,7 +147,6 @@ export function OnboardingWizard({ mode, form, onFinish, onSkip }: Props) {
               <label className="field">
                 <span>你的名字</span>
                 <input
-                  autoFocus
                   value={draft.userName}
                   maxLength={40}
                   placeholder="例如：小六"
@@ -189,7 +188,6 @@ export function OnboardingWizard({ mode, form, onFinish, onSkip }: Props) {
               <label className="field">
                 <span>AI 的名字</span>
                 <input
-                  autoFocus
                   value={draft.aiName}
                   maxLength={40}
                   placeholder="例如：Owl"

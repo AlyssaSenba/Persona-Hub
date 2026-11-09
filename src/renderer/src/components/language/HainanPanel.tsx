@@ -1,3 +1,4 @@
+// biome-ignore-all lint/a11y/useMediaCaption: 本地 MOS 听力音频没有字幕轨
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   HainanMosResult,

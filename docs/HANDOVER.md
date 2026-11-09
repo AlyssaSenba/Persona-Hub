@@ -225,7 +225,7 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 ### P5 — 工程化收尾
 
 - **已完成**：SettingsModal 文件页 3 条 + CalendarRoom 2 条 + MemorySettings 2 条组件测试，`test:ui` 19 条；`buildSystemPrompt` 情节段也有 1 条回归。
-- **React a11y/hooks 规则**：Biome 目前只开 5 条安全规则；开 `recommended` 有约 54 个历史错误（button 键盘事件、autoFocus、数组 index key、hooks 依赖等）。建议按文件分批修，修完再逐步开规则，不要一次全开导致 CI 红。
+- **React a11y**：已开 `a11y.recommended`，全仓 184 文件 0 告警；修 Focus progressbar/Calendar group、去掉 4 处 autoFocus，页图 onError/无字幕音频等写了理由豁免。
 - **全仓 `biome format`**：`format:check` 目前会报大量历史格式差异；单独一个 commit 做，避免混进功能提交。
 - **更多组件测试**：
   - `LanguageRoom`：已有 3 条（保存切雅思、评分、重进重拉）；Phrasebank/海南分支仍可补。

@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P5：开启 Biome a11y recommended（2026-11-09 深夜）**：184 文件 0 告警，a11y 扫描 0 问题；修 progressbar/group/autofocus，其余明确豁免。见 2.98。
 - **P5：L1 注入回归 + 设置开关测试（2026-11-09 深夜）**：提示词段落与 MemorySettings 开关都有回归，`npm test` 205、`test:ui` 19。见 2.97。
 - **P3：L1 情节摘要可选注入提示词（2026-11-09 深夜）**：`memoryEpisodesEnabled` 默认关，开启后只注入最近 2 条 normal；与 memoryEnabled 联动。见 2.96。
 - **P5：CalendarRoom 组件测试（2026-11-09 深夜）**：mock FullCalendar 验证日历范围查询与任务投影，`test:ui` 17 条。见 2.95。
@@ -1155,6 +1156,14 @@
 - **顺手 a11y**：InputPanel 正文区 `role="textbox"` + `aria-readonly` + `aria-label` + `tabIndex=0`，保留选中单词入词库的交互。
 - **验证**：`npm test` 204 → **205 条**、`npm run test:ui` 17 → **19 条**；typecheck、lint（184 文件 0 告警）、build、build:app、verify:package 全过。
 - **边界**：没有开启全部 a11y 规则；剩余 21 条 a11y 历史问题（autofocus/语义元素/aria 角色等）仍未清。
+
+### 2.98 P5：开启 Biome a11y recommended（2026-11-09 深夜）
+
+- **`biome.json`**：`linter.rules.a11y.recommended = true`，全仓 `npm run lint` 184 文件 **0 告警**。
+- **真实修复**：Focus 进度条改 `role="progressbar"` + `aria-valuemin/max/now`（2 处）；Calendar 视图/密度分段加 `role="group"`；移除 Calendar 2 处、Onboarding 2 处 `autoFocus`（避免小屏/读屏一进来就弹键盘）。
+- **明确豁免**：IELTS 页图 `onError` 兜底（3 文件，`biome-ignore-all`）；MOS/雅思听力音频无字幕轨（2 文件）；Notes 视觉卡片单选、InputPanel 只读正文 role=textbox、App 消息项/反馈行容器（内联 ignore，均写理由）。
+- **验证**：`npx biome lint --only=a11y .` 185 文件 0 问题；`npm test` 205 条、`test:ui` 19 条、typecheck、lint、build、build:app、verify:package 全过。
+- **剩余 P5**：全仓 `format:check` 仍有历史格式差异；未统一跑 `biome format --write`。
 
 ## 3. 注意与备注
 

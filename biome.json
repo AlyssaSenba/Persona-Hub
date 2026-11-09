@@ -28,6 +28,9 @@
     "enabled": true,
     "rules": {
       "preset": "none",
+      "a11y": {
+        "recommended": true
+      },
       "correctness": {
         "noUnusedVariables": "warn",
         "noUnreachable": "warn"

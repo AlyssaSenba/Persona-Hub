@@ -1257,6 +1257,7 @@ export default function App() {
             </div>
           ) : (
             messages.map((message) => (
+              // biome-ignore lint/a11y/useSemanticElements: 消息项内含反馈按钮，不能整体用 button
               <div
                 key={message.id}
                 className={`message ${message.role} ${selectedId === message.id ? 'selected' : ''}`}
@@ -1287,6 +1288,8 @@ export default function App() {
                 !streaming &&
                 message.content &&
                 !message.content.startsWith('[错误]') ? (
+                  // biome-ignore lint/a11y/noStaticElementInteractions: 只阻止点击冒泡到消息选择，不提供操作
+                  // biome-ignore lint/a11y/useKeyWithClickEvents: 容器本身没有可执行的点击动作
                   <div className="feedback-row" onClick={(event) => event.stopPropagation()}>
                     {compareBusy === message.id ? (
                       <span className="feedback-done">再写一版…</span>

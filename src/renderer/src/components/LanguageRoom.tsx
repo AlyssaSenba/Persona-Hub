@@ -1059,6 +1059,7 @@ export function LanguageRoom({ onNotice }: Props) {
                   </span>
                 </div>
                 {isJapanese ? (
+                  // biome-ignore lint/a11y/useSemanticElements: 三段式切换用 role=group 包按钮，不改成 fieldset 以保留横向样式
                   <div className="lang-script-toggle" role="group" aria-label="日语显示方式">
                     {(
                       [
