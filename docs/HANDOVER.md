@@ -35,8 +35,8 @@
 | 分支 | `main`，本地领先 `origin/main` **322** 个提交，**未 push**，工作区干净 |
 | 最新提交 | 本轮 P0–P5 起步（`git log -1`；全部主要路由拆分 + Settings 组件测试） |
 | 服务端测试 | `npm test` **204 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 6 + 路由回归 4） |
-| 组件测试 | `npm run test:ui` **15 条全过**（action-panel 3 + api-url 2 + notes-room 4 + language-room 3 + settings-modal 3） |
-| 静态检查 | `npm run lint` **0 告警**（最近一次 182 文件；以命令输出为准） |
+| 组件测试 | `npm run test:ui` **17 条全过**（action-panel 3 + api-url 2 + notes-room 4 + language-room 3 + settings-modal 3 + calendar-room 2） |
+| 静态检查 | `npm run lint` **0 告警**（最近一次 183 文件；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
 | 打包烟测 | `npm run build:app && npm run verify:package` 通过 |
 | 安装版 exe | `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`，**2026-11-09 18:40**，SHA256 `7F740A51D596DB2DA7296FA3822A7BC983DFCCAF7791A7B4A672821E3DC5FAF9`（`lib.rs` 自 18:40 后未改，exe 没变） |
@@ -224,7 +224,7 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 
 ### P5 — 工程化收尾
 
-- **已完成**：SettingsModal 文件页 3 条组件测试（备份列表/立即备份/恢复），`test:ui` 15 条。
+- **已完成**：SettingsModal 文件页 3 条 + CalendarRoom 2 条组件测试，`test:ui` 17 条。
 - **React a11y/hooks 规则**：Biome 目前只开 5 条安全规则；开 `recommended` 有约 54 个历史错误（button 键盘事件、autoFocus、数组 index key、hooks 依赖等）。建议按文件分批修，修完再逐步开规则，不要一次全开导致 CI 红。
 - **全仓 `biome format`**：`format:check` 目前会报大量历史格式差异；单独一个 commit 做，避免混进功能提交。
 - **更多组件测试**：
@@ -377,7 +377,7 @@ Remove-Item -Recurse -Force $stage
 - **index.mts 剩余路由**：IELTS/Hainan 依赖多、`/api/chat` 未拆；拆的时候注意 SSE/媒体/文件流。
 - **Biome a11y/hooks**：约 54 个历史错误（按钮键盘可达性、autoFocus、数组 index key、hooks 依赖、嵌套 hook 等），未修；不要一次开全量规则。
 - **全仓格式化**：未执行；`format:check` 会报大量差异。
-- **组件测试覆盖**：ActionPanel + apiUrl + NotesRoom + LanguageRoom + SettingsModal files；CalendarRoom 关键回归还没覆盖。
+- **组件测试覆盖**：ActionPanel + apiUrl + NotesRoom + LanguageRoom + SettingsModal files + CalendarRoom（FullCalendar mock）。
 - **CI**：未 push，GitHub Actions 从未真正跑过；push 后先看 Ubuntu + Windows job。
 - **便携包 20:15 过期**；NSIS 安装包未验证；Windows 通知/气泡 E2E/绿色版仍在收尾。
 - **次要架构重复**：时间/日期工具、雅思 book 列表、练习 kind 注册、海南 JSON 存储等仍有多处重复（审计里提过，未动）；改前先 grep 确认调用面。
