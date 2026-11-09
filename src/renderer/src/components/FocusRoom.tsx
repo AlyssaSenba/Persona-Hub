@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FOCUS_PRESET_TASKS } from '@shared/focus';
 import type {
-  FocusKind,
   FocusSession,
   FocusSnapshot,
   ScheduleTask,
 } from '@shared/types';
+import { useFocusPrefs } from '../store/focusPrefs';
 
 interface Props {
   onNotice: (text: string) => void;
@@ -49,53 +50,61 @@ function timeLabel(iso: string): string {
 }
 
 export function FocusRoom({ onNotice }: Props) {
-  const [snapshot, setSnapshot] = useState<FocusSnapshot | null>(null);
-  const [tasks, setTasks] = useState<ScheduleTask[]>([]);
-  const [kind, setKind] = useState<FocusKind>('countdown');
-  const [minutes, setMinutes] = useState(25);
-  const [binding, setBinding] = useState('');
+  const queryClient = useQueryClient();
+  const focusQuery = useQuery({
+    queryKey: ['focus'],
+    queryFn: () => window.lab.getFocus(),
+    refetchInterval: 5000,
+  });
+  const scheduleQuery = useQuery({
+    queryKey: ['schedule'],
+    queryFn: () => window.lab.getSchedule(),
+    staleTime: 30_000,
+  });
+  const snapshot = focusQuery.data ?? null;
+  const tasks: ScheduleTask[] = scheduleQuery.data?.tasks ?? [];
+  const kind = useFocusPrefs((state) => state.kind);
+  const setKind = useFocusPrefs((state) => state.setKind);
+  const minutes = useFocusPrefs((state) => state.minutes);
+  const setMinutes = useFocusPrefs((state) => state.setMinutes);
+  const binding = useFocusPrefs((state) => state.binding);
+  const setBinding = useFocusPrefs((state) => state.setBinding);
   const [clock, setClock] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState<FocusSession | null>(null);
   const [suggestTask, setSuggestTask] = useState<ScheduleTask | null>(null);
   const previousActiveRef = useRef<FocusSession | null>(null);
 
-  const load = useCallback(async (): Promise<void> => {
-    try {
-      const [next, schedule] = await Promise.all([
-        window.lab.getFocus(),
-        window.lab.getSchedule(),
-      ]);
-      if (previousActiveRef.current && !next.active) {
-        const last = next.recent.find(
-          (session) =>
-            session.status === 'completed' &&
-            session.elapsedSec >= 60 &&
-            session.endedAt &&
-            Date.now() - Date.parse(session.endedAt) < 120_000,
+  // 会话从“有”变“无”时，找 2 分钟内结束且 ≥60 秒的会话，弹完成提示。
+  useEffect(() => {
+    const next = focusQuery.data;
+    if (!next) return;
+    if (previousActiveRef.current && !next.active) {
+      const last = next.recent.find(
+        (session) =>
+          session.status === 'completed' &&
+          session.elapsedSec >= 60 &&
+          session.endedAt &&
+          Date.now() - Date.parse(session.endedAt) < 120_000,
+      );
+      if (last) {
+        setFinished(last);
+        setSuggestTask(
+          last.taskId
+            ? tasks.find((task) => task.id === last.taskId && task.status === 'open') ?? null
+            : null,
         );
-        if (last) {
-          setFinished(last);
-          setSuggestTask(
-            last.taskId
-              ? schedule.tasks.find((task) => task.id === last.taskId && task.status === 'open') ?? null
-              : null,
-          );
-        }
       }
-      previousActiveRef.current = next.active;
-      setSnapshot(next);
-      setTasks(schedule.tasks);
-    } catch (reason) {
-      onNotice(reason instanceof Error ? reason.message : String(reason));
     }
-  }, [onNotice]);
+    previousActiveRef.current = next.active;
+  }, [focusQuery.data, tasks]);
 
   useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 5000);
-    return () => window.clearInterval(timer);
-  }, [load]);
+    if (!focusQuery.error) return;
+    onNotice(
+      focusQuery.error instanceof Error ? focusQuery.error.message : String(focusQuery.error),
+    );
+  }, [focusQuery.error, onNotice]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
@@ -118,7 +127,7 @@ export function FocusRoom({ onNotice }: Props) {
     try {
       const next = await action();
       previousActiveRef.current = next.active;
-      setSnapshot(next);
+      queryClient.setQueryData(['focus'], next);
       setFinished(null);
       onNotice(success);
     } catch (reason) {
@@ -153,7 +162,7 @@ export function FocusRoom({ onNotice }: Props) {
     try {
       const result = await window.lab.finishFocus({});
       previousActiveRef.current = result.state.active;
-      setSnapshot(result.state);
+      queryClient.setQueryData(['focus'], result.state);
       setFinished(result.finished);
       if (result.finished?.taskId && result.finished.elapsedSec >= 60) {
         const task = tasks.find((item) => item.id === result.finished?.taskId && item.status === 'open');
@@ -175,7 +184,7 @@ export function FocusRoom({ onNotice }: Props) {
     try {
       const result = await window.lab.finishFocus({ abandon: true });
       previousActiveRef.current = result.state.active;
-      setSnapshot(result.state);
+      queryClient.setQueryData(['focus'], result.state);
       setFinished(null);
       setSuggestTask(null);
       onNotice('这一段已放弃。');
@@ -193,7 +202,8 @@ export function FocusRoom({ onNotice }: Props) {
       onNotice('任务已完成。');
       setSuggestTask(null);
       setBinding('');
-      await load();
+      await queryClient.invalidateQueries({ queryKey: ['focus'] });
+      await queryClient.invalidateQueries({ queryKey: ['schedule'] });
     } catch (reason) {
       onNotice(reason instanceof Error ? reason.message : String(reason));
     }
