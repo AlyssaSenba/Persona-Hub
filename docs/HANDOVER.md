@@ -118,6 +118,9 @@ routes/language-ai.ts     12 个模型/提示词外语路由（output/errors/wee
 routes/chat.ts            /api/chat（流式）、/api/chat/history、/chat/history/clear、/api/cancel
 routes/content.ts         GET /api/content
 routes/focus.ts           /api/focus*（状态/开始/暂停/继续/结束）
+routes/schedule.ts        /api/schedule*（任务列表/建/改/删）
+routes/notes.ts           /api/notes*（随记列表/建/改/删）
+routes/cycle.ts           /api/cycle*（经期历史/增删改清空）
 routes/data.ts            备份/导出/设置/偏好/主题/天气/用量（13 个）
 ```
 
@@ -196,11 +199,11 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - **未接**：提示词注入、用户查看/删除 UI、模型改写摘要。
 - **下一步**：先做 L1 注入的预算/评测（敏感不召回、过期不召回、一次性闲聊不记），再决定是否把最近 2–3 条放进系统提示词；随后进入 P4 剩余路由拆分。
 
-### P4 — 剩余路由拆分（进行中，STATUS 2.86）
+### P4 — 剩余路由拆分（进行中，STATUS 2.86–2.87）
 
-- **已完成**：`routes/focus.ts` 接管 `/api/focus*`（5 个），index 2,437 → 2,420 行；新增 1 条 HTTP 回归。
-- **剩余**：`/api/schedule`、`/api/cycle`、`/api/notes` 仍在 index；推荐下一组 `schedule`（4 个）或 `notes`（4 个）。
-- 每拆一组都要：typecheck/lint/test/build/verify:package，并检查 index 里不再使用的 import；接口/错误文案保持原样。
+- **已完成**：`focus`（5）、`schedule`（4）、`notes`（4）、`cycle`（5）；`index.mts` 2,437 → **2,324 行**。
+- **剩余**：`/api/ielts`、`/api/hainan`、`/api/memory`、`/api/debug`、`/api/learning`、`/api/feedback`、`/api/proactive`、`/api/events`。
+- 推荐下一组：`learning`（4 个，依赖 learningStore/model）或 `memory`（6 个，依赖 memoryStore/key）；每拆一组保持接口/错误文案不变并跑全量测试。
 
 `index.mts` 里剩余路由组（粗略计数，`Select-String` 复核）：
 
@@ -392,7 +395,7 @@ server/chat-stream.ts     /api/chat 流式主流程
 server/memory-episodes.ts L1 情节记忆纯函数
 server/content/catalog.ts 只读内容包目录
 server/routes/content.ts  GET /api/content
-server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/data）
+server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/schedule/notes/cycle/data）
 server/backup.ts          备份/恢复
 src/renderer/src/apiUrl.ts  媒体 URL token
 src/renderer/src/components/CalendarRoom.tsx / FocusRoom.tsx / LanguageRoom.tsx / NotesRoom.tsx

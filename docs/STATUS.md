@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P4：拆出 schedule/notes/cycle 路由（2026-11-09 深夜）**：新增 `server/routes/{schedule,notes,cycle}.ts`，index 2,420 → 2,324 行；既有 HTTP 测试继续覆盖，`npm test` 201 条。见 2.87。
 - **P4 起步：拆出 focus 路由（2026-11-09 深夜）**：`server/routes/focus.ts` 接管 5 个 `/api/focus*` 路由，index 2,437 → 2,420 行；新增 1 条 HTTP 回归。`npm test` 200 → **201 条**。见 2.86。
 - **P3：L1 情节记忆（2026-11-09 深夜）**：`memory_episodes` 表 + schema v2、校验/中文 bigram/评分/筛选纯函数、`MemoryStore` 写入/读取/检索、`/api/memory/extract` 成功后的本地情节摘要写入（重叠去重、sensitive 标记），以及 `contextPack.episodes`（≤3 条 normal，未注入提示词）；只写 L1，不改 M0/M1 卡片检索。`npm test` 194 → **200 条**。见 2.83–2.85。
 - **P2：content pack 只读目录（2026-11-09 深夜）**：新增 `server/content/catalog.ts`（Zod `ContentPackSchema`）和 `GET /api/content`，注册 5 个内置词表 + 12 个海南周词表 + 12 个周课程共 29 包；只登记来源/许可/入口，不搬数据、不读本机版权文件。`npm test` 190 → **194 条**。见 2.82。
@@ -1054,6 +1055,15 @@
 - **测试**：`http-security` 新增“专注路由拆分后仍可开始/暂停/继续/结束”1 条（taskTitle 绑定 + status 往返 + abandon 收尾）。`npm test` 200 → **201 条**。
 - **验证**：typecheck、lint（172 文件 0 告警）、`npm test` 201 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **边界**：`/api/schedule`、`/api/cycle`、`/api/notes` 仍在 index，下一步继续按依赖从少到多拆；每拆一组保持接口/错误文案不变。
+
+### 2.87 P4：拆出 schedule/notes/cycle 路由（2026-11-09 深夜）
+
+- **新增 `server/routes/schedule.ts`**：`GET /api/schedule`、`POST /api/schedule/create|update|delete`；依赖注入 `readBody/scheduleStore`。
+- **新增 `server/routes/notes.ts`**：`GET /api/notes`、`POST /api/notes/create|update|delete`；仍用 index 注入的 `noteSnapshot` 保持 visibleCount/时间口径一致。
+- **新增 `server/routes/cycle.ts`**：`GET /api/cycle`、`POST /api/cycle/create|update|delete|clear`；注入 `cycleSnapshot` 与 `persistLegacyPeriodStart`，写入后仍同步旧字段。
+- **index.mts**：2,420 → **2,324 行**；删除 13 个内联分支和 5 个不再使用的类型 import。既有 schedule/notes/cycle 的 HTTP 测试继续覆盖，`npm test` 仍 **201 条**。
+- **验证**：typecheck、lint（175 文件 0 告警）、`npm test` 201 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **边界**：剩余 `/api/ielts`、`/api/hainan`、`/api/memory`、`/api/debug`、`/api/learning`、`/api/feedback`、`/api/proactive`、`/api/events`；接口/错误文案未改。
 
 ## 3. 注意与备注
 
