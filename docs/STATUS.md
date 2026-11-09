@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **Phase 2 起步：Zod 校验 + 打包运行时依赖（2026-11-09 晚）**：新增 `server/schemas.ts` 与 `parseBody()`，chat / settings / chat history / language review / actions confirm+cancel 的请求体统一校验并返回 400；`build:app` 把 `zod` 复制进 `resources/app/node_modules`，并用打包后的 node.exe 做了启动烟测。测试 174 → **178**。见 2.63。
 - **工程化：CI 加 build 与 Windows/Rust job（2026-11-09 晚）**：Ubuntu job 增加 `npm run build`；新增 `windows-shell` job 跑 `typecheck` + `npm test` + `cargo test`；两个 job 固定 `TZ=Asia/Shanghai`。本地等价命令均通过（174 + 8 条）。见 2.62。
 - **审计第五批（2026-11-09 晚）**：本地 API 加每次启动的随机 token（Tauri 注入主窗/桌宠，EventSource 走 query），没有 token 的 `/api/*` 请求返回 401；sidecar 重启沿用同一 token。测试 169 → **174**。见 2.61。
 - **审计第四批（2026-11-09 晚）**：随记/R18 从“提示词软标签”改成硬过滤（敏感随记不参与关键词自动注入；R18 关闭时露骨内容一律不注入；敏感/性内容补英文模式）；记忆重建单文件失败只跳过并记录；本机 API 的 Origin 收紧到本服务端口；SQLite 补 `busy_timeout`/`synchronous`/`schema_migrations` 与复习队列索引。测试 164 → **169**。见 2.60。
@@ -823,6 +824,14 @@
 - **理由**：审计发现 CI 只跑 typecheck/test，不构建、不碰 Rust/Windows，打包与桌面壳回归完全靠本地手测。
 - **验证**：工作流是 YAML，无法在本机跑 GitHub Actions；本地等价命令 `npm run build`、`npm test`（174 条）、`cargo test`（8 条）均通过。
 - **注意**：仓库尚未 push，CI 只在 push/PR 时触发；启用前先确认 runner 的 Rust/WebView2 依赖，失败时以本地结果为准再调。
+
+### 2.63 Phase 2 起步：Zod 校验 + 打包运行时依赖（2026-11-09 晚）
+
+- **Zod**：新增 `server/schemas.ts`（ChatSend / SettingsSave / ActionConfirm / ActionCancel / LanguageReview / ChatHistorySave）和 `parseBody()`；非法请求体直接 400（带字段路径），不再靠 `as SomeInput` 假类型。已接入 `/api/chat`、`/api/settings`、`/api/chat/history`、`/api/language/review`、`/api/actions/confirm`、`/api/actions/cancel`。
+- **打包**：`zod` 是服务端运行时依赖，`build-app-resources.mjs` 现在会把 `node_modules/zod` 复制进 `resources/app/node_modules`；否则发布版 sidecar 启动会 `Cannot find package 'zod'`。
+- **打包烟测**：用 `resources/app/node.exe` 启动 `server/index.mts`（临时数据目录 + 固定端口），`/api/health` 返回 200，确认资源布局与依赖都齐。
+- **副作用**：`npm install zod` 顺带清掉了 `node_modules` 里 extraneous 的 `rrule`/`tslib`（审计项）。
+- **验证**：`npm test` **178 条全过**（新增 4 条 400 校验）；typecheck、build、build:app、打包烟测通过。
 
 ## 3. 注意与备注
 
