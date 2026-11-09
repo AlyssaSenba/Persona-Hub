@@ -1117,7 +1117,6 @@ export class LanguageStore {
     });
     const deck = row.deck || this.settings().deck;
     const stats = this.stats(now, deck);
-    const settings = this.settings();
     const deckInfo = this.decks().find((item) => item.id === deck);
     try {
       this.onReviewed?.({

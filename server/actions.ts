@@ -210,11 +210,6 @@ function normalizeRescheduleTask(
 }
 
 const EDIT_SCOPES: CalendarEditScope[] = ['occurrence', 'following', 'all'];
-const SCOPE_LABEL: Record<CalendarEditScope, string> = {
-  occurrence: '仅这一次',
-  following: '此后所有',
-  all: '整个系列',
-};
 
 /** 例外事件 id 里存的是原始 occurrence 键；改过时间后 occurrenceStart 会变。 */
 function occurrenceKeyOf(event: CalendarEvent): string {
