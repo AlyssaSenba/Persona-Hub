@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Note, NoteSnapshot } from '@shared/types';
+import { useNotesPrefs, type NotesFilter } from '../store/notesPrefs';
 
 interface Props {
   onNotice: (text: string) => void;
 }
 
-type Filter = 'all' | 'visible' | 'hidden';
+type Filter = NotesFilter;
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'all', label: '全部' },
@@ -34,32 +36,59 @@ function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
+interface SaveInput {
+  id: string | null;
+  text: string;
+  visible: boolean;
+}
+
 export function NotesRoom({ onNotice }: Props) {
-  const [snapshot, setSnapshot] = useState<NoteSnapshot | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
+  const filter = useNotesPrefs((state) => state.filter);
+  const setFilter = useNotesPrefs((state) => state.setFilter);
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [visible, setVisible] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setSnapshot(await window.lab.getNotes());
-    } catch (reason) {
-      setError(errorText(reason));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const notesQuery = useQuery({
+    queryKey: ['notes'],
+    queryFn: () => window.lab.getNotes(),
+  });
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const saveMutation = useMutation({
+    mutationFn: (input: SaveInput) =>
+      input.id
+        ? window.lab.updateNote({ id: input.id, text: input.text, visible: input.visible })
+        : window.lab.createNote({ text: input.text, visible: input.visible }),
+    onSuccess: (next: NoteSnapshot, input) => {
+      // 服务端返回整份 snapshot，直接写入缓存，避免操作后列表闪一下再重拉。
+      queryClient.setQueryData(['notes'], next);
+      onNotice(
+        input.id
+          ? input.visible
+            ? '随记已更新：AI 可见。'
+            : '随记已更新：只存在本机，AI 看不到。'
+          : input.visible
+            ? '已发布：AI 可以在相关时看到这条随记。'
+            : '已保存到本机：AI 看不到这条随记。',
+      );
+      resetEditor();
+    },
+    onError: (reason) => setError(errorText(reason)),
+  });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => window.lab.deleteNote(id),
+    onSuccess: (next: NoteSnapshot) => {
+      queryClient.setQueryData(['notes'], next);
+      onNotice('随记已删除。');
+      resetEditor();
+    },
+    onError: (reason) => setError(errorText(reason)),
+  });
+
+  const snapshot = notesQuery.data ?? null;
   const notes = useMemo(() => {
     const list = snapshot?.notes ?? [];
     if (filter === 'visible') return list.filter((note) => note.visible);
@@ -69,6 +98,9 @@ export function NotesRoom({ onNotice }: Props) {
 
   const total = snapshot?.notes.length ?? 0;
   const visibleCount = snapshot?.visibleCount ?? 0;
+  const busy = saveMutation.isPending || deleteMutation.isPending;
+  const loadError = notesQuery.error ? errorText(notesQuery.error) : '';
+  const displayError = error || loadError;
 
   function resetEditor(): void {
     setText('');
@@ -83,51 +115,21 @@ export function NotesRoom({ onNotice }: Props) {
     setError('');
   }
 
-  async function save(): Promise<void> {
+  function save(): void {
     const body = text.trim();
     if (!body) {
       setError('先写点什么再保存。');
       return;
     }
-    setBusy(true);
     setError('');
-    try {
-      const next = editingId
-        ? await window.lab.updateNote({ id: editingId, text: body, visible })
-        : await window.lab.createNote({ text: body, visible });
-      setSnapshot(next);
-      onNotice(
-        editingId
-          ? visible
-            ? '随记已更新：AI 可见。'
-            : '随记已更新：只存在本机，AI 看不到。'
-          : visible
-            ? '已发布：AI 可以在相关时看到这条随记。'
-            : '已保存到本机：AI 看不到这条随记。',
-      );
-      resetEditor();
-    } catch (reason) {
-      setError(errorText(reason));
-    } finally {
-      setBusy(false);
-    }
+    saveMutation.mutate({ id: editingId, text: body, visible });
   }
 
-  async function remove(): Promise<void> {
+  function remove(): void {
     if (!editingId) return;
     if (!window.confirm('删除这条随记？删除后不会留下可检索的副本。')) return;
-    setBusy(true);
     setError('');
-    try {
-      const next = await window.lab.deleteNote(editingId);
-      setSnapshot(next);
-      onNotice('随记已删除。');
-      resetEditor();
-    } catch (reason) {
-      setError(errorText(reason));
-    } finally {
-      setBusy(false);
-    }
+    deleteMutation.mutate(editingId);
   }
 
   return (
@@ -140,7 +142,12 @@ export function NotesRoom({ onNotice }: Props) {
               {total ? `共 ${total} 条 · ${visibleCount} 条 AI 可见` : '只存在这台电脑上'}
             </p>
           </div>
-          <button type="button" className="ghost small" onClick={() => void load()} disabled={loading}>
+          <button
+            type="button"
+            className="ghost small"
+            onClick={() => void notesQuery.refetch()}
+            disabled={notesQuery.isFetching}
+          >
             刷新
           </button>
         </div>
@@ -158,7 +165,7 @@ export function NotesRoom({ onNotice }: Props) {
             </button>
           ))}
         </div>
-        {loading ? (
+        {notesQuery.isPending ? (
           <p className="notes-empty">正在读取…</p>
         ) : notes.length ? (
           <ul className="note-list">
@@ -233,7 +240,7 @@ export function NotesRoom({ onNotice }: Props) {
         </div>
 
         <div className="notes-actions">
-          <button type="button" className="primary" onClick={() => void save()} disabled={busy}>
+          <button type="button" className="primary" onClick={save} disabled={busy}>
             {busy ? '保存中…' : editingId ? '保存修改' : visible ? '发布' : '保存到本机'}
           </button>
           {editingId ? (
@@ -241,13 +248,13 @@ export function NotesRoom({ onNotice }: Props) {
               <button type="button" className="ghost" onClick={resetEditor}>
                 取消
               </button>
-              <button type="button" className="ghost danger" onClick={() => void remove()} disabled={busy}>
+              <button type="button" className="ghost danger" onClick={remove} disabled={busy}>
                 删除
               </button>
             </>
           ) : null}
         </div>
-        {error ? <p className="notes-error">{error}</p> : null}
+        {displayError ? <p className="notes-error">{displayError}</p> : null}
         <p className="hint">
           被看见的随记只在这个话题相关时被自然提起，不会逐条复述；改成“不被 AI 看见”后，从下一轮起就完全不可读，随时可以再改回来。
         </p>
