@@ -89,7 +89,6 @@ import { gradeHainanMos, newHainanMosAttempt } from './hainan-mos.ts';
 import { gradeIeltsAnswers } from './ielts-answers.ts';
 import { gradeIeltsReading } from './ielts-reading-answers.ts';
 import {
-  ChatHistorySaveSchema,
   ChatSendSchema,
   SettingsSaveSchema,
 } from './schemas.ts';
@@ -100,6 +99,7 @@ import { handleActionsRoute } from './routes/actions.ts';
 import { handleCalendarRoute } from './routes/calendar.ts';
 import { handleLanguageStoreRoute } from './routes/language.ts';
 import { handleLanguageAiRoute } from './routes/language-ai.ts';
+import { handleChatRoute } from './routes/chat.ts';
 import { clampText } from './text.ts';
 import {
   applyPendingRestore,
@@ -1615,11 +1615,6 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, exportData());
     return;
   }
-  if (method === 'POST' && p === '/api/chat/history/clear') {
-    clearChatHistory();
-    json(res, 200, { ok: true });
-    return;
-  }
   if (method === 'POST' && p === '/api/open-data') {
     openDataDir();
     json(res, 200, { ok: true });
@@ -1718,37 +1713,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     await handleChat(req, res, input);
     return;
   }
-  if (method === 'POST' && p === '/api/cancel') {
-    const body = (await readBody(req)) as { requestId?: string };
-    if (body.requestId) controllers.get(body.requestId)?.abort();
-    json(res, 200, { cancelled: Boolean(body.requestId) });
+  if (await handleChatRoute({ readBody, clearChatHistory, loadChatHistory, saveChatHistory, historyStore: chatHistoryStore, controllers }, req, res, url)) {
     return;
   }
-  if (method === 'GET' && p === '/api/chat/history') {
-    const before = url.searchParams.get('before') ?? '';
-    const beforeId = url.searchParams.get('beforeId') ?? '';
-    const limit = Number(url.searchParams.get('limit') ?? '');
-    if (before && Number.isFinite(Date.parse(before))) {
-      json(
-        res,
-        200,
-        chatHistoryStore.pageBefore(new Date(Date.parse(before)).toISOString(), beforeId, limit),
-      );
-      return;
-    }
-    const messages = loadChatHistory();
-    json(res, 200, {
-      messages,
-      hasMore: chatHistoryStore.hasEarlier(messages[0]),
-    });
-    return;
-  }
-  if (method === 'POST' && p === '/api/chat/history') {
-    const body = parseBody<{ messages: unknown[] }>(ChatHistorySaveSchema, await readBody(req));
-    const saved = saveChatHistory(body.messages);
-    json(res, 200, { ok: true, count: saved.length });
-    return;
-  }
+
   if (method === 'POST' && p === '/api/feedback') {
     const input = (await readBody(req)) as FeedbackInput;
     if (!clampText(input.userText, 2000) || !clampText(input.reply, 4000)) {
