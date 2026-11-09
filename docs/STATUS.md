@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **审计第五批（2026-11-09 晚）**：本地 API 加每次启动的随机 token（Tauri 注入主窗/桌宠，EventSource 走 query），没有 token 的 `/api/*` 请求返回 401；sidecar 重启沿用同一 token。测试 169 → **174**。见 2.61。
 - **审计第四批（2026-11-09 晚）**：随记/R18 从“提示词软标签”改成硬过滤（敏感随记不参与关键词自动注入；R18 关闭时露骨内容一律不注入；敏感/性内容补英文模式）；记忆重建单文件失败只跳过并记录；本机 API 的 Origin 收紧到本服务端口；SQLite 补 `busy_timeout`/`synchronous`/`schema_migrations` 与复习队列索引。测试 164 → **169**。见 2.60。
 - **审计第三批（2026-11-09 晚）**：行动确认改成“先 CAS 到 executing 再执行”，重复确认/重试不会再建一次任务；启动时把中断的 executing 标成 failed 并提示先检查。测试 162 → **164**。见 2.59。
 - **审计第二批（2026-11-09 晚）**：FSRS 三档里的“正确”改回 FSRS Good（不再乘 Easy bonus）；日历“提前 3–7 天”提醒的扫描窗口按最大 remindBefore 扩展；海南教学周统一为 1–6，学期外不再改写课程周；memory outbox 的“写卡片 + 标记完成”进同一事务并按 origin 幂等。测试 159 → **162**。见 2.58。
@@ -806,6 +807,14 @@
 - **SQLite 地基**：`busy_timeout=5000`、`synchronous=NORMAL`；新增 `schema_migrations` 表并登记 baseline 1（后续迁移只用加列/加索引，见 D132）；`language_cards` 增加 `(deck,state,due_at)` 与 `(deck,group_no,state)` 组合索引。
 - **验证**：`npm test` **169 条全过**（新增随记硬过滤断言、记忆重建 1 条、schema 2 条、Origin 2 条）；typecheck/build/build:app 通过。
 - **未做**：本地 API token 需要 Rust 注入 + 桌宠/气泡/主窗口一起改，单独一批做；备份范围补全与恢复仍排 Phase 4。
+
+### 2.61 审计第五批：本地 API token（2026-11-09 晚）
+
+- **服务端**：设置 `PERSONA_API_TOKEN` 后，所有 `/api/*` 必须带 `X-Persona-Token` 或 `?token=`（EventSource 不能设 header），否则 401；`OPTIONS` 预检放行并允许该 header；Host/Origin 校验不变。**开发版不设 token，行为不变**。
+- **Tauri**：每次启动用 `RandomState` 生成 32 位十六进制 token，传给 sidecar（`PERSONA_API_TOKEN`），健康检查请求也带 header；通过 `initialization_script` 注入主窗/桌宠/气泡；sidecar 崩溃重启沿用同一 token。
+- **前端**：`webLab` 的所有 fetch 自动带 header、`/api/events` 用 query；`pet.html` 的 `/api/focus` 带 header、EventSource 用 query；`bubble.html` 只走 IPC，不用改。
+- **验证**：新增 `tests/api-token.test.mts` 5 条（无 token/错误 token 401、header/query 放行、SSE 可订阅）；`npm test` **174 条全过**；typecheck、build、build:app 通过；`cargo check`、`cargo test`（8 条）通过。
+- **注意**：token 只在与 Tauri 一起构建的发布版生效；当前安装版仍是 16:48 的旧包，里程碑重建后才会启用。开发版（`npm start` / `tauri dev` 复用 4173）不受影响。
 
 ## 3. 注意与备注
 
