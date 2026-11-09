@@ -1,0 +1,1224 @@
+/* ---- 海南学习：EAP / ACW + MOS mock ---- */
+.hainan-tabs,
+.hainan-week-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 课程模式下右侧词表选择器保留，内容区变窄；课程卡片改单列。 */
+.language-room.is-course .hainan-two,
+.language-room.is-course .hainan-vocab {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.language-room.is-course .hainan-result-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 海南课程模式：词表下拉保留，其他词库设置收起。 */
+.lang-side.is-course .lang-side-block:not(:first-child) {
+  display: none;
+}
+
+.hainan-side-note {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.hainan-side-note b {
+  font-size: 13px;
+  color: var(--accent-text);
+}
+
+.hainan-side-note p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.hainan-week-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.hainan-week-head h4 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.hainan-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hainan-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 42%, transparent);
+}
+
+.hainan-card h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hainan-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hainan-vocab-practice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hainan-vocab-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hainan-vocab-head h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hainan-vocab-head p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.hainan-speaking {
+  display: grid;
+  gap: 10px;
+}
+
+.hainan-speaking-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hainan-speaking-head h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hainan-speaking-head p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.hainan-speaking-count {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.hainan-speaking-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.hainan-speaking-meta h4 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.hainan-speaking-meta p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.hainan-speaking-badge {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.hainan-speaking-requirement {
+  margin: 0;
+  padding: 8px 11px;
+  border-left: 2px solid rgba(var(--accent-rgb), 0.5);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.hainan-speaking-requirement b {
+  color: var(--accent-text);
+}
+
+.hainan-speaking-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hainan-speaking-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 55%),
+    color-mix(in srgb, var(--panel-2) 46%, transparent);
+}
+
+.hainan-speaking-card header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--accent-text);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+
+.hainan-speaking-card header em {
+  color: var(--faint);
+  font-style: normal;
+  text-align: right;
+}
+
+.hainan-speaking-card strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.hainan-speaking-should {
+  margin: 0;
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.hainan-speaking-card ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 17px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.hainan-speaking-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .hainan-speaking-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hainan-card ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.hainan-vocab {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hainan-vocab-item {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+
+.hainan-vocab-item b {
+  font-size: 12.5px;
+}
+
+.hainan-vocab-def {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.hainan-vocab-item span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.hainan-mock {
+  display: grid;
+  gap: 10px;
+}
+
+.hainan-mock-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hainan-mock-head h4 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.hainan-mock-timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hainan-mock-timer b {
+  font-size: 22px;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.hainan-mock-mode-note {
+  padding-top: 6px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.hainan-mock-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(330px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.hainan-audio {
+  width: 100%;
+}
+
+.hainan-writing {
+  display: grid;
+  gap: 8px;
+}
+
+.hainan-writing-prompt {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.hainan-writing-input {
+  min-height: 34vh;
+}
+
+.hainan-result {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.hainan-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.hainan-result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin-top: 8px;
+  font-size: 11.5px;
+}
+
+.hainan-result-grid .ok {
+  color: var(--accent-text);
+}
+
+.hainan-result-grid .bad {
+  color: var(--danger, #c05b5b);
+}
+
+.hainan-assessment {
+  display: grid;
+  gap: 10px;
+}
+
+.hainan-assessment-list {
+  display: grid;
+  gap: 8px;
+}
+
+.hainan-assessment-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.hainan-assessment-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.hainan-assessment-row b {
+  font-size: 13px;
+}
+
+.hainan-assessment-row span {
+  margin-left: 8px;
+  color: var(--accent-text);
+  font-size: 12px;
+}
+
+.hainan-assessment-row p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+}
+
+.hainan-assessment-fields {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.hainan-assessment-fields input {
+  width: 110px;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.hainan-assessment-fields input[type='date'] {
+  width: 130px;
+}
+
+@media (max-width: 1100px) {
+  .hainan-mock-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .hainan-two,
+  .hainan-vocab,
+  .hainan-result-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hainan-week-head,
+  .hainan-mock-head,
+  .hainan-assessment-row {
+    flex-direction: column;
+  }
+}
+
+/* 学术句式工作台：面板 / 每日 4 题 / 写作路线图 */
+.phrasebank-room {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 24px;
+}
+
+.phrasebank-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.phrasebank-total {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.phrasebank-loading {
+  display: grid;
+  gap: 8px;
+  place-items: center;
+  padding: 40px 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.phrasebank-board {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 380px;
+  gap: 12px;
+  align-items: start;
+}
+
+.phrasebank-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100vh - 210px);
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.phrasebank-filters button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: left;
+}
+
+.phrasebank-filters button:hover,
+.phrasebank-filters button.is-active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text);
+}
+
+.phrasebank-filters button span {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.phrasebank-filters h4 {
+  margin: 10px 0 3px;
+  color: var(--faint);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.phrasebank-list {
+  min-width: 0;
+}
+
+.phrasebank-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.phrasebank-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.phrasebank-search span {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.phrasebank-items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.phrasebank-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-2) 42%, transparent);
+}
+
+.phrasebank-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.phrasebank-cue {
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.phrasebank-star {
+  flex-shrink: 0;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.phrasebank-star.is-on {
+  color: var(--accent-text);
+}
+
+.phrasebank-pattern {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.phrasebank-example {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.phrasebank-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.phrasebank-tag {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.phrasebank-empty {
+  grid-column: 1 / -1;
+  padding: 24px 4px;
+  font-size: 12px;
+}
+
+.phrasebank-editor {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 34%, transparent);
+}
+
+.phrasebank-editor-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.phrasebank-editor-head span {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.phrasebank-editor textarea {
+  min-height: 280px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.75;
+  resize: vertical;
+}
+
+.phrasebank-editor-actions,
+.phrasebank-outline-actions,
+.phrasebank-drill-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.phrasebank-recent {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  font-size: 10px;
+}
+
+.phrasebank-recent .ghost {
+  padding: 3px 6px;
+  font-size: 10px;
+}
+
+.phrasebank-drill,
+.phrasebank-outline {
+  display: grid;
+  gap: 12px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 4px 0 16px;
+}
+
+.phrasebank-drill-head,
+.phrasebank-outline-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.phrasebank-drill-head h3,
+.phrasebank-outline-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.phrasebank-drill-head p,
+.phrasebank-outline-head p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.phrasebank-drill-score {
+  flex-shrink: 0;
+  padding-top: 4px;
+  color: var(--faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.phrasebank-drill-cue {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-left: 2px solid rgba(var(--accent-rgb), 0.55);
+  border-radius: 0 10px 10px 0;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.phrasebank-drill-options {
+  display: grid;
+  gap: 8px;
+}
+
+.phrasebank-drill-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-2) 46%, transparent);
+  color: var(--text);
+  text-align: left;
+}
+
+.phrasebank-drill-option:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.phrasebank-drill-option > span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.phrasebank-drill-option b {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.phrasebank-drill-option.is-correct {
+  border-color: rgba(120, 190, 140, 0.55);
+  background: rgba(120, 190, 140, 0.07);
+}
+
+.phrasebank-drill-option.is-wrong {
+  border-color: rgba(224, 138, 122, 0.55);
+  background: rgba(224, 138, 122, 0.07);
+}
+
+.phrasebank-drill-hint {
+  margin: 0;
+  font-size: 11px;
+}
+
+.phrasebank-feedback {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.phrasebank-feedback.is-ok {
+  border-color: rgba(120, 190, 140, 0.4);
+  background: rgba(120, 190, 140, 0.05);
+}
+
+.phrasebank-feedback.is-bad {
+  border-color: rgba(224, 138, 122, 0.4);
+  background: rgba(224, 138, 122, 0.05);
+}
+
+.phrasebank-feedback > b {
+  color: var(--accent-text);
+  font-size: 12px;
+}
+
+.phrasebank-feedback p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.phrasebank-feedback .primary {
+  justify-self: start;
+  margin-top: 2px;
+}
+
+.phrasebank-drill-done {
+  display: grid;
+  gap: 8px;
+  padding: 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 40%, transparent);
+}
+
+.phrasebank-drill-done h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.phrasebank-drill-footer {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.phrasebank-outline-body {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.phrasebank-outline-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.phrasebank-outline-steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: left;
+}
+
+.phrasebank-outline-steps button:hover,
+.phrasebank-outline-steps button.is-active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text);
+}
+
+.phrasebank-outline-steps button span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.phrasebank-outline-main {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.phrasebank-outline-title span {
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.phrasebank-outline-title h4 {
+  margin: 2px 0 0;
+  font-size: 16px;
+}
+
+.phrasebank-outline-title p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.phrasebank-outline-candidates {
+  display: grid;
+  gap: 6px;
+}
+
+.phrasebank-outline-candidate {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel-2) 40%, transparent);
+  color: var(--text);
+  text-align: left;
+}
+
+.phrasebank-outline-candidate:hover,
+.phrasebank-outline-candidate.is-chosen {
+  border-color: rgba(var(--accent-rgb), 0.45);
+}
+
+.phrasebank-outline-candidate span {
+  color: var(--accent-text);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.phrasebank-outline-candidate b {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.phrasebank-outline-field {
+  display: grid;
+  gap: 4px;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.phrasebank-outline-field textarea,
+.phrasebank-outline-field input {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.phrasebank-outline-preview {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.phrasebank-outline-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 1280px) {
+  .phrasebank-board {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+
+  .phrasebank-editor {
+    position: static;
+    grid-column: 1 / -1;
+  }
+
+  .phrasebank-editor textarea {
+    min-height: 180px;
+  }
+}
+
+@media (max-width: 900px) {
+  .phrasebank-items {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phrasebank-filters {
+    max-height: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .phrasebank-filters h4 {
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .phrasebank-filters button {
+    width: auto;
+  }
+
+  .phrasebank-outline-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phrasebank-outline-steps {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .phrasebank-outline-steps button {
+    width: auto;
+  }
+}
+
+/* 句式面板 v2：单列列表 + 按需写作台，避免三栏挤压 */
+.phrasebank-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.phrasebank-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.phrasebank-toolbar .phrasebank-search {
+  flex: 1;
+  min-width: 220px;
+  margin: 0;
+}
+
+.phrasebank-toolbar .phrasebank-search input {
+  width: 100%;
+}
+
+.phrasebank-filter {
+  max-width: 220px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.phrasebank-editor-toggle {
+  flex-shrink: 0;
+}
+
+.phrasebank-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phrasebank-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 14px;
+}
+
+.phrasebank-item-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.phrasebank-item-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.phrasebank-item-actions .primary,
+.phrasebank-item-actions .ghost {
+  width: 100%;
+}
+
+.phrasebank-item-meta {
+  color: var(--faint);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.phrasebank-item .phrasebank-star {
+  margin-left: auto;
+}
+
+.phrasebank-editor {
+  position: static;
+  margin-top: 4px;
+}
+
+.phrasebank-editor textarea {
+  min-height: 180px;
+}
+
+.phrasebank-editor-head .ghost {
+  margin-left: auto;
+}
+
+@media (max-width: 700px) {
+  .phrasebank-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phrasebank-item-actions {
+    flex-direction: row;
+  }
+
+  .phrasebank-item-actions .primary,
+  .phrasebank-item-actions .ghost {
+    width: auto;
+  }
+
+  .phrasebank-filter {
+    max-width: none;
+    flex: 1;
+  }
+}
+
+.phrasebank-deck-select {
+  flex-shrink: 0;
+  max-width: 220px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.phrasebank-board {
+  align-items: stretch;
+}
+
+.phrasebank-items,
+.phrasebank-editor {
+  width: 100%;
+}
+
+/* 句式面板：搜索 + 写作台固定在顶部，列表单独滚动 */
+.phrasebank-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 8px;
+  background: var(--panel);
+  box-shadow: 0 8px 14px -16px rgba(0, 0, 0, 0.9);
+}
+
+/* 全屏只收起左右两侧栏；外语标题和页签保留。 */
+.app.is-sidebar-hidden .language-room {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app.is-sidebar-hidden .language-room .lang-side {
+  display: none;
+}
