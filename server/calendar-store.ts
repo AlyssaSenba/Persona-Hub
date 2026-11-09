@@ -960,7 +960,13 @@ export class CalendarStore {
 
   takeDueReminders(now = new Date()): Array<{ event: CalendarEvent; kind: 'start' | 'before' }> {
     const rangeStart = new Date(now.getTime() - 2 * 60 * 60 * 1000);
-    const rangeEnd = new Date(now.getTime() + 2 * 86400000);
+    // 提前提醒最多可设 7 天；扫描窗口必须覆盖 max(remindBefore)，否则
+    // “提前 3–7 天”的提醒永远不会被看到（旧实现只往后扫 2 天）。
+    const lookaheadMs = Math.max(
+      2 * 86400000,
+      this.maxRemindBeforeMinutes() * 60000 + 3600000,
+    );
+    const rangeEnd = new Date(now.getTime() + lookaheadMs);
     const snapshot = this.list(rangeStart.toISOString(), rangeEnd.toISOString());
     const due: Array<{ event: CalendarEvent; kind: 'start' | 'before' }> = [];
     const insert = this.memory.connection.prepare(
@@ -989,6 +995,19 @@ export class CalendarStore {
       }
     }
     return due;
+  }
+
+  private maxRemindBeforeMinutes(): number {
+    const row = this.memory.connection
+      .prepare(
+        `select max(m) as m from (
+           select max(remind_before) as m from calendar_events
+           union all
+           select max(remind_before) as m from calendar_event_exceptions
+         )`,
+      )
+      .get() as { m?: number | null } | undefined;
+    return Math.max(0, Math.min(10080, Number(row?.m) || 0));
   }
 
   reminderText(event: CalendarEvent, kind: 'start' | 'before'): string {

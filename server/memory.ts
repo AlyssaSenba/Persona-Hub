@@ -494,6 +494,15 @@ export class MemoryStore {
     return card;
   }
 
+  /** outbox 幂等：同一个事件只应生成一张卡；已有同 origin 的卡就视为已处理。 */
+  hasOrigin(origin: string): boolean {
+    if (!origin) return false;
+    const row = this.db
+      .prepare('select 1 as hit from memories where origin = ? limit 1')
+      .get(origin);
+    return Boolean(row);
+  }
+
   updateCard(
     id: string,
     action: 'approve' | 'reject' | 'archive' | 'delete' | 'edit',

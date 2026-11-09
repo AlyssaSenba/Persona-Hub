@@ -5,7 +5,12 @@ import path from 'node:path';
 import test from 'node:test';
 import { gradeHainanMos, newHainanMosAttempt } from '../server/hainan-mos.ts';
 import { HainanStore } from '../server/hainan-store.ts';
-import { HAINAN_ACW_WEEKS, hainanWeekForDate } from '../src/shared/hainan.ts';
+import {
+  HAINAN_ACW_WEEKS,
+  currentHainanWeek,
+  hainanWeekForDate,
+  hainanWeekInTerm,
+} from '../src/shared/hainan.ts';
 import { HAINAN_MOS_SPEAKING } from '../src/shared/hainan-speaking.ts';
 
 const READING: Record<string, string> = {
@@ -133,7 +138,13 @@ test('海南课程进度：模考记录、写作草稿、评估日期/成绩可�
   assert.equal(hainanWeekForDate('2026-11-08'), 5);
   assert.equal(hainanWeekForDate('2026-11-09'), 6);
   assert.equal(hainanWeekForDate('2026-11-15'), 6);
-  assert.equal(hainanWeekForDate('2026-11-16'), 7);
+  // 学期外只做显示夹取：不再出现“第 7 周”，也不会把课程周写死。
+  assert.equal(hainanWeekForDate('2026-11-16'), 6);
+  assert.equal(hainanWeekInTerm('2026-11-09'), 6);
+  assert.equal(hainanWeekInTerm('2026-11-16'), null);
+  assert.equal(hainanWeekInTerm('2026-12-28'), null);
+  assert.equal(hainanWeekInTerm('2026-10-26'), 4);
+  assert.equal(currentHainanWeek(new Date('2026-11-09T12:00:00')), 6);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-hainan-'));
   try {
