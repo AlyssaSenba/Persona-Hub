@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **审计第三批（2026-11-09 晚）**：行动确认改成“先 CAS 到 executing 再执行”，重复确认/重试不会再建一次任务；启动时把中断的 executing 标成 failed 并提示先检查。测试 162 → **164**。见 2.59。
 - **审计第二批（2026-11-09 晚）**：FSRS 三档里的“正确”改回 FSRS Good（不再乘 Easy bonus）；日历“提前 3–7 天”提醒的扫描窗口按最大 remindBefore 扩展；海南教学周统一为 1–6，学期外不再改写课程周；memory outbox 的“写卡片 + 标记完成”进同一事务并按 origin 幂等。测试 159 → **162**。见 2.58。
 - **审计后的第一批修复（2026-11-09 晚）**：定时消息改成“先写主动消息、成功后再 ack”（写失败不再丢提醒）；静态文件/音频/PDF 统一走 `sendFileStream` 并监听 `error`（读失败不再可能带走 sidecar）；“忘记”重排队列按本轮 8 次封顶（原判断恒为真、会无限增长）；`build:app` 增加产物新鲜度校验（单独跑不会再装旧前端）。测试 156 → **159**。见 2.57。
 - **下一步计划（2026-11-09 已确认）**：Phase 1 剩余高危 bug（行动确认幂等、memory outbox 原子性、FSRS 3 分制、日历提前提醒窗口、海南教学周、随记/隐私硬边界）；Phase 2 架构（拆 routes + Zod、schema_version/PRAGMA/索引、TanStack Query + Zustand、样式拆文件、组件测试/Biome/CI）；Phase 3 内存（三窗口共享 WebView2 数据目录原型 → 按需气泡 → 房间懒加载）；Phase 4 content pack + L1 记忆 + 自动备份/恢复 + 本地 API token。见 D132。
@@ -786,6 +787,14 @@
 - **memory outbox 幂等**：新增 `MemoryStore.hasOrigin()` 与 `processEventOnce()`，把“写卡片 + markEventDone”放进同一事务；已有同 origin 的卡片直接补标记，避免标记失败重复生成卡片。新增 memory-worker 测试。
 - **验证**：`npm run typecheck` 通过；`npm test` **162 条全过**；`npm run build`、`npm run build:app` 通过。
 - **边界**：本批未重建安装版/便携包；行动确认幂等、随记/R18 硬过滤仍在 Phase 1。
+
+### 2.59 审计第三批：行动确认幂等（2026-11-09 晚）
+
+- **问题**：确认接口先 `executeAction` 再 `markConfirmed`，两步之间崩溃/写库失败会留下“任务已建、账本仍是 proposed”，用户再点一次就重复建任务；审计把它列为高危。
+- **修复**：`ActionStatus` 增加 `executing`；`ActionStore.beginConfirm()` 用 `update ... where id=? and status='proposed'` 原子占用，返回 null 表示已被处理；接口拿到 started 才执行副作用，成功后 `markConfirmed`、失败 `markFailed` 只接受 `proposed|executing`。`markCancelled` 仍只接受 proposed。`ActionStore` 构造时把遗留的 `executing` 标成 failed，错误文案提示“可能已经生效，请先检查”。
+- **UI**：`ActionPanel` 状态文案增加 `executing: 正在执行`；只有 proposed 显示确认按钮。
+- **验证**：新增 action-store 2 条（CAS 占用/重复拒绝/确认落库；重启恢复 executing → failed）；`npm test` **164 条全过**、typecheck、build、build:app 通过；HTTP 安全测试里的重复确认用例仍为 400。
+- **未做**：随记/R18 的“注入前硬过滤”还需要产品语义（哪些敏感内容允许在话题相关时注入），留到下一批先出方案再改，不在这批静默改变行为。
 
 ## 3. 注意与备注
 
