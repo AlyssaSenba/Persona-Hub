@@ -31,8 +31,6 @@ import {
   type NoteCreateInput,
   type NoteSnapshot,
   type NoteUpdateInput,
-  type FocusFinishInput,
-  type FocusStartInput,
   type MemoryExtractInput,
   type MemoryUpdateInput,
   type MemoryContextInput,
@@ -77,7 +75,7 @@ import { scheduleModule } from './modules/schedule.ts';
 import { calendarModule } from './modules/calendar.ts';
 import { languageModule } from './modules/language.ts';
 import { startMemoryWorker } from './memory-worker.ts';
-import { FocusStore, normalizeFocusTaskTitle } from './focus-store.ts';
+import { FocusStore } from './focus-store.ts';
 import { ChatHistoryStore, normalizeChatRetention } from './chat-history.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
@@ -99,6 +97,7 @@ import { handleLanguageAiRoute } from './routes/language-ai.ts';
 import { handleChatRoute } from './routes/chat.ts';
 import { handleContentRoute } from './routes/content.ts';
 import { handleDataRoute } from './routes/data.ts';
+import { handleFocusRoute } from './routes/focus.ts';
 import { clampText } from './text.ts';
 import {
   applyPendingRestore,
@@ -1533,49 +1532,14 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     }
     return;
   }
-  if (method === 'GET' && p === '/api/focus') {
-    json(res, 200, focusStore.state());
-    return;
-  }
-  if (method === 'POST' && p === '/api/focus/start') {
-    const input = (await readBody(req)) as FocusStartInput;
-    try {
-      const task = input.taskId ? scheduleStore.get(String(input.taskId)) : null;
-      if (input.taskId && (!task || task.status !== 'open')) {
-        json(res, 400, { error: '绑定的任务不存在或已经完成。' });
-        return;
-      }
-      // 有日程任务时以任务标题快照为准；没有时允许用内置常用任务标签绑定。
-      const taskTitle = task ? task.title : normalizeFocusTaskTitle(input.taskTitle);
-      json(res, 200, focusStore.start(input, taskTitle));
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/focus/pause') {
-    try {
-      json(res, 200, focusStore.pause());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/focus/resume') {
-    try {
-      json(res, 200, focusStore.resume());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/focus/finish') {
-    const input = (await readBody(req)) as FocusFinishInput;
-    try {
-      json(res, 200, focusStore.finish(input));
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
+  if (
+    await handleFocusRoute(
+      { readBody, focusStore, scheduleStore },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
   if (method === 'GET' && p === '/api/schedule') {

@@ -34,7 +34,7 @@
 |---|---|
 | 分支 | `main`，本地领先 `origin/main` **303** 个提交，**未 push**，工作区干净 |
 | 最新提交 | 本轮 P0–P3（`git log -1`；chat-stream + Query 迁移 + content catalog + L1 episodes/capture） |
-| 服务端测试 | `npm test` **200 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 6） |
+| 服务端测试 | `npm test` **201 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 6 + focus 1） |
 | 组件测试 | `npm run test:ui` **12 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4 + `language-room` 3） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
@@ -116,6 +116,8 @@ routes/calendar.ts        /api/calendar*（含经期虚拟事件）
 routes/language.ts        24 个纯本地外语路由
 routes/language-ai.ts     12 个模型/提示词外语路由（output/errors/weekly/reading/writing）
 routes/chat.ts            /api/chat（流式）、/api/chat/history、/chat/history/clear、/api/cancel
+routes/content.ts         GET /api/content
+routes/focus.ts           /api/focus*（状态/开始/暂停/继续/结束）
 routes/data.ts            备份/导出/设置/偏好/主题/天气/用量（13 个）
 ```
 
@@ -194,7 +196,11 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - **未接**：提示词注入、用户查看/删除 UI、模型改写摘要。
 - **下一步**：先做 L1 注入的预算/评测（敏感不召回、过期不召回、一次性闲聊不记），再决定是否把最近 2–3 条放进系统提示词；随后进入 P4 剩余路由拆分。
 
-### P4 — 剩余路由拆分（按依赖从少到多）
+### P4 — 剩余路由拆分（进行中，STATUS 2.86）
+
+- **已完成**：`routes/focus.ts` 接管 `/api/focus*`（5 个），index 2,437 → 2,420 行；新增 1 条 HTTP 回归。
+- **剩余**：`/api/schedule`、`/api/cycle`、`/api/notes` 仍在 index；推荐下一组 `schedule`（4 个）或 `notes`（4 个）。
+- 每拆一组都要：typecheck/lint/test/build/verify:package，并检查 index 里不再使用的 import；接口/错误文案保持原样。
 
 `index.mts` 里剩余路由组（粗略计数，`Select-String` 复核）：
 
@@ -386,7 +392,7 @@ server/chat-stream.ts     /api/chat 流式主流程
 server/memory-episodes.ts L1 情节记忆纯函数
 server/content/catalog.ts 只读内容包目录
 server/routes/content.ts  GET /api/content
-server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/data）
+server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/data）
 server/backup.ts          备份/恢复
 src/renderer/src/apiUrl.ts  媒体 URL token
 src/renderer/src/components/CalendarRoom.tsx / FocusRoom.tsx / LanguageRoom.tsx / NotesRoom.tsx
