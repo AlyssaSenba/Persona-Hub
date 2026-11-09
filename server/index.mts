@@ -1313,7 +1313,31 @@ function serveStatic(res: http.ServerResponse, pathname: string): void {
     return;
   }
   res.writeHead(200, { 'Content-Type': mimeType(file), 'Cache-Control': 'no-store' });
-  fs.createReadStream(file).pipe(res);
+  sendFileStream(res, file);
+}
+
+/**
+ * 把本地文件流式发给浏览器：读失败必须自己收尾，否则 createReadStream 的
+ * 未处理 'error' 会变成 uncaught exception，直接把 sidecar 带走。
+ */
+function sendFileStream(
+  res: http.ServerResponse,
+  file: string,
+  options?: { start?: number; end?: number },
+): void {
+  const stream = options ? fs.createReadStream(file, options) : fs.createReadStream(file);
+  stream.on('error', () => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+  });
+  res.on('close', () => {
+    if (!stream.destroyed) stream.destroy();
+  });
+  stream.pipe(res);
 }
 
 function localMimeType(file: string): string {
@@ -1362,7 +1386,7 @@ function serveLocalFile(
       res.end();
       return;
     }
-    fs.createReadStream(file).pipe(res);
+    sendFileStream(res, file);
     return;
   }
   const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
@@ -1394,7 +1418,7 @@ function serveLocalFile(
     res.end();
     return;
   }
-  fs.createReadStream(file, { start, end: safeEnd }).pipe(res);
+  sendFileStream(res, file, { start, end: safeEnd });
 }
 
 async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, input: ChatSendInput): Promise<void> {

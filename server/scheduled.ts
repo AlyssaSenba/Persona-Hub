@@ -418,25 +418,40 @@ export class ScheduledStore {
     return count;
   }
 
+  /**
+   * 取到点的消息，但**不删除**：调用方要先成功写进主动消息，再调用 ack()。
+   * 旧实现先删除再写，写失败时提醒就永久丢了；现在失败的下个 tick 还会再取到。
+   * 超过补发窗口或时间非法的条目仍然直接清掉，避免永远占着 8 条上限。
+   */
   takeDue(nowMs = Date.now()): Array<{ item: ScheduledMessage; lateMs: number }> {
     const due: Array<{ item: ScheduledMessage; lateMs: number }> = [];
     const keep: ScheduledMessage[] = [];
     for (const item of this.items) {
       const dueMs = Date.parse(item.dueAt);
       if (!Number.isFinite(dueMs)) continue;
-      if (dueMs <= nowMs) {
-        if (nowMs - dueMs <= DUE_GRACE_MS) {
-          due.push({ item, lateMs: Math.max(0, nowMs - dueMs) });
-        }
-      } else {
+      if (dueMs > nowMs) {
         keep.push(item);
+      } else if (nowMs - dueMs <= DUE_GRACE_MS) {
+        keep.push(item);
+        due.push({ item, lateMs: Math.max(0, nowMs - dueMs) });
       }
+      // dueMs <= nowMs - DUE_GRACE_MS：过期太久，丢弃。
     }
-    if (due.length > 0 || keep.length !== this.items.length) {
+    if (keep.length !== this.items.length) {
       this.items = keep;
       this.persist();
     }
     return due.sort((a, b) => Date.parse(a.item.dueAt) - Date.parse(b.item.dueAt));
+  }
+
+  /** 确认这些消息已经写进主动消息通道，再从待发列表里移除。 */
+  ack(ids: readonly string[]): void {
+    if (!ids.length) return;
+    const set = new Set(ids);
+    const next = this.items.filter((item) => !set.has(item.id));
+    if (next.length === this.items.length) return;
+    this.items = next;
+    this.persist();
   }
 }
 
@@ -535,10 +550,12 @@ export function startScheduledMessages(options: {
       const due = store.takeDue(Date.now());
       for (const { item, lateMs } of due) {
         const prefix = lateMs > 2 * 60_000 ? '（补发）' : '';
+        // 先写主动消息，成功了再 ack；写失败时这条还留在列表里，下个 tick 重试。
         proactive.append('reminder', `${prefix}${item.text}`);
+        store.ack([item.id]);
       }
     } catch {
-      // 文件暂时不可写时静默；下个 tick 再试。
+      // 文件暂时不可写时静默；下个 tick 再试，消息不会丢。
     }
   };
   void tick();
