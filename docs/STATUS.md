@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P4 完成：拆出 ielts 路由（2026-11-09 深夜）**：新增 `server/routes/ielts.ts` 接管 17 个雅思路由，index 1,873 → 1,589 行；除 health 外无内联 API。见 2.93。
 - **P4：拆出 hainan 路由（2026-11-09 深夜）**：新增 `server/routes/hainan.ts` 接管 7 个海南路由，index 1,930 → 1,873 行；媒体仍走 `serveLocalFile`。见 2.92。
 - **P4：拆出 proactive/events 路由（2026-11-09 深夜）**：新增 `server/routes/proactive.ts`，index 1,943 → 1,930 行；SSE CORS 行为不变。见 2.91。
 - **P4：拆出 debug 路由（2026-11-09 深夜）**：新增 `server/routes/debug.ts` 接管 6 个调试路由，index 2,085 → 1,943 行；新增 demo patch 全流程 HTTP 测试，`npm test` 204 条。见 2.90。
@@ -1111,6 +1112,15 @@
 - **index.mts**：1,930 → **1,873 行**；删除 7 个内联分支和 `gradeHainanMos/newHainanMosAttempt` import。
 - **验证**：既有 `http-security` 的 hainan state/grade/writing/page-missing 用例继续通过；typecheck、lint（180 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **剩余**：`/api/ielts`（18 个）是最后一大组，依赖本地文件/媒体/索引；留到下一目标。
+
+### 2.93 P4：拆出 ielts 路由（P4 完成）（2026-11-09 深夜）
+
+- **新增 `server/routes/ielts.ts`**：一次接管 17 个雅思路由：library/root、audio/pdf Range、page、check、reading/check、attempts GET/POST、reading/attempts、writing drafts/draft/review/reviews、wrong GET/POST。
+- **路径/安全行为不变**：audio/pdf 仍用 `isUnderRoot` 限制在真题根目录；页图只接受 15–20 / Test 1–4 / page 1–200，读 `data/ielts-pages/<book>-<test>/<page>.png`；答案键仍只在服务端，`saveAttempt:false` 不写模考。
+- **依赖注入**：`ieltsLibrary/ieltsWrong/languageStore/dataDir/serveLocalFile/loadSettings/resolveApiKey/budgetBlocked/budgetError/completeDeepSeek`；`isUnderRoot` 随路由移走。
+- **index.mts**：1,873 → **1,589 行**（P4 起点 2,437，累计 -848）；除 `/api/health` 外已没有内联 API 路由。
+- **验证**：既有 `http-security` 的 IELTS 扫描/Range/判分/草稿/页图/错题/root 用例继续通过；typecheck、lint（181 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **边界**：写作批改的真实模型分支仍未自动测（无 Key/避免调用），只覆盖 400/参数路径。
 
 ## 3. 注意与备注
 

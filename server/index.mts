@@ -22,11 +22,6 @@ import {
   type TaskCreateInput,
   type LanguageDeckUpdateInput,
   type LanguageId,
-  type IeltsAttempt,
-  type IeltsCheckResult,
-  type IeltsReadingCheckResult,
-  type IeltsReadingAttempt,
-  type IeltsWrongQuestion,
   type LabSettings,
   type PersonaPatch,
   type PersonaPatchProposal,
@@ -60,8 +55,6 @@ import { LanguageStore } from './language-store.ts';
 import { IeltsLibrary } from './ielts-library.ts';
 import { IeltsWrongStore } from './ielts-wrong.ts';
 import { HainanStore } from './hainan-store.ts';
-import { gradeIeltsAnswers } from './ielts-answers.ts';
-import { gradeIeltsReading } from './ielts-reading-answers.ts';
 import { HttpError } from './errors.ts';
 import { json } from './http.ts';
 import { handleActionsRoute } from './routes/actions.ts';
@@ -74,6 +67,7 @@ import { handleDataRoute } from './routes/data.ts';
 import { handleDebugRoute } from './routes/debug.ts';
 import { handleFocusRoute } from './routes/focus.ts';
 import { handleHainanRoute } from './routes/hainan.ts';
+import { handleIeltsRoute } from './routes/ielts.ts';
 import { handleLearningRoute } from './routes/learning.ts';
 import { handleMemoryRoute } from './routes/memory.ts';
 import { handleNotesRoute } from './routes/notes.ts';
@@ -88,9 +82,6 @@ import {
   listBackups,
   stageRestore,
 } from './backup.ts';
-import { countEnglishWords } from './language-practice.ts';
-import { ieltsWritingPrompt } from './ielts-writing-prompts.ts';
-import { ieltsWritingPromptForModel, parseIeltsWritingReview } from './ielts-writing.ts';
 import { ActionStore } from './action-store.ts';
 import {
   type ActionContext,
@@ -1030,11 +1021,6 @@ function localMimeType(file: string): string {
 }
 
 /** 只允许访问真题根目录下的文件，防止把任意本地路径当静态资源。 */
-function isUnderRoot(file: string, root: string): boolean {
-  const relative = path.relative(path.resolve(root), path.resolve(file));
-  return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
-}
-
 /** 本地真题音频/PDF：只读、支持 Range，播放器才能拖动进度。 */
 function serveLocalFile(
   req: http.IncomingMessage,
@@ -1396,296 +1382,26 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
 
-  if (method === 'GET' && p === '/api/ielts/library') {
-    try {
-      json(res, 200, ieltsLibrary.snapshot(url.searchParams.get('refresh') === '1'));
-    } catch (error) {
-      json(res, 500, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/ielts/root') {
-    const input = (await readBody(req)) as { root?: unknown };
-    try {
-      json(res, 200, ieltsLibrary.setRoot(String(input.root ?? '')));
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'GET' && p.startsWith('/api/ielts/audio/')) {
-    const id = decodeURIComponent(p.slice('/api/ielts/audio/'.length));
-    const file = ieltsLibrary.audioFile(id);
-    if (!file || !isUnderRoot(file, ieltsLibrary.rootDir())) {
-      json(res, 404, { error: '没有找到这段音频。' });
-      return;
-    }
-    serveLocalFile(req, res, file);
-    return;
-  }
-  if (method === 'GET' && p.startsWith('/api/ielts/pdf/')) {
-    const id = decodeURIComponent(p.slice('/api/ielts/pdf/'.length));
-    const file = ieltsLibrary.pdfFile(id);
-    if (!file || !isUnderRoot(file, ieltsLibrary.rootDir())) {
-      json(res, 404, { error: '没有找到这份 PDF。' });
-      return;
-    }
-    serveLocalFile(req, res, file);
-    return;
-  }
-  if (method === 'GET' && p === '/api/ielts/page') {
-    const book = Number(url.searchParams.get('book'));
-    const test = Number(url.searchParams.get('test'));
-    const page = Number(url.searchParams.get('page'));
-    if (
-      ![15, 16, 17, 18, 19, 20].includes(book) ||
-      ![1, 2, 3, 4].includes(test) ||
-      !Number.isInteger(page) ||
-      page < 1 ||
-      page > 200
-    ) {
-      json(res, 400, { error: '页码参数不对。' });
-      return;
-    }
-    const file = path.join(DATA_DIR, 'ielts-pages', `${book}-${test}`, `${page}.png`);
-    if (!fs.existsSync(file)) {
-      json(res, 404, { error: '这页图还没生成；请先运行雅思页导入脚本。' });
-      return;
-    }
-    serveLocalFile(req, res, file);
-    return;
-  }
-  if (method === 'POST' && p === '/api/ielts/check') {
-    const input = (await readBody(req)) as {
-      book?: unknown;
-      test?: unknown;
-      answers?: unknown;
-      saveAttempt?: unknown;
-    };
-    const book = Number(input.book);
-    const test = Number(input.test);
-    if (![15, 16, 17, 18, 19, 20].includes(book) || ![1, 2, 3, 4].includes(test)) {
-      json(res, 400, { error: '册号或 Test 号不对。' });
-      return;
-    }
-    const answers =
-      input.answers && typeof input.answers === 'object' && !Array.isArray(input.answers)
-        ? (input.answers as Record<string, unknown>)
-        : {};
-    try {
-      const result: IeltsCheckResult = gradeIeltsAnswers(book, test, answers);
-      const attempt: IeltsAttempt = {
-        id: randomUUID(),
-        book,
-        test,
-        score: result.score,
-        total: 40,
-        note: '',
-        sections: result.sectionScores,
-        autoGraded: true,
-        createdAt: new Date().toISOString(),
-      };
-      // “只重做错题”是局部练习，不是完整模考；默认不写 attempt，避免把低分算进复盘。
-      const saveAttempt = input.saveAttempt !== false;
-      if (saveAttempt) languageStore.saveIeltsAttempt(attempt);
-      json(res, 200, { result, attempt: saveAttempt ? attempt : null });
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/ielts/reading/check') {
-    const input = (await readBody(req)) as {
-      book?: unknown;
-      test?: unknown;
-      answers?: unknown;
-    };
-    const book = Number(input.book);
-    const test = Number(input.test);
-    if (![15, 16, 17, 18, 19, 20].includes(book) || ![1, 2, 3, 4].includes(test)) {
-      json(res, 400, { error: '册号或 Test 号不对。' });
-      return;
-    }
-    const answers =
-      input.answers && typeof input.answers === 'object' && !Array.isArray(input.answers)
-        ? (input.answers as Record<string, unknown>)
-        : {};
-    try {
-      const result: IeltsReadingCheckResult = gradeIeltsReading(book, test, answers);
-      const attempt: IeltsReadingAttempt = {
-        id: randomUUID(),
-        book,
-        test,
-        score: result.score,
-        total: 40,
-        passageScores: result.sectionScores,
-        band: result.band,
-        createdAt: new Date().toISOString(),
-      };
-      languageStore.saveIeltsReadingAttempt(attempt);
-      json(res, 200, { result, attempt });
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/ielts/attempts') {
-    const input = (await readBody(req)) as {
-      book?: unknown;
-      test?: unknown;
-      score?: unknown;
-      note?: unknown;
-      sections?: unknown;
-      autoGraded?: unknown;
-    };
-    const book = Number(input.book);
-    const test = Number(input.test);
-    const score = Number(input.score);
-    if (![15, 16, 17, 18, 19, 20, 21, 22].includes(book) || ![1, 2, 3, 4].includes(test)) {
-      json(res, 400, { error: '册号或 Test 号不对。' });
-      return;
-    }
-    if (!Number.isFinite(score) || score < 0 || score > 40) {
-      json(res, 400, { error: '听力分数只能是 0–40。' });
-      return;
-    }
-    const sections =
-      Array.isArray(input.sections) && input.sections.length === 4
-        ? input.sections.map((value) => {
-            const number = Number(value);
-            return Number.isFinite(number) ? Math.max(0, Math.min(10, Math.round(number))) : 0;
-          })
-        : undefined;
-    const attempt: IeltsAttempt = {
-      id: randomUUID(),
-      book,
-      test,
-      score: Math.round(score),
-      total: 40,
-      note: clampText(input.note, 300),
-      sections,
-      autoGraded: input.autoGraded === true,
-      createdAt: new Date().toISOString(),
-    };
-    languageStore.saveIeltsAttempt(attempt);
-    json(res, 200, { attempt });
-    return;
-  }
-  if (method === 'GET' && p === '/api/ielts/attempts') {
-    json(res, 200, { attempts: languageStore.listIeltsAttempts(20) });
-    return;
-  }
-  if (method === 'GET' && p === '/api/ielts/reading/attempts') {
-    json(res, 200, { attempts: languageStore.listIeltsReadingAttempts(20) });
-    return;
-  }
-  if (method === 'GET' && p === '/api/ielts/writing/drafts') {
-    json(res, 200, { drafts: languageStore.listIeltsDrafts() });
-    return;
-  }
-  if (method === 'POST' && p === '/api/ielts/writing/draft') {
-    const input = (await readBody(req)) as {
-      book?: unknown;
-      test?: unknown;
-      task?: unknown;
-      text?: unknown;
-    };
-    const book = Number(input.book);
-    const test = Number(input.test);
-    const task = Number(input.task);
-    if (
-      ![15, 16, 17, 18, 19, 20].includes(book) ||
-      ![1, 2, 3, 4].includes(test) ||
-      (task !== 1 && task !== 2)
-    ) {
-      json(res, 400, { error: '册号、Test 号或 Task 号不对。' });
-      return;
-    }
-    const draft = languageStore.saveIeltsDraft({
-      key: '',
-      book,
-      test,
-      task: task as 1 | 2,
-      text: clampText(input.text, 20_000),
-      updatedAt: '',
-    });
-    json(res, 200, { draft });
-    return;
-  }
-  if (method === 'POST' && p === '/api/ielts/writing/review') {
-    const input = (await readBody(req)) as {
-      book?: unknown;
-      test?: unknown;
-      task?: unknown;
-      text?: unknown;
-    };
-    const book = Number(input.book);
-    const test = Number(input.test);
-    if (
-      ![15, 16, 17, 18, 19, 20].includes(book) ||
-      ![1, 2, 3, 4].includes(test) ||
-      Number(input.task ?? 2) !== 2
-    ) {
-      json(res, 400, { error: '只批改 Task 2，册号或 Test 号也不对。' });
-      return;
-    }
-    const info = ieltsWritingPrompt(book, test, 2);
-    if (!info) {
-      json(res, 400, { error: '这套没有可批改的 Task 2 题面文字。' });
-      return;
-    }
-    const text = clampText(input.text, 20_000).trim();
-    if (countEnglishWords(text) < 50) {
-      json(res, 400, { error: '至少写 50 个英文单词再提交批改。' });
-      return;
-    }
-    const settings = loadSettings();
-    const key = resolveApiKey().key;
-    if (!key || settings.demoMode) {
-      json(res, 400, {
-        error: '写作批改要调用模型，先在设置里填 API Key（并关闭演示模式）。',
-      });
-      return;
-    }
-    if (budgetBlocked()) {
-      json(res, 429, { error: budgetError().message });
-      return;
-    }
-    try {
-      const modelPrompt = ieltsWritingPromptForModel(info, text);
-      const raw = await completeDeepSeek(
-        key,
-        [
-          { role: 'system', content: modelPrompt.system },
-          { role: 'user', content: modelPrompt.user },
-        ],
-        { jsonMode: true, maxTokens: 2400, temperature: 0.3, usageKind: 'language.ielts-writing' },
-      );
-      const review = parseIeltsWritingReview(raw, info, text);
-      languageStore.saveIeltsWriting(review);
-      json(res, 200, { review });
-    } catch (error) {
-      json(res, 502, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'GET' && p === '/api/ielts/writing/reviews') {
-    const limit = Number(url.searchParams.get('limit')) || 20;
-    json(res, 200, { reviews: languageStore.listIeltsWritings(limit) });
-    return;
-  }
-  if (method === 'GET' && p === '/api/ielts/wrong') {
-    json(res, 200, { wrongs: ieltsWrong.list() });
-    return;
-  }
-  if (method === 'POST' && p === '/api/ielts/wrong') {
-    const input = (await readBody(req)) as { wrongs?: unknown };
-    if (!Array.isArray(input.wrongs)) {
-      json(res, 400, { error: 'wrongs 必须是数组。' });
-      return;
-    }
-    const wrongs = ieltsWrong.save(input.wrongs as IeltsWrongQuestion[]);
-    json(res, 200, { wrongs });
+  if (
+    await handleIeltsRoute(
+      {
+        readBody,
+        ieltsLibrary,
+        ieltsWrong,
+        languageStore,
+        dataDir: DATA_DIR,
+        serveLocalFile,
+        loadSettings,
+        resolveApiKey,
+        budgetBlocked,
+        budgetError,
+        completeDeepSeek,
+      },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
   if (

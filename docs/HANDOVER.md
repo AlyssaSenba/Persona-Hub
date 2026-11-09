@@ -46,7 +46,7 @@
 | CI | `.github/workflows/test.yml` 已含 lint/build/build:app/verify/test/test:ui + Windows/Rust job；**尚未在 GitHub 跑过（未 push）** |
 | 目标 goal | `goal-3d86de19-9688-42b0-b786-0d2c67f6b317`，revision 5，**blocked（round-limit，16/16 轮用满），disarmed**；新一轮需用户说“继续”后恢复（见第 2 节） |
 
-> 注意：`index.mts` 当前约 **2.4k 行**（从 3,339 降下来），主要还剩 IELTS/海南/记忆/调试/专注/日程/日历(cycle)/随记等路由组；`/api/chat` 流式主流程已拆到 `chat-stream.ts`。
+> 注意：`index.mts` 当前约 **1.6k 行**（从 3,339 降下来）；除 `/api/health` 外 API 都已拆到 `server/routes/`，`/api/chat` 流式主流程在 `chat-stream.ts`。`index.mts` 现在主要是启动、静态服务、host/token/CORS、DB/store 初始化、`completeDeepSeek`、`serveLocalFile` 等基础层。
 
 ---
 
@@ -126,6 +126,7 @@ routes/memory.ts          /api/memory*（快照/重建/上下文/demo/更新/抽
 routes/debug.ts           /api/debug*（patch 列表/提案/预览/应用/停用/启用）
 routes/proactive.ts       /api/proactive + /api/events（主动消息/SSE）
 routes/hainan.ts          /api/hainan*（进度/MOS 页图音频/判分/草稿/评估）
+routes/ielts.ts           /api/ielts*（本地真题索引/媒体/判分/写作/错题）
 routes/data.ts            备份/导出/设置/偏好/主题/天气/用量（13 个）
 ```
 
@@ -204,11 +205,11 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - **未接**：提示词注入、用户查看/删除 UI、模型改写摘要。
 - **下一步**：先做 L1 注入的预算/评测（敏感不召回、过期不召回、一次性闲聊不记），再决定是否把最近 2–3 条放进系统提示词；随后进入 P4 剩余路由拆分。
 
-### P4 — 剩余路由拆分（进行中，STATUS 2.86–2.92）
+### P4 — 剩余路由拆分（已完成，STATUS 2.86–2.93）
 
-- **已完成**：`focus`（5）、`schedule`（4）、`notes`（4）、`cycle`（5）、`learning`（5）、`memory`（6）、`debug`（6）、`proactive/events`（2）、`hainan`（7）；`index.mts` 2,437 → **1,873 行**。
-- **剩余**：`/api/ielts`（18 个，最大，依赖本地文件/媒体/索引）。
-- 下一目标：`ielts` 单独拆 `routes/ielts.ts`，保持 token/401、Range/404、路径校验与答案键只在服务端；拆完可把 `index.mts` 降到约 1.5k。
+- **已完成**：`focus`、`schedule`、`notes`、`cycle`、`learning`、`memory`、`debug`、`proactive/events`、`hainan`、`ielts`；`index.mts` 2,437 → **1,589 行**。
+- **剩余**：只有 `/api/health` 故意留在 index；其余 API 都已拆到 `server/routes/`。
+- 下一步回到 **P5 工程化**：组件测试补齐（CalendarRoom/Settings）、Biome format 全仓、a11y/hooks 规则分批；或评估 L1 `contextPack` 是否注入提示词。
 
 `index.mts` 里剩余路由组（粗略计数，`Select-String` 复核）：
 
@@ -400,7 +401,7 @@ server/chat-stream.ts     /api/chat 流式主流程
 server/memory-episodes.ts L1 情节记忆纯函数
 server/content/catalog.ts 只读内容包目录
 server/routes/content.ts  GET /api/content
-server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/schedule/notes/cycle/learning/memory/debug/proactive/hainan/data）
+server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/schedule/notes/cycle/learning/memory/debug/proactive/hainan/ielts/data）
 server/backup.ts          备份/恢复
 src/renderer/src/apiUrl.ts  媒体 URL token
 src/renderer/src/components/CalendarRoom.tsx / FocusRoom.tsx / LanguageRoom.tsx / NotesRoom.tsx
