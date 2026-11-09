@@ -174,6 +174,7 @@ export function buildSystemPrompt(
   moduleLines?: string[],
   noteLines?: string[],
   actionLines?: string[],
+  episodeLines?: string[],
 ): string {
   const persona = fillPersona(stripMetaSections(personaText), settings);
   const relationship = relationshipLabel(settings);
@@ -252,6 +253,15 @@ export function buildSystemPrompt(
           '【记忆（只在相关时用）】',
           '- 下面是从过往对话里整理出的记忆；只在相关时自然使用，不要逐条复述；不确定就说不记得，不要编。',
           ...memoryLines.map((line) => `- ${line}`),
+        ]
+      : []),
+    ...(episodeLines?.length
+      ? [
+          '',
+          '【最近情节（只作背景）】',
+          '- 下面是最近对话的简短情节摘要，只用来理解上下文；不要逐条复述、不要当成精确事实或承诺。',
+          '- 标了敏感/私密的情节不会出现在这里；没写在这里的，不要猜。',
+          ...episodeLines.map((line) => `- ${line}`),
         ]
       : []),
     ...(moduleLines?.length

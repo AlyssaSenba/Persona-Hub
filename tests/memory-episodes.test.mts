@@ -182,6 +182,7 @@ test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移'
     assert.equal(pack.episodes.length, 1);
     assert.match(pack.episodes[0] ?? '', /雅思备考的一周/);
     assert.match(pack.episodes[0] ?? '', /2026-11-01–2026-11-03/);
+    assert.equal(store.episodePromptLines('雅思', 2).length, 1);
 
     store.insertEpisode({
       title: '心理咨询片段',
@@ -194,6 +195,7 @@ test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移'
     assert.equal(store.episodes().length, 2);
     assert.equal(store.contextPack({ module: 'chat', query: '压力' }).episodes.length, 0);
     assert.equal(store.contextPack({ module: 'chat', query: '' }).episodes.length, 1);
+    assert.equal(store.episodePromptLines('压力', 2).length, 0);
   } finally {
     try {
       store.connection.close();

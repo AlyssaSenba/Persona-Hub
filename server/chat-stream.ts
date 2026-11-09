@@ -345,6 +345,10 @@ export async function handleChatStream(
         r18Enabled: settings.r18Enabled,
       });
       const actionLines = stores.action.recentConfirmed(5).map(actionLedgerLine);
+      const episodeLines =
+        settings.memoryEnabled && settings.memoryEpisodesEnabled
+          ? stores.memory.episodePromptLines(input.text, 2)
+          : [];
       const tools = chatToolDefinitions(settings);
       const correctionLines = stores.language.chatCorrectionLines();
       const systemPrompt = [
@@ -359,6 +363,7 @@ export async function handleChatStream(
           moduleLines,
           noteLines,
           actionLines,
+          episodeLines,
         ),
         ...(correctionLines.length ? ['', ...correctionLines] : []),
       ].join('\n');

@@ -66,6 +66,7 @@ const DEFAULT_FORM: LabSettings = {
   demoMode: true,
   feedbackEnabled: false,
   memoryEnabled: true,
+  memoryEpisodesEnabled: false,
   chatRetention: 200,
   r18Enabled: false,
   r18ConfirmedAt: '',

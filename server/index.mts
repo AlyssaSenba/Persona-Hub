@@ -214,6 +214,7 @@ const DEFAULT_SETTINGS: LabSettings = {
   demoMode: true,
   feedbackEnabled: false,
   memoryEnabled: true,
+  memoryEpisodesEnabled: false,
   chatRetention: 200,
   r18Enabled: false,
   r18ConfirmedAt: '',
@@ -364,6 +365,7 @@ function loadSettings(): LabSettings {
     relationship: normalizeRelationship(raw.relationship),
     feedbackEnabled: Boolean(raw.feedbackEnabled),
     memoryEnabled: raw.memoryEnabled === undefined ? true : Boolean(raw.memoryEnabled),
+    memoryEpisodesEnabled: Boolean(raw.memoryEpisodesEnabled),
     chatRetention: normalizeChatRetention(raw.chatRetention),
     r18ConfirmedAt: clampText(raw.r18ConfirmedAt, 40),
     r18Enabled: Boolean(raw.r18Enabled) && Boolean(clampText(raw.r18ConfirmedAt, 40)),
@@ -410,6 +412,9 @@ function saveSettings(input: SettingsSaveInput): LabSettings {
     demoMode: Boolean(input.demoMode ?? current.demoMode),
     feedbackEnabled: Boolean(input.feedbackEnabled ?? current.feedbackEnabled),
     memoryEnabled: Boolean(input.memoryEnabled ?? current.memoryEnabled),
+    memoryEpisodesEnabled: Boolean(
+      input.memoryEpisodesEnabled ?? current.memoryEpisodesEnabled,
+    ),
     chatRetention: normalizeChatRetention(input.chatRetention ?? current.chatRetention),
     r18ConfirmedAt: String(input.r18ConfirmedAt ?? current.r18ConfirmedAt).slice(0, 40),
     r18Enabled:
