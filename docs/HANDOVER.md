@@ -15,7 +15,7 @@
    git log --oneline -5
    git rev-list --count origin/main..main
    ```
-   期望：工作区干净；`main` 本地领先、**未 push**（截至 2026-11-09 23:32 为 293 个提交）。
+   期望：工作区干净；`main` 本地领先、**未 push**（截至 2026-11-09 23:35 为 295 个提交）。
 3. 跑一遍基线（约 1 分钟）：
    ```powershell
    npm run typecheck
@@ -32,8 +32,8 @@
 
 | 项 | 状态 |
 |---|---|
-| 分支 | `main`，本地领先 `origin/main` **293** 个提交，**未 push**，工作区干净 |
-| 最新提交 | `9f8f364` 架构: 外语房间迁移 TanStack Query 缓存 |
+| 分支 | `main`，本地领先 `origin/main` **295** 个提交，**未 push**，工作区干净 |
+| 最新提交 | 本轮 P0/P1 收尾（`git log -1`；chat-stream + Query 三处迁移） |
 | 服务端测试 | `npm test` **190 条全过**（约 8–15 秒；新增 chat-stream 4 条） |
 | 组件测试 | `npm run test:ui` **9 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
