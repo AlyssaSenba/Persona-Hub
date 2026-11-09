@@ -16,6 +16,8 @@ struct Sidecar(Mutex<Option<Child>>);
 struct AutostartItem(CheckMenuItem<tauri::Wry>);
 /// 主窗口/桌宠通过 API base 找本地 sidecar；sidecar 重启后端口会变，所以用 Mutex 可更新。
 struct ApiBase(Mutex<String>);
+/// 每次启动生成的本地 API token；sidecar 重启沿用同一个，主窗/桌宠通过 initialization_script 拿到。
+struct ApiToken(String);
 static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, serde::Serialize)]
@@ -500,12 +502,15 @@ fn free_port() -> std::io::Result<u16> {
 
 /// 不只看端口通不通，还确认响应的是本次 sidecar 的 PID。
 /// 否则端口被别的进程抢到时，会把别人的页面当成自己的服务加载。
-fn wait_for_health(port: u16, child: &mut Child, timeout: Duration) -> bool {
+fn wait_for_health(port: u16, child: &mut Child, api_token: &str, timeout: Duration) -> bool {
     let address: SocketAddr = match format!("127.0.0.1:{port}").parse() {
         Ok(address) => address,
         Err(_) => return false,
     };
     let expected_pid = format!("\"pid\":{}", child.id());
+    let request = format!(
+        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Persona-Token: {api_token}\r\nConnection: close\r\n\r\n"
+    );
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
         if let Ok(Some(_)) = child.try_wait() {
@@ -514,9 +519,7 @@ fn wait_for_health(port: u16, child: &mut Child, timeout: Duration) -> bool {
         if let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(300)) {
             let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
             let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
-            let _ = stream.write_all(
-                b"GET /api/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
-            );
+            let _ = stream.write_all(request.as_bytes());
             let mut response = String::new();
             let _ = stream.read_to_string(&mut response);
             if response.contains("\"ok\":true") && response.contains(&expected_pid) {
@@ -528,10 +531,30 @@ fn wait_for_health(port: u16, child: &mut Child, timeout: Duration) -> bool {
     false
 }
 
+/// 每次启动生成一次；sidecar 重启沿用同一个，主窗/桌宠通过 initialization_script 拿到。
+fn generate_api_token() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0)
+    };
+    let mut first = std::collections::hash_map::RandomState::new().build_hasher();
+    first.write_u128(now());
+    first.write_u32(std::process::id());
+    let mut second = std::collections::hash_map::RandomState::new().build_hasher();
+    second.write_u64(first.finish());
+    second.write_u128(now());
+    second.write_u32(std::process::id());
+    format!("{:016x}{:016x}", first.finish(), second.finish())
+}
+
 /// 启动打包进 resources 的 Node sidecar；数据目录由 Tauri 传入，源文件不被修改。
 fn spawn_sidecar(
     app: &tauri::AppHandle,
     data_dir: &Path,
+    api_token: &str,
 ) -> Result<(Child, String), Box<dyn std::error::Error>> {
     let app_dir = app.path().resource_dir()?.join("app");
     let persona = data_dir.join("persona.md");
@@ -584,11 +607,12 @@ fn spawn_sidecar(
         .env("PERSONA_DATA_DIR", data_dir)
         .env("PERSONA_WEB_ROOT", app_dir.join("renderer"))
         .env("PERSONA_PARENT_PID", std::process::id().to_string())
+        .env("PERSONA_API_TOKEN", api_token)
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
         .spawn()?;
 
-    if !wait_for_health(port, &mut child, Duration::from_secs(20)) {
+    if !wait_for_health(port, &mut child, api_token, Duration::from_secs(20)) {
         let _ = child.kill();
         return Err("sidecar did not start within 20s; see data/logs/sidecar.log".into());
     }
@@ -596,8 +620,12 @@ fn spawn_sidecar(
     Ok((child, format!("http://127.0.0.1:{port}")))
 }
 
-fn start_sidecar(app: &tauri::App, data_dir: &Path) -> Result<String, Box<dyn std::error::Error>> {
-    let (child, url) = spawn_sidecar(app.handle(), data_dir)?;
+fn start_sidecar(
+    app: &tauri::App,
+    data_dir: &Path,
+    api_token: &str,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let (child, url) = spawn_sidecar(app.handle(), data_dir, api_token)?;
     app.manage(Sidecar(Mutex::new(Some(child))));
     Ok(url)
 }
@@ -607,7 +635,11 @@ fn restart_sidecar(
     app: &tauri::AppHandle,
     data_dir: &Path,
 ) -> Result<String, Box<dyn std::error::Error>> {
-    let (child, url) = spawn_sidecar(app, data_dir)?;
+    let api_token = app
+        .try_state::<ApiToken>()
+        .map(|state| state.0.clone())
+        .unwrap_or_default();
+    let (child, url) = spawn_sidecar(app, data_dir, &api_token)?;
     if let Some(sidecar) = app.try_state::<Sidecar>() {
         if let Ok(mut slot) = sidecar.0.lock() {
             *slot = Some(child);
@@ -892,10 +924,14 @@ pub fn run() {
             };
             let background = std::env::args_os().any(|arg| arg == std::ffi::OsStr::new("--autostart"));
 
+            // 本地 API token：发布版 sidecar 要求每个 /api 请求带；主窗/桌宠都能拿到。
+            let token = generate_api_token();
+            app.manage(ApiToken(token.clone()));
+
             let url = if cfg!(debug_assertions) {
                 "http://127.0.0.1:4173".to_string()
             } else {
-                match start_sidecar(app, &data_dir) {
+                match start_sidecar(app, &data_dir, &token) {
                     Ok(url) => url,
                     Err(error) => {
                         let message = format!(
@@ -951,9 +987,12 @@ pub fn run() {
             if background {
                 builder = builder.visible(false);
             }
-            if !theme_script.is_empty() {
-                builder = builder.initialization_script(theme_script);
-            }
+            // token 用 JSON 序列化后再拼，避免奇怪字符破坏 initialization_script。
+            let token_script = format!(
+                "window.__PERSONA_API_TOKEN__ = {};",
+                serde_json::to_string(&token)?
+            );
+            builder = builder.initialization_script(format!("{token_script}{theme_script}"));
 
             let window = builder.build()?;
             if !background {
@@ -998,6 +1037,7 @@ pub fn run() {
             {
                 pet_builder = pet_builder.data_directory(pet_webview_dir);
             }
+            pet_builder = pet_builder.initialization_script(token_script.clone());
 
             let pet = pet_builder.build()?;
             let _ = pet.show();
@@ -1022,6 +1062,7 @@ pub fn run() {
             {
                 bubble_builder = bubble_builder.data_directory(bubble_webview_dir);
             }
+            bubble_builder = bubble_builder.initialization_script(token_script.clone());
 
             let bubble = bubble_builder.build()?;
             let _ = bubble.hide();
