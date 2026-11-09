@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **Phase 2：TanStack Query + Zustand 试点（专注房间，2026-11-09 晚）**：`main.tsx` 挂 `QueryClientProvider`（retry 0、不随窗口聚焦重拉、staleTime 10s）；`FocusRoom` 改成 `useQuery`（focus 5s 轮询 / schedule 30s stale）+ `setQueryData`，删掉手写 load+timer；专注页的正计时/倒计时、分钟数、绑定任务用 Zustand + `persist` 记住。headless Edge 实测专注页正常、0 console error。见 2.65。
 - **Phase 2：拆出第一个 routes 模块 + 外语房间视图判定收敛（2026-11-09 晚）**：新增 `server/http.ts`（json）、`server/errors.ts`（HttpError）、`server/validation.ts`（parseBody）、`server/routes/actions.ts`（actions 列表/确认/取消），`index.mts` 只保留一行路由调用；外语房间的“课程优先于句式页”抽成 `resolveLanguageView()` 并补 3 条纯函数测试。测试 178 → **181**。见 2.64。
 - **Phase 2 起步：Zod 校验 + 打包运行时依赖（2026-11-09 晚）**：新增 `server/schemas.ts` 与 `parseBody()`，chat / settings / chat history / language review / actions confirm+cancel 的请求体统一校验并返回 400；`build:app` 把 `zod` 复制进 `resources/app/node_modules`，并用打包后的 node.exe 做了启动烟测。测试 174 → **178**。见 2.63。
 - **工程化：CI 加 build 与 Windows/Rust job（2026-11-09 晚）**：Ubuntu job 增加 `npm run build`；新增 `windows-shell` job 跑 `typecheck` + `npm test` + `cargo test`；两个 job 固定 `TZ=Asia/Shanghai`。本地等价命令均通过（174 + 8 条）。见 2.62。
@@ -841,6 +842,14 @@
 - **外语视图收敛**：把“课程优先于句式工作台”从组件内联判断抽成 `src/renderer/src/components/languageView.ts` 的 `resolveLanguageView()`，并新增 `tests/language-view.test.mts` 3 条（EAP/ACW 时句式页不显示、无课程时显示、普通词表不显示）。
 - **验证**：`npm test` **181 条全过**；typecheck、build、build:app、打包态 `/api/health` + `/api/actions` 烟测通过。
 - **未做**：组件测试依赖（vitest/testing-library/happy-dom）安装遇到 npm registry 卡顿，本轮中止未写入依赖；下一轮重试，或改用纯函数/HTTP 测试覆盖同类回归。
+
+### 2.65 Phase 2：TanStack Query + Zustand 试点（2026-11-09 晚）
+
+- **Query**：`main.tsx` 用 `QueryClientProvider` 包住 App；默认 `retry: 0`（本地服务没起来时不要假装重试）、`refetchOnWindowFocus: false`（避免切窗口打乱表单草稿）、`staleTime: 10s`。
+- **FocusRoom 迁移**：`getFocus` 用 `useQuery`（`refetchInterval: 5000`）、`getSchedule` 单独 query（`staleTime: 30s`）；开始/暂停/继续/结束/放弃后用 `queryClient.setQueryData(['focus'], next)` 立即反映，完成绑定任务后 `invalidateQueries`；删掉手写 `load()` + `setInterval`。完成提示逻辑改成对 `focusQuery.data` 的 effect，行为不变。
+- **Zustand**：新增 `src/renderer/src/store/focusPrefs.ts`（`kind` / `minutes` / `binding` + `persist` → `persona.focusPrefs`），刷新后记住上次选择；不存会话状态（仍在服务端 `focus_sessions`）。
+- **验证**：typecheck、build、build:app 通过；`npm test` **181 条**不变；headless Edge 打开专注页实测显示 25:00、开始按钮、`/api/focus` 200、**0 console error**。
+- **边界**：只迁移了专注房间；外语/日历/设置仍是手写 fetch，下一步再按同一模式铺开；组件测试依赖仍受 npm registry 影响，未加。
 
 ## 3. 注意与备注
 
