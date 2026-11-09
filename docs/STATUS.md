@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P5：设置页备份查询回归测试（2026-11-09 深夜）**：新增 SettingsModal files 页 3 条组件测试，`test:ui` 15 条。见 2.94。
 - **P4 完成：拆出 ielts 路由（2026-11-09 深夜）**：新增 `server/routes/ielts.ts` 接管 17 个雅思路由，index 1,873 → 1,589 行；除 health 外无内联 API。见 2.93。
 - **P4：拆出 hainan 路由（2026-11-09 深夜）**：新增 `server/routes/hainan.ts` 接管 7 个海南路由，index 1,930 → 1,873 行；媒体仍走 `serveLocalFile`。见 2.92。
 - **P4：拆出 proactive/events 路由（2026-11-09 深夜）**：新增 `server/routes/proactive.ts`，index 1,943 → 1,930 行；SSE CORS 行为不变。见 2.91。
@@ -1121,6 +1122,13 @@
 - **index.mts**：1,873 → **1,589 行**（P4 起点 2,437，累计 -848）；除 `/api/health` 外已没有内联 API 路由。
 - **验证**：既有 `http-security` 的 IELTS 扫描/Range/判分/草稿/页图/错题/root 用例继续通过；typecheck、lint（181 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **边界**：写作批改的真实模型分支仍未自动测（无 Key/避免调用），只覆盖 400/参数路径。
+
+### 2.94 P5：设置页备份查询回归测试（2026-11-09 深夜）
+
+- **新增 `tests/ui/settings-modal.test.tsx` 3 条**：`initialSection='files'` 下 `['backups']` 加载手动/自动项；立即备份 mutation 后显示“已备份到”并 invalidate 再拉列表；选择备份恢复后显示“退出重新打开后生效”。
+- **覆盖到的迁移点**：`useQuery(['backups'], enabled: active==='files')`、`backupMutation`、`restoreMutation`、本地 `fileBusyState` 与 mutation pending 合并。
+- **验证**：`npm run test:ui` 12 → **15 条**；typecheck、lint（182 文件 0 告警）、`npm test` 204 条、build、build:app、verify:package 全过。
+- **边界**：设置页主表单仍是 App 的 `settings/form` 受控，不在这 3 条测试范围；CalendarRoom 组件测试仍缺。
 
 ## 3. 注意与备注
 
