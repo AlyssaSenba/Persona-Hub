@@ -1661,6 +1661,86 @@ test('记忆路由拆分后 context/update/extract 早退路径正常', async ()
   assert.equal(skipped.added, 0);
 });
 
+test('调试路由拆分后 patch 列表/demo 提案/预览/应用/停用/启用正常', async () => {
+  const demo = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ demoMode: true }),
+  });
+  assert.equal(demo.status, 200);
+
+  const patches = await fetch(`http://127.0.0.1:${port}/api/debug/patches`);
+  assert.equal(patches.status, 200);
+  assert.ok(Array.isArray(await patches.json()));
+
+  const proposed = await fetch(`http://127.0.0.1:${port}/api/debug/propose`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ instruction: '别老反问' }),
+  });
+  assert.equal(proposed.status, 200);
+  const proposal = (await proposed.json()) as {
+    title: string;
+    rules: string[];
+    summary: string;
+    examples: string[];
+  };
+  assert.equal(proposal.title, '演示 patch');
+
+  const preview = await fetch(`http://127.0.0.1:${port}/api/debug/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ proposal, samples: ['你好'] }),
+  });
+  assert.equal(preview.status, 200);
+  const previewBody = (await preview.json()) as {
+    samples: Array<{ input: string; before: string; after: string }>;
+  };
+  assert.equal(previewBody.samples[0]?.input, '你好');
+  assert.ok(previewBody.samples[0]?.after.includes('演示 patch'));
+
+  const applied = await fetch(`http://127.0.0.1:${port}/api/debug/apply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ proposal, instruction: '别老反问' }),
+  });
+  assert.equal(applied.status, 200);
+  const appliedBody = (await applied.json()) as {
+    patch: { id: string; active: boolean };
+    patches: Array<{ id: string; active: boolean }>;
+  };
+  assert.equal(appliedBody.patch.active, true);
+
+  const reverted = await fetch(`http://127.0.0.1:${port}/api/debug/revert`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ patchId: appliedBody.patch.id }),
+  });
+  assert.equal(reverted.status, 200);
+  const revertedBody = (await reverted.json()) as {
+    patches: Array<{ id: string; active: boolean }>;
+  };
+  assert.equal(revertedBody.patches.find((patch) => patch.id === appliedBody.patch.id)?.active, false);
+
+  const activated = await fetch(`http://127.0.0.1:${port}/api/debug/activate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ patchId: appliedBody.patch.id }),
+  });
+  assert.equal(activated.status, 200);
+  const activatedBody = (await activated.json()) as {
+    patches: Array<{ id: string; active: boolean }>;
+  };
+  assert.equal(activatedBody.patches.find((patch) => patch.id === appliedBody.patch.id)?.active, true);
+
+  // 清掉生效 patch，避免影响后续聊天/导出用例。
+  await fetch(`http://127.0.0.1:${port}/api/debug/revert`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ patchId: appliedBody.patch.id }),
+  });
+});
+
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {
   // 先关掉演示模式，否则聊天走本地演示、不会检查真实预算。
   const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {
