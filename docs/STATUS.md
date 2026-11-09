@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P3 起步：L1 情节记忆（2026-11-09 深夜）**：`memory_episodes` 表 + schema v2，`server/memory-episodes.ts` 提供校验/中文 bigram/评分/筛选纯函数，`MemoryStore` 支持写入/读取/检索；只写 L1，不改 M0/M1 卡片检索。`npm test` 194 → **199 条**。见 2.83。
 - **P2：content pack 只读目录（2026-11-09 深夜）**：新增 `server/content/catalog.ts`（Zod `ContentPackSchema`）和 `GET /api/content`，注册 5 个内置词表 + 12 个海南周词表 + 12 个周课程共 29 包；只登记来源/许可/入口，不搬数据、不读本机版权文件。`npm test` 190 → **194 条**。见 2.82。
 - **P1：Query/Zustand 铺到随记/外语/设置（2026-11-09 深夜）**：随记完整迁移 `useQuery(['notes'])` + `useMutation`（发布/编辑/删除直接 `setQueryData`），筛选偏好移到 Zustand `notesPrefs`；外语用 `useQuery(['language-state'])`（`staleTime: 0`，写操作 `applySnapshot` 合并回缓存）+ 独立的 `['language-cards']`/`['language-today']` 查询，设置/词表/复习/加词/导入/删除都写回同一个缓存；设置页备份列表改 `useQuery(['backups'])`，立即备份/恢复改 `useMutation` + invalidate。headless 实测随记发布、外语保存并切雅思、评分、设置文件页备份列表，0 console error。见 2.80、2.81。
 - **P0：/api/chat 流式主流程拆出（2026-11-09 深夜）**：新增 `server/chat-stream.ts`（394 行），把 `handleChatStream` + `demoReply`/`localTimeReply`/`toHistory`/`sse`/`streamLocalText`/`streamDeepSeek` 从 `index.mts` 移出；`routes/chat.ts` 接管 `POST /api/chat`；`index.mts` 2,714 → **2,434 行**。用量记账改用 `recordUsage` 回 index 的唯一 `UsageStore`，SSE 的 `try/finally`（`controllers.delete` + `res.end()`）原样保留。新增 `tests/chat-stream.test.mts` 4 条，`npm test` 186 → **190 条**。见 2.79。
@@ -410,7 +411,7 @@
 - 写入：每 8 条普通消息自动整理 + 设置 → 记忆手动“整理记忆”；normal 高置信自动 active，core/sensitive/r18/推断/低置信进 candidate。用户收下后才注入。
 - 注入：core 每轮精简 + FTS5 top 3–6 条，追加到系统提示词末尾；candidate/archived/hidden/sensitive/r18 不进普通检索。
 - R18：默认关闭；必须 18+ 确认（`r18ConfirmedAt`）才允许 `r18Enabled=true`；关闭时不生成/不提/不写性记忆/不检索；性记忆 `sensitive + r18`，不普通检索。
-- 未做：L1 情节、L3 洞见、1 跳链接、睡眠整理、`记住 X` 立即抽取（目前靠手动/每 8 条）、第三人/私密房间锁、导出/清空按钮、30–50 条正式评测。
+- 未做：L1 情节的聊天摘要写入/contextPack/UI（表与纯函数见 2.83）、L3 洞见、1 跳链接、睡眠整理、`记住 X` 立即抽取（目前靠手动/每 8 条）、第三人/私密房间锁、导出/清空按钮、30–50 条正式评测。
 - 重要：不回溯 `chat.json`（按你的选择），M0 只从今往后的新消息整理。
 
 ### 2.14 记忆 M1 内核 + demo 模块（已实现 2026-10-30）
@@ -1018,6 +1019,15 @@
 - **测试**：新增 `tests/content.test.mts` 3 条（字段/id 唯一/入口、许可与 hidden、EAP/ACW 12 周课程）；`http-security` 新增 `GET /api/content` 1 条。`npm test` 190 → **194 条**。
 - **验证**：typecheck、lint（169 文件 0 告警）、`npm test` 194 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **风险/边界**：`entriesPath` 是仓库内路径/锚点，不是可 fetch URL；前端接入时按 `kind` 选择加载路径。不要在这个 catalog 里复制版权音频/PDF/课程文件；新增内容必须先补 source/license。海南周词表的 `hidden` 只是目录标记，不改变现有词表下拉行为。
+
+### 2.83 P3 起步：L1 情节记忆表 + 纯函数（2026-11-09 深夜）
+
+- **schema v2**：`memory.sqlite` 新增 `memory_episodes`（`namespace/room/title/summary/started_at/ended_at/source_refs/tags/sensitivity/status/created_at/updated_at`）与 `(status, ended_at)`、`(room, ended_at)` 索引；`schema_migrations` 记 v2，老库自动补记录（测试模拟 v1 库验证）。
+- **新增 `server/memory-episodes.ts`**：`MemoryEpisode`/`EpisodeInput` 类型、`normalizeEpisodeInput`（标题/摘要/ISO 时间/结束≥开始/未来时间/标签去重/Sensitive 默认 `private/episodes`）、`episodeQueryTerms`（英文词 + 中文相邻 bigram）、`scoreEpisode`（0.6 相关性 + 0.2 标签 + 0.2 90 天衰减；无命中直接 0）、`selectEpisodes`（默认排除 sensitive/private 和 archived，可显式 `includeSensitive`）。
+- **`MemoryStore`**：`episodes()`、`insertEpisode()`、`searchEpisodes()`；只写 L1 表，不写 `memories`/`memory_fts`/收件箱，不改 M0/M1 检索。
+- **测试**：新增 `tests/memory-episodes.test.mts` 5 条（校验/评分/筛选/schema v2 + 老库迁移）；`tests/schema.test.mts` 版本断言 1 → 2。`npm test` 194 → **199 条**。
+- **验证**：typecheck、lint（171 文件 0 告警）、`npm test` 199 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **未接**：聊天摘要自动写入、`contextPack` 注入、用户查看/删除 UI；接入前不要把 L1 写进系统提示词。sensitive/private 默认不召回；只存摘要，不存原始聊天全文。
 
 ## 3. 注意与备注
 

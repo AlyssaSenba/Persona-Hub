@@ -3,6 +3,14 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { atomicWriteFile } from './json-file.ts';
+import {
+  episodeFromRow,
+  normalizeEpisodeInput,
+  selectEpisodes,
+  type EpisodeInput,
+  type EpisodeSelectOptions,
+  type MemoryEpisode,
+} from './memory-episodes.ts';
 import type {
   ChatMessage,
   LabSettings,
@@ -319,6 +327,25 @@ export class MemoryStore {
       create table if not exists memory_modules(
         id text primary key, manifest_json text not null, updated_at text not null
       );
+      create table if not exists memory_episodes(
+        id text primary key,
+        namespace text not null,
+        room text not null default 'chat',
+        title text not null,
+        summary text not null,
+        started_at text not null,
+        ended_at text not null,
+        source_refs text not null default '[]',
+        tags text not null default '[]',
+        sensitivity text not null default 'normal',
+        status text not null default 'active',
+        created_at text not null,
+        updated_at text not null
+      );
+      create index if not exists memory_episodes_time
+        on memory_episodes(status, ended_at desc);
+      create index if not exists memory_episodes_room
+        on memory_episodes(room, ended_at desc);
     `);
     this.migrateColumns();
     this.migrateSchema();
@@ -372,11 +399,18 @@ export class MemoryStore {
     const row = this.db
       .prepare('select max(version) as version from schema_migrations')
       .get() as { version?: number | null } | undefined;
-    if (!row?.version) {
+    const current = Number(row?.version) || 0;
+    const appliedAt = new Date().toISOString();
+    const record = (version: number, name: string): void => {
       this.db
-        .prepare('insert into schema_migrations(version, name, applied_at) values (1, ?, ?)')
-        .run('baseline: memory M0/M1 + rooms', new Date().toISOString());
-    }
+        .prepare(
+          'insert or ignore into schema_migrations(version, name, applied_at) values (?, ?, ?)',
+        )
+        .run(version, name, appliedAt);
+    };
+    if (!current) record(1, 'baseline: memory M0/M1 + rooms');
+    // v2：L1 情节记忆表（只加表/索引，不改 memories 与 FTS 语义）。
+    if (current < 2) record(2, 'episodic: memory_episodes');
   }
 
   schemaVersion(): number {
@@ -511,6 +545,56 @@ export class MemoryStore {
       .prepare('select * from memories order by created_at desc limit ?')
       .all(MAX_CARDS) as Array<Record<string, unknown>>;
     return rows.map((row) => this.rowToCard(row));
+  }
+
+  /** L1：最近的 active 情节，按结束时间倒序。 */
+  episodes(limit = 50, includeArchived = false): MemoryEpisode[] {
+    const rows = this.db
+      .prepare(
+        `select * from memory_episodes
+         ${includeArchived ? '' : "where status = 'active'"}
+         order by ended_at desc limit ?`,
+      )
+      .all(Math.max(1, Math.min(500, Math.round(limit)))) as Array<Record<string, unknown>>;
+    return rows.map((row) => episodeFromRow(row));
+  }
+
+  /** L1：写入一条情节摘要；不写 memories/FTS，也不自动进收件箱。 */
+  insertEpisode(input: EpisodeInput, now: Date = new Date()): MemoryEpisode {
+    const draft = normalizeEpisodeInput(input, now);
+    const episode: MemoryEpisode = {
+      id: `ep_${randomUUID()}`,
+      ...draft,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    };
+    this.db
+      .prepare(
+        `insert into memory_episodes(
+           id, namespace, room, title, summary, started_at, ended_at,
+           source_refs, tags, sensitivity, status, created_at, updated_at
+         ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        episode.id,
+        episode.namespace,
+        episode.room,
+        episode.title,
+        episode.summary,
+        episode.startedAt,
+        episode.endedAt,
+        JSON.stringify(episode.sourceRefs),
+        JSON.stringify(episode.tags),
+        episode.sensitivity,
+        episode.status,
+        episode.createdAt,
+        episode.updatedAt,
+      );
+    return episode;
+  }
+
+  searchEpisodes(query: string, options: EpisodeSelectOptions = {}): MemoryEpisode[] {
+    return selectEpisodes(this.episodes(200), query, options);
   }
 
   snapshot(): MemorySnapshot {

@@ -100,6 +100,7 @@ server/
   modules/calendar.ts      日历模块 manifest（rooms/calendar）
   modules/demo.ts          M1 demo 模块
   memory-client.ts         模块访问记忆层的唯一入口
+  memory-episodes.ts       L1 情节记忆：校验/查询词/评分/选择纯函数
   memory-worker.ts         outbox worker + 确定性摘要
 src/
   shared/types.ts          前后端共享类型（LabApi、设置、patch、事件）
@@ -140,7 +141,7 @@ out/                       构建产物（git 忽略）
 - patch：`config/persona-patches/<uuid>.json`，一个 patch 一个文件；停用 = 从 `activePatchIds` 移除，文件保留；重新启用 = 把 id 加回（`POST /api/debug/activate`）。
 - 学习/磨合：`learning/moments.jsonl`（用户原话 + 回复 + 反馈 + 原因 + 可选改写；二选一时还有 `alternativeReply` + `preference`；不存全量聊天；默认 90 天清理）和 `learning/experiences.json`（候选/生效/停用；同时生效最多 8 条，注入取最近 5 条）。开发版在仓库根，发布版在 `data/learning/`；`.gitignore` 有排除。心理咨询/危机/性内容用关键词粗筛，命中不落盘。
 - 聊天记录：`chat.json` 只保留最近 N 条（设置 100/200/500，默认 200；普通 user/assistant，按 `createdAt` 升序；过滤主动消息和 `[错误]`；开发版仓库根，发布版 `data/chat.json`，gitignore）。更早的消息追加到 `chat-archive/YYYY-MM.jsonl`（按 id 去重，只追加不覆盖），第一次归档前把原 `chat.json` 复制到 `backups/chat-before-archive-*.json`；`chat-archive/meta.json` 记录清空时间，清空后不再从归档翻出旧消息。它只是“刷新后还在”，不是长期记忆；模型每轮只取最近 20 条。见 A29 和 DECISIONS D125。
-- 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。
+- 记忆：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文，Markdown 真相源）+ `memory.sqlite`（`node:sqlite` + FTS5 索引，可重建）。M1 卡片带 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；默认 `global/core|profile|sensitive`，模块卡片放 `rooms/<room>`，咨询放 `private/counseling`。开发版仓库根，发布版 `data/`；`.gitignore` 覆盖。中文检索用应用层“单字 + bigram”token，不裸用 `unicode61`/`trigram`。L1 情节记忆另存 `memory_episodes`（schema v2，只写摘要，不改卡片检索/FTS）。
 - 专注/日程/日历/经期/随记/行动状态：`memory.sqlite` 里另有 `focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log`，与 `memory_events` 共用连接，状态 + 事件同事务写；删 `memory.sqlite` 会同时丢记忆索引和专注/任务/日历/经期/随记/行动记录。`contextPack.moduleState` 由 `MemoryStore.registerModuleState` 提供，不经过记忆卡片。
 - 用量：`usage_log` 记录每次 DeepSeek 调用的 `kind/model/input_tokens/output_tokens/cache_hit_tokens/cache_miss_tokens/cost_cny/estimated/created_at`；与 `memory.sqlite` 同库，删库会一起丢。今日/本月统计按本机本地日界。
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
@@ -215,7 +216,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（194 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定）/内容包目录/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，12 条组件/纯函数测试）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（199 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定）/内容包目录/L1 情节记忆（校验/评分/筛选/schema v2 迁移）/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，12 条组件/纯函数测试）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。有用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -628,7 +629,13 @@ action_log(id TEXT PRIMARY KEY, tool TEXT, args_json TEXT, result_json TEXT,
            risk TEXT, confirmed INTEGER, ok INTEGER, error TEXT, created_at TEXT);
 usage_log(id TEXT PRIMARY KEY, kind TEXT, model TEXT, tokens_in INTEGER,
           tokens_out INTEGER, cost_usd REAL, room TEXT, created_at TEXT);
-schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT);
+schema_migrations(version INTEGER PRIMARY KEY, name TEXT, applied_at TEXT);
+
+-- L1 情节记忆（schema v2）
+memory_episodes(id TEXT PRIMARY KEY, namespace TEXT, room TEXT, title TEXT,
+                summary TEXT, started_at TEXT, ended_at TEXT,
+                source_refs TEXT, tags TEXT, sensitivity TEXT, status TEXT,
+                created_at TEXT, updated_at TEXT);
 ```
 
 ### 5.3 Markdown 结构

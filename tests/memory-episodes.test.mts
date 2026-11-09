@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { MemoryStore } from '../server/memory.ts';
+import {
+  episodeQueryTerms,
+  normalizeEpisodeInput,
+  scoreEpisode,
+  selectEpisodes,
+  type MemoryEpisode,
+} from '../server/memory-episodes.ts';
+
+function episode(overrides: Partial<MemoryEpisode> = {}): MemoryEpisode {
+  const now = new Date().toISOString();
+  return {
+    id: 'ep1',
+    namespace: 'rooms/chat',
+    room: 'chat',
+    title: '备考雅思的一周',
+    summary: '用户连续三天准备雅思阅读，情绪有点紧张。',
+    startedAt: '2026-11-01T00:00:00.000Z',
+    endedAt: '2026-11-03T00:00:00.000Z',
+    sourceRefs: ['msg-1'],
+    tags: ['雅思', '学习'],
+    sensitivity: 'normal',
+    status: 'active',
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+test('normalizeEpisodeInput：默认值、去空白、时间校验、敏感隔离', () => {
+  const now = new Date('2026-11-10T12:00:00.000Z');
+  const draft = normalizeEpisodeInput(
+    {
+      title: '  雅思  备考  ',
+      summary: '  连续三天做阅读。 ',
+      startedAt: '2026-11-01T00:00:00.000Z',
+      tags: ['雅思', ' 雅思 ', '学习'],
+    },
+    now,
+  );
+  assert.equal(draft.title, '雅思 备考');
+  assert.equal(draft.summary, '连续三天做阅读。');
+  assert.equal(draft.endedAt, draft.startedAt);
+  assert.deepEqual(draft.tags, ['雅思', '学习']);
+  assert.equal(draft.namespace, 'rooms/chat');
+
+  const privateDraft = normalizeEpisodeInput(
+    {
+      title: '咨询片段',
+      summary: '用户聊到最近压力很大。',
+      startedAt: '2026-11-01T00:00:00.000Z',
+      sensitivity: 'private',
+    },
+    now,
+  );
+  assert.equal(privateDraft.namespace, 'private/episodes');
+  assert.equal(privateDraft.sensitivity, 'private');
+});
+
+test('normalizeEpisodeInput：缺标题/摘要、非法时间、结束早于开始都拒绝', () => {
+  assert.throws(() => normalizeEpisodeInput({ title: '', summary: 'x', startedAt: '2026-11-01' }));
+  assert.throws(() => normalizeEpisodeInput({ title: 'x', summary: '', startedAt: '2026-11-01' }));
+  assert.throws(() =>
+    normalizeEpisodeInput({ title: 'x', summary: '摘要', startedAt: 'not-a-date' }),
+  );
+  assert.throws(() =>
+    normalizeEpisodeInput({
+      title: 'x',
+      summary: '摘要',
+      startedAt: '2026-11-03',
+      endedAt: '2026-11-01',
+    }),
+  );
+  assert.throws(() =>
+    normalizeEpisodeInput({
+      title: 'x',
+      summary: '摘要',
+      startedAt: '2026-11-20',
+    }, new Date('2026-11-10T00:00:00.000Z')),
+  );
+});
+
+test('episodeQueryTerms/scoreEpisode：中文 bigram、标签命中、时间衰减', () => {
+  assert.deepEqual(episodeQueryTerms('雅思 学习'), ['雅思', '学习']);
+  assert.ok(episodeQueryTerms('雅思阅读').includes('雅思'));
+  const now = new Date('2026-11-10T00:00:00.000Z');
+  const recent = scoreEpisode(episode({ endedAt: '2026-11-09T00:00:00.000Z' }), '雅思', now);
+  const old = scoreEpisode(episode({ endedAt: '2026-08-01T00:00:00.000Z' }), '雅思', now);
+  assert.ok(recent > old);
+  assert.equal(scoreEpisode(episode(), '不存在的词', now), 0);
+});
+
+test('selectEpisodes：相关排序、默认排除敏感/归档、无查询按时间倒序', () => {
+  const now = new Date('2026-11-10T00:00:00.000Z');
+  const list = [
+    episode({ id: 'a', title: '雅思阅读', endedAt: '2026-11-09T00:00:00.000Z' }),
+    episode({ id: 'b', title: '做饭', summary: '晚上做了番茄炒蛋。', tags: ['做饭'], endedAt: '2026-11-08T00:00:00.000Z' }),
+    episode({ id: 'c', title: '心理咨询', sensitivity: 'sensitive', endedAt: '2026-11-10T00:00:00.000Z' }),
+    episode({ id: 'd', title: '归档情节', status: 'archived', endedAt: '2026-11-07T00:00:00.000Z' }),
+  ];
+
+  const matched = selectEpisodes(list, '雅思', { now, limit: 2 });
+  assert.deepEqual(matched.map((item) => item.id), ['a']);
+  assert.equal(selectEpisodes(list, '', { now, limit: 4 }).length, 2);
+  assert.equal(selectEpisodes(list, '', { now, limit: 4 })[0]?.id, 'a');
+  assert.deepEqual(
+    selectEpisodes(list, '心理咨询', { now, includeSensitive: true }).map((item) => item.id),
+    ['c'],
+  );
+  assert.equal(selectEpisodes(list, '', { now, limit: 0 }).length, 0);
+});
+
+test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-episodes-'));
+  // 模拟 v1 库：只有 schema_migrations=1，没有 memory_episodes。
+  const raw = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  raw.exec(`
+    create table schema_migrations(
+      version integer primary key, name text not null, applied_at text not null
+    );
+    insert into schema_migrations(version, name, applied_at)
+      values (1, 'baseline: memory M0/M1 + rooms', '2026-11-01T00:00:00.000Z');
+  `);
+  raw.close();
+
+  const store = new MemoryStore(dir);
+  try {
+    assert.equal(store.schemaVersion(), 2);
+    assert.equal(store.episodes().length, 0);
+
+    const saved = store.insertEpisode({
+      title: '雅思备考的一周',
+      summary: '用户连续三天准备雅思阅读，情绪有点紧张。',
+      startedAt: '2026-11-01T00:00:00.000Z',
+      endedAt: '2026-11-03T00:00:00.000Z',
+      tags: ['雅思', '学习'],
+      sourceRefs: ['msg-1'],
+    });
+    assert.match(saved.id, /^ep_/);
+    assert.equal(store.episodes().length, 1);
+    assert.equal(store.searchEpisodes('雅思')[0]?.id, saved.id);
+
+    store.insertEpisode({
+      title: '心理咨询片段',
+      summary: '用户聊到最近压力很大。',
+      startedAt: '2026-11-04T00:00:00.000Z',
+      sensitivity: 'sensitive',
+    });
+    assert.equal(store.searchEpisodes('压力').length, 0);
+    assert.equal(store.searchEpisodes('压力', { includeSensitive: true }).length, 1);
+    assert.equal(store.episodes().length, 2);
+  } finally {
+    try {
+      store.connection.close();
+    } catch {
+      // 已关闭时忽略
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
