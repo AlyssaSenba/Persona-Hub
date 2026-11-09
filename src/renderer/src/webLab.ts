@@ -92,6 +92,8 @@ import type {
   SettingsSaveInput,
   TaskCreateInput,
   BackupResult,
+  BackupEntry,
+  RestoreStageResult,
   ExportResult,
   TaskUpdateInput,
   ThemeSettings,
@@ -182,6 +184,12 @@ export function createWebLab(): LabApi {
     getSettings: () => request<PublicSettings>('/api/settings'),
     getUsage: () => request<UsageSnapshot>('/api/usage'),
     backupData: () => request<BackupResult>('/api/backup', { method: 'POST' }),
+    listBackups: () => request<{ backups: BackupEntry[] }>('/api/backups'),
+    restoreBackup: (name: string) =>
+      request<RestoreStageResult>('/api/backup/restore', {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+      }),
     exportData: () => request<ExportResult>('/api/export'),
     clearChatHistory: () => request<{ ok: boolean }>('/api/chat/history/clear', { method: 'POST' }),
     openDataDir: () => request<{ ok: boolean }>('/api/open-data', { method: 'POST' }),

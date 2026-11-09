@@ -114,6 +114,13 @@ import { json } from './http.ts';
 import { parseBody } from './validation.ts';
 import { handleActionsRoute } from './routes/actions.ts';
 import {
+  applyPendingRestore,
+  autoBackupIfDue,
+  createBackup,
+  listBackups,
+  stageRestore,
+} from './backup.ts';
+import {
   builtinReading,
   checkReading,
   countEnglishWords,
@@ -180,6 +187,14 @@ const RENDERER_DIR = path.resolve(
   process.env.PERSONA_WEB_ROOT ?? path.join(ROOT, 'out', 'renderer'),
 );
 const PARENT_PID = Number(process.env.PERSONA_PARENT_PID) || 0;
+// 恢复请求必须在任何 store 打开数据库/读文件之前应用（见 server/backup.ts）。
+try {
+  const restore = applyPendingRestore(DATA_DIR);
+  if (restore && 'error' in restore) console.error('[restore]', restore.error);
+  else if (restore && 'restored' in restore) console.log(`[restore] ${restore.restored}`);
+} catch (error) {
+  console.error('[restore] failed:', error);
+}
 const proactiveStore = new ProactiveStore(path.join(DATA_DIR, 'proactive.json'));
 const scheduledStore = new ScheduledStore(path.join(DATA_DIR, 'scheduled.json'));
 const learningStore = new LearningStore(LEARNING_DIR);
@@ -1160,45 +1175,10 @@ function stamp(): string {
 }
 
 function backupData(): { path: string; createdAt: string; files: string[] } {
-  const createdAt = new Date().toISOString();
-  const dir = path.join(DATA_DIR, 'backups', `manual-${stamp()}`);
-  fs.mkdirSync(dir, { recursive: true });
-
-  // 让 SQLite 把 WAL 写回主库，再复制；复制期间 Node 单线程同步执行，不会夹着写。
-  try {
-    memoryStore.connection.exec('pragma wal_checkpoint(TRUNCATE)');
-  } catch {
-    // 有读者时 checkpoint 可能失败，仍继续复制主库 + WAL。
-  }
-
-  const files: string[] = [];
-  const copyFile = (name: string): void => {
-    const source = path.join(DATA_DIR, name);
-    if (!fs.existsSync(source) || !fs.statSync(source).isFile()) return;
-    fs.copyFileSync(source, path.join(dir, name));
-    files.push(name);
-  };
-  const copyDir = (name: string): void => {
-    const source = path.join(DATA_DIR, name);
-    if (!fs.existsSync(source) || !fs.statSync(source).isDirectory()) return;
-    fs.cpSync(source, path.join(dir, name), { recursive: true });
-    files.push(`${name}/`);
-  };
-
-  copyDir('config');
-  copyDir('memory');
-  copyDir('learning');
-  copyFile('persona.md');
-  copyFile('chat.json');
-  copyDir('chat-archive');
-  copyFile('proactive.json');
-  copyFile('scheduled.json');
-  copyFile('memory.sqlite');
-  copyFile('memory.sqlite-wal');
-  copyFile('memory.sqlite-shm');
-  // 刻意不复制 .env / logs / backups / cache：备份不应包含 Key 和旧备份。
-
-  return { path: dir, createdAt, files };
+  const result = createBackup(DATA_DIR, 'manual', {
+    checkpoint: () => memoryStore.connection.exec('pragma wal_checkpoint(TRUNCATE)'),
+  });
+  return { path: result.path, createdAt: result.createdAt, files: result.files };
 }
 
 function exportData(): { path: string; createdAt: string; bytes: number } {
@@ -1650,6 +1630,20 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
 
   if (method === 'POST' && p === '/api/backup') {
     json(res, 200, backupData());
+    return;
+  }
+  if (method === 'GET' && p === '/api/backups') {
+    json(res, 200, { backups: listBackups(DATA_DIR) });
+    return;
+  }
+  if (method === 'POST' && p === '/api/backup/restore') {
+    const input = (await readBody(req)) as { name?: unknown };
+    try {
+      const marker = stageRestore(DATA_DIR, String(input.name ?? ''));
+      json(res, 200, { ok: true, ...marker, restartRequired: true });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return;
   }
   if (method === 'GET' && p === '/api/export') {
@@ -3371,3 +3365,17 @@ const calendarTimer = setInterval(() => {
   }
 }, 20_000);
 calendarTimer.unref();
+
+// 每天最多一份自动备份（保留最近 7 天）；启动时先补一次，之后每 10 分钟检查。
+const autoBackup = (): void => {
+  try {
+    autoBackupIfDue(DATA_DIR, {
+      checkpoint: () => memoryStore.connection.exec('pragma wal_checkpoint(TRUNCATE)'),
+    });
+  } catch (error) {
+    console.error('[backup] auto backup failed:', error);
+  }
+};
+autoBackup();
+const backupTimer = setInterval(autoBackup, 10 * 60_000);
+backupTimer.unref();
