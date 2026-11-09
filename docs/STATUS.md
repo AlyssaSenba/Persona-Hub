@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **Phase 2：样式按房间拆文件（2026-11-09 晚）**：`styles.css` 只保留 `@import` 入口，8,102 行按房间拆成 `styles/base|settings|rooms|calendar|notes-onboarding|language|hainan.css`；构建产物 CSS 名称/体积与拆分前完全一致（`index-DhJIlrwn.css` 114.52 kB），说明层叠顺序与内容未变。见 2.66。
 - **Phase 2：TanStack Query + Zustand 试点（专注房间，2026-11-09 晚）**：`main.tsx` 挂 `QueryClientProvider`（retry 0、不随窗口聚焦重拉、staleTime 10s）；`FocusRoom` 改成 `useQuery`（focus 5s 轮询 / schedule 30s stale）+ `setQueryData`，删掉手写 load+timer；专注页的正计时/倒计时、分钟数、绑定任务用 Zustand + `persist` 记住。headless Edge 实测专注页正常、0 console error。见 2.65。
 - **Phase 2：拆出第一个 routes 模块 + 外语房间视图判定收敛（2026-11-09 晚）**：新增 `server/http.ts`（json）、`server/errors.ts`（HttpError）、`server/validation.ts`（parseBody）、`server/routes/actions.ts`（actions 列表/确认/取消），`index.mts` 只保留一行路由调用；外语房间的“课程优先于句式页”抽成 `resolveLanguageView()` 并补 3 条纯函数测试。测试 178 → **181**。见 2.64。
 - **Phase 2 起步：Zod 校验 + 打包运行时依赖（2026-11-09 晚）**：新增 `server/schemas.ts` 与 `parseBody()`，chat / settings / chat history / language review / actions confirm+cancel 的请求体统一校验并返回 400；`build:app` 把 `zod` 复制进 `resources/app/node_modules`，并用打包后的 node.exe 做了启动烟测。测试 174 → **178**。见 2.63。
@@ -850,6 +851,13 @@
 - **Zustand**：新增 `src/renderer/src/store/focusPrefs.ts`（`kind` / `minutes` / `binding` + `persist` → `persona.focusPrefs`），刷新后记住上次选择；不存会话状态（仍在服务端 `focus_sessions`）。
 - **验证**：typecheck、build、build:app 通过；`npm test` **181 条**不变；headless Edge 打开专注页实测显示 25:00、开始按钮、`/api/focus` 200、**0 console error**。
 - **边界**：只迁移了专注房间；外语/日历/设置仍是手写 fetch，下一步再按同一模式铺开；组件测试依赖仍受 npm registry 影响，未加。
+
+### 2.66 Phase 2：样式按房间拆文件（2026-11-09 晚）
+
+- **拆分**：`src/renderer/src/styles.css` 从 8,102 行变成 8 行 `@import` 入口；按房间拆到 `styles/base.css`（基础/聊天）、`settings.css`（天气/设置/外观/亮色）、`rooms.css`（专注/日程）、`calendar.css`（日历 + FullCalendar）、`notes-onboarding.css`（随记/引导/行动/CSV）、`language.css`（外语全部）、`hainan.css`（海南 + 句式 + 全屏）。
+- **顺序约束**：CSS 层叠依赖顺序，`@import` 顺序不能改；拆分脚本按 AST 找顶层 section 注释的起始行做切片，并校验拼接后与原文逐字节一致。
+- **验证**：`npm run build` 产出的 CSS 仍是 `index-DhJIlrwn.css`、114.52 kB（与拆分前完全一致），说明选择器、顺序、内容都没变；`npm test` 181 条不受影响。
+- **边界**：只拆文件，不改任何规则；`styles.css` 里的行号引用（文档/issue）会失效，后续以文件+选择器定位。
 
 ## 3. 注意与备注
 

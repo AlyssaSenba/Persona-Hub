@@ -38,7 +38,7 @@
 
 | 层 | 选型 |
 |---|---|
-| 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css`）；日历用 FullCalendar 6.1.22 + `chinese-days`；桌宠是独立静态页 `src/pet/pet.html`，气泡是 `src/pet/bubble.html` |
+| 前端 | React 19 + TypeScript，手写 CSS（`src/renderer/src/styles.css` 只做入口，按房间拆在 `styles/*.css`）；日历用 FullCalendar 6.1.22 + `chinese-days`；桌宠是独立静态页 `src/pet/pet.html`，气泡是 `src/pet/bubble.html` |
 | 构建 | Vite 8（`vite.config.mts`，输出 `out/renderer`） |
 | 桌面壳 | Tauri 2.12 + Rust 1.99.1 + WebView2（Windows）；主窗口 + 透明桌宠 + 托盘 + 开机自启 + 单实例；发布版内置 Node 24 sidecar |
 | 服务 | Node ≥ 24（`node:sqlite`；22 早期版本需要额外 flag），`node --experimental-strip-types` 直接运行 `.mts`，无打包、无 Web 框架 |
@@ -99,7 +99,8 @@ src/
       theme.ts             亮/暗 + 主题色（preferences + localStorage 兜底）
       assets/pet.webp      桌宠图标源文件（构建时复制到 out）
       components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal、FocusRoom、CalendarRoom
-      styles.css
+      styles.css           入口：@import 顺序不能改
+      styles/              base / settings / rooms / calendar / notes-onboarding / language / hainan
 src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
   tauri.conf.json         窗口/资源打包/构建命令
   src/lib.rs              sidecar 启动、主窗口/桌宠/托盘、开机自启、数据目录
