@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **Phase 2：拆出 data/settings 路由（2026-11-09 晚）**：新增 `routes/data.ts`，搬走备份/恢复/导出/设置/偏好/主题/天气/用量等 13 个路由；`index.mts` 2,687 → **2,627 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.76。
 - **Phase 2：拆出 chat 历史/取消路由（2026-11-09 晚）**：新增 `routes/chat.ts`，处理 `/api/chat/history`（GET/POST）、`/api/chat/history/clear`、`/api/cancel`；流式主流程 `/api/chat` 仍留在 index（下一批拆）。`index.mts` 3,339 → **2,687 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.75。
 - **Phase 2：外语 32 个路由全部拆完（2026-11-09 晚）**：新增 `routes/language-ai.ts`（输出批改/错误本/周复盘/阅读生成/写作反馈），与上一批的 `routes/language.ts` 合起来覆盖全部 `/api/language/*`；`clampText` 抽到 `server/text.ts`。`index.mts` 从 3,339 行降到 **2,720 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.74。
 - **Phase 2：拆出 language 纯本地路由（2026-11-09 晚）**：新增 `server/routes/language.ts`，一次搬走 24 个不依赖模型的外语路由（词表/队列/复习/导入/词卡/材料/听力仿真）；`index.mts` 从 3,339 行降到 **2,966 行**。剩余 12 个外语路由（输出批改、阅读生成、写作反馈等）依赖模型，留到下一批。测试 186 条、lint 0 告警、verify:package 通过。见 2.73。
@@ -937,6 +938,13 @@
 - **未动**：`POST /api/chat` 的流式主流程（`handleChat`，含记忆/工具/提示词/SSE）仍留在 `index.mts`，是最大的一块，下一批单独拆并补回归。
 - **index.mts**：2,720 → **2,687 行**；`ChatHistorySaveSchema` 从 index 的 import 移走。
 - **验证**：typecheck、lint（156 文件 0 告警）、`npm test` **186 条**、build、build:app、verify:package 通过。
+
+### 2.76 Phase 2：拆出 data/settings 路由（2026-11-09 晚）
+
+- **新增**：`server/routes/data.ts` 处理 13 个“数据层”路由：备份/恢复列表/导出/打开数据目录、设置读写、引导重置、清 Key、persona 文本、偏好读写、主题、天气搜索/天气、用量。
+- **依赖注入**：`loadSettings`/`saveSettings`/`publicSettings`、`resetOnboarding`、`clearApiKey`、`getPersonaText`、`loadPreferences`/`savePreferences`、`usageSnapshot`、`backupData`/`listBackups`/`stageRestore`/`exportData`/`openDataDir`、`searchPlaces`/`ensureWeather`；index 里只是把现有函数包一层。
+- **index.mts**：2,687 → **2,627 行**；`SettingsSaveSchema` 从 index import 移走。
+- **验证**：typecheck、lint（157 文件 0 告警）、`npm test` **186 条**（HTTP 设置/备份/天气用例都走新路由）、build、build:app、verify:package 通过。
 
 ## 3. 注意与备注
 
