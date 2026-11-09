@@ -6,6 +6,8 @@
 
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
+> **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
+
 ### 当前已完成
 - **发布版媒体 URL 401 修复（2026-11-09 深夜）**：用户截图里海南 MOS 的 Reading 题面 3–9 页全是裂图。实际请求 `http://127.0.0.1:<sidecar>/api/hainan/mos/page?n=3` 返回 **401**：2.61 给 `/api/*` 加了随机 token，`fetch` 会带 `X-Persona-Token`，但 `<img>`/`<audio>`/外部 PDF 链接不能设 header，这些 URL 还是裸 `/api/...`。新增 `src/renderer/src/apiUrl.ts`（`apiToken()` + `apiAssetUrl()`，query token），`webLab.ts` 的 EventSource 改用它；海南 MOS 页图/听力音频、雅思页图/音频/PDF、阅读/写作页图全部走 `apiAssetUrl()`。开发版没有 token 时原样返回。安装版 CDP 实测 7 页图 `naturalWidth=893`、MOS 音频 `readyState=4`、`duration=833s`。见 2.78。
 - **组件测试终于落地（2026-11-09 晚）**：用国内镜像装上 `vitest@5.1.0` + `happy-dom@21` + `@testing-library/react@16.3.3`；新增 `vitest.config.mts`、`tests/ui/setup.ts`（显式 cleanup）、`tests/ui/action-panel.test.tsx` 3 条（待确认/正在执行/失败记录）；`npm run test:ui` 通过，CI 两个 job 都加了这一步。见 2.77。
