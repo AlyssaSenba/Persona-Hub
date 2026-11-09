@@ -825,7 +825,8 @@ export function CalendarRoom({ onNotice }: Props) {
           >
             ›
           </button>
-          <div className="cal-seg" aria-label="视图">
+          {/* biome-ignore lint/a11y/useSemanticElements: 横向分段按钮用 role=group，不改成 fieldset 以保留布局 */}
+          <div className="cal-seg" role="group" aria-label="视图">
             {(Object.keys(VIEW_LABEL) as CalendarView[]).map((item) => (
               <button
                 key={item}
@@ -840,7 +841,8 @@ export function CalendarRoom({ onNotice }: Props) {
               </button>
             ))}
           </div>
-          <div className="cal-seg" aria-label="事件密度">
+          {/* biome-ignore lint/a11y/useSemanticElements: 横向分段按钮用 role=group，不改成 fieldset 以保留布局 */}
+          <div className="cal-seg" role="group" aria-label="事件密度">
             {(
               [
                 ['compact', '紧凑'],
@@ -1025,7 +1027,6 @@ export function CalendarRoom({ onNotice }: Props) {
                 <span>标题</span>
                 <input
                   value={form.title}
-                  autoFocus
                   maxLength={120}
                   onChange={(event) =>
                     setForm((current) => (current ? { ...current, title: event.target.value } : current))
@@ -1229,7 +1230,6 @@ export function CalendarRoom({ onNotice }: Props) {
                 <span>任务标题</span>
                 <input
                   value={taskForm.title}
-                  autoFocus
                   maxLength={120}
                   onChange={(event) =>
                     setTaskForm((current) =>

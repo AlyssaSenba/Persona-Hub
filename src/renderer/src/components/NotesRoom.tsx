@@ -217,6 +217,7 @@ export function NotesRoom({ onNotice }: Props) {
         <div className="notes-char">{text.length} / 4000</div>
 
         <div className="visibility-picker" role="radiogroup" aria-label="这条随记谁能看见">
+          {/* biome-ignore lint/a11y/useSemanticElements: 视觉卡片单选，保留按钮外观与键盘焦点 */}
           <button
             type="button"
             role="radio"
@@ -227,6 +228,7 @@ export function NotesRoom({ onNotice }: Props) {
             <b>被 AI 看见</b>
             <small>相关时会读到，也可能自然提起</small>
           </button>
+          {/* biome-ignore lint/a11y/useSemanticElements: 视觉卡片单选，保留按钮外观与键盘焦点 */}
           <button
             type="button"
             role="radio"

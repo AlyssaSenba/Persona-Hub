@@ -262,7 +262,14 @@ export function FocusRoom({ onNotice }: Props) {
           </p>
 
           {active?.plannedSec ? (
-            <div className="progress-track" aria-label="专注进度">
+            <div
+              className="progress-track"
+              role="progressbar"
+              aria-label="专注进度"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress)}
+            >
               <div className="progress-fill" style={{ width: `${progress}%` }} />
             </div>
           ) : null}
@@ -401,7 +408,14 @@ export function FocusRoom({ onNotice }: Props) {
                     <strong>{task.title}</strong>
                     <span>{formatMinutes(task.weekSec)}</span>
                   </div>
-                  <div className="focus-task-track" aria-label={`${task.title} 本周时长`}>
+                  <div
+                    className="focus-task-track"
+                    role="progressbar"
+                    aria-label={`${task.title} 本周时长`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.max(4, Math.round((task.weekSec / maxTaskSec) * 100))}
+                  >
                     <i
                       style={{
                         width: `${Math.max(4, Math.round((task.weekSec / maxTaskSec) * 100))}%`,

@@ -462,6 +462,7 @@ export function InputPanel({
           ) : null}
 
           {!listening || revealed ? (
+            // biome-ignore lint/a11y/useSemanticElements: 只读正文要保留选中单词入词库，不能换成可编辑 textarea
             <div
               className="lang-material-body"
               role="textbox"

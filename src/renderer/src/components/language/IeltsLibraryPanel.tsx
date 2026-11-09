@@ -1,3 +1,5 @@
+// biome-ignore-all lint/a11y/noNoninteractiveElementInteractions: 题目页图 onError 只做加载失败兜底
+// biome-ignore-all lint/a11y/useMediaCaption: 本地真题听力音频没有字幕轨
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   IeltsAttempt,
