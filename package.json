@@ -14,6 +14,8 @@
     "start": "node --experimental-strip-types --no-warnings server/index.mts",
     "test": "node --experimental-strip-types --no-warnings --test --test-isolation=none tests/usage.test.mts tests/scheduled.test.mts tests/scheduled-store.test.mts tests/calendar.test.mts tests/budget-alert.test.mts tests/bubble-ui.test.mts tests/cycle.test.mts tests/cycle-store.test.mts tests/notes.test.mts tests/note-store.test.mts tests/focus-store.test.mts tests/chat-history.test.mts tests/onboarding.test.mts tests/actions.test.mts tests/action-store.test.mts tests/memory-worker.test.mts tests/memory-rebuild.test.mts tests/schema.test.mts tests/backup.test.mts tests/language-srs.test.mts tests/language-store.test.mts tests/language-practice.test.mts tests/ielts-library.test.mts tests/ielts-writing.test.mts tests/hainan.test.mts tests/api-token.test.mts tests/language-view.test.mts tests/http-security.test.mts",
     "e2e:bubble": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-bubble.ps1",
+    "test:ui": "vitest run",
+    "test:all": "npm test && npm run test:ui",
     "typecheck": "tsc --noEmit",
     "experiment:self-anchor": "node --experimental-strip-types --no-warnings experiments/self-anchor/run.mts",
     "experiment:self-anchor-select": "node --experimental-strip-types --no-warnings experiments/self-anchor/select.mts",
@@ -39,11 +41,15 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.6",
     "@tauri-apps/cli": "2.12.4",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.9.0",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "vitest": "^5.1.0"
   }
 }

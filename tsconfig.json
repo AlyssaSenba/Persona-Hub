@@ -24,6 +24,7 @@
     "src/**/*.tsx",
     "server/**/*.mts",
     "experiments/**/*.mts",
-    "tests/**/*.mts"
+    "tests/**/*.mts",
+    "tests/**/*.tsx"
   ]
 }
