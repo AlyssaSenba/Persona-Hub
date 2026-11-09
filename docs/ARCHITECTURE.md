@@ -167,7 +167,7 @@ out/                       构建产物（git 忽略）
 ## A5.1 前端数据层（TanStack Query + Zustand）
 
 - `main.tsx` 挂 `QueryClientProvider`：`retry: 0`、`refetchOnWindowFocus: false`、默认 `staleTime: 10s`。
-- `FocusRoom`：`['focus']`（5 秒轮询）+ `['schedule']`（30 秒 stale）；`CalendarRoom`：`['calendar', start, end]`；`NotesRoom`：`['notes']` + mutation `setQueryData`；`LanguageRoom`：`['language-state']`（`staleTime: Infinity`，写操作 `applySnapshot` 回写）+ `['language-cards']` + `['language-today']`；`SettingsModal` 文件页：`['backups']`。
+- `FocusRoom`：`['focus']`（5 秒轮询）+ `['schedule']`（30 秒 stale）；`CalendarRoom`：`['calendar', start, end]`；`NotesRoom`：`['notes']` + mutation `setQueryData`；`LanguageRoom`：`['language-state']`（`staleTime: 0`，写操作 `applySnapshot` 回写，重进重拉）+ `['language-cards']` + `['language-today']`；`SettingsModal` 文件页：`['backups']`。
 - Zustand + persist：`store/focusPrefs.ts`（专注上次类型/分钟/绑定）、`store/notesPrefs.ts`（随记筛选）。
 - 约定：写接口返回整份 snapshot 时优先 `setQueryData` 让 UI 即时更新；列表/派生数据用 `invalidateQueries`。`language-state` 是手动缓存，新增外语写接口必须回写或 invalidate，不能只改本地 state。
 

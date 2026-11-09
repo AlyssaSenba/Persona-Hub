@@ -152,7 +152,7 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - `FocusRoom.tsx`：`useQuery(['focus'])` 5s / `['schedule']` 30s stale + `setQueryData`；Zustand `store/focusPrefs.ts`。
 - `CalendarRoom.tsx`：`useQuery(['calendar', startISO, endISO])`，`schedule` 共用 `['schedule']`；`datesSet` 只在范围变化时 `setRange`（避免 React #185）。
 - `NotesRoom.tsx`：`useQuery(['notes'])` + `useMutation`（发布/编辑/删除直接 `setQueryData`）；筛选偏好 `store/notesPrefs.ts`。
-- `LanguageRoom.tsx`：`useQuery(['language-state'])`（`staleTime: Infinity`，写操作 `applySnapshot` 回写）+ `['language-cards']` + `['language-today']`；queue/groups/form 仍本地，首次数据用 `hydratedRef` 灌入。
+- `LanguageRoom.tsx`：`useQuery(['language-state'])`（`staleTime: 0`，写操作 `applySnapshot` 回写，重进会重拉）+ `['language-cards']` + `['language-today']`；queue/groups/form 仍本地，首次数据用 `hydratedRef` 灌入。
 - `SettingsModal.tsx`：文件页 `['backups']` + 备份/恢复 mutation；主设置表单仍由 App 管。
 - `webLab.ts`：所有 `fetch` 带 `X-Persona-Token`；`apiUrl.ts` 的 `apiAssetUrl()` 专供 `<img>/<audio>/PDF`（**新增媒体 URL 必须用它**）。
 - `styles.css` 只是 `@import` 入口，实际样式在 `styles/*.css`。

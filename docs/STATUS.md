@@ -993,12 +993,12 @@
 ### 2.80 P1：Query/Zustand 铺到随记/外语/设置（2026-11-09 深夜）
 
 - **随记（完整迁移）**：`NotesRoom` 列表改 `useQuery(['notes'])`；发布/编辑/删除改 `useMutation`，服务端返回整份 `NoteSnapshot` 后直接 `queryClient.setQueryData(['notes'], next)`，不再手动 `setSnapshot`；筛选 `all|visible|hidden` 移到 Zustand + persist（`src/renderer/src/store/notesPrefs.ts`，key `persona.notesPrefs`）。`loading` 用 `isPending`，错误合并 query/mutation。
-- **外语（首屏 + 缓存）**：`LanguageRoom` 用 `useQuery(['language-state'])` 取首屏（`staleTime: Infinity`，避免后台刷新覆盖编辑中的 form），首次数据用 `hydratedRef` 灌入 `form/queue/groups`；`['language-cards']`、`['language-today']` 独立查询，`refreshCards/refreshToday` 改成 `invalidateQueries`。设置/词表/加词/导入/删除返回的 `LanguageSnapshot` 用 `applySnapshot()` 合并回 `LanguageState`（保留 queue/groups/today/cards）；复习只更新 `stats`，队列仍由本地 `queue` 做“忘记重排”。
+- **外语（首屏 + 缓存）**：`LanguageRoom` 用 `useQuery(['language-state'])` 取首屏（`staleTime: 0`，重新进房间会重拉，避免用上次的 queue/form），首次数据用 `hydratedRef` 灌入 `form/queue/groups`；`['language-cards']`、`['language-today']` 独立查询，`refreshCards/refreshToday` 改成 `invalidateQueries`。设置/词表/加词/导入/删除返回的 `LanguageSnapshot` 用 `applySnapshot()` 合并回 `LanguageState`（保留 queue/groups/today/cards）；复习只更新 `stats`，队列仍由本地 `queue` 做“忘记重排”。
 - **设置（文件页）**：备份列表改 `useQuery(['backups'], enabled: active==='files')`；立即备份/恢复改 `useMutation`，成功后 `invalidateQueries(['backups'])`；导出/清空/重置引导仍用本地 `fileBusyState`，两者合并成 `fileBusy`。
 - **测试**：新增 `tests/ui/notes-room.test.tsx` 4 条（首屏加载、发布后缓存即时更新、删除、Zustand 筛选）；`npm run test:ui` 5 → **9 条**。
 - **验证**：typecheck、lint（165 文件 0 告警）、`npm test` 190 条、`npm run test:ui` 9 条、`npm run build` 通过（主包 347→357KB，多出 Query middleware/Notes 的按需 chunk；外语 chunk 166.5→166.8KB）。headless Edge + 临时数据目录实测：随记发布后列表立即出现；外语选雅思→保存并开始→页签变 **词汇/听力/阅读/写作/复盘**，评分后进入下一张；设置→文件页备份下拉正常列出 `auto-*`；全程 0 console error。
 - **风险/边界**：
-  - `language-state` 是 `staleTime: Infinity` 的“手动缓存”：**任何新的外语写接口都必须 `applySnapshot`/`setQueryData` 或 invalidate**，否则界面会停在旧数据；不要在该 key 上加自动轮询。
+  - `language-state` 是“手动写回 + 重进重拉”的缓存：**任何新的外语写接口都必须 `applySnapshot`/`setQueryData` 或 invalidate**，否则界面会停在旧数据；不要在该 key 上加自动轮询。
   - `applySnapshot` 只在已有缓存时合并（首屏前不会写）；首次进入仍必须由 `useQuery` 拉 `getLanguageState`，不能只靠 mutation 返回值。
   - 随记 mutation 的 `onSuccess` 使用变量 `input.id/visible` 生成提示，不要改成读闭包里的 `editingId`，否则连续操作可能提示错。
   - 设置页只迁了备份列表/备份/恢复；主设置表单仍由 App 的 settings/form 管，未改成全局 settings query（避免 onboardingVersion 缓存争议），后续要单独评估。
