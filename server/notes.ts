@@ -10,6 +10,10 @@ const PROMPT_NOTE_MAX_CHARS = 260;
 const SENSITIVE_PATTERN =
   /(月经|经期|怀孕|流产|妇科|抑郁|焦虑|自杀|自残|吃药|服药|医院|诊断|失眠|创伤|家暴|离婚|去世|心理咨询|家人|父母|家里|吵架)/;
 
+/** 英文同样标记；只收医疗/心理/危机这类高置信词，避免把 period/hospital 误判。 */
+const SENSITIVE_PATTERN_EN =
+  /\b(menstrua\w*|pregnan\w*|miscarriage|depress\w*|anxiet\w*|anxious|suicid\w*|self[- ]?harm|therap\w*|diagnos\w*|insomnia|trauma|abuse|divorce)\b/i;
+
 /** 新建/修改共用的规范化：去首尾空白、保留换行、最多 4000 字。 */
 export function normalizeNoteText(value: unknown): string {
   return String(value ?? '')
@@ -20,7 +24,12 @@ export function normalizeNoteText(value: unknown): string {
 
 export function isSensitiveNote(text: string): boolean {
   const value = String(text ?? '');
-  return looksSexual(value) || looksIntimate(value) || SENSITIVE_PATTERN.test(value);
+  return (
+    looksSexual(value) ||
+    looksIntimate(value) ||
+    SENSITIVE_PATTERN.test(value) ||
+    SENSITIVE_PATTERN_EN.test(value)
+  );
 }
 
 /** 查询/随记里的中文 bigram + 英文数字词，用于轻量相关性打分（不建 FTS，避免隐藏内容残留索引）。 */
@@ -88,19 +97,31 @@ export function noteRelevance(query: string, note: Note): number {
 
 const ASKS_ABOUT_NOTES = /(随记|日记|笔记)/;
 
+/** 提示词注入的隐私开关；不传时按“R18 关闭”处理，宁可少注入。 */
+export interface NotePromptOptions {
+  r18Enabled?: boolean;
+}
+
 /**
  * 只从“被 AI 看见”的随记里挑选；隐藏随记连候选都不参与。
- * - 用户明确问随记/日记时，给最近 3 条；
- * - 其他情况按词面相关性取最多 3 条，没有相关性就不注入（避免每轮机械提）。
+ * - R18 关闭时，露骨性内容一律不注入（即使用户问随记）；
+ * - 用户明确问随记/日记时，给最近 3 条（含敏感，但不含被 R18 挡掉的）；
+ * - 其他情况只按词面相关性挑**非敏感**随记，敏感内容不靠关键词自己冒出来。
  */
-export function selectNotesForPrompt(notes: readonly Note[], query: string): Note[] {
+export function selectNotesForPrompt(
+  notes: readonly Note[],
+  query: string,
+  options: NotePromptOptions = {},
+): Note[] {
   const visible = notes
     .filter((note) => note.visible && note.text.trim())
+    .filter((note) => options.r18Enabled === true || !looksSexual(note.text))
     .slice()
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (!visible.length) return [];
   if (ASKS_ABOUT_NOTES.test(String(query ?? ''))) return visible.slice(0, PROMPT_NOTE_LIMIT);
   return visible
+    .filter((note) => !note.sensitive)
     .map((note) => ({ note, score: noteRelevance(query, note) }))
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score || b.note.createdAt.localeCompare(a.note.createdAt))
@@ -109,8 +130,12 @@ export function selectNotesForPrompt(notes: readonly Note[], query: string): Not
 }
 
 /** 生成提示词里的随记行；返回空数组表示这一轮不注入。 */
-export function notePromptLines(notes: readonly Note[], query: string): string[] {
-  return selectNotesForPrompt(notes, query).map((note) => {
+export function notePromptLines(
+  notes: readonly Note[],
+  query: string,
+  options: NotePromptOptions = {},
+): string[] {
+  return selectNotesForPrompt(notes, query, options).map((note) => {
     const text = note.text.replace(/\s+/g, ' ').trim();
     const short =
       text.length > PROMPT_NOTE_MAX_CHARS ? `${text.slice(0, PROMPT_NOTE_MAX_CHARS)}…` : text;

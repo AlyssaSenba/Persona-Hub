@@ -1485,8 +1485,10 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, i
         ...languageStore.summaryLines(),
         ...cyclePromptLines(settings, cycleStore.list()),
       ];
-      // 只从 visible() 里挑；隐藏随记连候选都不参与。
-      const noteLines = notePromptLines(noteStore.visible(), input.text);
+      // 只从 visible() 里挑；隐藏随记连候选都不参与；R18 关闭时露骨内容一律不注入。
+      const noteLines = notePromptLines(noteStore.visible(), input.text, {
+        r18Enabled: settings.r18Enabled,
+      });
       const actionLines = actionStore.recentConfirmed(5).map(actionLedgerLine);
       const tools = chatToolDefinitions(settings);
       const correctionLines = languageStore.chatCorrectionLines();
@@ -1564,18 +1566,29 @@ function hostAllowed(req: http.IncomingMessage): boolean {
   }
 }
 
+/** 实际监听端口；PORT=0 时由 listen 回调写回，Origin 校验用得到。 */
+let listeningPort = Number(process.env.PORT) || 4173;
+
 /**
  * 允许的来源：本机页面、Tauri 的本地页面（tauri://localhost 或 http(s)://tauri.localhost）。
+ * 本机 http Origin 必须命中本服务自己的端口，避免本机其它 Web 服务/页面跨端口读写 API。
  * 没有 Origin 的请求（curl / 同源 GET）放行；带 Origin 的跨站请求一律拒绝。
  */
 function originAllowed(origin: string | undefined): boolean {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
-    if (parsed.protocol === 'tauri:') return true;
+    if (parsed.protocol === 'tauri:') return parsed.hostname === 'localhost';
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
     const hostname = parsed.hostname.toLowerCase();
-    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === 'tauri.localhost';
+    if (hostname === 'tauri.localhost') return true;
+    if (hostname !== '127.0.0.1' && hostname !== 'localhost') return false;
+    const port = parsed.port
+      ? Number(parsed.port)
+      : parsed.protocol === 'https:'
+        ? 443
+        : 80;
+    return port === listeningPort;
   } catch {
     return false;
   }
@@ -3342,6 +3355,7 @@ if (PARENT_PID > 0) {
 server.listen(PORT, '127.0.0.1', () => {
   const address = server.address();
   const actualPort = typeof address === 'object' && address ? address.port : PORT;
+  listeningPort = actualPort;
   const url = `http://127.0.0.1:${actualPort}`;
   console.log(`Persona Lab (web) is running at ${url}`);
   console.log(`PERSONA_HUB_PORT=${actualPort}`);

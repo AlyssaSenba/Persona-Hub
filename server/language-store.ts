@@ -376,6 +376,14 @@ export class LanguageStore {
     `);
     this.migrateGroupColumn();
     this.migrateMaterialLogs();
+    // 复习队列按 deck + state + due_at 取卡：没有这个索引会随词表增长全表扫描。
+    // 放在 group_no 迁移之后，旧库补完列才建索引。
+    this.memory.connection.exec(`
+      create index if not exists language_cards_queue
+        on language_cards(deck, state, due_at);
+      create index if not exists language_cards_group
+        on language_cards(deck, group_no, state);
+    `);
   }
 
   /** 旧版输入库只记 understood；补 read/listened 两列，旧记录视为已读。 */
