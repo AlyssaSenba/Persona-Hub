@@ -807,12 +807,27 @@ export class MemoryStore {
     return `- [${card.createdAt.slice(0, 10)}] [${card.layer}] ${card.text}`;
   }
 
+  private formatEpisode(episode: MemoryEpisode): string {
+    const start = episode.startedAt.slice(0, 10);
+    const end = episode.endedAt.slice(0, 10);
+    const range = start && end && start !== end ? `${start}–${end}` : start || end || '时间未知';
+    return `[情节 | ${range} | ${episode.room}] ${clampText(
+      `${episode.title}：${episode.summary}`,
+      220,
+    )}`;
+  }
+
   contextPack(input: { module: string; query: string; room?: string }): MemoryContextPack {
     const roomPrefix = `rooms/${input.room ?? input.module}`;
     const globalProfile = this.search(input.query, 3, 'global/profile').map((card) =>
       this.formatCard(card),
     );
     const roomMemory = this.search(input.query, 4, roomPrefix).map((card) => this.formatCard(card));
+    // L1 只给最近 3 条 normal 情节；sensitive/private 由 searchEpisodes 默认排除。
+    // 目前仅作为 contextPack 的可选字段返回，聊天提示词还没接。
+    const episodes = this.searchEpisodes(input.query, { limit: 3 }).map((episode) =>
+      this.formatEpisode(episode),
+    );
     const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const briefRows = this.db
       .prepare(
@@ -831,6 +846,7 @@ export class MemoryStore {
       globalCore: this.coreCards().map((card) => this.formatCard(card)),
       globalProfile,
       roomMemory,
+      episodes,
       crossRoomBrief: briefRows.map((row) => `${labels[row.kind] ?? row.kind} ${row.count} 次`),
       moduleState: this.moduleStateProviders.get(input.module)?.(input.room) ?? '',
       totalBudget: 1200,

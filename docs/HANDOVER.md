@@ -190,9 +190,9 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 
 ### P3 — 记忆 L1（第一/二阶段完成，STATUS 2.83–2.84）
 
-- **已完成**：`memory_episodes` 表 + schema v2；`server/memory-episodes.ts` 校验/中文 bigram/评分/敏感过滤/capture 纯函数；`MemoryStore.insertEpisode/episodes/searchEpisodes/hasEpisodeOverlap`。`/api/memory/extract` 成功后写一条本地情节摘要（只用户普通消息、≤600 字、窗口重叠跳过、sensitive 标记）；`MemoryExtractResult` 增加可选 `episodeId`。
-- **未接**：`contextPack` 注入、用户查看/删除 UI、模型改写摘要。接入前不要把 L1 写进系统提示词。
-- **下一步**：评估 `contextPack` 只加“最近 2–3 条正常情节”，补检索评测（相关/敏感不召回/过期），再考虑 UI；不要在摘要里存原始全文。
+- **已完成**：`memory_episodes` 表 + schema v2；`server/memory-episodes.ts` 校验/中文 bigram/评分/敏感过滤/capture 纯函数；`MemoryStore.insertEpisode/episodes/searchEpisodes/hasEpisodeOverlap`。`/api/memory/extract` 成功后写一条本地情节摘要（只用户普通消息、≤600 字、窗口重叠跳过、sensitive 标记）；`MemoryExtractResult` 增加可选 `episodeId`。`contextPack.episodes` 返回最近 ≤3 条 normal 短行，但**尚未注入提示词**。
+- **未接**：提示词注入、用户查看/删除 UI、模型改写摘要。
+- **下一步**：先做 L1 注入的预算/评测（敏感不召回、过期不召回、一次性闲聊不记），再决定是否把最近 2–3 条放进系统提示词；随后进入 P4 剩余路由拆分。
 
 ### P4 — 剩余路由拆分（按依赖从少到多）
 

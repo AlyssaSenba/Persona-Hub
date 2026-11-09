@@ -178,6 +178,10 @@ test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移'
     assert.equal(store.hasEpisodeWithSource('msg-1'), true);
     assert.equal(store.hasEpisodeOverlap(['msg-1']), true);
     assert.equal(store.hasEpisodeOverlap(['msg-2']), false);
+    const pack = store.contextPack({ module: 'chat', query: '雅思' });
+    assert.equal(pack.episodes.length, 1);
+    assert.match(pack.episodes[0] ?? '', /雅思备考的一周/);
+    assert.match(pack.episodes[0] ?? '', /2026-11-01–2026-11-03/);
 
     store.insertEpisode({
       title: '心理咨询片段',
@@ -188,6 +192,8 @@ test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移'
     assert.equal(store.searchEpisodes('压力').length, 0);
     assert.equal(store.searchEpisodes('压力', { includeSensitive: true }).length, 1);
     assert.equal(store.episodes().length, 2);
+    assert.equal(store.contextPack({ module: 'chat', query: '压力' }).episodes.length, 0);
+    assert.equal(store.contextPack({ module: 'chat', query: '' }).episodes.length, 1);
   } finally {
     try {
       store.connection.close();

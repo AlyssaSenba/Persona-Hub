@@ -9,7 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
-- **P3：L1 情节记忆（2026-11-09 深夜）**：`memory_episodes` 表 + schema v2、校验/中文 bigram/评分/筛选纯函数、`MemoryStore` 写入/读取/检索，以及 `/api/memory/extract` 成功后的本地情节摘要写入（重叠去重、sensitive 标记）；只写 L1，不改 M0/M1 卡片检索，也未注入提示词。`npm test` 194 → **200 条**。见 2.83、2.84。
+- **P3：L1 情节记忆（2026-11-09 深夜）**：`memory_episodes` 表 + schema v2、校验/中文 bigram/评分/筛选纯函数、`MemoryStore` 写入/读取/检索、`/api/memory/extract` 成功后的本地情节摘要写入（重叠去重、sensitive 标记），以及 `contextPack.episodes`（≤3 条 normal，未注入提示词）；只写 L1，不改 M0/M1 卡片检索。`npm test` 194 → **200 条**。见 2.83–2.85。
 - **P2：content pack 只读目录（2026-11-09 深夜）**：新增 `server/content/catalog.ts`（Zod `ContentPackSchema`）和 `GET /api/content`，注册 5 个内置词表 + 12 个海南周词表 + 12 个周课程共 29 包；只登记来源/许可/入口，不搬数据、不读本机版权文件。`npm test` 190 → **194 条**。见 2.82。
 - **P1：Query/Zustand 铺到随记/外语/设置（2026-11-09 深夜）**：随记完整迁移 `useQuery(['notes'])` + `useMutation`（发布/编辑/删除直接 `setQueryData`），筛选偏好移到 Zustand `notesPrefs`；外语用 `useQuery(['language-state'])`（`staleTime: 0`，写操作 `applySnapshot` 合并回缓存）+ 独立的 `['language-cards']`/`['language-today']` 查询，设置/词表/复习/加词/导入/删除都写回同一个缓存；设置页备份列表改 `useQuery(['backups'])`，立即备份/恢复改 `useMutation` + invalidate。headless 实测随记发布、外语保存并切雅思、评分、设置文件页备份列表，0 console error。见 2.80、2.81。
 - **P0：/api/chat 流式主流程拆出（2026-11-09 深夜）**：新增 `server/chat-stream.ts`（394 行），把 `handleChatStream` + `demoReply`/`localTimeReply`/`toHistory`/`sse`/`streamLocalText`/`streamDeepSeek` 从 `index.mts` 移出；`routes/chat.ts` 接管 `POST /api/chat`；`index.mts` 2,714 → **2,434 行**。用量记账改用 `recordUsage` 回 index 的唯一 `UsageStore`，SSE 的 `try/finally`（`controllers.delete` + `res.end()`）原样保留。新增 `tests/chat-stream.test.mts` 4 条，`npm test` 186 → **190 条**。见 2.79。
@@ -1037,6 +1037,14 @@
 - **测试**：`tests/memory-episodes.test.mts` 5 → 6 条（新增 capture 过滤/时间/来源/敏感标记；Store 的 source/overlap 断言）。`npm test` 199 → **200 条**。
 - **验证**：typecheck、lint（171 文件 0 告警）、`npm test` 200 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **边界**：这是本地摘要，不是模型改写；只写 `memory_episodes`，仍不进 `contextPack`/系统提示词。R18 关闭时 `safeMessages` 已先过滤；sensitive 情节默认不召回。手工“记住 X”也会走同一提取路径，注意不要把一次性寒暄当重要情节。
+
+### 2.85 P3：contextPack 增加 L1 情节短行（未注入提示词）（2026-11-09 深夜）
+
+- **`MemoryContextPack` 新增 `episodes: string[]`**：`MemoryStore.contextPack()` 用 `searchEpisodes(query, {limit:3})` 取最近 ≤3 条 normal 情节，格式 `[情节 | 起–止 | room] 标题：摘要`，单条截断 220 字；sensitive/private/archived 默认排除。
+- **注意**：只作为 `/api/memory/context` 的返回字段，**没有**接进 `buildSystemPrompt`/聊天提示词；L1 仍不影响 M0/M1 卡片检索。
+- **测试**：`tests/memory-episodes.test.mts` 补 contextPack 断言（命中情节/格式、sensitive 查询返回 0、无查询只回 normal）。`npm test` 200 条。
+- **验证**：typecheck、lint（171 文件 0 告警）、`npm test` 200 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **边界**：`episodes` 是数据，不是提示词；真要注入前先做预算/评测（敏感不召回、过期不召回、不能把一次性闲聊当情节）。
 
 ## 3. 注意与备注
 

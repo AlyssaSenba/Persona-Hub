@@ -17,7 +17,7 @@
 - 注入：core 每轮精简 + FTS5 top 3–6 条；candidate/archived/hidden/sensitive/r18 不进普通检索。
 - 随记不属于记忆层（2026-11-05）：随记存独立 `notes` 表，不生成记忆卡片、不写 `memory_fts`/`memory_events`；`visible=0` 永不进 prompt/检索，`visible=1` 只在相关时以聊天背景注入（最多 3 条）。详见 ARCHITECTURE A18。
 - M1（2026-10-30）：卡片增加 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；模块通过 `MemoryClient` + manifest 接入，`memory_events` outbox → worker；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报。专注/日程/日历已接真实事件（`focus.completed`/`task.completed`/`calendar.event.*`），生成 `rooms/focus`/`rooms/schedule`/`rooms/calendar` candidate；`contextPack.moduleState` 带当天摘要。详见 [`MEMORY_MODULES.md`](MEMORY_MODULES.md)。
-- L1 情节记忆第一阶段（2026-11-09）：`memory.sqlite` 加 `memory_episodes` 表（schema v2），`server/memory-episodes.ts` 提供 `normalizeEpisodeInput` / `episodeQueryTerms` / `scoreEpisode` / `selectEpisodes` 纯函数；`MemoryStore.insertEpisode/episodes/searchEpisodes` 只写 L1 表，不碰 `memories`/FTS/收件箱。**尚未接聊天摘要写入和 `contextPack`**，默认排除 sensitive/private 与 archived。
+- L1 情节记忆（2026-11-09）：`memory.sqlite` 加 `memory_episodes` 表（schema v2），`server/memory-episodes.ts` 提供 `normalizeEpisodeInput` / `captureEpisodeFromMessages` / `episodeQueryTerms` / `scoreEpisode` / `selectEpisodes` 纯函数；`MemoryStore.insertEpisode/episodes/searchEpisodes` 只写 L1 表，不碰 `memories`/FTS/收件箱。`/api/memory/extract` 成功后写本地摘要；`contextPack.episodes` 已带最近 ≤3 条 normal，但**尚未注入提示词**。默认排除 sensitive/private 与 archived。
 
 ## 1. 目标与非目标
 
@@ -292,12 +292,13 @@ score = 0.55*text_relevance
 - 用户删除后是否还“记得”？
 - 记忆冲突时是否询问？
 
-## 14. L1 情节记忆（第一阶段已落地）
+## 14. L1 情节记忆（第一/二阶段已落地）
 
 - 表：`memory_episodes(id, namespace, room, title, summary, started_at, ended_at, source_refs JSON, tags JSON, sensitivity, status, created_at, updated_at)`；索引 `(status, ended_at desc)`、`(room, ended_at desc)`；`schema_migrations` 记为 v2。
 - 写入：`MemoryStore.insertEpisode()` 只校验/写 L1 表，不写 `memories`/`memory_fts`，也不进收件箱。`POST /api/memory/extract` 在卡片整理成功后用 `captureEpisodeFromMessages()` 写一条本地摘要（只取用户普通消息、≤600 字、来源消息 id、窗口重叠跳过、sensitive 命中独立标记）；不调模型、不存原始全文。
 - 检索：`selectEpisodes()` 默认只看 `status='active'` + `sensitivity='normal'`；sensitive/private 需要显式 `includeSensitive`。查询词用英文词 + 中文相邻 bigram；评分 `0.6*相关性 + 0.2*标签命中 + 0.2*时间衰减(90 天)`，无命中直接 0（不让“越新越靠前”带进无关情节）。
-- 未接：`contextPack` 注入、用户查看/删除 UI、模型改写摘要。接入前不要把 L1 写进系统提示词；先做人工确认与检索评测。
+- contextPack：`MemoryContextPack.episodes` 返回最近 ≤3 条 normal 情节短行（`[情节 | 起–止 | room] 标题：摘要`，单条 220 字）；sensitive/private/archived 默认排除。**只返回、未注入聊天提示词**。
+- 未接：用户查看/删除 UI、模型改写摘要、提示词注入。接入前先做人工确认、预算与检索评测；不要把 L1 写进系统提示词。
 - 约束：L1 不改变 M0/M1 卡片检索语义；sensitive/private 不得默认召回；不写原始聊天全文，只写短摘要。
 
 ## 15. 反模式（明确避免）

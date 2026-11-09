@@ -311,6 +311,7 @@ interface MemoryContextPack {
   globalCore: string[];
   globalProfile: string[];
   roomMemory: string[];
+  episodes: string[];       // L1 情节短行；默认只含 normal，尚未注入聊天提示词
   crossRoomBrief: string[];
   moduleState: string;
   totalBudget: number;
@@ -586,7 +587,7 @@ interface NoteSnapshot {
 - R18 写入过滤（2026-10-30 修）：关闭时 `/api/memory/extract` 先剔除含露骨性内容的最近消息，再交给整理模型；`parseMemoryExtraction` 用 `looksSexual()` 再兜底，避免模型把性内容标成 `r18=false` 混进来。非露骨亲密（亲吻/拥抱/腰/呼吸）用 `looksIntimate()` 强制 `sensitive`，但不标 R18。`sensitive/private/r18` 卡片一律 `sharePolicy=private`。
 - **M1 命名空间**：卡片多 `namespace/module/room/sharePolicy/role/origin/schemaVersion`；M0 卡片迁移为 `global/core|profile|sensitive`、`module=chat`、`room=chat`、`share=global`。`contextPack` 默认只取 `global/core` + `global/profile` + 本房间，再拼 24h 的 focus/task/review 简报；咨询/private、游戏 role、sensitive/r18 不进普通上下文。
 - **M1 outbox**：模块写自己的状态 + `memory_events` 同事务；worker 每 2 秒消费，失败重试 3 次进 dead letter，事件保留 90 天。
-- **M1 契约**：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 访问记忆层，不直接写 `memory/` 或 `memory.sqlite`；manifest 定义 namespace/events/read-scope/budget/privacy/probes。当前 demo 模块 `rooms/demo`，`POST /api/memory/demo` 验证 outbox → 卡片；`POST /api/memory/context` 返回 `MemoryContextPack`。
+- **M1 契约**：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 访问记忆层，不直接写 `memory/` 或 `memory.sqlite`；manifest 定义 namespace/events/read-scope/budget/privacy/probes。当前 demo 模块 `rooms/demo`，`POST /api/memory/demo` 验证 outbox → 卡片；`POST /api/memory/context` 返回 `MemoryContextPack`，其中 `episodes` 是 L1 最近 ≤3 条 normal 情节短行（sensitive/private 默认排除），目前只返回、不注入聊天提示词。
 - 模块状态注入：每轮聊天把 `calendarStore.summaryLines()` + `scheduleStore.summaryLines()` + `focusStore.summaryLines()` 拼进系统提示词的【今天的状态（只作背景）】；专注摘要会带“本周按任务：学习 90 分钟…”（最多 3 个）。这些不是记忆卡片，不受 `memoryEnabled` 开关影响。任务/日程标题会截断/压平空白，作为本地数据注入，不是外部网页内容。
 
 ## A10. 专注与日程接口
