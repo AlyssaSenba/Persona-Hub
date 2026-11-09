@@ -15,11 +15,8 @@ import {
   type FamilyRole,
   type FeedbackInput,
   type CompareReplyInput,
-  type CalendarCategory,
   type CalendarEditScope,
-  type CalendarEventDeleteInput,
   type CalendarEventInput,
-  type CalendarEventUpdateInput,
   type CyclePeriodInput,
   type CyclePeriodUpdateInput,
   type CycleSnapshot,
@@ -113,6 +110,7 @@ import { HttpError } from './errors.ts';
 import { json } from './http.ts';
 import { parseBody } from './validation.ts';
 import { handleActionsRoute } from './routes/actions.ts';
+import { handleCalendarRoute } from './routes/calendar.ts';
 import {
   applyPendingRestore,
   autoBackupIfDue,
@@ -156,7 +154,6 @@ import { UsageStore } from './usage-store.ts';
 import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
 import { buildBudgetWarning } from './budget-alert.ts';
 import {
-  cycleCalendarEvents,
   cyclePromptLines,
   cycleReminders,
   cycleState,
@@ -2017,53 +2014,14 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, scheduleStore.snapshot());
     return;
   }
-  if (method === 'GET' && p === '/api/calendar') {
-    const now = Date.now();
-    const start = url.searchParams.get('start') ?? new Date(now - 45 * 86400000).toISOString();
-    const end = url.searchParams.get('end') ?? new Date(now + 45 * 86400000).toISOString();
-    const snapshot = calendarStore.list(start, end);
-    // 经期是虚拟日程：按历次历史记录 + 中位数预测生成，不写 calendar_events。
-    snapshot.events.push(...cycleCalendarEvents(loadSettings(), cycleStore.list(), start, end));
-    snapshot.events.sort((a, b) => a.occurrenceStart.localeCompare(b.occurrenceStart));
-    json(res, 200, snapshot);
-    return;
-  }
-  if (method === 'POST' && p === '/api/calendar/create') {
-    const input = (await readBody(req)) as CalendarEventInput;
-    try {
-      json(res, 200, calendarStore.create(input));
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/calendar/update') {
-    const input = (await readBody(req)) as CalendarEventUpdateInput;
-    try {
-      json(res, 200, calendarStore.update(input));
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/calendar/delete') {
-    const input = (await readBody(req)) as CalendarEventDeleteInput;
-    const id = String(input.id ?? '');
-    if (!id) {
-      json(res, 400, { error: '缺少日程 id。' });
-      return;
-    }
-    calendarStore.remove({
-      id,
-      scope: input.scope,
-      occurrenceStart: input.occurrenceStart,
-    });
-    json(res, 200, { ok: true });
-    return;
-  }
-  if (method === 'POST' && p === '/api/calendar/categories') {
-    const input = (await readBody(req)) as { categories?: CalendarCategory[] };
-    json(res, 200, calendarStore.saveCategories(Array.isArray(input.categories) ? input.categories : []));
+  if (
+    await handleCalendarRoute(
+      { calendarStore, readBody, loadSettings, periods: () => cycleStore.list() },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
   if (method === 'GET' && p === '/api/cycle') {
