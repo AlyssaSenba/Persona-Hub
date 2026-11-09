@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **Phase 2：拆出 language 纯本地路由（2026-11-09 晚）**：新增 `server/routes/language.ts`，一次搬走 24 个不依赖模型的外语路由（词表/队列/复习/导入/词卡/材料/听力仿真）；`index.mts` 从 3,339 行降到 **2,966 行**。剩余 12 个外语路由（输出批改、阅读生成、写作反馈等）依赖模型，留到下一批。测试 186 条、lint 0 告警、verify:package 通过。见 2.73。
 - **Phase 2：日历房间迁移 TanStack Query（2026-11-09 晚）**：`CalendarRoom` 的日历数据改成 `useQuery`（queryKey 带 start/end），快速翻月时旧响应只落回旧 key，不再覆盖当前月份；`schedule` 与专注房间共用 `['schedule']` 缓存；`datesSet` 只在范围真的变化时更新 state，避免“渲染→datesSet→setRange”循环。headless 实测日历渲染 42 格、连续翻月 0 console error。见 2.72。
 - **Phase 2：拆出 calendar 路由（2026-11-09 晚）**：新增 `server/routes/calendar.ts`（列表含经期虚拟事件/新建/修改/删除/分类），`index.mts` 又少 5 个 if 分支；沿用 actions 的依赖注入约定（readBody/loadSettings/periods）。测试 186 条、lint 0 告警、verify:package 通过。见 2.71。
 - **工程化：Biome + 打包烟测进 CI（2026-11-09 晚）**：接入 Biome 2.6.6（`biome.json` + `lint`/`lint:staged`/`format`/`format:check`）；修掉 4 个真实告警（未用的 `SCOPE_LABEL`/`settings`/`paused`、`let`→`const`），151 个文件 lint 0 告警；新增 `scripts/verify-package.mjs`（用打包后的 node 启 sidecar，验证 health/`/`/pet/bubble`），CI 的 Ubuntu job 加 lint + build:app + verify。见 2.70。
@@ -914,6 +915,12 @@
 - **改动**：`CalendarRoom` 改成 `useQuery(['calendar', startISO, endISO])`；`schedule` 用独立的 `['schedule']`（与专注房间共享 30s stale）；`afterMutation` 改为 invalidate calendar + schedule；分类保存也走 invalidate。删掉手写 `load()` 与首挂载 effect。
 - **踩坑**：`datesSet` 在渲染中会重复触发，直接 `setRange` 新对象会形成“渲染→datesSet→setRange”循环（React #185 最大更新深度）；现在用函数式更新，只有 start/end 变化才换 state。
 - **验证**：headless Edge 打开日程：日历 42 格正常、连续点两次“下一月”后仍正常、**0 console error**；typecheck / lint（0 告警）/ `npm test` 186 / build / build:app / verify:package 全通过。
+
+### 2.73 Phase 2：拆出 language 纯本地路由（2026-11-09 晚）
+
+- **新增**：`server/routes/language.ts` 处理 24 个纯本地外语路由：`/api/language`、`/phrasebank`、`/state`、`/settings`、`/queue`、`/groups`、`/review`、`/add`、`/import`、`/import/preview`、`/decks*`、`/cards`、`/delete`、`/today`、`/materials*`、`/listening*`。依赖 `{ languageStore, readBody }`；`PHRASEBANK_WORDS`/`xlsxToTsv`/`listListeningDrills`/`checkListeningDrill` 的导入一起搬到路由文件。
+- **index.mts**：3,339 → **2,966 行**；删除 24 个 if 分支和 10 个不再使用的 import。剩余 12 个外语路由（`/output*`、`/outputs`、`/errors`、`/weekly*`、`/reading/*`、`/writing/*`、`/writings`）因为依赖模型/阅读写作 helper，下一批再拆。
+- **验证**：typecheck、lint（153 文件 0 告警）、`npm test` **186 条**（HTTP 外语用例全部走新路由）、build、build:app、verify:package 通过。
 
 ## 3. 注意与备注
 
