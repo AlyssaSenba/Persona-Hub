@@ -78,6 +78,7 @@ server/
   routes/calendar.ts       日历路由（列表含经期虚拟事件/增删改/分类）
   routes/language.ts       外语纯本地路由（词表/队列/复习/导入/材料/听力仿真）
   routes/language-ai.ts    外语模型路由（输出批改/错误本/周复盘/阅读/写作）
+  routes/chat.ts           聊天历史/取消（流式 /api/chat 仍在 index.mts）
   text.ts                  共享文本工具（clampText）
   persona.ts               系统提示词 / patch 提案提示词 / 预览提示词
   topics.ts                “挑话题”的随机方向与触发判断（wantsTopic）
