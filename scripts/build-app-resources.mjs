@@ -1,4 +1,14 @@
-import { chmodSync, copyFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -7,6 +17,10 @@ const appDir = path.join(root, 'src-tauri', 'resources', 'app');
 
 const renderer = path.join(root, 'out', 'renderer');
 const persona = path.join(root, 'persona.md');
+
+// 只复制不构建，所以必须先确认 out/renderer 比源码新；
+// 否则单独跑 npm run build:app（或安装脚本）会把旧前端装进包里。
+assertRendererFresh();
 
 rmSync(appDir, { recursive: true, force: true });
 mkdirSync(appDir, { recursive: true });
@@ -36,4 +50,40 @@ console.log(
 
 function copyDir(from, to) {
   cpSync(path.join(root, from), path.join(appDir, to), { recursive: true });
+}
+
+/** 递归取目录里最新的 mtime；跳过 node_modules / out 这类生成物。 */
+function newestMtime(dir) {
+  if (!existsSync(dir)) return 0;
+  let newest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) newest = Math.max(newest, newestMtime(full));
+    else newest = Math.max(newest, statSync(full).mtimeMs);
+  }
+  return newest;
+}
+
+function assertRendererFresh() {
+  const index = path.join(renderer, 'index.html');
+  if (!existsSync(index)) {
+    fail('out/renderer 还没有构建，请先运行 npm run build。');
+  }
+  const builtAt = statSync(index).mtimeMs;
+  const newestSource = Math.max(
+    newestMtime(path.join(root, 'src', 'renderer')),
+    newestMtime(path.join(root, 'src', 'shared')),
+    newestMtime(path.join(root, 'server')),
+    statSync(persona).mtimeMs,
+  );
+  // 给文件系统几秒余量，避免同一批写入的 mtime 抖动误报。
+  if (newestSource > builtAt + 2000) {
+    fail('前端/服务端源码比 out/renderer 新，请先运行 npm run build，再打包/安装。');
+  }
+}
+
+function fail(message) {
+  console.error(`[build:app] ${message}`);
+  process.exit(1);
 }

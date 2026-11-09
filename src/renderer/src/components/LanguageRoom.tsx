@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   LanguageCard,
   LanguageCardState,
@@ -128,6 +128,8 @@ export function LanguageRoom({ onNotice }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  // 本轮“忘记”后重新塞回队尾的次数；到上限就不再追加，避免队列无限增长。
+  const requeuedRef = useRef(0);
 
   const [form, setForm] = useState<LanguageSettings | null>(null);
   const [lemma, setLemma] = useState('');
@@ -207,6 +209,7 @@ export function LanguageRoom({ onNotice }: Props) {
       setGroupsOpen(false);
       setIndex(0);
       setRevealed(false);
+      requeuedRef.current = 0;
       setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
       if (notify && !result.cards.length) {
         onNotice(
@@ -255,6 +258,7 @@ export function LanguageRoom({ onNotice }: Props) {
       setGroups(next.groups);
       setIndex(0);
       setRevealed(false);
+      requeuedRef.current = 0;
       setToday(next.today);
       setCards(next.cards);
     } catch (reason) {
@@ -376,8 +380,11 @@ export function LanguageRoom({ onNotice }: Props) {
       setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
       setQueue((previous) => {
         const next = [...previous];
-        // 忘记：放进本轮队尾，过一会儿再考一次（不重复无限追加）。
-        if (rating === 1 && next.length < previous.length + 8) next.push(result.card);
+        // 忘记：放进本轮队尾，过一会儿再考一次；本轮最多追加 8 次，防止队列无限长。
+        if (rating === 1 && requeuedRef.current < 8) {
+          requeuedRef.current += 1;
+          next.push(result.card);
+        }
         return next;
       });
       setIndex((previous) => previous + 1);
