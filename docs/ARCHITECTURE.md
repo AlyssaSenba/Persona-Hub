@@ -54,6 +54,8 @@
 | `npm run build:app` | 先校验 `out/renderer` 比 `src/renderer`/`src/shared`/`server`/`persona.md` 新（否则直接退出 1），再复制 `server/`、`src/shared/`、`persona.md`、`renderer/`、Node 到 `src-tauri/resources/app`（不改源文件） |
 | `npm start` | 启动 Node 服务并自动打开浏览器 |
 | `npm run typecheck` | TypeScript 类型检查 |
+| `npm run lint` | Biome 静态检查（formatter + 少量安全规则；全量 151 文件） |
+| `npm run verify:package` | 用 `resources/app` 里的 node 启动打包后 sidecar，检查 health/`/`/pet/bubble |
 | `npm run tauri dev` | 开发版窗口（加载外部 4173 服务） |
 | `npm run tauri build` | 发布版（安装包；首次需联网下载 NSIS） |
 | `start-persona-lab-web.cmd` | Windows 一键：装依赖 → 构建 → 启动 |

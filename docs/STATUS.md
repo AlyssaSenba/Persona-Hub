@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **工程化：Biome + 打包烟测进 CI（2026-11-09 晚）**：接入 Biome 2.6.6（`biome.json` + `lint`/`lint:staged`/`format`/`format:check`）；修掉 4 个真实告警（未用的 `SCOPE_LABEL`/`settings`/`paused`、`let`→`const`），151 个文件 lint 0 告警；新增 `scripts/verify-package.mjs`（用打包后的 node 启 sidecar，验证 health/`/`/pet/bubble`），CI 的 Ubuntu job 加 lint + build:app + verify。见 2.70。
 - **Phase 3：房间按需加载（2026-11-09 晚）**：专注/外语/日程/随记改 `React.lazy` + `Suspense`，主包从 855KB 降到 **347KB**（gzip 248→104KB），日历 334KB、外语 166KB 只在打开对应房间时加载；headless 依次打开五个房间正常、0 console error。见 2.69。
 - **数据主权：自动备份 + 一键恢复（2026-11-09 晚）**：备份范围补上海南课程/雅思错题；自动每天一份、保留 7 天（只带状态，不带 52MB 课程文件）；设置 → 文件可列备份并“恢复（重启后生效）”，启动时在数据库打开前替换、旧数据留在 `backups/pre-restore-*`。测试 181 → **186**。见 2.68。
 - **Phase 3：内存瘦身 + 里程碑重建（2026-11-09 晚）**：三个窗口共用同一个 WebView2 用户数据目录，安装版实测从约 1.15GB 降到 **752.7MB**（WebView2 998.6→560.4MB，少一个 GPU/browser/utility 进程组）；同时重建安装版（18:41）与便携包（18:44，917 项，41,696,710 字节），真机验证主窗/桌宠/气泡、token（有 token 200 / 无 token 401）、0 console error。见 2.67。
@@ -888,6 +889,15 @@
 - **构建结果**：主包 `index-*.js` 855.24→**347.20KB**（gzip 248.37→103.63KB）；`CalendarRoom` 333.83KB、`LanguageRoom` 166.46KB、`hainanWeek` 21.74KB、`FocusRoom` 21.00KB、`NotesRoom` 5.40KB 按需加载。
 - **验证**：headless Edge 依次点开 专注/外语/日程/随记/对话，五个房间内容都正常渲染，**0 console error**；`npm test` 186 条不受影响。
 - **边界**：CSS 仍由 `styles.css` 一次性加载（已按房间拆文件，但还没按房间拆分加载）；Tauri 首次打开某房间会有一次本地 chunk 读取（毫秒级）。
+
+### 2.70 工程化：Biome + 打包烟测进 CI（2026-11-09 晚）
+
+- **Biome**：`@biomejs/biome@2.6.6`；`biome.json` 打开 formatter + 少量安全规则（`noUnusedVariables`/`noUnreachable`/`noDoubleEquals`/`noExplicitAny`/`useConst`，都是 warn），不启用整套 React a11y/hooks 规则（当前还有 50+ 历史告警，另开批次处理）。脚本：`lint`（全量 151 文件）、`lint:staged`、`format`/`format:check`。
+- **顺手修的真实告警**：`server/actions.ts` 未用的 `SCOPE_LABEL`、`server/language-store.ts` 未用的 `settings`、`FocusRoom` 未用的 `paused`、`scheduler.ts` 的 `let state`→`const`。`npm run lint` 现在 0 告警。
+- **打包烟测**：新增 `scripts/verify-package.mjs` / `npm run verify:package`——用 `src-tauri/resources/app/node(.exe)` 启动打包后的 sidecar（临时数据目录 + 随机端口），断言 `/api/health`、`/`、`/pet.html`、`/bubble.html` 都返回 200；同时检查 `node_modules/zod` 已进包。
+- **CI**：Ubuntu job 变成 `npm ci` → `typecheck` → `lint` → `build` → `build:app` → `verify:package` → `test`；Windows job 仍是 typecheck/test/cargo test。
+- **验证**：`npm run lint` 0 告警；typecheck、build、build:app、`verify:package` 通过；`npm test` **186 条全过**。
+- **未做**：`format:check` 还没接入 CI（全量格式会重排大量历史文件，单独一批做）；React a11y/hooks 规则暂不启用。
 
 ## 3. 注意与备注
 
