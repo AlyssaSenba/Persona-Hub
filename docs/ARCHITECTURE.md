@@ -70,7 +70,12 @@
 ```text
 persona.md                 人设（只读，提示词核心）
 server/
-  index.mts                HTTP 服务、路由、DeepSeek 调用、patch 存取
+  index.mts                HTTP 入口、路由分发、DeepSeek 调用、启动/定时器
+  http.ts / errors.ts / validation.ts   统一 json / HttpError / Zod parseBody
+  schemas.ts               请求体 schema（chat/settings/actions/language review…）
+  backup.ts                手动+自动备份、恢复标记与启动时替换
+  routes/actions.ts        行动账本路由（列表/确认/取消）
+  routes/calendar.ts       日历路由（列表含经期虚拟事件/增删改/分类）
   persona.ts               系统提示词 / patch 提案提示词 / 预览提示词
   topics.ts                “挑话题”的随机方向与触发判断（wantsTopic）
   preferences.ts           城市/天气开关/饭点/网络提醒设置

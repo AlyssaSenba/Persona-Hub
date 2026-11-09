@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **Phase 2：拆出 calendar 路由（2026-11-09 晚）**：新增 `server/routes/calendar.ts`（列表含经期虚拟事件/新建/修改/删除/分类），`index.mts` 又少 5 个 if 分支；沿用 actions 的依赖注入约定（readBody/loadSettings/periods）。测试 186 条、lint 0 告警、verify:package 通过。见 2.71。
 - **工程化：Biome + 打包烟测进 CI（2026-11-09 晚）**：接入 Biome 2.6.6（`biome.json` + `lint`/`lint:staged`/`format`/`format:check`）；修掉 4 个真实告警（未用的 `SCOPE_LABEL`/`settings`/`paused`、`let`→`const`），151 个文件 lint 0 告警；新增 `scripts/verify-package.mjs`（用打包后的 node 启 sidecar，验证 health/`/`/pet/bubble`），CI 的 Ubuntu job 加 lint + build:app + verify。见 2.70。
 - **Phase 3：房间按需加载（2026-11-09 晚）**：专注/外语/日程/随记改 `React.lazy` + `Suspense`，主包从 855KB 降到 **347KB**（gzip 248→104KB），日历 334KB、外语 166KB 只在打开对应房间时加载；headless 依次打开五个房间正常、0 console error。见 2.69。
 - **数据主权：自动备份 + 一键恢复（2026-11-09 晚）**：备份范围补上海南课程/雅思错题；自动每天一份、保留 7 天（只带状态，不带 52MB 课程文件）；设置 → 文件可列备份并“恢复（重启后生效）”，启动时在数据库打开前替换、旧数据留在 `backups/pre-restore-*`。测试 181 → **186**。见 2.68。
@@ -898,6 +899,13 @@
 - **CI**：Ubuntu job 变成 `npm ci` → `typecheck` → `lint` → `build` → `build:app` → `verify:package` → `test`；Windows job 仍是 typecheck/test/cargo test。
 - **验证**：`npm run lint` 0 告警；typecheck、build、build:app、`verify:package` 通过；`npm test` **186 条全过**。
 - **未做**：`format:check` 还没接入 CI（全量格式会重排大量历史文件，单独一批做）；React a11y/hooks 规则暂不启用。
+
+### 2.71 Phase 2：拆出 calendar 路由（2026-11-09 晚）
+
+- **新增**：`server/routes/calendar.ts` 处理 `/api/calendar`（列表，含经期虚拟事件）、`/create`、`/update`、`/delete`、`/categories` 五个路由；依赖通过 `CalendarRouteContext` 注入（`calendarStore`/`readBody`/`loadSettings`/`periods`）。
+- **index.mts**：删除对应 5 个 if 分支与不再使用的 `CalendarCategory`/`CalendarEventUpdateInput`/`CalendarEventDeleteInput`/`cycleCalendarEvents` 导入。
+- **验证**：typecheck、lint（152 文件 0 告警）、`npm test` **186 条**（含既有 calendar 单次例外/CSV/HTTP 用例）、build、build:app、`verify:package` 全通过。
+- **下一步**：language（32 路由）和 chat（流式 + 记忆/工具）分别单独拆，chat 改动面最大，放最后。
 
 ## 3. 注意与备注
 
