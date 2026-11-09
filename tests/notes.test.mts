@@ -89,9 +89,21 @@ test('提示词行带日期、截断长文本、标记敏感，空列表不注�
   assert.ok(longLines[0]?.endsWith('…'));
 
   const sensitiveLines = notePromptLines([sensitive], '复诊');
-  assert.equal(sensitiveLines.length, 1);
-  assert.ok(sensitiveLines[0]?.startsWith('2026-11-04：'));
-  assert.match(sensitiveLines[0] ?? '', /敏感/);
+  assert.equal(sensitiveLines.length, 0, '敏感随记不应靠关键词自己冒出来');
+
+  const askedLines = notePromptLines([sensitive], '你看过我的随记吗');
+  assert.equal(askedLines.length, 1);
+  assert.ok(askedLines[0]?.startsWith('2026-11-04：'));
+  assert.match(askedLines[0] ?? '', /敏感/);
+
+  // R18 关闭时露骨内容即使被问也不注入；打开后才注入。
+  const sexual = note({ text: 'explicit sex scene', sensitive: true });
+  assert.equal(notePromptLines([sexual], '看我的随记', { r18Enabled: false }).length, 0);
+  assert.equal(notePromptLines([sexual], '看我的随记', { r18Enabled: true }).length, 1);
+
+  // 英文医疗/心理词同样标记敏感，普通内容不标记。
+  assert.equal(isSensitiveNote('I feel depressed today'), true);
+  assert.equal(isSensitiveNote('just bought strawberries'), false);
 
   assert.deepEqual(notePromptLines([], '随便聊聊'), []);
 });

@@ -86,8 +86,16 @@ function defaultNamespace(layer: MemoryLayer): string {
 const SEXUAL_PATTERN =
   /(情色|色情|性内容|性行为|性交|做爱|口交|性器|阴茎|阴道|乳房|下体|自慰|高潮|性幻想|性偏好|裸体|脱衣)/u;
 
+/**
+ * 英文露骨内容也要能拦住（用户可能用英文写）；按单词边界匹配，
+ * 避免 Sussex / sextant 这类词误判。
+ */
+const SEXUAL_PATTERN_EN =
+  /\b(sex|sexual|porn|pornography|nude|naked|orgasm|orgasms|masturbat\w*|intercourse|erotic|fetish|blowjob|handjob|lingerie)\b/i;
+
 export function looksSexual(text: string): boolean {
-  return SEXUAL_PATTERN.test(String(text));
+  const value = String(text);
+  return SEXUAL_PATTERN.test(value) || SEXUAL_PATTERN_EN.test(value);
 }
 
 /** 非露骨亲密（亲吻/拥抱/腰/呼吸）也算 sensitive，但不标 R18。 */
@@ -258,6 +266,10 @@ export class MemoryStore {
     fs.mkdirSync(this.cardsDir, { recursive: true });
     this.db = new DatabaseSync(this.dbFile);
     this.db.exec('pragma journal_mode=WAL');
+    // node:sqlite 的 busy timeout 默认是 0：备份/CLI/第二个进程碰库时会立刻 SQLITE_BUSY。
+    this.db.exec('pragma busy_timeout=5000');
+    // WAL 下 NORMAL 仍然抗崩溃，只是掉电可能丢最后一个事务，换来更少的 fsync。
+    this.db.exec('pragma synchronous=NORMAL');
     this.db.exec(`
       create table if not exists memories(
         id text primary key,
@@ -309,6 +321,7 @@ export class MemoryStore {
       );
     `);
     this.migrateColumns();
+    this.migrateSchema();
     this.rebuildFromFiles();
     this.normalizeSensitiveSharePolicies();
   }
@@ -344,6 +357,35 @@ export class MemoryStore {
     `);
   }
 
+  /**
+   * 版本化迁移的起点：老库/新库都记为 baseline 1，之后的破坏性变更再追加版本。
+   * 只做加列/加索引类迁移，不重建表（见 D132）。
+   */
+  private migrateSchema(): void {
+    this.db.exec(`
+      create table if not exists schema_migrations(
+        version integer primary key,
+        name text not null,
+        applied_at text not null
+      );
+    `);
+    const row = this.db
+      .prepare('select max(version) as version from schema_migrations')
+      .get() as { version?: number | null } | undefined;
+    if (!row?.version) {
+      this.db
+        .prepare('insert into schema_migrations(version, name, applied_at) values (1, ?, ?)')
+        .run('baseline: memory M0/M1 + rooms', new Date().toISOString());
+    }
+  }
+
+  schemaVersion(): number {
+    const row = this.db
+      .prepare('select max(version) as version from schema_migrations')
+      .get() as { version?: number | null } | undefined;
+    return Number(row?.version) || 0;
+  }
+
   private cardFiles(): string[] {
     try {
       return fs
@@ -376,18 +418,40 @@ export class MemoryStore {
     `);
   }
 
+  /** 最近一次从文件重建时跳过的卡片（文件名 + 原因），用于告警。 */
+  private rebuildFailures: string[] = [];
+
+  rebuildIssues(): string[] {
+    return [...this.rebuildFailures];
+  }
+
   private rebuildFromFiles(): void {
     const files = this.cardFiles();
+    const failures: string[] = [];
     this.db.exec('begin');
     try {
       this.clearIndex();
       for (const file of files) {
-        const card = parseCardFile(file, fs.readFileSync(file, 'utf8'));
+        let card: MemoryCard | null;
+        try {
+          card = parseCardFile(file, fs.readFileSync(file, 'utf8'));
+        } catch (error) {
+          // 单个文件被占用/权限问题不能拖垮整次重建：跳过并记录，其余照常入库。
+          failures.push(
+            `${path.basename(file)}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          continue;
+        }
         if (card) this.insert(card, false);
       }
       this.db.exec('commit');
     } catch {
       this.db.exec('rollback');
+      failures.push('重建中断，已保留旧的记忆索引。');
+    }
+    this.rebuildFailures = failures.slice(0, 20);
+    if (failures.length) {
+      console.error(`[memory] 有 ${failures.length} 条卡片无法重建：${failures.join('；')}`);
     }
   }
 

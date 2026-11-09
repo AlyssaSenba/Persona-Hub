@@ -123,6 +123,20 @@ test('evil Origin 的 API 请求返回 403', async () => {
   assert.equal(response.status, 403);
 });
 
+test('本机但端口不对的 Origin 返回 403', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+    headers: { Origin: `http://127.0.0.1:${(port + 1) % 65535}` },
+  });
+  assert.equal(response.status, 403);
+});
+
+test('本服务自己的 Origin 放行', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+    headers: { Origin: `http://127.0.0.1:${port}` },
+  });
+  assert.equal(response.status, 200);
+});
+
 test('Tauri Origin 放行并回显 CORS', async () => {
   const response = await fetch(`http://127.0.0.1:${port}/api/settings`, {
     headers: { Origin: 'http://tauri.localhost' },
