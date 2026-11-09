@@ -25,7 +25,6 @@ import {
   type CycleSnapshot,
   type ActionRecord,
   type ActionSnapshot,
-  type ActionConfirmResult,
   type MemoryKind,
   type NoteCreateInput,
   type NoteSnapshot,
@@ -105,14 +104,15 @@ import { gradeHainanMos, newHainanMosAttempt } from './hainan-mos.ts';
 import { gradeIeltsAnswers } from './ielts-answers.ts';
 import { gradeIeltsReading } from './ielts-reading-answers.ts';
 import {
-  ActionCancelSchema,
-  ActionConfirmSchema,
   ChatHistorySaveSchema,
   ChatSendSchema,
   LanguageReviewSchema,
   SettingsSaveSchema,
 } from './schemas.ts';
-import { z } from 'zod';
+import { HttpError } from './errors.ts';
+import { json } from './http.ts';
+import { parseBody } from './validation.ts';
+import { handleActionsRoute } from './routes/actions.ts';
 import {
   builtinReading,
   checkReading,
@@ -1110,31 +1110,6 @@ async function completeDeepSeek(
 
 const MAX_BODY_BYTES = 5_000_000;
 
-/** 带 HTTP 状态码的错误；顶层统一映射，避免所有请求体错误都变成 500。 */
-class HttpError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-/**
- * 请求体统一在这里过 schema：不合法直接 400，不再靠 `as SomeInput` 假类型。
- * 返回类型由调用方标注（schema 允许 extra 字段透传时，T 比 parse 输出更宽）。
- */
-function parseBody<T>(schema: z.ZodTypeAny, value: unknown): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const where = issue?.path?.length ? issue.path.join('.') : 'body';
-    const message = issue?.message ?? '参数不合法';
-    throw new HttpError(400, `参数不合法：${where} ${message}`.trim());
-  }
-  return parsed.data as T;
-}
-
 function readBody(req: http.IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -1275,11 +1250,6 @@ function openDataDir(): void {
     process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
   const child = spawn(command, [DATA_DIR], { detached: true, stdio: 'ignore' });
   child.unref();
-}
-
-function json(res: http.ServerResponse, status: number, data: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(data));
 }
 
 function sse(res: http.ServerResponse, data: unknown): void {
@@ -3076,51 +3046,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, { writings: languageStore.listWritings(limit) });
     return;
   }
-  if (method === 'GET' && p === '/api/actions') {
-    const limit = Number(url.searchParams.get('limit')) || 20;
-    json(res, 200, actionSnapshot(limit));
-    return;
-  }
-  if (method === 'POST' && p === '/api/actions/confirm') {
-    const input = parseBody<{ id: string }>(ActionConfirmSchema, await readBody(req));
-    const id = input.id;
-    const action = actionStore.get(id);
-    if (!action) {
-      json(res, 404, { error: '找不到这条行动，可能已经被清理了。' });
-      return;
-    }
-    // 先原子地占用这条行动：重复确认/重试不会再执行一次副作用。
-    const started = actionStore.beginConfirm(action.id);
-    if (!started) {
-      json(res, 400, { error: '这个行动已经处理过了。' });
-      return;
-    }
-    try {
-      const { summary, result } = executeAction(started);
-      const updated = actionStore.markConfirmed(started.id, result);
-      const payload: ActionConfirmResult = { action: updated, message: summary };
-      json(res, 200, payload);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      let updated: ActionRecord | null = null;
-      try {
-        updated = actionStore.markFailed(started.id, message);
-      } catch {
-        // 状态已经被改过就不再覆盖。
-      }
-      json(res, 400, updated ? { error: message, action: updated } : { error: message });
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/actions/cancel') {
-    const input = parseBody<{ id: string }>(ActionCancelSchema, await readBody(req));
-    const id = input.id;
-    try {
-      actionStore.markCancelled(id);
-      json(res, 200, actionSnapshot());
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
+  if (await handleActionsRoute({ actionStore, readBody, executeAction }, req, res, url)) {
     return;
   }
   if (method === 'POST' && p === '/api/memory/extract') {
