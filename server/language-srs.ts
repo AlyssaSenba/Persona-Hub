@@ -72,7 +72,9 @@ function nextRecallStability(
   rating: LanguageRating,
 ): number {
   const hardPenalty = rating === 2 ? W[15] : 1;
-  const easyBonus = rating === 3 ? W[16] : 1;
+  // 界面只有三档：1 忘记 / 2 模糊 / 3 正确，对应 FSRS 的 Again / Hard / Good。
+  // 3 是 Good，不能乘 W[16]（Easy bonus），否则“正确”会被当成“简单”，
+  // 间隔系统性偏长（原实现就是这里多乘了一次）。
   const value =
     stability *
     (1 +
@@ -80,8 +82,7 @@ function nextRecallStability(
         (11 - difficulty) *
         Math.pow(stability, -W[9]) *
         (Math.exp(W[10] * (1 - retrievabilityValue)) - 1) *
-        hardPenalty *
-        easyBonus);
+        hardPenalty);
   return clamp(value, MIN_STABILITY, MAX_INTERVAL_DAYS);
 }
 

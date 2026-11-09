@@ -250,6 +250,22 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
   throw new Error(`没有注册的事件处理器：${event.module}/${event.kind}`);
 }
 
+/**
+ * 处理一条 outbox 事件，并把“写卡片 + 标记完成”放进同一事务：
+ * 旧实现分两步，标记完成失败会重复生成卡片；已有同 origin 的卡直接补标记，
+ * 事务回滚也不会留下“卡片已写、事件仍 pending”的半成品。
+ */
+export function processEventOnce(store: MemoryStore, event: MemoryEvent): void {
+  store.transaction(() => {
+    if (store.hasOrigin(event.id)) {
+      store.markEventDone(event.id);
+      return;
+    }
+    processMemoryEvent(store, event);
+    store.markEventDone(event.id);
+  });
+}
+
 /** 轮询 outbox；失败重试，超过 3 次进 dead letter，不阻塞模块。 */
 export function startMemoryWorker(
   store: MemoryStore,
@@ -265,8 +281,7 @@ export function startMemoryWorker(
       const events = store.pendingEvents(10);
       for (const event of events) {
         try {
-          processMemoryEvent(store, event);
-          store.markEventDone(event.id);
+          processEventOnce(store, event);
         } catch (error) {
           store.markEventFailed(
             event.id,

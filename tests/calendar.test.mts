@@ -240,3 +240,28 @@ test('此后所有删除 / 全部删除 / 有未来例外时拒绝拆分', () =>
     f.close();
   }
 });
+
+test('提前 5 天的提醒也会触发（扫描窗口覆盖最大 remindBefore）', () => {
+  const f = fixture();
+  try {
+    const now = new Date('2026-11-06T10:00:00');
+    const start = new Date(now.getTime() + 5 * 86_400_000);
+    f.store.create(
+      event({
+        title: '提前五天',
+        startAt: start.toISOString(),
+        endAt: new Date(start.getTime() + 3_600_000).toISOString(),
+        allDay: false,
+        remindBefore: 5 * 24 * 60,
+        remindStart: true,
+      }),
+    );
+
+    const due = f.store.takeDueReminders(now);
+    assert.equal(due.length, 1);
+    assert.equal(due[0].kind, 'before');
+    assert.equal(due[0].event.title, '提前五天');
+  } finally {
+    f.close();
+  }
+});

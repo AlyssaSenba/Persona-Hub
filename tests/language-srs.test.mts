@@ -70,6 +70,20 @@ test('可提取性随时间下降；评分越差难度越高、间隔越短', ()
   assert.ok(easy.scheduledDays > hard.scheduledDays);
 });
 
+test('“正确”按 FSRS Good 计算，不再乘 Easy bonus', () => {
+  const base = fresh({
+    state: 'review',
+    reps: 3,
+    stability: 10,
+    difficulty: 5,
+    lastReviewAt: new Date(NOW.getTime() - 3 * 86_400_000).toISOString(),
+  });
+  const good = scheduleReview(base, 3, NOW);
+  // FSRS-5 Good 公式的手算值；旧实现额外乘 W[16]≈2.99，会得到 52 天左右。
+  assert.ok(Math.abs(good.stability - 17.41496903957328) < 1e-9);
+  assert.equal(good.scheduledDays, 17);
+});
+
 test('间隔有上下限，过期再复习也不会算出负天', () => {
   const huge = scheduleReview(
     fresh({ state: 'review', reps: 10, stability: 20000, difficulty: 2, lastReviewAt: '2020-01-01T00:00:00.000Z' }),

@@ -15,18 +15,40 @@ export function hainanVocabDeckId(course: HainanCourseId, week: number): string 
 /** 当前教学周；用户 2026-11-08 确认是第 5 周。 */
 export const HAINAN_CURRENT_WEEK = 5;
 
+/** 课程只排到第 6 周；教学周统一用它做上下界。 */
+export const HAINAN_WEEK_COUNT = 6;
+
 /** 第 5 周的周一；用这一天做锚点，避免学期开始日不确定时算错。 */
 export const HAINAN_WEEK5_START = '2026-11-02';
 
-/** 把日历上的某一天换算成教学周；第 5 周锚点前后都按 7 天滚动。 */
-export function hainanWeekForDate(value: Date | string): number {
+/** 相对第 5 周锚点算原始周次；学期外会超出 1–6，返回 null 交给调用方决定。 */
+function rawHainanWeek(value: Date | string): number | null {
   const date = value instanceof Date ? value : new Date(`${value}T12:00:00`);
-  if (!Number.isFinite(date.getTime())) return HAINAN_CURRENT_WEEK;
+  if (!Number.isFinite(date.getTime())) return null;
   const anchor = new Date(`${HAINAN_WEEK5_START}T12:00:00`);
   const day = (item: Date): number =>
     Date.UTC(item.getFullYear(), item.getMonth(), item.getDate());
   const diffDays = Math.floor((day(date) - day(anchor)) / 86_400_000);
-  return Math.max(1, Math.min(15, HAINAN_CURRENT_WEEK + Math.floor(diffDays / 7)));
+  return HAINAN_CURRENT_WEEK + Math.floor(diffDays / 7);
+}
+
+/** 把日历上的某一天换算成教学周；超出 1–6 时夹到边界（用于显示）。 */
+export function hainanWeekForDate(value: Date | string): number {
+  const raw = rawHainanWeek(value);
+  if (raw === null) return HAINAN_CURRENT_WEEK;
+  return Math.max(1, Math.min(HAINAN_WEEK_COUNT, raw));
+}
+
+/** 只有落在 1–6 教学周内的日期才返回周次；学期外返回 null，避免把课程周钉死。 */
+export function hainanWeekInTerm(value: Date | string): number | null {
+  const raw = rawHainanWeek(value);
+  if (raw === null || raw < 1 || raw > HAINAN_WEEK_COUNT) return null;
+  return raw;
+}
+
+/** 当前日期对应的教学周；学期结束后夹在第 6 周。 */
+export function currentHainanWeek(now: Date = new Date()): number {
+  return hainanWeekForDate(now);
 }
 
 export interface HainanVocab {

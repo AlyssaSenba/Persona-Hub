@@ -1,7 +1,4 @@
-import {
-  HAINAN_CURRENT_WEEK,
-  hainanWeekForDate,
-} from '@shared/hainan';
+import { HAINAN_WEEK_COUNT, currentHainanWeek, hainanWeekInTerm } from '@shared/hainan';
 
 /**
  * 日历和海南课程共用的“当前教学周”。
@@ -13,18 +10,20 @@ const STORAGE_KEY = 'persona.hainanWeek';
 export const HAINAN_WEEK_EVENT = 'persona:hainan-week';
 
 function clampWeek(value: number): number {
-  return Math.max(1, Math.min(6, Math.round(value)));
+  return Math.max(1, Math.min(HAINAN_WEEK_COUNT, Math.round(value)));
 }
 
 export function readHainanWeek(): number {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const value = Number(raw);
-    if (Number.isFinite(value) && value >= 1 && value <= 6) return Math.round(value);
+    if (Number.isFinite(value) && value >= 1 && value <= HAINAN_WEEK_COUNT) {
+      return Math.round(value);
+    }
   } catch {
-    // localStorage 不可用时回退到当前教学周。
+    // localStorage 不可用时回退到按锚点推算的当前教学周。
   }
-  return HAINAN_CURRENT_WEEK;
+  return currentHainanWeek();
 }
 
 export function publishHainanWeek(week: number): void {
@@ -37,8 +36,13 @@ export function publishHainanWeek(week: number): void {
   window.dispatchEvent(new CustomEvent<number>(HAINAN_WEEK_EVENT, { detail: value }));
 }
 
-export function publishHainanWeekForDate(value: Date | string): number {
-  const week = clampWeek(hainanWeekForDate(value));
+/**
+ * 只有落在 1–6 教学周内的日期才会切换课程周；学期外返回 null 且不写存储，
+ * 避免点 12 月任意一天就把课程页永久钉在第 6 周。
+ */
+export function publishHainanWeekForDate(value: Date | string): number | null {
+  const week = hainanWeekInTerm(value);
+  if (week === null) return null;
   publishHainanWeek(week);
   return week;
 }
