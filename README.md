@@ -118,7 +118,7 @@ npm run tauri build -- --no-bundle  # 只生成 exe（同目录需要 app\ 资�
 - 服务只监听 `127.0.0.1`，没有鉴权，不要暴露到局域网 / 公网。
 - 浏览器版 API Key 优先从根目录 `.env` 实时读取；发布版从 `data\.env` 读取。设置页临时填的只保存在 Node 进程内存，**不落盘**。
 - 关闭浏览器版/开发版的命令行窗口（或 `Ctrl+C`）= 关闭服务；安装版从快捷方式启动，不受终端影响。
-- 其他脚本：`npm run typecheck` 做类型检查，`npm run lint` 用 Biome 做静态检查（151 个文件 0 告警），`npm run verify:package` 用打包后的 node 启动 sidecar 并检查 health/`/`/pet/bubble，`npm test` 跑 186 条单元/HTTP/气泡页/专注/聊天归档/日程/经期/随记/首次引导/行动/外语/海南测试（定时、重复、预算、5MB 413、专注常用任务与绑定快照/按任务统计、聊天窗口/归档分页/清空隔离、海南课程词汇/口语卡、学术句式工作台、经期中位数与历史、随记可见性与隐藏隔离、首次引导版本迁移与重置、工具参数与行动账本、完成/改期/删除/改日程与重复 scope、FSRS/词库/导入去重/`.xlsx`/雅思词表与音标/句式工作台/日语显示/阅读判分/写作解析/聊天纠错/听力日志/雅思听力判分/本地真题扫描与 Range/真题 Task 2 题库与草稿、海南 MOS 判分/进度、日历单次例外、安全边界；不读真实数据、不调模型），`npm run build:app` 只做打包资源复制；Windows 上提供 `scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用于真实 Tauri 桌宠气泡 E2E，需要 release exe、WebView2 和正常桌面会话；它用临时数据目录，不碰 `%LOCALAPPDATA%` 的真实数据。
+- 其他脚本：`npm run typecheck` 做类型检查，`npm run lint` 用 Biome 做静态检查（159 个文件 0 告警），`npm run verify:package` 用打包后的 node 启动 sidecar 并检查 health/`/`/pet/bubble，`npm test` 跑 186 条服务端测试、`npm run test:ui` 跑 3 条 Vitest + Testing Library 组件测试（定时、重复、预算、5MB 413、专注常用任务与绑定快照/按任务统计、聊天窗口/归档分页/清空隔离、海南课程词汇/口语卡、学术句式工作台、经期中位数与历史、随记可见性与隐藏隔离、首次引导版本迁移与重置、工具参数与行动账本、完成/改期/删除/改日程与重复 scope、FSRS/词库/导入去重/`.xlsx`/雅思词表与音标/句式工作台/日语显示/阅读判分/写作解析/聊天纠错/听力日志/雅思听力判分/本地真题扫描与 Range/真题 Task 2 题库与草稿、海南 MOS 判分/进度、日历单次例外、安全边界；不读真实数据、不调模型），`npm run build:app` 只做打包资源复制；Windows 上提供 `scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用于真实 Tauri 桌宠气泡 E2E，需要 release exe、WebView2 和正常桌面会话；它用临时数据目录，不碰 `%LOCALAPPDATA%` 的真实数据。
 
 ### 首次设置
 

@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **组件测试终于落地（2026-11-09 晚）**：用国内镜像装上 `vitest@5.1.0` + `happy-dom@21` + `@testing-library/react@16.3.3`；新增 `vitest.config.mts`、`tests/ui/setup.ts`（显式 cleanup）、`tests/ui/action-panel.test.tsx` 3 条（待确认/正在执行/失败记录）；`npm run test:ui` 通过，CI 两个 job 都加了这一步。见 2.77。
 - **Phase 2：拆出 data/settings 路由（2026-11-09 晚）**：新增 `routes/data.ts`，搬走备份/恢复/导出/设置/偏好/主题/天气/用量等 13 个路由；`index.mts` 2,687 → **2,627 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.76。
 - **Phase 2：拆出 chat 历史/取消路由（2026-11-09 晚）**：新增 `routes/chat.ts`，处理 `/api/chat/history`（GET/POST）、`/api/chat/history/clear`、`/api/cancel`；流式主流程 `/api/chat` 仍留在 index（下一批拆）。`index.mts` 3,339 → **2,687 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.75。
 - **Phase 2：外语 32 个路由全部拆完（2026-11-09 晚）**：新增 `routes/language-ai.ts`（输出批改/错误本/周复盘/阅读生成/写作反馈），与上一批的 `routes/language.ts` 合起来覆盖全部 `/api/language/*`；`clampText` 抽到 `server/text.ts`。`index.mts` 从 3,339 行降到 **2,720 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.74。
@@ -945,6 +946,15 @@
 - **依赖注入**：`loadSettings`/`saveSettings`/`publicSettings`、`resetOnboarding`、`clearApiKey`、`getPersonaText`、`loadPreferences`/`savePreferences`、`usageSnapshot`、`backupData`/`listBackups`/`stageRestore`/`exportData`/`openDataDir`、`searchPlaces`/`ensureWeather`；index 里只是把现有函数包一层。
 - **index.mts**：2,687 → **2,627 行**；`SettingsSaveSchema` 从 index import 移走。
 - **验证**：typecheck、lint（157 文件 0 告警）、`npm test` **186 条**（HTTP 设置/备份/天气用例都走新路由）、build、build:app、verify:package 通过。
+
+### 2.77 组件测试落地（2026-11-09 晚）
+
+- **依赖**：前三次直连 registry 都卡住；改用 `--registry=https://registry.npmmirror.com` 后 5 分钟装完：`vitest@5.1.0`、`happy-dom@21.0.4`、`@testing-library/react@16.3.3`、`@testing-library/jest-dom@7.0.1`。
+- **配置**：`vitest.config.mts`（`@vitejs/plugin-react`、`@shared` alias、`environment: happy-dom`、只收 `tests/ui/**/*.test.tsx`）；`tests/ui/setup.ts` 因为 `globals: false`，显式 `afterEach(cleanup)`。
+- **测试**：`tests/ui/action-panel.test.tsx` 3 条——待确认时按钮回调 confirm、`executing` 显示“正在执行”且没有确认按钮、失败记录显示“没有执行”和预览。
+- **脚本/CI**：`npm run test:ui`、`npm run test:all`；GitHub Actions 的 Ubuntu 与 Windows job 都加了 `npm run test:ui`；tsconfig 纳入 `tests/**/*.tsx`。
+- **验证**：`npm run test:ui` 3 条通过；typecheck、lint（159 文件 0 告警）、`npm test` 186 条、build、verify:package 通过。
+- **注意**：断言没有用 `toBeInTheDocument()`（jest-dom 的 vitest 类型增强在 tsc 下没生效），改用 `toBeTruthy()`；jest-dom 仍装着，后续可单独修类型。
 
 ## 3. 注意与备注
 
