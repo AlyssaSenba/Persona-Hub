@@ -35,7 +35,7 @@
 | 分支 | `main`，本地领先 `origin/main` **288** 个提交，**未 push**，工作区干净 |
 | 最新提交 | 本轮 P0：`/api/chat` 流式主流程拆到 `chat-stream.ts`（见 `git log -1`） |
 | 服务端测试 | `npm test` **190 条全过**（约 8–15 秒；新增 chat-stream 4 条） |
-| 组件测试 | `npm run test:ui` **5 条全过**（`action-panel` 3 + `api-url` 2） |
+| 组件测试 | `npm run test:ui` **9 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **347KB**（房间已懒加载） |
 | 打包烟测 | `npm run build:app && npm run verify:package` 通过 |
@@ -151,7 +151,9 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - `main.tsx`：`QueryClientProvider`（retry 0、不随窗口聚焦重拉、staleTime 10s）。
 - `FocusRoom.tsx`：`useQuery(['focus'])` 5s / `['schedule']` 30s stale + `setQueryData`；Zustand `store/focusPrefs.ts`。
 - `CalendarRoom.tsx`：`useQuery(['calendar', startISO, endISO])`，`schedule` 共用 `['schedule']`；`datesSet` 只在范围变化时 `setRange`（避免 React #185）。
-- `LanguageRoom.tsx`：仍然手写 fetch/state（**待迁 Query**），视图优先级在 `languageView.ts`（有测试）。
+- `NotesRoom.tsx`：`useQuery(['notes'])` + `useMutation`（发布/编辑/删除直接 `setQueryData`）；筛选偏好 `store/notesPrefs.ts`。
+- `LanguageRoom.tsx`：`useQuery(['language-state'])`（`staleTime: Infinity`，写操作 `applySnapshot` 回写）+ `['language-cards']` + `['language-today']`；queue/groups/form 仍本地，首次数据用 `hydratedRef` 灌入。
+- `SettingsModal.tsx`：文件页 `['backups']` + 备份/恢复 mutation；主设置表单仍由 App 管。
 - `webLab.ts`：所有 `fetch` 带 `X-Persona-Token`；`apiUrl.ts` 的 `apiAssetUrl()` 专供 `<img>/<audio>/PDF`（**新增媒体 URL 必须用它**）。
 - `styles.css` 只是 `@import` 入口，实际样式在 `styles/*.css`。
 
@@ -172,12 +174,12 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - **验收**：`tests/chat-stream.test.mts` 4 条（localTimeReply/toHistory/演示 SSE/cancel）；`npm test` 190 条；typecheck/lint/build/build:app/verify:package 通过；安装版本轮未重建。
 - **风险**：SSE 的 `res.on('close')`/`try-finally` 生命周期、`recordUsage` 必须回 index 的唯一 UsageStore、工具确认卡需要真 Key 才能回归。
 
-### P1 — TanStack Query / Zustand 继续铺开（下一步）
+### P1 — TanStack Query / Zustand 继续铺开（已完成，STATUS 2.80）
 
-1. **NotesRoom（最小、推荐先做）**：`getNotes` → `useQuery(['notes'])`，增删改 → `useMutation` + invalidate；把 `filter` 之类的 UI 偏好放 Zustand（可选）。文件 `src/renderer/src/components/NotesRoom.tsx`（约 255 行）。
-2. **LanguageRoom（最大）**：`getLanguageState` 一次拉齐 → `useQuery(['language-state', deck])`；复习/加词/导入/设置 → mutation + `invalidateQueries(['language-state'])`；注意 `today`、`queue`、`cards` 三个接口目前分开拉，迁移时要么合并到 state 查询，要么各自 key。
-3. **设置页**：`SettingsModal` 目前由 App 传入 settings/save；可改为 `useQuery(['settings'])` + `useMutation`，注意首次引导和 `onboardingVersion` 不能被缓存搞乱。
-- **验收**：对应房间 headless 打开 0 console error、操作后 UI 即时更新；`language-view` 回归测试不回归。
+1. **NotesRoom（已完成）**：`useQuery(['notes'])` + mutation + `setQueryData`；筛选偏好 Zustand `notesPrefs`。
+2. **LanguageRoom（已完成首屏/写回）**：`['language-state']` 手动缓存（`staleTime: Infinity`）+ cards/today 独立查询；设置/词表/复习/加词/导入/删除写回 `applySnapshot`。风险：新增外语写接口必须回写缓存，否则界面停在旧数据。
+3. **设置页（部分完成）**：文件页备份列表/备份/恢复已迁 Query；主设置表单仍由 App 的 settings/form 管，未改成全局 query（避免 onboardingVersion 缓存争议，后续单独评估）。
+- **剩余**：LanguageRoom 仍缺组件测试（目前靠 headless 冒烟）；Settings 主表单 query 化待评估。
 
 ### P2 — content pack（尚未开始）
 

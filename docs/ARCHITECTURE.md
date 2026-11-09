@@ -112,7 +112,7 @@ src/
       App.tsx              聊天界面、安全词/快捷键、调试入口
       theme.ts             亮/暗 + 主题色（preferences + localStorage 兜底）
       assets/pet.webp      桌宠图标源文件（构建时复制到 out）
-      components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal、FocusRoom、CalendarRoom
+      components/          SettingsModal、AppearanceSettings、WeatherSettings、DebugModal、FocusRoom、CalendarRoom、NotesRoom、LanguageRoom
       styles.css           入口：@import 顺序不能改
       styles/              base / settings / rooms / calendar / notes-onboarding / language / hainan
 src-tauri/                Tauri 2 桌面壳 + 发布版 sidecar 启动
@@ -151,7 +151,7 @@ out/                       构建产物（git 忽略）
 
 1. UI 调用 `window.lab.sendChat`，`POST /api/chat`，响应为 SSE。
 2. 服务端用 `persona.md` + 设置（含用户资料）+ 有启用 patch 组装系统提示词（`buildSystemPrompt`），拼上最近 20 条历史（过滤 `[错误]` 开头的消息）。提示词含【当前时间】：本机日期、星期、时:分、时区和时段；每轮重建，但只作为背景，不主动报时、不推断用户行为。用户问“现在几点/今天几号/星期几”时在 `/api/chat` 先本地直答，不走模型；提示词末尾再放【时间校准（优先于聊天内容）】，避免模型从“第二天/熬夜”推断时间。11–19 点额外写“现在是白天/傍晚，不要命令睡吧/去睡/晚安/关灯”；用户说累/困时先问“想闭眼休息十分钟，还是想聊会儿”，不替用户决定作息。如果设置了城市并取到天气，还含【当前天气】（现在/今天/未来几小时）；没有数据时明确写“没有可用数据、不要编造”。资料段只列有填项，并附“不是记忆、没填不要猜、对话中改了就以最新说法为准”的规则。
-3. 演示模式或未配置 Key：本地 `demoReply` 逐字符块推送；否则 `streamDeepSeek` 转发 DeepSeek 流。
+3. 演示模式或未配置 Key：`server/chat-stream.ts` 的 `demoReply` 逐字符块推送；否则 `streamDeepSeek` 转发 DeepSeek 流（用量通过 `recordUsage` 回 index 的唯一 `UsageStore`）。
 4. 事件 `chunk` / `done` / `error` 逐条推给 UI；`POST /api/cancel` 通过 `AbortController` 中止；客户端断开也会中止。
 5. 对话中修改资料只影响本会话（提示词每轮重建）；持久化要回设置页保存——P0.5 没有工具调用，模型无法写设置。
 6. 只有用户把选择权交出来时（正则匹配“挑个话题”“接下来聊什么”等），才随机注入一条【本轮倾向】（想法/日常/小事/假设）；普通应答不注入，避免每轮硬开话题。预览接口从不注入，保证前后对比一致。
@@ -163,6 +163,13 @@ out/                       构建产物（git 忽略）
 12. 模块记忆：模块只通过 `MemoryClient` 的 `ingest/remember/query/contextPack` 接入，不直接写记忆库。模块状态 + `memory_events` 同事务写入；worker 每 2 秒消费，确定性摘要优先；`contextPack` 只给 global core/profile + 本房间 + 24h 聚合简报；咨询/private、游戏 role、R18、sensitive 不进普通上下文。demo 模块用 `POST /api/memory/demo` 验证 outbox → 卡片；专注、日程、日历有接真实 manifest/事件。
 13. 模块状态：每轮聊天把日历摘要（今天日程）、日程摘要（今天待办/逾期）和专注摘要（今日/本周/进行中）拼进系统提示词的【今天的状态（只作背景）】，明确 AI 不能替用户建/改日程、任务或开始/结束计时。该状态不受 `memoryEnabled` 影响，也不写成记忆卡片。
 14. 打开对话定位：`.chat` 的 `scroll-behavior` 改为 `auto`，`view === 'chat'` 变化时用 `requestAnimationFrame` 直接滚到 `scrollHeight`；长历史不再从顶部慢慢 smooth 滚到中间。有待确认行动时仍优先滚到行动卡。
+
+## A5.1 前端数据层（TanStack Query + Zustand）
+
+- `main.tsx` 挂 `QueryClientProvider`：`retry: 0`、`refetchOnWindowFocus: false`、默认 `staleTime: 10s`。
+- `FocusRoom`：`['focus']`（5 秒轮询）+ `['schedule']`（30 秒 stale）；`CalendarRoom`：`['calendar', start, end]`；`NotesRoom`：`['notes']` + mutation `setQueryData`；`LanguageRoom`：`['language-state']`（`staleTime: Infinity`，写操作 `applySnapshot` 回写）+ `['language-cards']` + `['language-today']`；`SettingsModal` 文件页：`['backups']`。
+- Zustand + persist：`store/focusPrefs.ts`（专注上次类型/分钟/绑定）、`store/notesPrefs.ts`（随记筛选）。
+- 约定：写接口返回整份 snapshot 时优先 `setQueryData` 让 UI 即时更新；列表/派生数据用 `invalidateQueries`。`language-state` 是手动缓存，新增外语写接口必须回写或 invalidate，不能只改本地 state。
 
 ## A6. 人设调试（patch）流程
 
@@ -200,7 +207,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（190 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定）/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，5 条组件/纯函数测试）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（190 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定）/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，9 条组件/纯函数测试）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。有用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 

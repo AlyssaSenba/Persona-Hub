@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-09 23:18（最新交接见 0.0；安装资源 22:52、便携包 20:15；exe 仍是 18:41）
+> 更新时间：2026-11-09 23:32（最新交接见 0.0；安装资源 22:52、便携包 20:15；exe 仍是 18:41）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P1：Query/Zustand 铺到随记/外语/设置（2026-11-09 深夜）**：随记完整迁移 `useQuery(['notes'])` + `useMutation`（发布/编辑/删除直接 `setQueryData`），筛选偏好移到 Zustand `notesPrefs`；外语用 `useQuery(['language-state'])`（`staleTime: Infinity`，写操作 `applySnapshot` 合并回缓存）+ 独立的 `['language-cards']`/`['language-today']` 查询，设置/词表/复习/加词/导入/删除都写回同一个缓存；设置页备份列表改 `useQuery(['backups'])`，立即备份/恢复改 `useMutation` + invalidate。headless 实测随记发布、外语保存并切雅思、评分、设置文件页备份列表，0 console error。见 2.80。
 - **P0：/api/chat 流式主流程拆出（2026-11-09 深夜）**：新增 `server/chat-stream.ts`（394 行），把 `handleChatStream` + `demoReply`/`localTimeReply`/`toHistory`/`sse`/`streamLocalText`/`streamDeepSeek` 从 `index.mts` 移出；`routes/chat.ts` 接管 `POST /api/chat`；`index.mts` 2,714 → **2,434 行**。用量记账改用 `recordUsage` 回 index 的唯一 `UsageStore`，SSE 的 `try/finally`（`controllers.delete` + `res.end()`）原样保留。新增 `tests/chat-stream.test.mts` 4 条，`npm test` 186 → **190 条**。见 2.79。
 - **发布版媒体 URL 401 修复（2026-11-09 深夜）**：用户截图里海南 MOS 的 Reading 题面 3–9 页全是裂图。实际请求 `http://127.0.0.1:<sidecar>/api/hainan/mos/page?n=3` 返回 **401**：2.61 给 `/api/*` 加了随机 token，`fetch` 会带 `X-Persona-Token`，但 `<img>`/`<audio>`/外部 PDF 链接不能设 header，这些 URL 还是裸 `/api/...`。新增 `src/renderer/src/apiUrl.ts`（`apiToken()` + `apiAssetUrl()`，query token），`webLab.ts` 的 EventSource 改用它；海南 MOS 页图/听力音频、雅思页图/音频/PDF、阅读/写作页图全部走 `apiAssetUrl()`。开发版没有 token 时原样返回。安装版 CDP 实测 7 页图 `naturalWidth=893`、MOS 音频 `readyState=4`、`duration=833s`。见 2.78。
 - **组件测试终于落地（2026-11-09 晚）**：用国内镜像装上 `vitest@5.1.0` + `happy-dom@21` + `@testing-library/react@16.3.3`；新增 `vitest.config.mts`、`tests/ui/setup.ts`（显式 cleanup）、`tests/ui/action-panel.test.tsx` 3 条（待确认/正在执行/失败记录）；`npm run test:ui` 通过，CI 两个 job 都加了这一步。见 2.77。
@@ -988,6 +989,19 @@
   - 工具确认卡仍是 `onToolCalls` → `actionStore.propose/recordFailure`，只有确认后才执行；本轮演示模式/预算测试覆盖不到真实模型返回 tool_calls，接真 Key 时需要再点一次确认卡回归。
   - `streamDeepSeek` 仍保留“tools 请求失败 → 退回无 tools 普通聊天”的兜底，拆文件时不能丢。
   - `ChatSendInput` 的解析仍在路由层（`ChatSendSchema`），流函数只收已验证对象；不要绕过 Zod。
+
+### 2.80 P1：Query/Zustand 铺到随记/外语/设置（2026-11-09 深夜）
+
+- **随记（完整迁移）**：`NotesRoom` 列表改 `useQuery(['notes'])`；发布/编辑/删除改 `useMutation`，服务端返回整份 `NoteSnapshot` 后直接 `queryClient.setQueryData(['notes'], next)`，不再手动 `setSnapshot`；筛选 `all|visible|hidden` 移到 Zustand + persist（`src/renderer/src/store/notesPrefs.ts`，key `persona.notesPrefs`）。`loading` 用 `isPending`，错误合并 query/mutation。
+- **外语（首屏 + 缓存）**：`LanguageRoom` 用 `useQuery(['language-state'])` 取首屏（`staleTime: Infinity`，避免后台刷新覆盖编辑中的 form），首次数据用 `hydratedRef` 灌入 `form/queue/groups`；`['language-cards']`、`['language-today']` 独立查询，`refreshCards/refreshToday` 改成 `invalidateQueries`。设置/词表/加词/导入/删除返回的 `LanguageSnapshot` 用 `applySnapshot()` 合并回 `LanguageState`（保留 queue/groups/today/cards）；复习只更新 `stats`，队列仍由本地 `queue` 做“忘记重排”。
+- **设置（文件页）**：备份列表改 `useQuery(['backups'], enabled: active==='files')`；立即备份/恢复改 `useMutation`，成功后 `invalidateQueries(['backups'])`；导出/清空/重置引导仍用本地 `fileBusyState`，两者合并成 `fileBusy`。
+- **测试**：新增 `tests/ui/notes-room.test.tsx` 4 条（首屏加载、发布后缓存即时更新、删除、Zustand 筛选）；`npm run test:ui` 5 → **9 条**。
+- **验证**：typecheck、lint（165 文件 0 告警）、`npm test` 190 条、`npm run test:ui` 9 条、`npm run build` 通过（主包 347→357KB，多出 Query middleware/Notes 的按需 chunk；外语 chunk 166.5→166.8KB）。headless Edge + 临时数据目录实测：随记发布后列表立即出现；外语选雅思→保存并开始→页签变 **词汇/听力/阅读/写作/复盘**，评分后进入下一张；设置→文件页备份下拉正常列出 `auto-*`；全程 0 console error。
+- **风险/边界**：
+  - `language-state` 是 `staleTime: Infinity` 的“手动缓存”：**任何新的外语写接口都必须 `applySnapshot`/`setQueryData` 或 invalidate**，否则界面会停在旧数据；不要在该 key 上加自动轮询。
+  - `applySnapshot` 只在已有缓存时合并（首屏前不会写）；首次进入仍必须由 `useQuery` 拉 `getLanguageState`，不能只靠 mutation 返回值。
+  - 随记 mutation 的 `onSuccess` 使用变量 `input.id/visible` 生成提示，不要改成读闭包里的 `editingId`，否则连续操作可能提示错。
+  - 设置页只迁了备份列表/备份/恢复；主设置表单仍由 App 的 settings/form 管，未改成全局 settings query（避免 onboardingVersion 缓存争议），后续要单独评估。
 
 ## 3. 注意与备注
 

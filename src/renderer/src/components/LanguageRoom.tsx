@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   LanguageCard,
   LanguageCardState,
@@ -11,7 +12,7 @@ import type {
   LanguageRating,
   LanguageSettings,
   LanguageSnapshot,
-  LanguageToday,
+  LanguageState,
 } from '@shared/types';
 import { InputPanel } from './language/InputPanel';
 import { OutputPanel } from './language/OutputPanel';
@@ -115,8 +116,25 @@ export function LanguageRoom({ onNotice }: Props) {
     test: number;
     number: number;
   } | null>(null);
-  const [snapshot, setSnapshot] = useState<LanguageSnapshot | null>(null);
-  const [today, setToday] = useState<LanguageToday | null>(null);
+  const queryClient = useQueryClient();
+  const stateQuery = useQuery({
+    queryKey: ['language-state'],
+    queryFn: () => window.lab.getLanguageState(),
+    // 房间内所有写操作都会把服务端返回的 snapshot 写回缓存；不自动重拉，
+    // 避免编辑到一半时 snapshot/form 被后台刷新覆盖。
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const cardsQuery = useQuery({
+    queryKey: ['language-cards'],
+    queryFn: () => window.lab.getLanguageCards(''),
+  });
+  const todayQuery = useQuery({
+    queryKey: ['language-today'],
+    queryFn: () => window.lab.getLanguageToday(),
+  });
+  const snapshot = stateQuery.data ?? null;
+  const cards = cardsQuery.data?.cards ?? [];
+  const today = todayQuery.data ?? null;
   const [queue, setQueue] = useState<LanguageCard[]>([]);
   const [queueMode, setQueueMode] = useState<LanguageQueueMode>('due');
   const [activeGroup, setActiveGroup] = useState<LanguageGroup | null>(null);
@@ -124,8 +142,6 @@ export function LanguageRoom({ onNotice }: Props) {
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  const [cards, setCards] = useState<LanguageCard[]>([]);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -186,22 +202,26 @@ export function LanguageRoom({ onNotice }: Props) {
     if (activeTab !== tab) setTab('vocab');
   }, [activeTab, tab]);
 
-  const refreshToday = useCallback(async () => {
-    try {
-      setToday(await window.lab.getLanguageToday());
-    } catch {
-      // 今日面板读失败不影响复习。
-    }
-  }, []);
+  const refreshToday = useCallback(
+    async () => queryClient.invalidateQueries({ queryKey: ['language-today'] }),
+    [queryClient],
+  );
 
-  const refreshCards = useCallback(async () => {
-    try {
-      const result = await window.lab.getLanguageCards('');
-      setCards(result.cards);
-    } catch {
-      // 词库列表读失败不影响复习。
-    }
-  }, []);
+  const refreshCards = useCallback(
+    async () => queryClient.invalidateQueries({ queryKey: ['language-cards'] }),
+    [queryClient],
+  );
+
+  const applySnapshot = useCallback(
+    (next: LanguageSnapshot) => {
+      // 大多数写接口返回 LanguageSnapshot（设置/词表/统计），合并进完整 state，
+      // 保留 queue/groups/today/cards 这些只由各自接口刷新的部分。
+      queryClient.setQueryData<LanguageState>(['language-state'], (previous) =>
+        previous ? { ...previous, ...next } : previous,
+      );
+    },
+    [queryClient],
+  );
 
   const loadQueue = useCallback(
     async (mode: LanguageQueueMode = 'due', notify = false, group?: LanguageGroup) => {
@@ -213,7 +233,9 @@ export function LanguageRoom({ onNotice }: Props) {
       setIndex(0);
       setRevealed(false);
       requeuedRef.current = 0;
-      setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
+      queryClient.setQueryData<LanguageState>(['language-state'], (previous) =>
+        previous ? { ...previous, stats: result.stats } : previous,
+      );
       if (notify && !result.cards.length) {
         onNotice(
           group
@@ -230,7 +252,7 @@ export function LanguageRoom({ onNotice }: Props) {
         );
       }
     },
-    [onNotice],
+    [onNotice, queryClient],
   );
 
   const openGroups = useCallback(async () => {
@@ -248,32 +270,20 @@ export function LanguageRoom({ onNotice }: Props) {
     }
   }, [onNotice, snapshot?.settings.configured]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const next = await window.lab.getLanguageState();
-      setSnapshot(next);
-      setForm(next.settings);
-      setQueue(next.queue);
-      setQueueMode('due');
-      setActiveGroup(null);
-      setGroups(next.groups);
-      setIndex(0);
-      setRevealed(false);
-      requeuedRef.current = 0;
-      setToday(next.today);
-      setCards(next.cards);
-    } catch (reason) {
-      setError(errorText(reason));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  const hydratedRef = useRef(false);
   useEffect(() => {
-    void load();
-  }, [load]);
+    const next = stateQuery.data;
+    if (!next || hydratedRef.current) return;
+    hydratedRef.current = true;
+    setForm(next.settings);
+    setQueue(next.queue);
+    setQueueMode('due');
+    setActiveGroup(null);
+    setGroups(next.groups);
+    setIndex(0);
+    setRevealed(false);
+    requeuedRef.current = 0;
+  }, [stateQuery.data]);
 
   const filteredCards = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -296,7 +306,7 @@ export function LanguageRoom({ onNotice }: Props) {
     setError('');
     try {
       const next = await window.lab.saveLanguageSettings({ ...form, configured });
-      setSnapshot(next);
+      applySnapshot(next);
       setForm(next.settings);
       setImportDeck('');
       await loadQueue();
@@ -327,7 +337,7 @@ export function LanguageRoom({ onNotice }: Props) {
     setError('');
     try {
       const next = await window.lab.saveLanguageSettings({ ...form, deck, configured: true });
-      setSnapshot(next);
+      applySnapshot(next);
       setForm(next.settings);
       setGroups([]);
       setGroupsOpen(false);
@@ -367,7 +377,7 @@ export function LanguageRoom({ onNotice }: Props) {
     setForm(nextForm);
     try {
       const next = await window.lab.saveLanguageSettings(nextForm);
-      setSnapshot(next);
+      applySnapshot(next);
       setForm(next.settings);
     } catch (reason) {
       setError(errorText(reason));
@@ -380,7 +390,9 @@ export function LanguageRoom({ onNotice }: Props) {
     setError('');
     try {
       const result = await window.lab.reviewLanguageCard({ cardId: current.id, rating });
-      setSnapshot((previous) => (previous ? { ...previous, stats: result.stats } : previous));
+      queryClient.setQueryData<LanguageState>(['language-state'], (previous) =>
+        previous ? { ...previous, stats: result.stats } : previous,
+      );
       setQueue((previous) => {
         const next = [...previous];
         // 忘记：放进本轮队尾，过一会儿再考一次；本轮最多追加 8 次，防止队列无限长。
@@ -416,7 +428,7 @@ export function LanguageRoom({ onNotice }: Props) {
         phonetic: phonetic.trim(),
         example: example.trim(),
       });
-      setSnapshot(next);
+      applySnapshot(next);
       setLemma('');
       setMeaning('');
       setKana('');
@@ -495,7 +507,7 @@ export function LanguageRoom({ onNotice }: Props) {
         deck: importPreview.deck,
       });
       const next = await window.lab.getLanguage();
-      setSnapshot(next);
+      applySnapshot(next);
       setForm(next.settings);
       const deckName =
         next.decks.find((deck) => deck.id === importPreview.deck)?.name ?? importPreview.deckName;
@@ -529,7 +541,7 @@ export function LanguageRoom({ onNotice }: Props) {
         name,
         language: newDeckLanguage,
       });
-      setSnapshot(result.snapshot);
+      applySnapshot(result.snapshot);
       setImportDeck(result.deck.id);
       setImportPreview(null);
       setSelectedLines(new Set());
@@ -553,7 +565,7 @@ export function LanguageRoom({ onNotice }: Props) {
         id: currentDeck.id,
         name: name.trim(),
       });
-      setSnapshot(result.snapshot);
+      applySnapshot(result.snapshot);
       setForm(result.snapshot.settings);
       onNotice(`词表已改名为「${result.deck.name}」。`);
     } catch (reason) {
@@ -573,7 +585,7 @@ export function LanguageRoom({ onNotice }: Props) {
     setError('');
     try {
       const next = await window.lab.deleteLanguageDeck(currentDeck.id);
-      setSnapshot(next);
+      applySnapshot(next);
       setForm(next.settings);
       setGroups([]);
       setGroupsOpen(false);
@@ -616,7 +628,7 @@ export function LanguageRoom({ onNotice }: Props) {
     setError('');
     try {
       const next = await window.lab.deleteLanguageCard(card.id);
-      setSnapshot(next);
+      applySnapshot(next);
       const remaining = queue.filter((item) => item.id !== card.id);
       setQueue(remaining);
       setIndex((currentIndex) => Math.min(currentIndex, remaining.length));
@@ -632,6 +644,7 @@ export function LanguageRoom({ onNotice }: Props) {
 
   const stats = snapshot?.stats;
   const configured = snapshot?.settings.configured ?? false;
+  const loadError = stateQuery.error ? errorText(stateQuery.error) : '';
   const front = current ? cardFront(current, form?.jaDisplay ?? 'kanji') : null;
   const selectedCount = importPreview
     ? importPreview.rows.filter((row) => row.status === 'ok' && selectedLines.has(row.line)).length
@@ -915,7 +928,7 @@ export function LanguageRoom({ onNotice }: Props) {
               </div>
             </div>
 
-            {loading ? (
+            {stateQuery.isPending || cardsQuery.isPending ? (
               <p className="notes-empty">正在读取词库…</p>
             ) : groupsOpen ? (
               <div className="lang-groups">
@@ -1274,7 +1287,7 @@ export function LanguageRoom({ onNotice }: Props) {
           </>
         )}
 
-        {error ? <p className="notes-error">{error}</p> : null}
+        {error || loadError ? <p className="notes-error">{error || loadError}</p> : null}
       </section>
 
       <aside
