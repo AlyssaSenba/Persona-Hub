@@ -4,7 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import type { LabSettings } from '../src/shared/types.ts';
 import { MemoryStore } from '../server/memory.ts';
+import { buildSystemPrompt } from '../server/persona.ts';
 import {
   captureEpisodeFromMessages,
   episodeQueryTerms,
@@ -144,6 +146,58 @@ test('captureEpisodeFromMessages：只取用户普通消息，保留时间/来�
     ]),
     null,
   );
+});
+
+test('buildSystemPrompt 只在传 episodeLines 时加入最近情节段', () => {
+  const settings = {
+    aiName: '伙伴',
+    aiNickname: '',
+    userName: '',
+    userNickname: '',
+    userGender: 'unspecified',
+    nationality: '',
+    userNotes: '',
+    addressPreference: 'you',
+    relationship: 'couple',
+    familyRole: 'unspecified',
+    familyAddress: '',
+    safeWord: '',
+    demoMode: false,
+    feedbackEnabled: false,
+    memoryEnabled: true,
+    memoryEpisodesEnabled: true,
+    chatRetention: 200,
+    r18Enabled: false,
+    r18ConfirmedAt: '',
+    dailyBudgetCny: 2,
+    onboardingVersion: 1,
+    periodEnabled: null,
+    periodReminderEnabled: null,
+    periodCycleDays: 28,
+    periodLengthDays: 5,
+    periodLastStart: '',
+    activePatchIds: [],
+  } as LabSettings;
+
+  const without = buildSystemPrompt('人设正文', settings, []);
+  assert.doesNotMatch(without, /【最近情节/);
+
+  const withEpisodes = buildSystemPrompt(
+    '人设正文',
+    settings,
+    [],
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    ['[情节 | 2026-11-01–2026-11-03 | chat] 雅思备考的一周：连续三天做阅读'],
+  );
+  assert.match(withEpisodes, /【最近情节（只作背景）】/);
+  assert.match(withEpisodes, /雅思备考的一周/);
+  assert.match(withEpisodes, /不要逐条复述/);
 });
 
 test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移', () => {
