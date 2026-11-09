@@ -130,7 +130,7 @@ out/                       构建产物（git 忽略）
 - **API Key 不进 `config/`**：开发版优先读根目录 `.env`，发布版读 `%LOCALAPPDATA%\PersonaHub\data\.env`；每次请求实时读取。设置页临时填的只保存在 Node 进程内存、不落盘、不写日志。渲染层只得到 `hasApiKey` 与 `keySource`。
 - 路径基准：默认 `process.cwd()`；发布版由 Tauri 传入 `PERSONA_DATA_DIR`、`PERSONA_WEB_ROOT`，并设置 `PERSONA_PARENT_PID` 让 sidecar 在窗口退出后自停。
 - persona：开发版读仓库 `persona.md`；发布版首次运行把包内副本复制到 `data\persona.md`，之后读这个可编辑副本（每轮读取，改完下一轮生效）。
-- 桌面壳：WebView2 缓存写到 `%LOCALAPPDATA%\PersonaHub\webview`（主窗口）、`webview-pet`（桌宠）和 `webview-bubble`（气泡）；构建产物在工作区外的 `%LOCALAPPDATA%\PersonaHub\build`。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
+- 桌面壳：主窗口/桌宠/气泡**共用** `%LOCALAPPDATA%\PersonaHub\webview` 一个 WebView2 用户数据目录（一个 user data folder = 一套 browser/GPU/utility 进程组；三套目录会翻三倍内存，见 D133）；旧的 `webview-pet`、`webview-bubble` 目录已不再使用，可手动删除。构建产物在工作区外的 `%LOCALAPPDATA%\PersonaHub\build`。原因是本机工作区被 Windows 沙箱标为低完整性，目录内构建的 exe 会继承低完整性，写不了 WebView2 数据目录。
 - 天气/提醒：城市和饭点存 `config/preferences.json`；天气缓存 `data/cache/weather.json`；主动消息 `data/proactive.json`（最近 100 条）；用户定时消息 `data/scheduled.json`（最多 8 条，到点后删除）；定时状态 `config/scheduler-state.json`；主题也在 `preferences.theme`。城市只由用户手动选择，不读 IP/系统定位。
 
 ## A5. 聊天流程
