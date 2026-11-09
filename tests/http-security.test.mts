@@ -1590,6 +1590,36 @@ test('专注路由拆分后仍可开始/暂停/继续/结束', async () => {
   assert.equal(finished.finished?.status, 'abandoned');
 });
 
+test('磨合路由拆分后反馈/快照/参数校验仍正常', async () => {
+  const feedback = await fetch(`http://127.0.0.1:${port}/api/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userText: '今天有点累', reply: '那先歇会儿。', signal: 'like' }),
+  });
+  assert.equal(feedback.status, 200);
+  const feedbackBody = (await feedback.json()) as { moment?: { id?: string } };
+  assert.ok(feedbackBody.moment?.id);
+
+  const snapshot = await fetch(`http://127.0.0.1:${port}/api/learning`);
+  assert.equal(snapshot.status, 200);
+  const learning = (await snapshot.json()) as { momentsCount?: number };
+  assert.ok((learning.momentsCount ?? 0) >= 1);
+
+  const compareMissing = await fetch(`http://127.0.0.1:${port}/api/learning/compare`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(compareMissing.status, 400);
+
+  const updateMissing = await fetch(`http://127.0.0.1:${port}/api/learning/update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'missing', action: 'approve' }),
+  });
+  assert.equal(updateMissing.status, 400);
+});
+
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {
   // 先关掉演示模式，否则聊天走本地演示、不会检查真实预算。
   const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {
