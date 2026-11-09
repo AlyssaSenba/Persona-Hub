@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P4：拆出 hainan 路由（2026-11-09 深夜）**：新增 `server/routes/hainan.ts` 接管 7 个海南路由，index 1,930 → 1,873 行；媒体仍走 `serveLocalFile`。见 2.92。
 - **P4：拆出 proactive/events 路由（2026-11-09 深夜）**：新增 `server/routes/proactive.ts`，index 1,943 → 1,930 行；SSE CORS 行为不变。见 2.91。
 - **P4：拆出 debug 路由（2026-11-09 深夜）**：新增 `server/routes/debug.ts` 接管 6 个调试路由，index 2,085 → 1,943 行；新增 demo patch 全流程 HTTP 测试，`npm test` 204 条。见 2.90。
 - **P4：拆出 memory 路由（2026-11-09 深夜）**：新增 `server/routes/memory.ts` 接管 6 个记忆路由，index 2,229 → 2,085 行；新增 context/update/extract 早退 HTTP 测试，`npm test` 203 条。见 2.89。
@@ -1102,6 +1103,14 @@
 - **index.mts**：1,943 → **1,930 行**；删除两个内联分支。
 - **验证**：既有 `api-token` 的 SSE query token 用例继续通过；typecheck、lint（179 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **边界**：剩余 `/api/ielts`（18 个）与 `/api/hainan`（7 个），都依赖本地文件/媒体/索引，下一轮单独处理。
+
+### 2.92 P4：拆出 hainan 路由（2026-11-09 深夜）
+
+- **新增 `server/routes/hainan.ts`**：接管 `GET /api/hainan/state`、`GET /api/hainan/mos/page|audio`、`POST /api/hainan/mos/grade|draft|writing`、`POST /api/hainan/assessment` 共 7 个。
+- **媒体/路径行为不变**：页图只接受 n=1–13，读 `data/hainan/mos/pages/<n>.png`；音频读 `data/hainan/mos/listening.wav`；文件存在性检查后仍调用 index 的 `serveLocalFile`（Range/mime/token 都由原层处理），错误文案保持不变。
+- **index.mts**：1,930 → **1,873 行**；删除 7 个内联分支和 `gradeHainanMos/newHainanMosAttempt` import。
+- **验证**：既有 `http-security` 的 hainan state/grade/writing/page-missing 用例继续通过；typecheck、lint（180 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **剩余**：`/api/ielts`（18 个）是最后一大组，依赖本地文件/媒体/索引；留到下一目标。
 
 ## 3. 注意与备注
 

@@ -125,6 +125,7 @@ routes/learning.ts        /api/feedback + /api/learning*
 routes/memory.ts          /api/memory*（快照/重建/上下文/demo/更新/抽取）
 routes/debug.ts           /api/debug*（patch 列表/提案/预览/应用/停用/启用）
 routes/proactive.ts       /api/proactive + /api/events（主动消息/SSE）
+routes/hainan.ts          /api/hainan*（进度/MOS 页图音频/判分/草稿/评估）
 routes/data.ts            备份/导出/设置/偏好/主题/天气/用量（13 个）
 ```
 
@@ -203,11 +204,11 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - **未接**：提示词注入、用户查看/删除 UI、模型改写摘要。
 - **下一步**：先做 L1 注入的预算/评测（敏感不召回、过期不召回、一次性闲聊不记），再决定是否把最近 2–3 条放进系统提示词；随后进入 P4 剩余路由拆分。
 
-### P4 — 剩余路由拆分（进行中，STATUS 2.86–2.91）
+### P4 — 剩余路由拆分（进行中，STATUS 2.86–2.92）
 
-- **已完成**：`focus`（5）、`schedule`（4）、`notes`（4）、`cycle`（5）、`learning`（5）、`memory`（6）、`debug`（6）、`proactive/events`（2）；`index.mts` 2,437 → **1,930 行**。
-- **剩余**：`/api/ielts`（18 个）与 `/api/hainan`（7 个），都依赖本地文件/媒体/索引。
-- 下一轮先拆 `hainan`（7 个，路径/媒体/存储）或 `ielts`（18 个，最大）；保持 401/token、Range/404 行为不变。
+- **已完成**：`focus`（5）、`schedule`（4）、`notes`（4）、`cycle`（5）、`learning`（5）、`memory`（6）、`debug`（6）、`proactive/events`（2）、`hainan`（7）；`index.mts` 2,437 → **1,873 行**。
+- **剩余**：`/api/ielts`（18 个，最大，依赖本地文件/媒体/索引）。
+- 下一目标：`ielts` 单独拆 `routes/ielts.ts`，保持 token/401、Range/404、路径校验与答案键只在服务端；拆完可把 `index.mts` 降到约 1.5k。
 
 `index.mts` 里剩余路由组（粗略计数，`Select-String` 复核）：
 
@@ -399,7 +400,7 @@ server/chat-stream.ts     /api/chat 流式主流程
 server/memory-episodes.ts L1 情节记忆纯函数
 server/content/catalog.ts 只读内容包目录
 server/routes/content.ts  GET /api/content
-server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/schedule/notes/cycle/learning/memory/debug/proactive/data）
+server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/content/focus/schedule/notes/cycle/learning/memory/debug/proactive/hainan/data）
 server/backup.ts          备份/恢复
 src/renderer/src/apiUrl.ts  媒体 URL token
 src/renderer/src/components/CalendarRoom.tsx / FocusRoom.tsx / LanguageRoom.tsx / NotesRoom.tsx
