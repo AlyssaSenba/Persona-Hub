@@ -1,7 +1,7 @@
 # API — 本地 HTTP 接口与工具契约
 
 > 本文分两部分：**第一部分是当前已实现的 P0.5 本地 HTTP 接口 + 记忆 M0/M1（以 `server/index.mts` 与 `src/shared/types.ts` 为准）**；**第二部分是 P1 及以后的其余规划（工具契约、错误码、确认流程，尚未实现）**。
-> 服务只监听 `127.0.0.1`，没有鉴权，不是对外 API。
+> 服务只监听 `127.0.0.1`；发布版每次启动生成随机 token，所有 `/api` 请求要带 `X-Persona-Token`（或 `?token=`），开发版不设置 token 时放行。不是对外 API。
 
 # 第一部分：当前实现（P0.5 + 记忆 M0/M1）
 
@@ -11,6 +11,8 @@
 - 请求与响应均为 JSON（UTF-8），响应带 `Cache-Control: no-store`；请求体按**字节**上限 5 MB，超过返回 `413`。
 - 出错：HTTP 4xx/5xx，body 为 `{ "error": string }`；非法 JSON `400`，非 JSON POST `415`，未知路径 `404`。
 - 安全：只接受 `Host: 127.0.0.1` / `localhost`；带 `Origin` 的 API 请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`（否则 415）。`/api/events` 只回显允许的 Origin，不再使用 `*`。
+- 本地 API token：发布版由 Tauri 生成随机 token 并通过 `PERSONA_API_TOKEN` 传给 sidecar，`/api/*`（含 `/api/health`）没有 token 返回 401；开发版未设置时直接放行。普通 `fetch` 用 `X-Persona-Token`；EventSource、`<img>`、`<audio>`、`<a>` 等不能设置请求头的场景用 `?token=`，前端统一走 `src/renderer/src/apiUrl.ts` 的 `apiAssetUrl()`，不要手写裸媒体 URL。
+- 静态资源（`/`、`/assets/*`、`/pet/*`）不需要 token；只有 `/api/*` 需要。
 - 前端通过 `window.lab`（`LabApi`，定义在 `src/shared/types.ts`）调用，由 `src/renderer/src/webLab.ts` 实现为下列 HTTP 请求。
 - API Key 只经 `POST /api/settings` 进入服务进程内存，任何响应都不返回 Key，只返回 `hasApiKey` 与 `keySource`。
 
@@ -26,7 +28,7 @@
 | GET | `/api/export` | `exportData` | — | `ExportResult`（`data/exports/*.json`，不含 Key） |
 | POST | `/api/chat/history/clear` | `clearChatHistory` | — | `{ ok: true }`（只清 chat.json） |
 | POST | `/api/open-data` | `openDataDir` | — | `{ ok: true }`（打开数据目录） |
-| GET | `/api/health` | — | — | `{ ok: true, pid }`（sidecar 就绪探测；无鉴权） |
+| GET | `/api/health` | — | — | `{ ok: true, pid }`（sidecar 就绪探测；发布版同样要 token） |
 | POST | `/api/settings` | `saveSettings` | `SettingsSaveInput`（可含 `apiKey`） | `PublicSettings` |
 | POST | `/api/clear-key` | `clearApiKey` | — | `PublicSettings` |
 | GET | `/api/persona` | `getPersona` | — | `{ text, path }`（读取根目录 `persona.md`） |
@@ -703,8 +705,8 @@ interface NoteSnapshot {
 - `POST /api/language/listening/check`：`{ drillId, answers: Record<questionId,string> }` → `{ result, attempt }`。文字题忽略大小写/全半角/标点/空格，可接受多个答案；选择题 `answers` 传选项下标字符串（`"0"`–`"3"`）。`result` 含 `score/total/items[{given,expected,correct}]/transcript`；`attempt` 写入 `language_practice(kind='listening')`，留最近 50 次。未知 drillId 400。
 - `GET /api/ielts/library?refresh=1` → `{ root, books, missingBooks, scannedAt }`：扫描本机真题目录（默认 `D:\BaiduNetdiskDownload`，`config/ielts.json` 可改，`IELTS_ROOT` 可覆盖），按文件名推断剑 15–20 / Test 1–4 / Section 1–4；`books[].tests[]` 含 `id/book/test/pdfId/pdfName/pdfSize/pages[]/readingPages[]/writingPages[]/readingAnswerPages[]/writingPromptTask2/writingTitleTask2/hasAnswerKey/hasReadingAnswerKey/sections[{id,section,fileName,size}]`；`pages[]` 是听力题面页，`readingPages[]` 是阅读页，`writingPages[]` 是 [Task 1 页, Task 2 页]（C15–C19 按实际书页核对；剑 20 Test1 无 Task 2，剑 20 Test2–4 题面混在答案/范文页，均为空），`writingPromptTask2` 是 Task 2 题面文字（剑 15–19 共 20 套 + 剑 20 Test2–4；剑 20 Test1 为空），`readingAnswerPages[]` 是阅读答案页，`hasAnswerKey` 表示听力能否自动判分，`hasReadingAnswerKey` 表示阅读能否自动判分。找不到的册进 `missingBooks`，不伪造。不复制文件。
 - `POST /api/ielts/root`：`{ root }` → 最新 `IeltsLibrarySnapshot`；目录不存在/不是文件夹 400；保存到 `config/ielts.json` 后立即重扫。
-- `GET /api/ielts/audio/:id`：流式返回本机 mp3；支持 `Range`（206），只允许根目录下文件。`GET /api/ielts/pdf/:id` 同理返回 PDF（`application/pdf`），供完整 PDF 兜底。
-- `GET /api/ielts/page?book=15&test=1&page=12`：返回该页 PNG（`data/ielts-pages/<book>-<test>/<page>.png`，听力/阅读/写作/答案页共用），不复制原 PDF；页码不在 15–20/1–4/1–200 内 400，页图未生成 404。C20 第 5/6 页的答案部分已裁掉（听力）。
+- `GET /api/ielts/audio/:id`：流式返回本机 mp3；支持 `Range`（206），只允许根目录下文件。`GET /api/ielts/pdf/:id` 同理返回 PDF（`application/pdf`），供完整 PDF 兜底。二者在发布版里也要 token：前端用 `apiAssetUrl()` 生成 `?token=` 的 URL，`<audio>` / 外部 PDF 链接都用它。
+- `GET /api/ielts/page?book=15&test=1&page=12`：返回该页 PNG（`data/ielts-pages/<book>-<test>/<page>.png`，听力/阅读/写作/答案页共用），不复制原 PDF；页码不在 15–20/1–4/1–200 内 400，页图未生成 404。C20 第 5/6 页的答案部分已裁掉（听力）。发布版里 `<img src>` 必须由 `apiAssetUrl()` 补 token，否则 401。
 - `POST /api/ielts/check`：`{ book, test, answers: Record<number,string>, saveAttempt?: boolean }` → `{ result, attempt: IeltsAttempt | null }`。答案键来自 `server/ielts-answers.ts`（剑 15–20 共 24 套、每套 40 题）。填空题**区分大小写**，选择题字母不区分；`10/ten`、`grass(es)` 等按 `;` 分隔的可接受写法匹配；`29&30` / `17&18` 这类 `IN EITHER ORDER` 多选按组判分，两个空必须各填一个不同字母，`B/D` 或 `D/B` 都算对、`B/B` 不算。`result` 含 `score/total/sectionScores[4]/band/items[{number,given,expected,correct}]`；默认写一条 `autoGraded=true` 的 attempt，`saveAttempt:false`（只重做错题）时返回 `attempt:null` 且不写模考记录。
 - `POST /api/ielts/reading/check`：`{ book, test, answers: Record<number,string> }` → `{ result, attempt }`。答案键来自 `server/ielts-reading-answers.ts`（剑 15–20 共 24 套、每套 40 题，按 Passage 1/2/3 分 13/13/14）。阅读**大小写不敏感**；`T/F/NG`、`Y/N` 接受缩写或全称；`;` 分隔多写法；`23&24`/`25&26` 等 `IN EITHER ORDER` 按组判分，两个空必须不同字母。`result` 含 `score/total/sectionScores[3]/band/items[{number,given,expected,correct}]`；`attempt` 写 `language_practice(kind='ielts-reading')`，含 `id/book/test/score/total/passageScores[3]/band/createdAt`，不存answers。
 - `GET /api/ielts/reading/attempts` → `{ attempts }`：最近 20 次阅读模考（最多保留 100 次），供阅读面板“最近阅读”和复盘页使用。
@@ -715,8 +717,8 @@ interface NoteSnapshot {
 - `POST /api/ielts/attempts`：`{ book, test, score, note?, sections?, autoGraded? }` → `{ attempt }`；`score` 0–40，`sections` 为四个 Section 各对几题（0–10），写入 `language_practice(kind='ielts-listening')`，留最近 100 次。`GET /api/ielts/attempts` → `{ attempts }` 最近 20 次（`book/test/score/total/note/sections?/autoGraded?/createdAt`）。
 - `GET /api/ielts/wrong` → `{ wrongs }`；`POST /api/ielts/wrong`：`{ wrongs: IeltsWrongQuestion[] }` → `{ wrongs }`，覆盖保存到 `data/ielts-wrong.json`（最多 2000 条，原子写；故意用文件而不是浏览器 localStorage，避免 sidecar 随机端口导致 origin 变化后丢错题本）。错题字段 `key/book/test/number/section/given/expected/reason/stage/dueAt/createdAt/lastSeenAt`；`reason` 为 `没听到|拼写|同义替换|数字|走神|语速`；`stage` 0–3 对应 1/3/7/14 天复习。
 - `GET /api/hainan/state` → `{ attempts, draft, writingText, assessments }`：海南课程本地进度；`attempts` 是 MOS 模考（最近 50 次），`writingText` 是 MOS 写作草稿，`assessments[id]` 存 `{date,score}`。数据在 `data/hainan/progress.json`，原子写，不进 Git。
-- `GET /api/hainan/mos/page?n=3`：返回 MOS MOC 卷的第 n 页 PNG（`data/hainan/mos/pages/<n>.png`，n 1–13），缺失 404；不复制 Word/PDF 原件。
-- `GET /api/hainan/mos/audio`：返回 MOS 听力音频（`data/hainan/mos/listening.wav`，约 53MB），支持 Range；缺失 404。
+- `GET /api/hainan/mos/page?n=3`：返回 MOS MOC 卷的第 n 页 PNG（`data/hainan/mos/pages/<n>.png`，n 1–13），缺失 404；不复制 Word/PDF 原件。发布版里 `<img src>` 必须由 `apiAssetUrl()` 补 token。
+- `GET /api/hainan/mos/audio`：返回 MOS 听力音频（`data/hainan/mos/listening.wav`，约 53MB），支持 Range；缺失 404。发布版里 `<audio src>` 同样要由 `apiAssetUrl()` 补 token。
 - `POST /api/hainan/mos/grade`：`{ reading: Record<number,string>, listening: Record<number,string> }` → `{ result, attempt }`。阅读 25 题（Q1–15/16–20 每题 1 分、Q21–25 每题 2 分）和听力 20 题（Q1–10 每题 1 分、Q11–20 每题 2 分）自动判分；TFNG 接受 `T/F/NG` 缩写，填空忽略大小写/首尾标点。`result` 含 `readingScore/readingTotal/listeningScore/listeningTotal/total/totalPossible=60/readingItems/listeningItems`，并写一条 `HainanMosAttempt`。
 - `POST /api/hainan/mos/draft`、`POST /api/hainan/mos/writing`：`{ text }` → `{ state }`，分别保存 Poster/通用草稿和 MOS 写作草稿（最多 20,000 字）。
 - `POST /api/hainan/assessment`：`{ id, date?, score? }` → `{ state }`，保存 EAP 评估的日期/成绩（如 `mos-exam`）。

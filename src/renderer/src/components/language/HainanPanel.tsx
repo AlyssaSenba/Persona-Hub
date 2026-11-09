@@ -16,6 +16,7 @@ import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
 import { HainanSpeaking } from './HainanSpeaking';
 import { HainanVocab } from './HainanVocab';
+import { apiAssetUrl } from '../../apiUrl';
 import {
   HAINAN_WEEK_EVENT,
   publishHainanWeek,
@@ -428,7 +429,7 @@ export function HainanPanel({
                 <img
                   key={page}
                   className="ielts-question-page"
-                  src={`/api/hainan/mos/page?n=${page}`}
+                  src={apiAssetUrl(`/api/hainan/mos/page?n=${page}`)}
                   alt={`MOS 模考第 ${page} 页`}
                   loading="lazy"
                 />
@@ -437,7 +438,12 @@ export function HainanPanel({
 
             <aside className="ielts-cbt-side">
               {mockSection === 'listening' ? (
-                <audio className="hainan-audio" controls preload="metadata" src="/api/hainan/mos/audio" />
+                <audio
+                  className="hainan-audio"
+                  controls
+                  preload="metadata"
+                  src={apiAssetUrl('/api/hainan/mos/audio')}
+                />
               ) : null}
 
               {mockSection !== 'writing' ? (

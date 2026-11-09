@@ -8,6 +8,7 @@ import type {
 } from '@shared/types';
 import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
+import { apiAssetUrl } from '../../apiUrl';
 import {
   loadIeltsWrong,
   saveIeltsWrong,
@@ -165,7 +166,7 @@ export function IeltsLibraryPanel({
     let cancelled = false;
     const probes: HTMLAudioElement[] = [];
     activeTest.sections.forEach((item) => {
-      const probe = new Audio(`/api/ielts/audio/${encodeURIComponent(item.id)}`);
+      const probe = new Audio(apiAssetUrl(`/api/ielts/audio/${encodeURIComponent(item.id)}`));
       probe.preload = 'metadata';
       probe.onloadedmetadata = () => {
         if (cancelled || !Number.isFinite(probe.duration)) return;
@@ -215,10 +216,10 @@ export function IeltsLibraryPanel({
   );
   const currentSection = currentTest?.sections.find((item) => item.section === section) ?? null;
   const audioUrl = currentSection
-    ? `/api/ielts/audio/${encodeURIComponent(currentSection.id)}`
+    ? apiAssetUrl(`/api/ielts/audio/${encodeURIComponent(currentSection.id)}`)
     : '';
   const pdfUrl = currentTest?.pdfId
-    ? `/api/ielts/pdf/${encodeURIComponent(currentTest.pdfId)}`
+    ? apiAssetUrl(`/api/ielts/pdf/${encodeURIComponent(currentTest.pdfId)}`)
     : '';
   const absolutePdfUrl = pdfUrl ? new URL(pdfUrl, window.location.origin).href : '';
   const totalDuration = [1, 2, 3, 4].reduce((sum, part) => sum + (durations[part] ?? 0), 0);
@@ -701,7 +702,9 @@ export function IeltsLibraryPanel({
                   <img
                     key={page}
                     className="ielts-question-page"
-                    src={`/api/ielts/page?book=${book}&test=${currentTest.test}&page=${page}`}
+                    src={apiAssetUrl(
+                      `/api/ielts/page?book=${book}&test=${currentTest.test}&page=${page}`,
+                    )}
                     alt={`剑${book} Test${currentTest.test} 第 ${page} 页`}
                     loading="lazy"
                     onError={() => setPagesError(true)}

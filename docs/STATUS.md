@@ -1,12 +1,13 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-09 20:16（最新交接见 0.0；安装资源 20:09、便携包 20:15；exe 仍是 18:41）
+> 更新时间：2026-11-09 22:55（最新交接见 0.0；安装资源 22:52、便携包 20:15；exe 仍是 18:41）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **发布版媒体 URL 401 修复（2026-11-09 深夜）**：用户截图里海南 MOS 的 Reading 题面 3–9 页全是裂图。实际请求 `http://127.0.0.1:<sidecar>/api/hainan/mos/page?n=3` 返回 **401**：2.61 给 `/api/*` 加了随机 token，`fetch` 会带 `X-Persona-Token`，但 `<img>`/`<audio>`/外部 PDF 链接不能设 header，这些 URL 还是裸 `/api/...`。新增 `src/renderer/src/apiUrl.ts`（`apiToken()` + `apiAssetUrl()`，query token），`webLab.ts` 的 EventSource 改用它；海南 MOS 页图/听力音频、雅思页图/音频/PDF、阅读/写作页图全部走 `apiAssetUrl()`。开发版没有 token 时原样返回。安装版 CDP 实测 7 页图 `naturalWidth=893`、MOS 音频 `readyState=4`、`duration=833s`。见 2.78。
 - **组件测试终于落地（2026-11-09 晚）**：用国内镜像装上 `vitest@5.1.0` + `happy-dom@21` + `@testing-library/react@16.3.3`；新增 `vitest.config.mts`、`tests/ui/setup.ts`（显式 cleanup）、`tests/ui/action-panel.test.tsx` 3 条（待确认/正在执行/失败记录）；`npm run test:ui` 通过，CI 两个 job 都加了这一步。见 2.77。
 - **Phase 2：拆出 data/settings 路由（2026-11-09 晚）**：新增 `routes/data.ts`，搬走备份/恢复/导出/设置/偏好/主题/天气/用量等 13 个路由；`index.mts` 2,687 → **2,627 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.76。
 - **Phase 2：拆出 chat 历史/取消路由（2026-11-09 晚）**：新增 `routes/chat.ts`，处理 `/api/chat/history`（GET/POST）、`/api/chat/history/clear`、`/api/cancel`；流式主流程 `/api/chat` 仍留在 index（下一批拆）。`index.mts` 3,339 → **2,687 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.75。
@@ -956,6 +957,16 @@
 - **验证**：`npm run test:ui` 3 条通过；typecheck、lint（159 文件 0 告警）、`npm test` 186 条、build、verify:package 通过。
 - **注意**：断言没有用 `toBeInTheDocument()`（jest-dom 的 vitest 类型增强在 tsc 下没生效），改用 `toBeTruthy()`；jest-dom 仍装着，后续可单独修类型。
 
+### 2.78 发布版媒体 URL 补 token（2026-11-09 深夜）
+
+- **现象**：安装版 外语 → 海南学习 → MOS 模考 → Reading，题面 3–9 页全部裂图，只剩 `MOS 模考第 N 页` 的 alt 文本；同一条链路上的 MOS 听力音频、雅思听力音频/PDF、阅读/写作页图也有同样风险。
+- **根因**：2.61 的本地 API token 只覆盖了 `fetch`（`authHeaders()` 带 `X-Persona-Token`）和 EventSource（`withApiToken()` 放 query）。`<img>`、`<audio>`、外链 PDF 不能设置请求头，URL 仍是裸 `/api/...`；sidecar 的 `apiTokenOk()` 对所有 `/api/*` 生效，于是返回 401，浏览器显示裂图。开发版不设 token，所以此前 headless/开发测试看不出来。
+- **修复**：新增 `src/renderer/src/apiUrl.ts`：`apiToken()` 读 `window.__PERSONA_API_TOKEN__`，`apiAssetUrl(path)` 在无 token 时原样返回、有 token 时追加 `?token=`（已有 `?` 时用 `&`）；`webLab.ts` 改为从这里导入 `apiToken`/`apiAssetUrl`，EventSource 继续走 query。
+- **接入位置**：`HainanPanel` 的 MOS 页图 + 音频；`IeltsLibraryPanel` 的页图、`<audio>`、`new Audio()` probe、`/api/ielts/pdf` 外链；`IeltsReadingPanel` 的页图/答案页图 + PDF 外链；`IeltsWritingPanel` 的写作页图 + PDF 外链。没有改服务端鉴权策略，token 仍然保护所有 `/api`。
+- **测试**：新增 `tests/ui/api-url.test.tsx` 2 条（无 token 原样返回；有 token 时 query 编码，含音频/PDF 无 query 的情况）；`npm run test:ui` **5 条**通过。
+- **验证**：typecheck、lint（161 文件 0 告警）、`npm test` **186 条**、build、build:app、安装脚本通过。headless Edge 用临时数据目录 + `PERSONA_API_TOKEN` 实测 7 页图 `naturalWidth=893`；安装版重新安装后用 WebView2 CDP 实测同一路径：`/api/hainan/mos/page?n=3&token=…` 7 页全部 `complete=true / 893×1263`，音频 `src=/api/hainan/mos/audio?token=…`、`readyState=4`、`duration=833s`，0 裂图。
+- **注意**：以后新增任何 `<img>`/`<audio>`/`<video>`/`<a href>` 形式的 `/api` 媒体 URL，必须用 `apiAssetUrl()`；裸 `/api/...` 只在开发版能加载，安装版会 401。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
@@ -978,7 +989,7 @@
 - **打包只复制源文件**：`npm run build:app` 复制到 `src-tauri/resources/app`（gitignore）；改仓库 `persona.md` 要重新打包才影响新装；已安装的直接改 `data\persona.md`。改 `server/*.ts`（如【能力边界】块）必须重新打包，只改 `persona.md` 则复制到 `data\persona.md` 就立即生效。本次 v1.1 已有 data 的安装版**不会**自动覆盖，需手动把仓库 `persona.md` 复制到 `%LOCALAPPDATA%\PersonaHub\data\persona.md`。
 - 安装包：NSIS 首次构建需从 GitHub 下载工具链；本机 2026-10-28 先卡住、后报 `Peer disconnected`，未完成。已生成便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`（2026-11-08 03:05 重打，40,065,024 字节 ≈ 40.0MB，67 项，含英语（雅思 1,625 词，随机新词/加练/按组复习往期/选词表即时联动/自定义词表/导入预览/记忆汇总）、侧栏布局修复、工具链/删除/重复日程 scope、专注卡跟随主题、下拉菜单、日历二期/表单布局、首次引导、随记、经期历史/中位数预测、用量预算、看门狗、雅思写作 Task 2 批改/草稿持久化/复查修复、海南学习 EAP/ACW 1–6 周 + MOS 模考；解压后运行 `persona-hub.exe`，数据仍用 `data\`）；网络恢复后可再跑 `npm run tauri build` 生成 NSIS 安装包。
 - **app 端可以调人设**：Tauri 窗口加载的是同一个 UI/API；设置、安全词、patch 预览/应用/回滚都在 app 端可用。唯一的前提是窗口能正常启动。
-- **服务安全**：只监听 `127.0.0.1`，没有鉴权；不要暴露到局域网/公网。
+- **服务安全**：只监听 `127.0.0.1`；发布版每次启动生成随机 token，所有 `/api` 请求必须带 `X-Persona-Token` 或 `?token=`（`<img>`/`<audio>`/PDF 用 `apiAssetUrl()` 生成），开发版不设 token 时放行。不要暴露到局域网/公网。
 - **Git**：本地 `main` 领先 `origin/main` **100+ 个提交**（2026-11-05 工具集扩展 + 需求文档补录后），尚未 push；远程 SSH 22 端口被阻断，HTTPS 可用；不要 force push。
 - **PATH**：Tauri CLI 在 `C:\Users\6fish\AppData\Roaming\npm\nodejs`，本地 devDependency 也有一份；Cargo 在 `%USERPROFILE%\.cargo\bin`。已运行中的 DSH 终端可能不会自动刷新，新开终端生效。
 - **`.env` 优先级**：`.env` 高于设置页临时 Key；浏览器版读根目录 `.env`，发布版读 `data\.env`；改完下一次请求生效，不用重启。
@@ -986,7 +997,7 @@
 - **专注/日程/日历/随记状态**：`focus_sessions`、`tasks`、`calendar_events`、`calendar_categories`、`calendar_reminder_log`、`calendar_event_exceptions`、`cycle_periods`、`notes`、`action_log` 都在 `memory.sqlite` 里，和 `memory_events` 共用连接，保证“状态 + 事件”同事务；删 `memory.sqlite` 会同时丢记忆索引、专注/任务/日历状态、经期历史、随记和行动账本。专注按绝对时间算，暂停/重启不丢；倒计时 5 秒 tick 自动结束。日程/日历提醒只在应用/sidecar 运行时发；日程启动时只补最近 30 分钟，日历补最近 10 分钟。当前没有 Windows 系统通知（桌面提醒走桌宠气泡）；日历已支持拖拽/缩放、单次例外/此后所有、CSV 导入，日程还没有导入/条件任务。
 - **当前本机状态**：安装版已装到 `%LOCALAPPDATA%\PersonaHub\app` 并在运行；data 里城市为陵水、饭点默认 07:30/12:00/17:30、主题为暗色·薰衣草；测试主动消息已清空；便携包已更新为 2026-11-08 03:05 版本（约 40.0MB / 67 项，含英语（雅思 1,625 词，随机新词/加练/按组复习往期/选词表即时联动/自定义词表/导入预览/记忆汇总）、侧栏布局修复、工具链/删除/重复日程 scope、专注卡跟随主题、下拉菜单主题化、日历表单布局修复、日历二期、工具调用/行动账本、首次引导、随记、经期历史/中位数预测、日历、用量预算、看门狗、雅思写作 Task 2 批改/草稿持久化/复查修复、海南学习 EAP/ACW 1–6 周 + MOS 模考）。2026-10-30 已重新构建并重装，含聊天记录/磨合/“调试版本”开关/A/B 二选一/记忆 M0 + M1/专注 + 日程 + 日历 v1；`feedbackEnabled` 默认关闭、`memoryEnabled` 默认开启、`r18Enabled` 默认关闭，数据（含 8 条聊天记录、设置、Key、已有记忆卡片）保留；M0 `memory.sqlite` 启动时自动补 namespace 等 7 列，新模块表启动时创建。2026-10-30 晚又重装 R18/敏感记忆修复：两张旧敏感卡已归一化为 `sensitive + private`，不进普通检索；**已有用户记忆卡片不要清空/覆盖**；测试 demo 事件会新增 candidate，用完在收件箱删掉。2026-10-30 晚按用户要求清空聊天：`chat.json` 26 条普通消息 + `proactive.json` 12 条主动消息归零，app 已重启；`memory/cards/` 2 张、`memory.sqlite`、设置、Key、`scheduled.json` 未动。2026-10-30 晚又重装气泡主题/快捷方式图标修复：气泡通过 `set_bubble_theme` 跟随主窗口 `dark/lilac`；桌面快捷方式改为 exe 图标并把 `.lnk` 设为 Medium 完整性，图标已恢复。2026-11-01 又重装时间/白天催睡修复：`timeBlock` 完整进 prompt，17:12 实测“我累得快死了”不再催睡；“现在几点”本地答 17:13，“第二天”不再附和过了零点。2026-10-30 深夜重装日历版：`/api/calendar` 可用、5 类分类已建、原有设置/Key/2 张记忆卡片保留；日历/任务初始为空。2026-11-04 15:26 再次构建安装 11-04 修复版（Tauri ACL/安全/日期/重复/倒计时/输入法）；安装后 `/api/health`、`/api/settings` 正常，设置/Key/6 张记忆卡片保留，`Persona Hub.lnk` 仍为 Medium；抽查的桌面快捷方式（米哈游启动器）已是 Medium（用户已手工恢复，`SecurityZone` 由 3 回到 0）。2026-11-04 18:14 又构建安装气泡栈/专注计时/数据主权/80% 预算版，桌面快捷方式改用独立 `PersonaHub.ico`；2026-11-05 00:29 重建 exe 并安装经期最小版，01:33 又安装前端资源（经期 + 日历重复新建入口清理）；14:32 又构建并安装经期历史/中位数预测版。当前安装版在运行，`/api/health` 正常。**经期历史**：新版本启动时会自动建 `cycle_periods` 表，并把旧的 `periodLastStart=2026-10-30` 迁移成一条 `legacy` 记录；已有设置/Key/记忆卡片不受影响，下一次预计从 2026-11-27 起。**2026-11-06 12:54 已再次安装并重打便携包（53 项，39,922,656 字节），以 0.1 为准。**
 - **首次引导（已实现，2026-11-05）**：3 步（称呼 / AI 名字 / 关系）+ 选填“关于你”；`onboardingVersion` 0/1，旧 settings 自动迁移为 1；设置 → 文件“重新查看首次引导（重启后生效）”只改回 0，**重启后**下次启动才显示，不删聊天/记忆/Key/日历；版本升级不强制重看。开发预览 `?onboarding=1` / `?onboarding=preview` 不写状态，`PERSONA_ONBOARDING=force` 启动强制显示。模块“待设定”徽标不做（用户 2026-11-05 明确：不要占位入口，直接挑模块做；英语词汇已落地）。
-- **测试与安装版**：`npm test` **186 条**通过、约 9 秒；`cargo test` 8 条通过；CI 已加 `npm run build` + Windows/Rust job（尚未在 GitHub 跑过，未 push）。2026-11-09 18:41 重建 exe/安装、18:44 首次便携包；20:09 因 lib.rs 未变，直接把新 `resources/app` 更新到安装目录（自动备份 + 房间懒加载），20:15 重打便携包（923 项，41,703,587 字节）；exe 与 release 哈希一致（`7F740A51…FAF9`）；启动后主窗/桌宠/气泡三个窗口都在，token 注入 32 位（带 token `/api/settings` 200、不带 401），0 console error；WebView2 只保留一个 `webview` 配置目录，内存从约 1.15GB 降到 752.7MB；当天 `auto-2026-11-09` 自动备份约 1.2MB。`data/hainan` 原卷/音频仍只在本机数据目录。
+- **测试与安装版**：`npm test` **186 条**通过、约 9 秒；`npm run test:ui` **5 条**通过；`cargo test` 8 条通过；CI 已加 `npm run build` + Windows/Rust job（尚未在 GitHub 跑过，未 push）。2026-11-09 18:41 重建 exe/安装、18:44 首次便携包；20:09 因 lib.rs 未变，直接把新 `resources/app` 更新到安装目录（自动备份 + 房间懒加载），20:15 重打便携包（923 项，41,703,587 字节）；**22:52 又因媒体 URL 401 修复重跑 `build`/`build:app`/`install-windows.ps1`，安装目录已换新 renderer，WebView2 CDP 确认海南 MOS 7 页图与音频正常；exe 未变**；exe 与 release 哈希一致（`7F740A51…FAF9`）；启动后主窗/桌宠/气泡三个窗口都在，token 注入 32 位（带 token `/api/settings` 200、不带 401），0 console error；WebView2 只保留一个 `webview` 配置目录，内存从约 1.15GB 降到 752.7MB；当天 `auto-2026-11-09` 自动备份约 1.2MB。`data/hainan` 原卷/音频仍只在本机数据目录。
 - **工具链现状**：可用 `create_task` / `complete_task` / `reschedule_task` / `delete_task` / `create_calendar_event` / `update_calendar_event` / `delete_calendar_event` / `save_memory`；没有自动执行/多步；删除必须前端两次确认。重复日程的改/删必须带 `scope`（仅这一次/此后所有/整个系列），缺省或非法失败卡；`all` 改期按位移换算主事件，保留系列锚点。改/完成/删除已有条目必须先按标题唯一匹配，找不到/重名出失败卡。确认后才会写入，账本只引用 confirmed。
 - **数据备份/导出**：设置 → 文件“立即备份”写到 `data/backups/manual-*`，**不含 `.env`/Key/日志**，包含 `chat-archive/`；“导出 JSON”写到 `data/exports/persona-export-*.json`（version=5，含 `chat` + `chatArchive`、`cycle` 经期历史、`notes` 随记与 `actions` 行动账本），不含 Key；清空聊天只清当前 `chat.json` 窗口、写 `clearedAt`，归档保留但不再显示，不动记忆/任务/日历/经期/随记/账本。恢复需退出 app 后手工放回，避免运行中半覆盖 SQLite。
 - **工作区协作**：工作区当前干净；`初步要求.txt` 已在 2026-11-05 经用户确认后单独提交（补月经/随记原始需求），`记忆初版.txt` 仍未定稿。若其他会话产生 `.tmp*`/论文等 untracked 文件，先确认来源，不要混入记忆层提交。

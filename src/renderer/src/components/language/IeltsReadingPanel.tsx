@@ -7,6 +7,7 @@ import type {
 } from '@shared/types';
 import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
+import { apiAssetUrl } from '../../apiUrl';
 
 const READING_BAND: Array<[number, string]> = [
   [39, '9.0'],
@@ -118,7 +119,7 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
     [activeBook, activeTest],
   );
   const pdfUrl = currentTest?.pdfId
-    ? `/api/ielts/pdf/${encodeURIComponent(currentTest.pdfId)}`
+    ? apiAssetUrl(`/api/ielts/pdf/${encodeURIComponent(currentTest.pdfId)}`)
     : '';
   const absolutePdfUrl = pdfUrl ? new URL(pdfUrl, window.location.origin).href : '';
   const resultByNumber = useMemo(() => {
@@ -287,7 +288,9 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
                     <img
                       key={page}
                       className="ielts-question-page"
-                      src={`/api/ielts/page?book=${book}&test=${currentTest.test}&page=${page}`}
+                      src={apiAssetUrl(
+                        `/api/ielts/page?book=${book}&test=${currentTest.test}&page=${page}`,
+                      )}
                       alt={`剑${book} Test${currentTest.test} 阅读答案页`}
                       loading="lazy"
                     />
@@ -300,7 +303,9 @@ export function IeltsReadingPanel({ onNotice }: LanguagePanelProps) {
                   <img
                     key={page}
                     className="ielts-question-page"
-                    src={`/api/ielts/page?book=${book}&test=${currentTest.test}&page=${page}`}
+                    src={apiAssetUrl(
+                      `/api/ielts/page?book=${book}&test=${currentTest.test}&page=${page}`,
+                    )}
                     alt={`剑${book} Test${currentTest.test} Reading 第 ${page} 页`}
                     loading="lazy"
                     onError={() => setPagesError(true)}

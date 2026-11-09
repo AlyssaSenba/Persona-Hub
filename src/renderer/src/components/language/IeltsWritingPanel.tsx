@@ -8,6 +8,7 @@ import type {
 import { ieltsDraftKey } from '@shared/ielts';
 import { errorText, type LanguagePanelProps } from './shared';
 import { ExternalLink } from './ExternalLink';
+import { apiAssetUrl } from '../../apiUrl';
 import { WritingPanel } from './IeltsPanels';
 import { WritingFeedbackView } from './WritingFeedbackView';
 
@@ -440,7 +441,9 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
                   {page ? (
                     <img
                       className="ielts-question-page"
-                      src={`/api/ielts/page?book=${book}&test=${currentTest.test}&page=${page}`}
+                      src={apiAssetUrl(
+                        `/api/ielts/page?book=${book}&test=${currentTest.test}&page=${page}`,
+                      )}
                       alt={`剑${book} Test${currentTest.test} Writing Task ${task}`}
                       onError={() => setPagesError(true)}
                     />
