@@ -5,7 +5,6 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   demoReply,
-  toHistory,
   type ChatStreamContext,
   type RecordChatUsage,
 } from './chat-stream.ts';
@@ -18,8 +17,6 @@ import {
   type DebugProposeInput,
   type DebugRevertInput,
   type FamilyRole,
-  type FeedbackInput,
-  type CompareReplyInput,
   type CalendarEditScope,
   type CalendarEventInput,
   type CycleSnapshot,
@@ -45,7 +42,6 @@ import {
   type SettingsSaveInput,
   type ThemeSettings,
   type UserGender,
-  type ExperienceUpdateInput,
 } from '../src/shared/types.ts';
 import { buildPatchProposalPrompt, buildPreviewSystemPrompt, buildSystemPrompt } from './persona.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
@@ -54,7 +50,7 @@ import { ProactiveStore } from './proactive.ts';
 import { startScheduler } from './scheduler.ts';
 import { startNetworkMonitor } from './network.ts';
 import { ScheduledStore, startScheduledMessages } from './scheduled.ts';
-import { LearningStore, consolidateLearning, isSensitiveFeedback } from './learning.ts';
+import { LearningStore } from './learning.ts';
 import {
   MemoryStore,
   buildMemoryExtractionPrompt,
@@ -93,6 +89,7 @@ import { handleChatRoute } from './routes/chat.ts';
 import { handleContentRoute } from './routes/content.ts';
 import { handleDataRoute } from './routes/data.ts';
 import { handleFocusRoute } from './routes/focus.ts';
+import { handleLearningRoute } from './routes/learning.ts';
 import { handleNotesRoute } from './routes/notes.ts';
 import { handleScheduleRoute } from './routes/schedule.ts';
 import { handleCycleRoute } from './routes/cycle.ts';
@@ -1377,107 +1374,24 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
 
-  if (method === 'POST' && p === '/api/feedback') {
-    const input = (await readBody(req)) as FeedbackInput;
-    if (!clampText(input.userText, 2000) || !clampText(input.reply, 4000)) {
-      json(res, 400, { error: '反馈缺少用户原话或回复。' });
-      return;
-    }
-    if (isSensitiveFeedback(input)) {
-      json(res, 200, { skipped: true, reason: 'sensitive' });
-      return;
-    }
-    const moment = learningStore.appendMoment(input);
-    json(res, 200, { moment });
-    return;
-  }
-  if (method === 'GET' && p === '/api/learning') {
-    json(res, 200, learningStore.snapshot());
-    return;
-  }
-  if (method === 'POST' && p === '/api/learning/consolidate') {
-    const settings = loadSettings();
-    const key = resolveApiKey().key;
-    if (!key || settings.demoMode) {
-      json(res, 400, { error: '需要真实 API Key；演示模式不能整理经验。' });
-      return;
-    }
-    if (budgetBlocked()) {
-      json(res, 429, { error: budgetError().message });
-      return;
-    }
-    const result = await consolidateLearning({
-      store: learningStore,
-      personaText: getPersonaText().text,
-      settings,
-      complete: (prompt) =>
-        completeDeepSeek(
-          key,
-          [
-            { role: 'system', content: '你是严格的经验复盘器。只输出 JSON。' },
-            { role: 'user', content: prompt },
-          ],
-          { jsonMode: true, maxTokens: 1000, temperature: 0.3, usageKind: 'learning.consolidate' },
-        ),
-    });
-    json(res, 200, result);
-    return;
-  }
-  if (method === 'POST' && p === '/api/learning/compare') {
-    const input = (await readBody(req)) as CompareReplyInput;
-    const userText = clampText(input.userText, 2000);
-    const reply = clampText(input.reply, 4000);
-    if (!userText || !reply) {
-      json(res, 400, { error: '对比缺少用户原话或原回复。' });
-      return;
-    }
-    if (isSensitiveFeedback({ userText, reply, signal: 'dislike' })) {
-      json(res, 200, { skipped: true, reason: 'sensitive' });
-      return;
-    }
-    const settings = loadSettings();
-    const key = resolveApiKey().key;
-    if (!key || settings.demoMode) {
-      json(res, 200, { alternative: demoReply(userText), demo: true });
-      return;
-    }
-    if (budgetBlocked()) {
-      json(res, 429, { error: budgetError().message });
-      return;
-    }
-    const experienceLines = learningStore
-      .activeExperiences(5)
-      .map((experience) => experience.text);
-    const basePrompt = buildSystemPrompt(
-      getPersonaText().text,
-      settings,
-      activePatches(),
-      undefined,
-      undefined,
-      experienceLines,
-    );
-    const systemPrompt = [
-      basePrompt,
-      '',
-      '【本轮重写】',
-      `用户刚说：${userText}`,
-      `你上一版回复：${reply}`,
-      '请再写一版：保持人设、长度和信息量，不要重复上一版的开头/句式；不要解释你在重写，不要提“对比/上一版”。',
-    ].join('\n');
-    const alternative = await completeDeepSeek(
-      key,
-      [
-        { role: 'system', content: systemPrompt },
-        ...toHistory(input.history ?? []),
-        { role: 'user', content: userText },
-      ],
-      { maxTokens: 450, temperature: 0.9, usageKind: 'learning.compare' },
-    );
-    if (!alternative.trim()) {
-      json(res, 502, { error: '没有生成出对比回复。' });
-      return;
-    }
-    json(res, 200, { alternative: alternative.trim() });
+  if (
+    await handleLearningRoute(
+      {
+        readBody,
+        learningStore,
+        loadSettings,
+        resolveApiKey,
+        budgetBlocked,
+        budgetError,
+        getPersonaText,
+        activePatches,
+        completeDeepSeek,
+      },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
   if (method === 'GET' && p === '/api/memory') {
@@ -2070,15 +1984,6 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       });
     } finally {
       extractingMemory = false;
-    }
-    return;
-  }
-  if (method === 'POST' && p === '/api/learning/update') {
-    const input = (await readBody(req)) as ExperienceUpdateInput;
-    try {
-      json(res, 200, learningStore.update(input));
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
     return;
   }

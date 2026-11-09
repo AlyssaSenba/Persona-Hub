@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P4：拆出 learning 路由（2026-11-09 深夜）**：新增 `server/routes/learning.ts` 接管 feedback/learning 5 个路由，index 2,324 → 2,229 行；新增反馈/参数校验 HTTP 测试，`npm test` 202 条。见 2.88。
 - **P4：拆出 schedule/notes/cycle 路由（2026-11-09 深夜）**：新增 `server/routes/{schedule,notes,cycle}.ts`，index 2,420 → 2,324 行；既有 HTTP 测试继续覆盖，`npm test` 201 条。见 2.87。
 - **P4 起步：拆出 focus 路由（2026-11-09 深夜）**：`server/routes/focus.ts` 接管 5 个 `/api/focus*` 路由，index 2,437 → 2,420 行；新增 1 条 HTTP 回归。`npm test` 200 → **201 条**。见 2.86。
 - **P3：L1 情节记忆（2026-11-09 深夜）**：`memory_episodes` 表 + schema v2、校验/中文 bigram/评分/筛选纯函数、`MemoryStore` 写入/读取/检索、`/api/memory/extract` 成功后的本地情节摘要写入（重叠去重、sensitive 标记），以及 `contextPack.episodes`（≤3 条 normal，未注入提示词）；只写 L1，不改 M0/M1 卡片检索。`npm test` 194 → **200 条**。见 2.83–2.85。
@@ -1064,6 +1065,14 @@
 - **index.mts**：2,420 → **2,324 行**；删除 13 个内联分支和 5 个不再使用的类型 import。既有 schedule/notes/cycle 的 HTTP 测试继续覆盖，`npm test` 仍 **201 条**。
 - **验证**：typecheck、lint（175 文件 0 告警）、`npm test` 201 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **边界**：剩余 `/api/ielts`、`/api/hainan`、`/api/memory`、`/api/debug`、`/api/learning`、`/api/feedback`、`/api/proactive`、`/api/events`；接口/错误文案未改。
+
+### 2.88 P4：拆出 learning 路由（2026-11-09 深夜）
+
+- **新增 `server/routes/learning.ts`**：`POST /api/feedback`、`GET /api/learning`、`POST /api/learning/consolidate|compare|update` 全部搬出；依赖注入 `learningStore/loadSettings/resolveApiKey/budgetBlocked/budgetError/getPersonaText/activePatches/completeDeepSeek`。
+- **index.mts**：2,324 → **2,229 行**；删除 5 个内联分支和 `FeedbackInput/CompareReplyInput/ExperienceUpdateInput/consolidateLearning/isSensitiveFeedback/toHistory` import。
+- **测试**：`http-security` 新增“磨合路由拆分后反馈/快照/参数校验”1 条（feedback → learning snapshot、compare 缺参数 400、update 缺 id 400；不触发模型）。`npm test` 201 → **202 条**。
+- **验证**：typecheck、lint（176 文件 0 告警）、`npm test` 202 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **边界**：consolidate/compare 的真实模型分支未在测试里跑（避免网络/Key）；本次只验证参数校验和本地路径。剩余 `/api/ielts`、`/api/hainan`、`/api/memory`、`/api/debug`、`/api/feedback`（已拆）、`/api/proactive`、`/api/events`。
 
 ## 3. 注意与备注
 
