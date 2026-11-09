@@ -75,6 +75,8 @@ export interface LabSettings {
   feedbackEnabled: boolean;
   /** 记忆层总开关；关闭后不抽取、不检索、不注入。 */
   memoryEnabled: boolean;
+  /** 实验：把最近 2 条 normal 情节摘要也注入聊天提示词；默认关闭。 */
+  memoryEpisodesEnabled: boolean;
   /** 聊天页保留最近多少条；更早的消息归档，可在聊天页“加载更早”。 */
   chatRetention: ChatRetention;
   /** R18 模式；默认关闭，必须先用 r18ConfirmedAt 做 18+ 确认。 */

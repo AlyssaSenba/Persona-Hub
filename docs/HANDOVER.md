@@ -201,9 +201,9 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 
 ### P3 — 记忆 L1（第一/二阶段完成，STATUS 2.83–2.84）
 
-- **已完成**：`memory_episodes` 表 + schema v2；`server/memory-episodes.ts` 校验/中文 bigram/评分/敏感过滤/capture 纯函数；`MemoryStore.insertEpisode/episodes/searchEpisodes/hasEpisodeOverlap`。`/api/memory/extract` 成功后写一条本地情节摘要（只用户普通消息、≤600 字、窗口重叠跳过、sensitive 标记）；`MemoryExtractResult` 增加可选 `episodeId`。`contextPack.episodes` 返回最近 ≤3 条 normal 短行，但**尚未注入提示词**。
-- **未接**：提示词注入、用户查看/删除 UI、模型改写摘要。
-- **下一步**：先做 L1 注入的预算/评测（敏感不召回、过期不召回、一次性闲聊不记），再决定是否把最近 2–3 条放进系统提示词；随后进入 P4 剩余路由拆分。
+- **已完成**：`memory_episodes` 表 + schema v2；`server/memory-episodes.ts` 校验/中文 bigram/评分/敏感过滤/capture 纯函数；`MemoryStore.insertEpisode/episodes/searchEpisodes/hasEpisodeOverlap`。`/api/memory/extract` 成功后写一条本地情节摘要（只用户普通消息、≤600 字、窗口重叠跳过、sensitive 标记）；`MemoryExtractResult` 增加可选 `episodeId`。`contextPack.episodes` 返回最近 ≤3 条 normal 短行；设置 `memoryEpisodesEnabled`（默认 false，且 memoryEnabled 必须为 true）开启后只注入最近 2 条 normal 到提示词。
+- **未接**：用户查看/删除 UI、模型改写摘要。
+- **下一步**：保持默认关；如要默认开，先做注入前后对比/检索评测（敏感不召回、过期不召回、一次性闲聊不记），再决定。
 
 ### P4 — 剩余路由拆分（已完成，STATUS 2.86–2.93）
 

@@ -206,6 +206,17 @@ export function MemorySettings({ form, onFormChange }: Props) {
         />
         <span>启用记忆（每 8 条普通消息自动整理）</span>
       </label>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={form.memoryEpisodesEnabled}
+          onChange={(event) => onFormChange({ memoryEpisodesEnabled: event.target.checked })}
+        />
+        <span>把最近情节摘要注入聊天（实验，默认关）</span>
+      </label>
+      <p className="hint">
+        只取最近 2 条 normal 情节，敏感/私密不注入；会增加少量提示词 token。开启前请确认摘要内容。
+      </p>
 
       <h4>R18</h4>
       <label className="check-row">

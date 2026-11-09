@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P3：L1 情节摘要可选注入提示词（2026-11-09 深夜）**：`memoryEpisodesEnabled` 默认关，开启后只注入最近 2 条 normal；与 memoryEnabled 联动。见 2.96。
 - **P5：CalendarRoom 组件测试（2026-11-09 深夜）**：mock FullCalendar 验证日历范围查询与任务投影，`test:ui` 17 条。见 2.95。
 - **P5：设置页备份查询回归测试（2026-11-09 深夜）**：新增 SettingsModal files 页 3 条组件测试，`test:ui` 15 条。见 2.94。
 - **P4 完成：拆出 ielts 路由（2026-11-09 深夜）**：新增 `server/routes/ielts.ts` 接管 17 个雅思路由，index 1,873 → 1,589 行；除 health 外无内联 API。见 2.93。
@@ -1137,6 +1138,14 @@
 - **覆盖点**：`datesSet` 只在范围变化时 `setRange`（不循环）、`['schedule']` 任务投影、`getCalendar` 初次/换月参数。
 - **验证**：`npm run test:ui` 15 → **17 条**；typecheck、lint（183 文件 0 告警）、`npm test` 204 条、build、build:app、verify:package 全过。
 - **边界**：FullCalendar 本身用 mock，真实拖拽/缩放/月视图布局仍靠 headless/手工；测试重点是数据层与范围切换。
+
+### 2.96 P3：L1 情节摘要可选注入提示词（2026-11-09 深夜）
+
+- **新增设置 `memoryEpisodesEnabled`（默认 false）**：设置 → 记忆里勾选“把最近情节摘要注入聊天（实验）”。同时要求 `memoryEnabled` 为真，关闭记忆总开关时绝不会注入。
+- **注入范围**：`chat-stream` 只在开关开启时取 `memoryStore.episodePromptLines(input.text, 2)`（最近 2 条 normal，敏感/私密/归档默认排除），作为 `buildSystemPrompt` 的 `episodeLines` 参数，新增【最近情节（只作背景）】段；不逐条复述、不当承诺。
+- **默认行为不变**：开关默认 false，现有用户提示词不增加 token；`contextPack.episodes` 仍只是返回字段。
+- **测试**：`memory-episodes` 补 `episodePromptLines` 命中/敏感排除；typecheck、lint（183 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 17 条、build、build:app、verify:package 全过。
+- **风险**：任何“摘要注入”仍可能把一次性闲聊带进 prompt；当前只取 2 条 + normal + 查询相关，默认关，需用户主动开。下一步可做注入前后对比/评测，或保持默认关。
 
 ## 3. 注意与备注
 

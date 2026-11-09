@@ -608,6 +608,11 @@ export class MemoryStore {
     return selectEpisodes(this.episodes(200), query, options);
   }
 
+  /** 聊天提示词用：只给 normal 情节，默认 2 条；调用方需显式开关。 */
+  episodePromptLines(query: string, limit = 2): string[] {
+    return this.searchEpisodes(query, { limit }).map((episode) => this.formatEpisode(episode));
+  }
+
   /** 自动摘要去重：同一批消息（按来源 id）只写一条情节。 */
   hasEpisodeWithSource(ref: string): boolean {
     if (!ref) return false;

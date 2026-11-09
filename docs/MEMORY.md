@@ -297,8 +297,9 @@ score = 0.55*text_relevance
 - 表：`memory_episodes(id, namespace, room, title, summary, started_at, ended_at, source_refs JSON, tags JSON, sensitivity, status, created_at, updated_at)`；索引 `(status, ended_at desc)`、`(room, ended_at desc)`；`schema_migrations` 记为 v2。
 - 写入：`MemoryStore.insertEpisode()` 只校验/写 L1 表，不写 `memories`/`memory_fts`，也不进收件箱。`POST /api/memory/extract` 在卡片整理成功后用 `captureEpisodeFromMessages()` 写一条本地摘要（只取用户普通消息、≤600 字、来源消息 id、窗口重叠跳过、sensitive 命中独立标记）；不调模型、不存原始全文。
 - 检索：`selectEpisodes()` 默认只看 `status='active'` + `sensitivity='normal'`；sensitive/private 需要显式 `includeSensitive`。查询词用英文词 + 中文相邻 bigram；评分 `0.6*相关性 + 0.2*标签命中 + 0.2*时间衰减(90 天)`，无命中直接 0（不让“越新越靠前”带进无关情节）。
-- contextPack：`MemoryContextPack.episodes` 返回最近 ≤3 条 normal 情节短行（`[情节 | 起–止 | room] 标题：摘要`，单条 220 字）；sensitive/private/archived 默认排除。**只返回、未注入聊天提示词**。
-- 未接：用户查看/删除 UI、模型改写摘要、提示词注入。接入前先做人工确认、预算与检索评测；不要把 L1 写进系统提示词。
+- contextPack：`MemoryContextPack.episodes` 返回最近 ≤3 条 normal 情节短行（`[情节 | 起–止 | room] 标题：摘要`，单条 220 字）；sensitive/private/archived 默认排除。**只返回、未自动注入聊天提示词**。
+- 可选注入：设置 `memoryEpisodesEnabled`（默认 false，且要求 `memoryEnabled=true`）开启后，`chat-stream` 只取最近 2 条 normal 情节传给 `buildSystemPrompt` 的【最近情节（只作背景）】段；关闭时提示词不变。
+- 未接：用户查看/删除 UI、模型改写摘要；提示词注入已是可选开关（默认关）。接入前先做人工确认、预算与检索评测。
 - 约束：L1 不改变 M0/M1 卡片检索语义；sensitive/private 不得默认召回；不写原始聊天全文，只写短摘要。
 
 ## 15. 反模式（明确避免）
