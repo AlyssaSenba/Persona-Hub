@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-09 22:55（最新交接见 0.0；安装资源 22:52、便携包 20:15；exe 仍是 18:41）
+> 更新时间：2026-11-09 23:18（最新交接见 0.0；安装资源 22:52、便携包 20:15；exe 仍是 18:41）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P0：/api/chat 流式主流程拆出（2026-11-09 深夜）**：新增 `server/chat-stream.ts`（394 行），把 `handleChatStream` + `demoReply`/`localTimeReply`/`toHistory`/`sse`/`streamLocalText`/`streamDeepSeek` 从 `index.mts` 移出；`routes/chat.ts` 接管 `POST /api/chat`；`index.mts` 2,714 → **2,434 行**。用量记账改用 `recordUsage` 回 index 的唯一 `UsageStore`，SSE 的 `try/finally`（`controllers.delete` + `res.end()`）原样保留。新增 `tests/chat-stream.test.mts` 4 条，`npm test` 186 → **190 条**。见 2.79。
 - **发布版媒体 URL 401 修复（2026-11-09 深夜）**：用户截图里海南 MOS 的 Reading 题面 3–9 页全是裂图。实际请求 `http://127.0.0.1:<sidecar>/api/hainan/mos/page?n=3` 返回 **401**：2.61 给 `/api/*` 加了随机 token，`fetch` 会带 `X-Persona-Token`，但 `<img>`/`<audio>`/外部 PDF 链接不能设 header，这些 URL 还是裸 `/api/...`。新增 `src/renderer/src/apiUrl.ts`（`apiToken()` + `apiAssetUrl()`，query token），`webLab.ts` 的 EventSource 改用它；海南 MOS 页图/听力音频、雅思页图/音频/PDF、阅读/写作页图全部走 `apiAssetUrl()`。开发版没有 token 时原样返回。安装版 CDP 实测 7 页图 `naturalWidth=893`、MOS 音频 `readyState=4`、`duration=833s`。见 2.78。
 - **组件测试终于落地（2026-11-09 晚）**：用国内镜像装上 `vitest@5.1.0` + `happy-dom@21` + `@testing-library/react@16.3.3`；新增 `vitest.config.mts`、`tests/ui/setup.ts`（显式 cleanup）、`tests/ui/action-panel.test.tsx` 3 条（待确认/正在执行/失败记录）；`npm run test:ui` 通过，CI 两个 job 都加了这一步。见 2.77。
 - **Phase 2：拆出 data/settings 路由（2026-11-09 晚）**：新增 `routes/data.ts`，搬走备份/恢复/导出/设置/偏好/主题/天气/用量等 13 个路由；`index.mts` 2,687 → **2,627 行**。测试 186 条、lint 0 告警、verify:package 通过。见 2.76。
@@ -968,6 +969,25 @@
 - **测试**：新增 `tests/ui/api-url.test.tsx` 2 条（无 token 原样返回；有 token 时 query 编码，含音频/PDF 无 query 的情况）；`npm run test:ui` **5 条**通过。
 - **验证**：typecheck、lint（161 文件 0 告警）、`npm test` **186 条**、build、build:app、安装脚本通过。headless Edge 用临时数据目录 + `PERSONA_API_TOKEN` 实测 7 页图 `naturalWidth=893`；安装版重新安装后用 WebView2 CDP 实测同一路径：`/api/hainan/mos/page?n=3&token=…` 7 页全部 `complete=true / 893×1263`，音频 `src=/api/hainan/mos/audio?token=…`、`readyState=4`、`duration=833s`，0 裂图。
 - **注意**：以后新增任何 `<img>`/`<audio>`/`<video>`/`<a href>` 形式的 `/api` 媒体 URL，必须用 `apiAssetUrl()`；裸 `/api/...` 只在开发版能加载，安装版会 401。
+
+### 2.79 P0：/api/chat 流式主流程拆出（2026-11-09 深夜）
+
+- **新增 `server/chat-stream.ts`（394 行）**：移入 `handleChatStream`、`demoReply`、`localTimeReply`、`toHistory`、`sse`、`streamLocalText`、`streamDeepSeek`。`buildSystemPrompt`、`weatherPrompt`、`notePromptLines`、`cyclePromptLines`、`actionLedgerLine`、`chatToolDefinitions`、`normalizeToolCall` 由 chat-stream 直接 import（纯函数），不再穿 index。
+- **依赖清单（`ChatStreamContext`）**：
+  - 会话/通道：`controllers`、`scheduledStore`；
+  - 设置/人格：`loadSettings`、`resolveApiKey`、`getPersonaText`、`loadPreferences`、`ensureWeather`、`activePatches`；
+  - 模块 store：`learning`、`memory`、`calendar`、`schedule`、`focus`、`language`、`cycle`、`note`、`action`（统一放在 `stores`）；
+  - 预算/工具：`budgetBlocked`、`budgetError`、`actionContext`、`recordUsage`。
+- **index 侧**：只构造一次 `chatStreamContext`；`recordChatUsage` 用同一个 `UsageStore` 记 tokens/费用并调 `maybeWarnBudget()`，避免聊天和其他模型调用分叉。`demoReply`/`toHistory` 仍从 chat-stream 导出，供 debug/learning 路由复用。
+- **路由**：`routes/chat.ts` 新增 `POST /api/chat` 分支（`ChatSendSchema` → `handleChatStream`）；`ChatRouteContext` 增加 `stream`。index 里原来的内联 `/api/chat` 分支和 `parseBody`/`ChatSendSchema` import 已删除。
+- **验收**：`npm run typecheck`、`npm run lint`（162 文件 0 告警）、`npm test` **190 条**、`npm run test:ui` 5 条、`npm run build`、`build:app`、`verify:package` 全过。
+- **新增测试 `tests/chat-stream.test.mts`（4 条）**：`localTimeReply` 只拦时间/日期问句；`toHistory` 过滤主动/错误、保留最近 20 条、单条截断 4000；演示模式 `/api/chat` 返回 SSE `chunk` → `done`；`/api/cancel` 中止后仍正常收尾 `done`。
+- **风险/边界**：
+  - SSE 生命周期必须保持“先登记 controller + 写 SSE 头，`finally` 里 `controllers.delete` + `res.end()`”；`res.on('close')` 负责 abort，不能改成 `req.on('close')`。
+  - 用量记账必须继续走 `recordUsage` 回调（唯一 `UsageStore`）；不要在 chat-stream 里 new 新的 store，否则预算/费用/80% 提醒会分叉。
+  - 工具确认卡仍是 `onToolCalls` → `actionStore.propose/recordFailure`，只有确认后才执行；本轮演示模式/预算测试覆盖不到真实模型返回 tool_calls，接真 Key 时需要再点一次确认卡回归。
+  - `streamDeepSeek` 仍保留“tools 请求失败 → 退回无 tools 普通聊天”的兜底，拆文件时不能丢。
+  - `ChatSendInput` 的解析仍在路由层（`ChatSendSchema`），流函数只收已验证对象；不要绕过 Zod。
 
 ## 3. 注意与备注
 

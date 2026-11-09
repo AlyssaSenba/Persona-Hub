@@ -20,7 +20,7 @@
    ```powershell
    npm run typecheck
    npm run lint
-   npm test          # 186 条服务端测试
+   npm test          # 190 条服务端测试
    npm run test:ui   # 5 条组件测试（Vitest + Testing Library）
    ```
 4. 读第 5 节的“未完成清单”，挑一项；按“一个逻辑变更一个 commit”推进，**不 push**。
@@ -33,8 +33,8 @@
 | 项 | 状态 |
 |---|---|
 | 分支 | `main`，本地领先 `origin/main` **288** 个提交，**未 push**，工作区干净 |
-| 最新提交 | `bb3504a` 修复: 发布版海南 MOS/雅思媒体 URL 补 API token（另一会话在 22:5x 完成，已包含在仓库） |
-| 服务端测试 | `npm test` **186 条全过**（约 8–15 秒） |
+| 最新提交 | 本轮 P0：`/api/chat` 流式主流程拆到 `chat-stream.ts`（见 `git log -1`） |
+| 服务端测试 | `npm test` **190 条全过**（约 8–15 秒；新增 chat-stream 4 条） |
 | 组件测试 | `npm run test:ui` **5 条全过**（`action-panel` 3 + `api-url` 2） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **347KB**（房间已懒加载） |
@@ -46,7 +46,7 @@
 | CI | `.github/workflows/test.yml` 已含 lint/build/build:app/verify/test/test:ui + Windows/Rust job；**尚未在 GitHub 跑过（未 push）** |
 | 目标 goal | `goal-3d86de19-9688-42b0-b786-0d2c67f6b317`，revision 5，**blocked（round-limit，16/16 轮用满），disarmed**；新一轮需用户说“继续”后恢复（见第 2 节） |
 
-> 注意：`index.mts` 当前约 **2.7k 行**（从 3,339 降下来），主要还剩 IELTS/海南/记忆/调试/专注/日程/日历(cycle)/随记等路由组，以及 `/api/chat` 流式主流程。
+> 注意：`index.mts` 当前约 **2.4k 行**（从 3,339 降下来），主要还剩 IELTS/海南/记忆/调试/专注/日程/日历(cycle)/随记等路由组；`/api/chat` 流式主流程已拆到 `chat-stream.ts`。
 
 ---
 
@@ -103,7 +103,8 @@ f55ce32 文档: 记录 language-ai 路由拆分
 ### 4.1 服务端（`server/`）
 
 ```
-index.mts                 入口：静态服务、host/origin/token、路由分发、启动/定时器、/api/chat 流式主流程
+index.mts                 入口：静态服务、host/origin/token、路由分发、启动/定时器
+chat-stream.ts            /api/chat 流式主流程 + SSE/取消 + 专用 helper（ctx 注入）
 http.ts                   json(res, status, body)
 errors.ts                 HttpError
 validation.ts             parseBody(schema, body)
@@ -114,7 +115,7 @@ routes/actions.ts         /api/actions*（列表/确认/取消），依赖注入
 routes/calendar.ts        /api/calendar*（含经期虚拟事件）
 routes/language.ts        24 个纯本地外语路由
 routes/language-ai.ts     12 个模型/提示词外语路由（output/errors/weekly/reading/writing）
-routes/chat.ts            /api/chat/history GET+POST、/chat/history/clear、/api/cancel
+routes/chat.ts            /api/chat（流式）、/api/chat/history、/chat/history/clear、/api/cancel
 routes/data.ts            备份/导出/设置/偏好/主题/天气/用量（13 个）
 ```
 
@@ -164,15 +165,14 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 
 ## 5. 接下来做什么（优先级从高到低）
 
-### P0 — `/api/chat` 流式主流程拆出 index
+### P0 — `/api/chat` 流式主流程拆出（已完成，STATUS 2.79）
 
-- **位置**：`server/index.mts` 的 `async function handleChat(...)`（约 1366–1494 行；以 `Select-String -Pattern 'async function handleChat'` 为准）。
-- **依赖（约 30 个）**：`localTimeReply`、`handleSchedulingMessage`/`scheduledStore`、`loadSettings`、`resolveApiKey`、`getPersonaText`、`loadPreferences`/`CONFIG_DIR`、`controllers`、`ensureWeather`/`DATA_DIR`、`weatherPrompt`、`streamLocalText`、`demoReply`、`wantsTopic`、`randomTopicHint`、`learningStore`、`memoryStore`、`calendarStore`/`scheduleStore`/`focusStore`/`languageStore`、`cyclePromptLines`/`cycleStore`、`notePromptLines`/`noteStore`、`actionStore`/`actionLedgerLine`、`chatToolDefinitions`、`buildSystemPrompt`、`activePatches`、`toHistory`、`budgetBlocked`/`budgetError`、`streamDeepSeek`、`sse`、`actionContext`、`normalizeToolCall`。
-- **建议**：不要只搬 130 行 + 30 个 ctx（不值得）。把 `handleChat` 周边的纯 helper（`toHistory`、`sse`、`streamLocalText`、`demoReply`、`streamDeepSeek` 等）先移到 `server/chat-stream.ts`，`handleChat` 变成 `routes/chat.ts` 的 `handleChatStream(ctx, req, res, input)`；ctx 只留 stores/回调。
-- **验收**：演示模式发一条消息（SSE chunk→done）；`/api/cancel` 能中止；工具提议仍出确认卡；`npm test` + headless 冒烟 0 console error；typecheck/lint/build。
-- **风险**：SSE 生命周期、AbortController 注册/清理、预算/Key 分支；必须保留 `try/finally` 里 `controllers.delete` + `res.end()`。
+- **位置**：`server/chat-stream.ts`（`handleChatStream` + `ChatStreamContext`），路由在 `server/routes/chat.ts`。
+- **依赖清单**：`controllers`、`scheduledStore`、`loadSettings`、`resolveApiKey`、`getPersonaText`、`loadPreferences`、`ensureWeather`、`activePatches`、`stores`（learning/memory/calendar/schedule/focus/language/cycle/note/action）、`budgetBlocked`、`budgetError`、`actionContext`、`recordUsage`。
+- **验收**：`tests/chat-stream.test.mts` 4 条（localTimeReply/toHistory/演示 SSE/cancel）；`npm test` 190 条；typecheck/lint/build/build:app/verify:package 通过；安装版本轮未重建。
+- **风险**：SSE 的 `res.on('close')`/`try-finally` 生命周期、`recordUsage` 必须回 index 的唯一 UsageStore、工具确认卡需要真 Key 才能回归。
 
-### P1 — TanStack Query / Zustand 继续铺开
+### P1 — TanStack Query / Zustand 继续铺开（下一步）
 
 1. **NotesRoom（最小、推荐先做）**：`getNotes` → `useQuery(['notes'])`，增删改 → `useMutation` + invalidate；把 `filter` 之类的 UI 偏好放 Zustand（可选）。文件 `src/renderer/src/components/NotesRoom.tsx`（约 255 行）。
 2. **LanguageRoom（最大）**：`getLanguageState` 一次拉齐 → `useQuery(['language-state', deck])`；复习/加词/导入/设置 → mutation + `invalidateQueries(['language-state'])`；注意 `today`、`queue`、`cards` 三个接口目前分开拉，迁移时要么合并到 state 查询，要么各自 key。
@@ -378,7 +378,8 @@ docs/MEMORY.md            M0/M1/L1 记忆设计
 docs/SECURITY.md          Host/Origin/token/隐私边界
 docs/QUICK_START.md       启动/环境
 docs/HANDOVER.md          本文件
-server/index.mts          入口 + 剩余路由 + handleChat
+server/index.mts          入口 + 剩余路由
+server/chat-stream.ts     /api/chat 流式主流程
 server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/data）
 server/backup.ts          备份/恢复
 src/renderer/src/apiUrl.ts  媒体 URL token
