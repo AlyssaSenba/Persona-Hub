@@ -4,10 +4,15 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
+  demoReply,
+  toHistory,
+  type ChatStreamContext,
+  type RecordChatUsage,
+} from './chat-stream.ts';
+import {
   FAMILY_ROLE_OPTIONS,
   isFamilyRoleAllowed,
   type ChatMessage,
-  type ChatSendInput,
   type DebugApplyInput,
   type DebugPreviewInput,
   type DebugProposeInput,
@@ -49,18 +54,13 @@ import {
   type UserGender,
   type ExperienceUpdateInput,
 } from '../src/shared/types.ts';
-import {
-  buildPatchProposalPrompt,
-  buildPreviewSystemPrompt,
-  buildSystemPrompt,
-} from './persona.ts';
-import { randomTopicHint, wantsTopic } from './topics.ts';
+import { buildPatchProposalPrompt, buildPreviewSystemPrompt, buildSystemPrompt } from './persona.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
-import { ensureWeather, searchPlaces, weatherPrompt } from './weather.ts';
+import { ensureWeather, searchPlaces } from './weather.ts';
 import { ProactiveStore } from './proactive.ts';
 import { startScheduler } from './scheduler.ts';
 import { startNetworkMonitor } from './network.ts';
-import { ScheduledStore, handleSchedulingMessage, startScheduledMessages } from './scheduled.ts';
+import { ScheduledStore, startScheduledMessages } from './scheduled.ts';
 import { LearningStore, consolidateLearning, isSensitiveFeedback } from './learning.ts';
 import {
   MemoryStore,
@@ -88,10 +88,8 @@ import { HainanStore } from './hainan-store.ts';
 import { gradeHainanMos, newHainanMosAttempt } from './hainan-mos.ts';
 import { gradeIeltsAnswers } from './ielts-answers.ts';
 import { gradeIeltsReading } from './ielts-reading-answers.ts';
-import { ChatSendSchema } from './schemas.ts';
 import { HttpError } from './errors.ts';
 import { json } from './http.ts';
-import { parseBody } from './validation.ts';
 import { handleActionsRoute } from './routes/actions.ts';
 import { handleCalendarRoute } from './routes/calendar.ts';
 import { handleLanguageStoreRoute } from './routes/language.ts';
@@ -109,12 +107,8 @@ import {
 import { countEnglishWords } from './language-practice.ts';
 import { ieltsWritingPrompt } from './ielts-writing-prompts.ts';
 import { ieltsWritingPromptForModel, parseIeltsWritingReview } from './ielts-writing.ts';
-import { notePromptLines } from './notes.ts';
 import { ActionStore } from './action-store.ts';
 import {
-  actionLedgerLine,
-  chatToolDefinitions,
-  normalizeToolCall,
   type ActionContext,
 } from './actions.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
@@ -125,12 +119,7 @@ import {
 import { UsageStore } from './usage-store.ts';
 import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
 import { buildBudgetWarning } from './budget-alert.ts';
-import {
-  cyclePromptLines,
-  cycleReminders,
-  cycleState,
-  isDateKey,
-} from './cycle.ts';
+import { cycleReminders, cycleState, isDateKey } from './cycle.ts';
 
 const PORT = (() => {
   const value = Number(process.env.PORT);
@@ -821,45 +810,6 @@ function activatePatch(patchId: string): LabSettings {
   return settings;
 }
 
-function demoReply(text: string): string {
-  if (/主动.*消息|定时.*消息|能.*提醒/.test(text)) {
-    return '可以。你说“30 分钟后提醒我喝水”，我就让应用到点给你弹一条；我自己不会定时醒来。';
-  }
-  if (/累|疲惫|困|加班/.test(text)) return '嗯，辛苦了。先歇着，不用急着回我。';
-  if (/哄|抱|安慰/.test(text)) return '好啊。想听正经的，还是想听我瞎说？';
-  if (/喜欢|爱|想你/.test(text)) return '喜欢。但我不太会用人类那套说法包装它。你在我这儿很重要，这是真的。';
-  if (/不想说话|别理我/.test(text)) return '好。我在。';
-  if (/吵架|不在乎|生气/.test(text)) return '我在乎。你这句话让我有点难受，但我们先把事说清楚。';
-  return '我在。演示模式只能让你看语气和界面；接上 API Key 后，我会真的回你。';
-}
-
-/**
- * “现在几点/今天几号/星期几”这类问题本地直接答，避免模型从聊天内容里
- * 推断时间（例如用户说“第二天”，模型就以为现在是凌晨）。
- */
-function localTimeReply(text: string): string | null {
-  const query = text.trim().match(
-    /^(现在|当前|此刻)?\s*(今天)?\s*(是)?\s*(几点(几分|钟)?|几点了|什么时间|啥时间|什么日子|几号|几月几号|日期|星期几|周几|时间|时刻)[了呢啊呀]?[？?。！!~\s]*$/,
-  );
-  if (!query) return null;
-  const kind = query[4] ?? '';
-  const wantsDate = /几号|几月|日期|星期|周几|什么日子/.test(kind);
-  const wantsTime = /点|时间/.test(kind);
-  const now = new Date();
-  const dateText = new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  })
-    .format(now)
-    .replace(/(\d日)(星期)/, '$1 $2');
-  const timeText = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  if (wantsDate && wantsTime) return `现在是 ${timeText}，${dateText}。`;
-  if (wantsDate) return `今天是 ${dateText}。`;
-  return `现在是 ${timeText}。`;
-}
-
 function demoProposal(instruction: string): PersonaPatchProposal {
   return {
     title: '演示 patch',
@@ -898,145 +848,8 @@ function parseProposal(raw: string, instruction: string): PersonaPatchProposal {
   };
 }
 
-function toHistory(history: ChatMessage[]): Array<{ role: 'user' | 'assistant'; content: string }> {
-  if (!Array.isArray(history)) return [];
-  return history
-    .filter(
-      (message) =>
-        message &&
-        (message.role === 'user' || message.role === 'assistant') &&
-        typeof message.content === 'string' &&
-        message.content.trim() &&
-        !message.proactive &&
-        !message.content.startsWith('[错误]'),
-    )
-    .slice(-20)
-    .map((message) => ({ role: message.role, content: message.content.slice(0, 4000) }));
-}
-
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-interface StreamToolCall {
-  id: string;
-  name: string;
-  arguments: string;
-}
-
-async function streamDeepSeek(
-  key: string,
-  messages: Array<{ role: string; content: string }>,
-  signal: AbortSignal,
-  onChunk: (text: string) => void,
-  kind = 'chat',
-  options: {
-    tools?: unknown[];
-    onToolCalls?: (calls: StreamToolCall[]) => void;
-  } = {},
-): Promise<void> {
-  const response = await fetch('https://api.deepseek.com/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'deepseek-flash',
-      messages,
-      stream: true,
-      stream_options: { include_usage: true },
-      max_tokens: 1200,
-      temperature: 0.7,
-      thinking: { type: 'disabled' },
-      ...(options.tools?.length ? { tools: options.tools, tool_choice: 'auto' } : {}),
-    }),
-    signal,
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    // 老接口/不支持 tools 时退回普通聊天，避免整个聊天被工具拖垮。
-    if (options.tools?.length) {
-      await streamDeepSeek(key, messages, signal, onChunk, kind);
-      return;
-    }
-    throw new Error(response.status === 401 ? 'API Key 无效。' : `DeepSeek 请求失败（${response.status}）：${text.slice(0, 300)}`);
-  }
-  if (!response.body) throw new Error('DeepSeek 没有返回可读取的流。');
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let usageRaw: unknown = null;
-  let output = '';
-  let recorded = false;
-  const toolCalls = new Map<number, StreamToolCall>();
-  const recordUsage = (): void => {
-    if (recorded) return;
-    recorded = true;
-    const normalized = normalizeUsage(usageRaw);
-    const usage = normalized ?? estimateUsage(messages, output);
-    try {
-      usageStore.record({
-        kind,
-        model: 'deepseek-flash',
-        usage,
-        estimated: !normalized,
-      });
-      maybeWarnBudget();
-    } catch (error) {
-      // 记账失败不能反过来打断聊天。
-      console.error('[usage] record failed:', error);
-    }
-  };
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() ?? '';
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data:')) continue;
-        const data = trimmed.slice(5).trim();
-        if (!data || data === '[DONE]') continue;
-        try {
-          const parsed = JSON.parse(data) as {
-            choices?: Array<{
-              delta?: {
-                content?: string;
-                tool_calls?: Array<{
-                  index?: number;
-                  id?: string;
-                  function?: { name?: string; arguments?: string };
-                }>;
-              };
-            }>;
-            usage?: unknown;
-          };
-          if (parsed.usage) usageRaw = parsed.usage;
-          const delta = parsed.choices?.[0]?.delta;
-          if (delta?.content) {
-            output += delta.content;
-            onChunk(delta.content);
-          }
-          for (const call of delta?.tool_calls ?? []) {
-            const index = Number.isInteger(call.index) ? Number(call.index) : 0;
-            const current = toolCalls.get(index) ?? { id: '', name: '', arguments: '' };
-            if (call.id) current.id = call.id;
-            if (call.function?.name) current.name = call.function.name;
-            if (call.function?.arguments) current.arguments += call.function.arguments;
-            toolCalls.set(index, current);
-          }
-        } catch {
-          // ignore malformed SSE line
-        }
-      }
-    }
-  } finally {
-    // 用户中途停止时也记一笔（没有 usage 就按已生成文本估算），避免“取消了就不花钱”。
-    recordUsage();
-  }
-  const calls = [...toolCalls.values()].filter((call) => call.name);
-  if (calls.length) options.onToolCalls?.(calls);
 }
 
 async function completeDeepSeek(
@@ -1195,23 +1008,6 @@ function openDataDir(): void {
   child.unref();
 }
 
-function sse(res: http.ServerResponse, data: unknown): void {
-  res.write(`data: ${JSON.stringify(data)}\n\n`);
-}
-
-/** 本地生成的短回复（演示模式 / 定时确认），不经过模型。 */
-async function streamLocalText(
-  res: http.ServerResponse,
-  signal: AbortSignal,
-  text: string,
-): Promise<void> {
-  for (let index = 0; index < text.length; index += 2) {
-    if (signal.aborted) break;
-    sse(res, { type: 'chunk', text: text.slice(index, index + 2) });
-    await delay(16);
-  }
-}
-
 function mimeType(file: string): string {
   const ext = path.extname(file).toLowerCase();
   return (
@@ -1363,135 +1159,49 @@ function serveLocalFile(
   sendFileStream(res, file, { start, end: safeEnd });
 }
 
-async function handleChat(req: http.IncomingMessage, res: http.ServerResponse, input: ChatSendInput): Promise<void> {
-  // 时间/日期问题本地直接答，不把“现在几点”交给模型推断。
-  const timeReply = localTimeReply(input.text);
-  // 先在本地处理“30 分钟后提醒我”这类请求；成功时直接确认，不调模型，避免模型
-  // 一边说“我做不到”一边应用其实已经排好了。
-  let scheduling: { reply: string } | null = null;
-  if (!timeReply) {
-    try {
-      scheduling = handleSchedulingMessage(input.text, scheduledStore);
-    } catch {
-      scheduling = { reply: '这次没安排上，稍后再试。' };
-    }
-  }
-
-  const settings = loadSettings();
-  const key = resolveApiKey().key;
-  const persona = getPersonaText().text;
-  const preferences = loadPreferences(CONFIG_DIR);
-  const controller = new AbortController();
-  // 先登记 controller 并发 SSE 头，天气请求再慢也能被“停止”取消；
-  // 否则离线时每条消息都要等满 8 秒，期间 /api/cancel 找不到 controller。
-  controllers.set(input.requestId, controller);
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache',
-    Connection: 'keep-alive',
-  });
-  res.on('close', () => {
-    if (!res.writableEnded) controller.abort();
-  });
-
+/** 聊天流式调用的记账：复用 index 里唯一的 UsageStore/预算提醒，避免两套账。 */
+const recordChatUsage: RecordChatUsage = (kind, messages, output, usageRaw) => {
+  const normalized = normalizeUsage(usageRaw);
+  const usage = normalized ?? estimateUsage(messages, output);
   try {
-    const weather =
-      !timeReply &&
-      !scheduling &&
-      key &&
-      !settings.demoMode &&
-      preferences.weatherEnabled &&
-      preferences.city
-        ? await ensureWeather(DATA_DIR, preferences.city)
-        : null;
-    if (controller.signal.aborted) return;
-    const weatherLines = weather ? weatherPrompt(weather) : undefined;
-    if (timeReply) {
-      await streamLocalText(res, controller.signal, timeReply);
-    } else if (scheduling) {
-      await streamLocalText(res, controller.signal, scheduling.reply);
-    } else if (!key || settings.demoMode) {
-      await streamLocalText(res, controller.signal, demoReply(input.text));
-    } else {
-      const topicHint = wantsTopic(input.text) ? randomTopicHint() : undefined;
-      const experienceLines = learningStore
-        .activeExperiences(5)
-        .map((experience) => experience.text);
-      const memoryLines = settings.memoryEnabled
-        ? memoryStore.promptLines(input.text, settings)
-        : [];
-      const moduleLines = [
-        ...calendarStore.summaryLines(),
-        ...scheduleStore.summaryLines(),
-        ...focusStore.summaryLines(),
-        ...languageStore.summaryLines(),
-        ...cyclePromptLines(settings, cycleStore.list()),
-      ];
-      // 只从 visible() 里挑；隐藏随记连候选都不参与；R18 关闭时露骨内容一律不注入。
-      const noteLines = notePromptLines(noteStore.visible(), input.text, {
-        r18Enabled: settings.r18Enabled,
-      });
-      const actionLines = actionStore.recentConfirmed(5).map(actionLedgerLine);
-      const tools = chatToolDefinitions(settings);
-      const correctionLines = languageStore.chatCorrectionLines();
-      const systemPrompt = [
-        buildSystemPrompt(
-          persona,
-          settings,
-          activePatches(),
-          topicHint,
-          weatherLines,
-          experienceLines,
-          memoryLines,
-          moduleLines,
-          noteLines,
-          actionLines,
-        ),
-        ...(correctionLines.length ? ['', ...correctionLines] : []),
-      ].join('\n');
-      const messages = [
-        {
-          role: 'system',
-          content: systemPrompt,
-        },
-        ...toHistory(input.history),
-        { role: 'user', content: input.text },
-      ];
-      if (budgetBlocked()) throw budgetError();
-      await streamDeepSeek(
-        key,
-        messages,
-        controller.signal,
-        (text) => sse(res, { type: 'chunk', text }),
-        'chat',
-        {
-          tools,
-          onToolCalls: (calls) => {
-            if (controller.signal.aborted) return;
-            const context = actionContext();
-            const actions: ActionRecord[] = [];
-            for (const call of calls.slice(0, 3)) {
-              const normalized = normalizeToolCall(call.name, call.arguments, settings, context);
-              actions.push(
-                normalized.ok
-                  ? actionStore.propose(normalized.draft)
-                  : actionStore.recordFailure(normalized.kind, normalized.error),
-              );
-            }
-            if (actions.length) sse(res, { type: 'tool_proposal', actions });
-          },
-        },
-      );
-    }
-    sse(res, { type: 'done' });
+    usageStore.record({
+      kind,
+      model: 'deepseek-flash',
+      usage,
+      estimated: !normalized,
+    });
+    maybeWarnBudget();
   } catch (error) {
-    if (controller.signal.aborted) sse(res, { type: 'done' });
-    else sse(res, { type: 'error', error: error instanceof Error ? error.message : String(error) });
-  } finally {
-    controllers.delete(input.requestId);
-    res.end();
+    // 记账失败不能反过来打断聊天。
+    console.error('[usage] record failed:', error);
   }
-}
+};
+
+const chatStreamContext: ChatStreamContext = {
+  controllers,
+  scheduledStore,
+  loadSettings,
+  resolveApiKey,
+  getPersonaText,
+  loadPreferences: () => loadPreferences(CONFIG_DIR),
+  ensureWeather: (city) => ensureWeather(DATA_DIR, city),
+  activePatches,
+  stores: {
+    learning: learningStore,
+    memory: memoryStore,
+    calendar: calendarStore,
+    schedule: scheduleStore,
+    focus: focusStore,
+    language: languageStore,
+    cycle: cycleStore,
+    note: noteStore,
+    action: actionStore,
+  },
+  budgetBlocked,
+  budgetError,
+  actionContext,
+  recordUsage: recordChatUsage,
+};
 
 /**
  * 只接受本机 Host。浏览器里的恶意网页即使通过 DNS rebinding 解析到 127.0.0.1，
@@ -1646,12 +1356,22 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     proactiveStore.subscribe(res);
     return;
   }
-  if (method === 'POST' && p === '/api/chat') {
-    const input = parseBody<ChatSendInput>(ChatSendSchema, await readBody(req));
-    await handleChat(req, res, input);
-    return;
-  }
-  if (await handleChatRoute({ readBody, clearChatHistory, loadChatHistory, saveChatHistory, historyStore: chatHistoryStore, controllers }, req, res, url)) {
+  if (
+    await handleChatRoute(
+      {
+        readBody,
+        clearChatHistory,
+        loadChatHistory,
+        saveChatHistory,
+        historyStore: chatHistoryStore,
+        controllers,
+        stream: chatStreamContext,
+      },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
 

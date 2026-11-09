@@ -1,7 +1,8 @@
 import type http from 'node:http';
-import type { ChatMessage } from '../../src/shared/types.ts';
+import type { ChatMessage, ChatSendInput } from '../../src/shared/types.ts';
+import { handleChatStream, type ChatStreamContext } from '../chat-stream.ts';
 import { json } from '../http.ts';
-import { ChatHistorySaveSchema } from '../schemas.ts';
+import { ChatHistorySaveSchema, ChatSendSchema } from '../schemas.ts';
 import { parseBody } from '../validation.ts';
 
 export interface ChatRouteContext {
@@ -14,9 +15,10 @@ export interface ChatRouteContext {
     hasEarlier: (message?: ChatMessage) => boolean;
   };
   controllers: Map<string, AbortController>;
+  stream: ChatStreamContext;
 }
 
-/** 聊天历史与取消：不含 /api/chat 的流式主流程（那条仍留在 index.mts）。 */
+/** 聊天：流式主流程（/api/chat）、历史与取消。 */
 export async function handleChatRoute(
   ctx: ChatRouteContext,
   req: http.IncomingMessage,
@@ -25,6 +27,12 @@ export async function handleChatRoute(
 ): Promise<boolean> {
   const method = req.method ?? 'GET';
   const p = url.pathname;
+
+  if (method === 'POST' && p === '/api/chat') {
+    const input = parseBody<ChatSendInput>(ChatSendSchema, await ctx.readBody(req));
+    await handleChatStream(ctx.stream, res, input);
+    return true;
+  }
 
   if (method === 'POST' && p === '/api/chat/history/clear') {
     ctx.clearChatHistory();
