@@ -34,9 +34,9 @@
 |---|---|
 | 分支 | `main`，本地领先 `origin/main` **326** 个提交，**未 push**，工作区干净 |
 | 最新提交 | 本轮 P0–P5（`git log -1`；路由拆分 + 组件测试 + L1 可选注入） |
-| 服务端测试 | `npm test` **204 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 6 + 路由回归 4） |
-| 组件测试 | `npm run test:ui` **17 条全过**（action-panel 3 + api-url 2 + notes-room 4 + language-room 3 + settings-modal 3 + calendar-room 2） |
-| 静态检查 | `npm run lint` **0 告警**（最近一次 183 文件；以命令输出为准） |
+| 服务端测试 | `npm test` **205 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 7 + 路由回归 4） |
+| 组件测试 | `npm run test:ui` **19 条全过**（action-panel 3 + api-url 2 + notes-room 4 + language-room 3 + settings-modal 3 + calendar-room 2 + memory-settings 2） |
+| 静态检查 | `npm run lint` **0 告警**（最近一次 184 文件；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
 | 打包烟测 | `npm run build:app && npm run verify:package` 通过 |
 | 安装版 exe | `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`，**2026-11-09 18:40**，SHA256 `7F740A51D596DB2DA7296FA3822A7BC983DFCCAF7791A7B4A672821E3DC5FAF9`（`lib.rs` 自 18:40 后未改，exe 没变） |
@@ -224,7 +224,7 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 
 ### P5 — 工程化收尾
 
-- **已完成**：SettingsModal 文件页 3 条 + CalendarRoom 2 条组件测试，`test:ui` 17 条。
+- **已完成**：SettingsModal 文件页 3 条 + CalendarRoom 2 条 + MemorySettings 2 条组件测试，`test:ui` 19 条；`buildSystemPrompt` 情节段也有 1 条回归。
 - **React a11y/hooks 规则**：Biome 目前只开 5 条安全规则；开 `recommended` 有约 54 个历史错误（button 键盘事件、autoFocus、数组 index key、hooks 依赖等）。建议按文件分批修，修完再逐步开规则，不要一次全开导致 CI 红。
 - **全仓 `biome format`**：`format:check` 目前会报大量历史格式差异；单独一个 commit 做，避免混进功能提交。
 - **更多组件测试**：

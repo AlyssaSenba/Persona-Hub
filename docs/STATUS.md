@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P5：L1 注入回归 + 设置开关测试（2026-11-09 深夜）**：提示词段落与 MemorySettings 开关都有回归，`npm test` 205、`test:ui` 19。见 2.97。
 - **P3：L1 情节摘要可选注入提示词（2026-11-09 深夜）**：`memoryEpisodesEnabled` 默认关，开启后只注入最近 2 条 normal；与 memoryEnabled 联动。见 2.96。
 - **P5：CalendarRoom 组件测试（2026-11-09 深夜）**：mock FullCalendar 验证日历范围查询与任务投影，`test:ui` 17 条。见 2.95。
 - **P5：设置页备份查询回归测试（2026-11-09 深夜）**：新增 SettingsModal files 页 3 条组件测试，`test:ui` 15 条。见 2.94。
@@ -1146,6 +1147,14 @@
 - **默认行为不变**：开关默认 false，现有用户提示词不增加 token；`contextPack.episodes` 仍只是返回字段。
 - **测试**：`memory-episodes` 补 `episodePromptLines` 命中/敏感排除；typecheck、lint（183 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 17 条、build、build:app、verify:package 全过。
 - **风险**：任何“摘要注入”仍可能把一次性闲聊带进 prompt；当前只取 2 条 + normal + 查询相关，默认关，需用户主动开。下一步可做注入前后对比/评测，或保持默认关。
+
+### 2.97 P5：L1 注入回归 + 设置开关组件测试（2026-11-09 深夜）
+
+- **`tests/memory-episodes.test.mts` 新增 1 条**：`buildSystemPrompt` 不传 `episodeLines` 时没有【最近情节】段；传入后包含情节行与“不要逐条复述”边界。
+- **新增 `tests/ui/memory-settings.test.tsx` 2 条**：`memoryEpisodesEnabled` 默认不勾选、勾选后 `onFormChange({memoryEpisodesEnabled:true})`；已开启时 checkbox 为选中。
+- **顺手 a11y**：InputPanel 正文区 `role="textbox"` + `aria-readonly` + `aria-label` + `tabIndex=0`，保留选中单词入词库的交互。
+- **验证**：`npm test` 204 → **205 条**、`npm run test:ui` 17 → **19 条**；typecheck、lint（184 文件 0 告警）、build、build:app、verify:package 全过。
+- **边界**：没有开启全部 a11y 规则；剩余 21 条 a11y 历史问题（autofocus/语义元素/aria 角色等）仍未清。
 
 ## 3. 注意与备注
 

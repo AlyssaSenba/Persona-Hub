@@ -464,6 +464,10 @@ export function InputPanel({
           {!listening || revealed ? (
             <div
               className="lang-material-body"
+              role="textbox"
+              aria-readonly="true"
+              aria-label="输入材料正文（可选中单词加入词库）"
+              tabIndex={0}
               onMouseUp={pickSelection}
               onTouchEnd={pickSelection}
             >
