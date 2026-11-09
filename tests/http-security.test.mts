@@ -52,6 +52,13 @@ function raw(
   });
 }
 
+function openDb(file: string): DatabaseSync {
+  const db = new DatabaseSync(file);
+  // sidecar 也在用同一个 WAL 库；给测试连接加 busy_timeout，避免瞬时 checkpoint 锁。
+  db.exec('pragma busy_timeout=5000');
+  return db;
+}
+
 async function waitForHealth(): Promise<void> {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
@@ -463,7 +470,7 @@ test('随记：隐藏条目只在本地，可见性可切换，删除后不残�
 });
 
 test('行动账本：确认后才执行，取消不执行，重复确认拒绝', async () => {
-  const db = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  const db = openDb(path.join(dir, 'memory.sqlite'));
   const now = new Date().toISOString();
   const insert = db.prepare(
     `insert into action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)
@@ -591,7 +598,7 @@ test('行动账本：完成/改期/删除任务与改/删单次日程都在确�
   ).json()) as { id: string };
   assert.ok(createdRecurring.id);
 
-  const db = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  const db = openDb(path.join(dir, 'memory.sqlite'));
   const now = new Date().toISOString();
   const insert = db.prepare(
     `insert into action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)
@@ -729,7 +736,7 @@ test('行动账本：完成/改期/删除任务与改/删单次日程都在确�
   const cancelTaskId = cancelTaskCreated.tasks.find((task) => task.title === '测试取消删除')?.id ?? '';
   assert.ok(cancelTaskId);
 
-  const db2 = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  const db2 = openDb(path.join(dir, 'memory.sqlite'));
   const insert2 = db2.prepare(
     `insert into action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)
      values (?, ?, 'proposed', ?, ?, null, '', ?, ?)`,
@@ -867,7 +874,7 @@ test('行动账本：完成/改期/删除任务与改/删单次日程都在确�
       recurrence: 'weekly',
     })
   ).json()) as { id: string };
-  const db3 = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  const db3 = openDb(path.join(dir, 'memory.sqlite'));
   db3
     .prepare(
       `insert into action_log(id, kind, status, preview, payload_json, result_json, error, created_at, updated_at)
@@ -1620,6 +1627,40 @@ test('磨合路由拆分后反馈/快照/参数校验仍正常', async () => {
   assert.equal(updateMissing.status, 400);
 });
 
+test('记忆路由拆分后 context/update/extract 早退路径正常', async () => {
+  const context = await fetch(`http://127.0.0.1:${port}/api/memory/context`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ module: 'chat', query: '草莓' }),
+  });
+  assert.equal(context.status, 200);
+  const pack = (await context.json()) as { episodes?: string[]; totalBudget?: number };
+  assert.ok(Array.isArray(pack.episodes));
+  assert.ok((pack.totalBudget ?? 0) > 0);
+
+  const updateMissing = await fetch(`http://127.0.0.1:${port}/api/memory/update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: 'missing', action: 'approve' }),
+  });
+  assert.equal(updateMissing.status, 400);
+
+  const demoOff = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ demoMode: false }),
+  });
+  assert.equal(demoOff.status, 200);
+  const notEnough = await fetch(`http://127.0.0.1:${port}/api/memory/extract`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(notEnough.status, 200);
+  const skipped = (await notEnough.json()) as { added?: number };
+  assert.equal(skipped.added, 0);
+});
+
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {
   // 先关掉演示模式，否则聊天走本地演示、不会检查真实预算。
   const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {
@@ -1629,7 +1670,7 @@ test('今日费用超过预算时，聊天在调用模型前返回预算错误',
   });
   assert.equal(saved.status, 200);
 
-  const db = new DatabaseSync(path.join(dir, 'memory.sqlite'));
+  const db = openDb(path.join(dir, 'memory.sqlite'));
   db.prepare(
     `insert into usage_log(
       id, kind, model, input_tokens, output_tokens, cache_hit_tokens,
