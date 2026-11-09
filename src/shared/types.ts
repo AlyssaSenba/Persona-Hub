@@ -1425,6 +1425,8 @@ export interface MemoryExtractResult {
   added: number;
   cards: MemoryCard[];
   message: string;
+  /** L1 情节摘要写入成功时的 id（失败/重复时省略，不影响卡片整理）。 */
+  episodeId?: string;
 }
 
 export interface MemoryUpdateInput {
