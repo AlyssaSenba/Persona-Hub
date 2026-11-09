@@ -34,7 +34,7 @@
 |---|---|
 | 分支 | `main`，本地领先 `origin/main` **295** 个提交，**未 push**，工作区干净 |
 | 最新提交 | 本轮 P0/P1 收尾（`git log -1`；chat-stream + Query 三处迁移） |
-| 服务端测试 | `npm test` **190 条全过**（约 8–15 秒；新增 chat-stream 4 条） |
+| 服务端测试 | `npm test` **194 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + api 1） |
 | 组件测试 | `npm run test:ui` **12 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4 + `language-room` 3） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
@@ -181,11 +181,12 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 3. **设置页（部分完成）**：文件页备份列表/备份/恢复已迁 Query；主设置表单仍由 App 的 settings/form 管，未改成全局 query（避免 onboardingVersion 缓存争议，后续单独评估）。
 - **剩余**：Settings 主表单 query 化待评估；LanguageRoom 的 Phrasebank/海南分支仍靠 headless。
 
-### P2 — content pack（尚未开始）
+### P2 — content pack（已完成只读目录，STATUS 2.82）
 
-- 现状：词表数据在 `server/decks/*`（雅思/四级/日语/Phrasebank），海南课程在 `server/hainan*.ts` + `src/shared/hainan.ts`，雅思真题只索引本机文件。
-- 建议先做**只读目录**：`server/content/catalog.ts` 用 Zod 定义 `{id, kind, title, language, version, source, license, entriesPath}`，加 `GET /api/content` 返回可用包；再逐步把现有 deck/course 注册进去，**不要一次性搬数据**。
-- 注意版权：不打包/分发剑桥音频 PDF；海南文件在 `data/hainan`（gitignore，不进安装包）。
+- **新增** `server/content/catalog.ts`（Zod `ContentPackSchema`）+ `server/routes/content.ts`（`GET /api/content`）。
+- **范围**：5 个内置词表 + 12 个海南周词表（`hidden:true`）+ 12 个 EAP/ACW 周课程 = 29 包；只登记 `source/license/entriesPath`，不搬数据、不读 `data/ielts-pages`/`data/hainan`。
+- **许可**：雅思 MIT；Phrasebank University of Manchester（个人学习）；海南课程资料仅本机。新增内容必须先补 source/license。
+- **剩余**：前端还没接 catalog；`entriesPath` 是仓库路径/锚点，不是 HTTP URL。下一步可做“按 kind 加载”或继续 P3。
 
 ### P3 — 记忆 L1（尚未开始）
 
@@ -382,6 +383,8 @@ docs/QUICK_START.md       启动/环境
 docs/HANDOVER.md          本文件
 server/index.mts          入口 + 剩余路由
 server/chat-stream.ts     /api/chat 流式主流程
+server/content/catalog.ts 只读内容包目录
+server/routes/content.ts  GET /api/content
 server/routes/*.ts        已拆路由（actions/calendar/language/language-ai/chat/data）
 server/backup.ts          备份/恢复
 src/renderer/src/apiUrl.ts  媒体 URL token

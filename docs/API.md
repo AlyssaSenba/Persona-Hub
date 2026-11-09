@@ -14,6 +14,8 @@
 - 本地 API token：发布版由 Tauri 生成随机 token 并通过 `PERSONA_API_TOKEN` 传给 sidecar，`/api/*`（含 `/api/health`）没有 token 返回 401；开发版未设置时直接放行。普通 `fetch` 用 `X-Persona-Token`；EventSource、`<img>`、`<audio>`、`<a>` 等不能设置请求头的场景用 `?token=`，前端统一走 `src/renderer/src/apiUrl.ts` 的 `apiAssetUrl()`，不要手写裸媒体 URL。
 - 静态资源（`/`、`/assets/*`、`/pet/*`）不需要 token；只有 `/api/*` 需要。
 - 前端通过 `window.lab`（`LabApi`，定义在 `src/shared/types.ts`）调用，由 `src/renderer/src/webLab.ts` 实现为下列 HTTP 请求。
+- `GET /api/settings` 等接口见 A2；`/api/content` 是只读内容包目录，不读 `data/ielts-pages`、`data/hainan`，也不返回文件内容。
+- 媒体/文件：`/api/ielts/page`、`/api/ielts/audio`、`/api/ielts/pdf`、`/api/hainan/mos/page`、`/api/hainan/mos/audio` 在发布版都要 token（见站点前文）。
 - API Key 只经 `POST /api/settings` 进入服务进程内存，任何响应都不返回 Key，只返回 `hasApiKey` 与 `keySource`。
 
 ## A2. 接口一览
@@ -29,6 +31,7 @@
 | POST | `/api/chat/history/clear` | `clearChatHistory` | — | `{ ok: true }`（只清 chat.json） |
 | POST | `/api/open-data` | `openDataDir` | — | `{ ok: true }`（打开数据目录） |
 | GET | `/api/health` | — | — | `{ ok: true, pid }`（sidecar 就绪探测；发布版同样要 token） |
+| GET | `/api/content` | — | — | `{ packs: ContentPack[], serverNow }`（只读内容包目录；`id/kind/title/description/language/version/source/license/entriesPath/count/hidden`） |
 | POST | `/api/settings` | `saveSettings` | `SettingsSaveInput`（可含 `apiKey`） | `PublicSettings` |
 | POST | `/api/clear-key` | `clearApiKey` | — | `PublicSettings` |
 | GET | `/api/persona` | `getPersona` | — | `{ text, path }`（读取根目录 `persona.md`） |
@@ -722,6 +725,7 @@ interface NoteSnapshot {
 - `POST /api/hainan/mos/grade`：`{ reading: Record<number,string>, listening: Record<number,string> }` → `{ result, attempt }`。阅读 25 题（Q1–15/16–20 每题 1 分、Q21–25 每题 2 分）和听力 20 题（Q1–10 每题 1 分、Q11–20 每题 2 分）自动判分；TFNG 接受 `T/F/NG` 缩写，填空忽略大小写/首尾标点。`result` 含 `readingScore/readingTotal/listeningScore/listeningTotal/total/totalPossible=60/readingItems/listeningItems`，并写一条 `HainanMosAttempt`。
 - `POST /api/hainan/mos/draft`、`POST /api/hainan/mos/writing`：`{ text }` → `{ state }`，分别保存 Poster/通用草稿和 MOS 写作草稿（最多 20,000 字）。
 - `POST /api/hainan/assessment`：`{ id, date?, score? }` → `{ state }`，保存 EAP 评估的日期/成绩（如 `mos-exam`）。
+- `GET /api/content` → `{ packs, serverNow }`：只读内容包目录。每包 `{ id, kind: 'deck'|'phrasebank'|'course'|'exam', title, description, language, version, source, license, entriesPath, count?, hidden? }`；当前注册 5 个内置词表 + 12 个海南周词表（`hidden:true`）+ 12 个 EAP/ACW 周课程，共 29 包。`entriesPath` 是仓库内路径/锚点，不是可 fetch 的 URL；本接口不读 `data/ielts-pages`/`data/hainan`，也不复制版权内容。
 - `GET /api/language/output/prompt?language=en|ja&variant=` → `{ prompt }`：30 英 + 30 日输出题，按日期轮换；`variant` 用于“换一题”。
 - `POST /api/language/output`：`{ language?, prompt?, text }` → `{ output, graded }`；英语至少 20 字符、日语至少 10 字符。有 Key 且非演示模式时调用模型返回 `{ corrected, praise[], fixes[] }`（只挑 1–3 处），存 `language_outputs`；没 Key/演示模式只存原文、`feedback=null`、`graded=false`，不假装批改。
 - `GET /api/language/outputs?language=en|ja&limit=` → `{ outputs }`：最近输出（默认 5，最多 50）。

@@ -1536,6 +1536,17 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
   assert.equal(badRoot.status, 400);
 });
 
+test('GET /api/content 返回只读内容包目录', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/api/content`);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as {
+    packs: Array<{ id: string; license: string; entriesPath: string }>;
+  };
+  assert.ok(Array.isArray(body.packs));
+  assert.ok(body.packs.some((pack) => pack.id === 'deck:ielts' && pack.license === 'MIT'));
+  assert.ok(body.packs.every((pack) => pack.entriesPath.trim()));
+});
+
 test('今日费用超过预算时，聊天在调用模型前返回预算错误', async () => {
   // 先关掉演示模式，否则聊天走本地演示、不会检查真实预算。
   const saved = await fetch(`http://127.0.0.1:${port}/api/settings`, {

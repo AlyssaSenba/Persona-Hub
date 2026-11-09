@@ -95,6 +95,7 @@ import { handleCalendarRoute } from './routes/calendar.ts';
 import { handleLanguageStoreRoute } from './routes/language.ts';
 import { handleLanguageAiRoute } from './routes/language-ai.ts';
 import { handleChatRoute } from './routes/chat.ts';
+import { handleContentRoute } from './routes/content.ts';
 import { handleDataRoute } from './routes/data.ts';
 import { clampText } from './text.ts';
 import {
@@ -1300,6 +1301,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, { ok: true, pid: process.pid });
     return;
   }
+
+  if (await handleContentRoute(req, res, url)) return;
 
   if (
     await handleDataRoute(

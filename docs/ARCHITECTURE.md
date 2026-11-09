@@ -72,6 +72,7 @@ persona.md                 人设（只读，提示词核心）
 server/
   index.mts                HTTP 入口、路由分发、非流式 DeepSeek 调用、启动/定时器
   chat-stream.ts           /api/chat 流式主流程 + SSE/取消 + 专用 helper
+  content/catalog.ts       只读内容包目录（Zod schema + deck/course 注册）
   http.ts / errors.ts / validation.ts   统一 json / HttpError / Zod parseBody
   schemas.ts               请求体 schema（chat/settings/actions/language review…）
   backup.ts                手动+自动备份、恢复标记与启动时替换
@@ -80,6 +81,7 @@ server/
   routes/language.ts       外语纯本地路由（词表/队列/复习/导入/材料/听力仿真）
   routes/language-ai.ts    外语模型路由（输出批改/错误本/周复盘/阅读/写作）
   routes/chat.ts           聊天流式/历史/取消（/api/chat 调 chat-stream）
+  routes/content.ts        GET /api/content 只读内容包目录
   routes/data.ts           备份/导出/设置/偏好/主题/天气/用量
   text.ts                  共享文本工具（clampText）
   persona.ts               系统提示词 / patch 提案提示词 / 预览提示词
@@ -171,6 +173,12 @@ out/                       构建产物（git 忽略）
 - Zustand + persist：`store/focusPrefs.ts`（专注上次类型/分钟/绑定）、`store/notesPrefs.ts`（随记筛选）。
 - 约定：写接口返回整份 snapshot 时优先 `setQueryData` 让 UI 即时更新；列表/派生数据用 `invalidateQueries`。`language-state` 是手动缓存，新增外语写接口必须回写或 invalidate，不能只改本地 state。
 
+## A5.2 内容包目录（只读）
+
+- `server/content/catalog.ts` 用 Zod `ContentPackSchema` 定义 `{id, kind, title, description, language, version, source, license, entriesPath, count?, hidden?}`；`contentCatalog()` 从 `LANGUAGE_DECKS` + `HAINAN_EAP_WEEKS`/`HAINAN_ACW_WEEKS` 生成 29 包（5 个内置词表 + 12 个海南周词表 + 12 个周课程），不搬数据、不读本机文件。
+- `GET /api/content`（`server/routes/content.ts`）只返回目录；`entriesPath` 是仓库内路径/锚点，不是 HTTP URL；前端以后按 `kind` 决定走词表、课程还是 exam 加载。
+- 许可：雅思词表 MIT；Phrasebank 归 University of Manchester，仅个人学习；海南课程资料在 `data/hainan`，不进安装包/不对外分发。任何新内容必须先补 source/license，再注册。
+
 ## A6. 人设调试（patch）流程
 
 - 入口：设置里的“调试人设”、快捷键 `Ctrl+Shift+D`、聊天里输入安全词（在 UI 本地拦截，不发给模型）。
@@ -207,7 +215,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（190 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定）/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，12 条组件/纯函数测试）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（194 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定）/内容包目录/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，12 条组件/纯函数测试）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。有用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 

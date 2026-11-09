@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P2：content pack 只读目录（2026-11-09 深夜）**：新增 `server/content/catalog.ts`（Zod `ContentPackSchema`）和 `GET /api/content`，注册 5 个内置词表 + 12 个海南周词表 + 12 个周课程共 29 包；只登记来源/许可/入口，不搬数据、不读本机版权文件。`npm test` 190 → **194 条**。见 2.82。
 - **P1：Query/Zustand 铺到随记/外语/设置（2026-11-09 深夜）**：随记完整迁移 `useQuery(['notes'])` + `useMutation`（发布/编辑/删除直接 `setQueryData`），筛选偏好移到 Zustand `notesPrefs`；外语用 `useQuery(['language-state'])`（`staleTime: 0`，写操作 `applySnapshot` 合并回缓存）+ 独立的 `['language-cards']`/`['language-today']` 查询，设置/词表/复习/加词/导入/删除都写回同一个缓存；设置页备份列表改 `useQuery(['backups'])`，立即备份/恢复改 `useMutation` + invalidate。headless 实测随记发布、外语保存并切雅思、评分、设置文件页备份列表，0 console error。见 2.80、2.81。
 - **P0：/api/chat 流式主流程拆出（2026-11-09 深夜）**：新增 `server/chat-stream.ts`（394 行），把 `handleChatStream` + `demoReply`/`localTimeReply`/`toHistory`/`sse`/`streamLocalText`/`streamDeepSeek` 从 `index.mts` 移出；`routes/chat.ts` 接管 `POST /api/chat`；`index.mts` 2,714 → **2,434 行**。用量记账改用 `recordUsage` 回 index 的唯一 `UsageStore`，SSE 的 `try/finally`（`controllers.delete` + `res.end()`）原样保留。新增 `tests/chat-stream.test.mts` 4 条，`npm test` 186 → **190 条**。见 2.79。
 - **发布版媒体 URL 401 修复（2026-11-09 深夜）**：用户截图里海南 MOS 的 Reading 题面 3–9 页全是裂图。实际请求 `http://127.0.0.1:<sidecar>/api/hainan/mos/page?n=3` 返回 **401**：2.61 给 `/api/*` 加了随机 token，`fetch` 会带 `X-Persona-Token`，但 `<img>`/`<audio>`/外部 PDF 链接不能设 header，这些 URL 还是裸 `/api/...`。新增 `src/renderer/src/apiUrl.ts`（`apiToken()` + `apiAssetUrl()`，query token），`webLab.ts` 的 EventSource 改用它；海南 MOS 页图/听力音频、雅思页图/音频/PDF、阅读/写作页图全部走 `apiAssetUrl()`。开发版没有 token 时原样返回。安装版 CDP 实测 7 页图 `naturalWidth=893`、MOS 音频 `readyState=4`、`duration=833s`。见 2.78。
@@ -1008,6 +1009,15 @@
 - **新增 `tests/ui/language-room.test.tsx` 3 条**：未配置时选雅思保存后出现雅思页签与队列；评分后队列前进并刷新 `['language-today']`；卸载重进时重拉 `['language-state']` 且不复用上次 queue。
 - **发现并修复重进竞态**：重进房间时 React Query 会先返回上次缓存，如果 hydration 只判断 `hydratedRef`，会先灌入旧 queue 并把 ref 置 true，等 refetch 回来后不再灌新 queue（界面显示“已完成”但服务端还有 8 张卡）。现在 hydration 等 `stateQuery.isFetchedAfterMount === true`（本次挂载后的真实拉取完成）再灌 `form/queue/groups`；`staleTime: 0` 保证重进一定重拉。
 - **验证**：`npm run test:ui` 9 → **12 条**；typecheck、lint（166 文件 0 告警）、build 通过；headless Edge 实测“外语 → 随记 → 外语”重进后显示新卡（`vent`），服务端 queue 8 张，0 console error。
+
+### 2.82 P2 content pack 只读目录（2026-11-09 深夜）
+
+- **新增 `server/content/catalog.ts`（130 行）**：Zod `ContentPackSchema` 定义 `{id, kind, title, description, language, version, source, license, entriesPath, count?, hidden?}`；`contentCatalog()` 从现有 `LANGUAGE_DECKS` + `HAINAN_EAP_WEEKS`/`HAINAN_ACW_WEEKS` 生成 **29 包**：5 个内置词表（cet4/daily/ielts/phrasebank/ja-n5）+ 12 个海南周词表（`hidden:true`）+ 12 个 EAP/ACW 周课程。不搬词表/课程数据，不读 `data/ielts-pages`/`data/hainan`。
+- **新增 `server/routes/content.ts`**：`GET /api/content` → `{ packs, serverNow }`；index 里在 health 后调用，`index.mts` 2,434 → 2,437 行。
+- **许可标注**：雅思 `MIT`（ielts-vocabulary + ipa-dict）；Phrasebank 标注 University of Manchester、仅个人学习；海南课程/词表标注仅本机个人学习、不进安装包/不对外分发。
+- **测试**：新增 `tests/content.test.mts` 3 条（字段/id 唯一/入口、许可与 hidden、EAP/ACW 12 周课程）；`http-security` 新增 `GET /api/content` 1 条。`npm test` 190 → **194 条**。
+- **验证**：typecheck、lint（169 文件 0 告警）、`npm test` 194 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **风险/边界**：`entriesPath` 是仓库内路径/锚点，不是可 fetch URL；前端接入时按 `kind` 选择加载路径。不要在这个 catalog 里复制版权音频/PDF/课程文件；新增内容必须先补 source/license。海南周词表的 `hidden` 只是目录标记，不改变现有词表下拉行为。
 
 ## 3. 注意与备注
 
