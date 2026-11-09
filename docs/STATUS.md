@@ -9,7 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
-- **P1：Query/Zustand 铺到随记/外语/设置（2026-11-09 深夜）**：随记完整迁移 `useQuery(['notes'])` + `useMutation`（发布/编辑/删除直接 `setQueryData`），筛选偏好移到 Zustand `notesPrefs`；外语用 `useQuery(['language-state'])`（`staleTime: Infinity`，写操作 `applySnapshot` 合并回缓存）+ 独立的 `['language-cards']`/`['language-today']` 查询，设置/词表/复习/加词/导入/删除都写回同一个缓存；设置页备份列表改 `useQuery(['backups'])`，立即备份/恢复改 `useMutation` + invalidate。headless 实测随记发布、外语保存并切雅思、评分、设置文件页备份列表，0 console error。见 2.80。
+- **P1：Query/Zustand 铺到随记/外语/设置（2026-11-09 深夜）**：随记完整迁移 `useQuery(['notes'])` + `useMutation`（发布/编辑/删除直接 `setQueryData`），筛选偏好移到 Zustand `notesPrefs`；外语用 `useQuery(['language-state'])`（`staleTime: 0`，写操作 `applySnapshot` 合并回缓存）+ 独立的 `['language-cards']`/`['language-today']` 查询，设置/词表/复习/加词/导入/删除都写回同一个缓存；设置页备份列表改 `useQuery(['backups'])`，立即备份/恢复改 `useMutation` + invalidate。headless 实测随记发布、外语保存并切雅思、评分、设置文件页备份列表，0 console error。见 2.80、2.81。
 - **P0：/api/chat 流式主流程拆出（2026-11-09 深夜）**：新增 `server/chat-stream.ts`（394 行），把 `handleChatStream` + `demoReply`/`localTimeReply`/`toHistory`/`sse`/`streamLocalText`/`streamDeepSeek` 从 `index.mts` 移出；`routes/chat.ts` 接管 `POST /api/chat`；`index.mts` 2,714 → **2,434 行**。用量记账改用 `recordUsage` 回 index 的唯一 `UsageStore`，SSE 的 `try/finally`（`controllers.delete` + `res.end()`）原样保留。新增 `tests/chat-stream.test.mts` 4 条，`npm test` 186 → **190 条**。见 2.79。
 - **发布版媒体 URL 401 修复（2026-11-09 深夜）**：用户截图里海南 MOS 的 Reading 题面 3–9 页全是裂图。实际请求 `http://127.0.0.1:<sidecar>/api/hainan/mos/page?n=3` 返回 **401**：2.61 给 `/api/*` 加了随机 token，`fetch` 会带 `X-Persona-Token`，但 `<img>`/`<audio>`/外部 PDF 链接不能设 header，这些 URL 还是裸 `/api/...`。新增 `src/renderer/src/apiUrl.ts`（`apiToken()` + `apiAssetUrl()`，query token），`webLab.ts` 的 EventSource 改用它；海南 MOS 页图/听力音频、雅思页图/音频/PDF、阅读/写作页图全部走 `apiAssetUrl()`。开发版没有 token 时原样返回。安装版 CDP 实测 7 页图 `naturalWidth=893`、MOS 音频 `readyState=4`、`duration=833s`。见 2.78。
 - **组件测试终于落地（2026-11-09 晚）**：用国内镜像装上 `vitest@5.1.0` + `happy-dom@21` + `@testing-library/react@16.3.3`；新增 `vitest.config.mts`、`tests/ui/setup.ts`（显式 cleanup）、`tests/ui/action-panel.test.tsx` 3 条（待确认/正在执行/失败记录）；`npm run test:ui` 通过，CI 两个 job 都加了这一步。见 2.77。
@@ -1002,6 +1002,12 @@
   - `applySnapshot` 只在已有缓存时合并（首屏前不会写）；首次进入仍必须由 `useQuery` 拉 `getLanguageState`，不能只靠 mutation 返回值。
   - 随记 mutation 的 `onSuccess` 使用变量 `input.id/visible` 生成提示，不要改成读闭包里的 `editingId`，否则连续操作可能提示错。
   - 设置页只迁了备份列表/备份/恢复；主设置表单仍由 App 的 settings/form 管，未改成全局 settings query（避免 onboardingVersion 缓存争议），后续要单独评估。
+
+### 2.81 P1 外语回归测试 + 重进竞态修复（2026-11-09 深夜）
+
+- **新增 `tests/ui/language-room.test.tsx` 3 条**：未配置时选雅思保存后出现雅思页签与队列；评分后队列前进并刷新 `['language-today']`；卸载重进时重拉 `['language-state']` 且不复用上次 queue。
+- **发现并修复重进竞态**：重进房间时 React Query 会先返回上次缓存，如果 hydration 只判断 `hydratedRef`，会先灌入旧 queue 并把 ref 置 true，等 refetch 回来后不再灌新 queue（界面显示“已完成”但服务端还有 8 张卡）。现在 hydration 等 `stateQuery.isFetchedAfterMount === true`（本次挂载后的真实拉取完成）再灌 `form/queue/groups`；`staleTime: 0` 保证重进一定重拉。
+- **验证**：`npm run test:ui` 9 → **12 条**；typecheck、lint（166 文件 0 告警）、build 通过；headless Edge 实测“外语 → 随记 → 外语”重进后显示新卡（`vent`），服务端 queue 8 张，0 console error。
 
 ## 3. 注意与备注
 

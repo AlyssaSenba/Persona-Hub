@@ -21,7 +21,7 @@
    npm run typecheck
    npm run lint
    npm test          # 190 条服务端测试
-   npm run test:ui   # 9 条组件测试（Vitest + Testing Library）
+   npm run test:ui   # 12 条组件测试（Vitest + Testing Library）
    ```
 4. 读第 5 节的“未完成清单”，挑一项；按“一个逻辑变更一个 commit”推进，**不 push**。
 5. 如果目标 goal 处于 `blocked / round-limit`，见第 2 节恢复方法（需要用户明确说“继续”）。
@@ -35,7 +35,7 @@
 | 分支 | `main`，本地领先 `origin/main` **295** 个提交，**未 push**，工作区干净 |
 | 最新提交 | 本轮 P0/P1 收尾（`git log -1`；chat-stream + Query 三处迁移） |
 | 服务端测试 | `npm test` **190 条全过**（约 8–15 秒；新增 chat-stream 4 条） |
-| 组件测试 | `npm run test:ui` **9 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4） |
+| 组件测试 | `npm run test:ui` **12 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4 + `language-room` 3） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
 | 打包烟测 | `npm run build:app && npm run verify:package` 通过 |
@@ -177,9 +177,9 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 ### P1 — TanStack Query / Zustand 继续铺开（已完成，STATUS 2.80）
 
 1. **NotesRoom（已完成）**：`useQuery(['notes'])` + mutation + `setQueryData`；筛选偏好 Zustand `notesPrefs`。
-2. **LanguageRoom（已完成首屏/写回）**：`['language-state']` 手动缓存（`staleTime: Infinity`）+ cards/today 独立查询；设置/词表/复习/加词/导入/删除写回 `applySnapshot`。风险：新增外语写接口必须回写缓存，否则界面停在旧数据。
+2. **LanguageRoom（已完成首屏/写回 + 回归）**：`['language-state']`（`staleTime: 0`，写操作 `applySnapshot` 回写；重进等 `isFetchedAfterMount` 再灌 queue/form）+ cards/today 独立查询；3 条组件测试（保存切雅思、评分、重进重拉）。
 3. **设置页（部分完成）**：文件页备份列表/备份/恢复已迁 Query；主设置表单仍由 App 的 settings/form 管，未改成全局 query（避免 onboardingVersion 缓存争议，后续单独评估）。
-- **剩余**：LanguageRoom 仍缺组件测试（目前靠 headless 冒烟）；Settings 主表单 query 化待评估。
+- **剩余**：Settings 主表单 query 化待评估；LanguageRoom 的 Phrasebank/海南分支仍靠 headless。
 
 ### P2 — content pack（尚未开始）
 
@@ -211,7 +211,7 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - **React a11y/hooks 规则**：Biome 目前只开 5 条安全规则；开 `recommended` 有约 54 个历史错误（button 键盘事件、autoFocus、数组 index key、hooks 依赖等）。建议按文件分批修，修完再逐步开规则，不要一次全开导致 CI 红。
 - **全仓 `biome format`**：`format:check` 目前会报大量历史格式差异；单独一个 commit 做，避免混进功能提交。
 - **更多组件测试**：
-  - `LanguageRoom`：mock `window.lab.getLanguageState` 等，验证“学术句式（Phrasebank）”页切换到 EAP/ACW 后句式面板消失（2.56 回归）。
+  - `LanguageRoom`：已有 3 条（保存切雅思、评分、重进重拉）；Phrasebank/海南分支仍可补。
   - `CalendarRoom`：翻月两次后标题/请求 key 正确（2.72 回归）。
   - `SettingsModal`：备份列表 + “恢复（重启后生效）”提示。
 - **CI**：目前只有本地验证；push 后要盯 Ubuntu 的 `build:app/verify:package` 和 Windows job 是否绿。
@@ -360,7 +360,7 @@ Remove-Item -Recurse -Force $stage
 - **index.mts 剩余路由**：IELTS/Hainan 依赖多、`/api/chat` 未拆；拆的时候注意 SSE/媒体/文件流。
 - **Biome a11y/hooks**：约 54 个历史错误（按钮键盘可达性、autoFocus、数组 index key、hooks 依赖、嵌套 hook 等），未修；不要一次开全量规则。
 - **全仓格式化**：未执行；`format:check` 会报大量差异。
-- **组件测试覆盖**：只有 ActionPanel + apiUrl + NotesRoom；LanguageRoom/CalendarRoom/Settings 关键回归还没覆盖。
+- **组件测试覆盖**：ActionPanel + apiUrl + NotesRoom + LanguageRoom；CalendarRoom/Settings 关键回归还没覆盖。
 - **CI**：未 push，GitHub Actions 从未真正跑过；push 后先看 Ubuntu + Windows job。
 - **便携包 20:15 过期**；NSIS 安装包未验证；Windows 通知/气泡 E2E/绿色版仍在收尾。
 - **次要架构重复**：时间/日期工具、雅思 book 列表、练习 kind 注册、海南 JSON 存储等仍有多处重复（审计里提过，未动）；改前先 grep 确认调用面。

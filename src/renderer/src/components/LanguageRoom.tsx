@@ -273,7 +273,9 @@ export function LanguageRoom({ onNotice }: Props) {
   const hydratedRef = useRef(false);
   useEffect(() => {
     const next = stateQuery.data;
-    if (!next || hydratedRef.current) return;
+    // 重新进房间时 React Query 会先给上次缓存，再在后台重拉；必须等这一次
+    // 拉取结束（isFetchedAfterMount=true）再灌 form/queue，否则会拿到旧队列。
+    if (!next || !stateQuery.isFetchedAfterMount || hydratedRef.current) return;
     hydratedRef.current = true;
     setForm(next.settings);
     setQueue(next.queue);
@@ -283,7 +285,7 @@ export function LanguageRoom({ onNotice }: Props) {
     setIndex(0);
     setRevealed(false);
     requeuedRef.current = 0;
-  }, [stateQuery.data]);
+  }, [stateQuery.data, stateQuery.isFetchedAfterMount]);
 
   const filteredCards = useMemo(() => {
     const needle = query.trim().toLowerCase();

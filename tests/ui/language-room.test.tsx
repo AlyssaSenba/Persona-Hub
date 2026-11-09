@@ -1,0 +1,210 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  LanguageCard,
+  LanguageDeck,
+  LanguageSettings,
+  LanguageState,
+  LanguageStats,
+  LanguageToday,
+} from '@shared/types';
+import { LanguageRoom } from '../../src/renderer/src/components/LanguageRoom';
+
+function settings(overrides: Partial<LanguageSettings> = {}): LanguageSettings {
+  return {
+    language: 'en',
+    deck: 'cet4',
+    dailyNew: 8,
+    dailyReview: 30,
+    showPhonetic: true,
+    configured: false,
+    jaDisplay: 'kanji',
+    chatCorrection: 'off',
+    balanceNew: true,
+    ...overrides,
+  };
+}
+
+function deck(id: string, name: string, overrides: Partial<LanguageDeck> = {}): LanguageDeck {
+  return {
+    id,
+    name,
+    description: '',
+    count: 20,
+    builtin: true,
+    language: 'en',
+    kind: 'word',
+    ...overrides,
+  };
+}
+
+function card(id: string, lemma: string, overrides: Partial<LanguageCard> = {}): LanguageCard {
+  const now = new Date().toISOString();
+  return {
+    id,
+    language: 'en',
+    deck: 'ielts',
+    groupNo: 1,
+    lemma,
+    kana: '',
+    romaji: '',
+    phonetic: `/${lemma}/`,
+    meaning: '释义',
+    example: '',
+    tags: [],
+    source: 'builtin',
+    state: 'new',
+    dueAt: now,
+    stability: 0,
+    difficulty: 0,
+    reps: 0,
+    lapses: 0,
+    lastReviewAt: null,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function stats(overrides: Partial<LanguageStats> = {}): LanguageStats {
+  return {
+    dueCount: 0,
+    newCount: 2,
+    learnedCount: 0,
+    todayReviewed: 0,
+    todayNew: 0,
+    accuracy: 0,
+    streakDays: 0,
+    totalReviews: 0,
+    ...overrides,
+  };
+}
+
+function today(overrides: Partial<LanguageToday> = {}): LanguageToday {
+  return {
+    language: 'en',
+    dueCount: 0,
+    newCount: 2,
+    weakCount: 0,
+    reviewedToday: 0,
+    learnedToday: 0,
+    material: null,
+    materialDone: false,
+    outputPrompt: {
+      id: 'p1',
+      language: 'en',
+      title: '输出题',
+      prompt: 'Write a sentence.',
+      tips: [],
+      minWords: 20,
+    },
+    outputDone: false,
+    serverNow: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+let state: LanguageState;
+let queue: LanguageCard[];
+let lab: Record<string, ReturnType<typeof vi.fn>>;
+
+function makeState(configured: boolean): LanguageState {
+  return {
+    settings: settings({ configured, deck: configured ? 'ielts' : 'cet4' }),
+    decks: [deck('cet4', '英语四级'), deck('ielts', '雅思', { count: 1625 })],
+    stats: stats(),
+    queue: [],
+    groups: [],
+    today: today(),
+    cards: [],
+    serverNow: new Date().toISOString(),
+  };
+}
+
+beforeEach(() => {
+  queue = [];
+  state = makeState(false);
+  lab = {
+    getLanguageState: vi.fn(async () => state),
+    getLanguageCards: vi.fn(async () => ({ cards: state.cards, serverNow: state.serverNow })),
+    getLanguageToday: vi.fn(async () => state.today),
+    getLanguageQueue: vi.fn(async () => ({ cards: queue, stats: state.stats, serverNow: state.serverNow })),
+    saveLanguageSettings: vi.fn(async (input: Partial<LanguageSettings>) => {
+      state = {
+        ...state,
+        settings: { ...state.settings, ...input },
+      };
+      return state;
+    }),
+    reviewLanguageCard: vi.fn(async ({ cardId }: { cardId: string }) => {
+      const reviewed = queue.find((item) => item.id === cardId) ?? queue[0];
+      const nextStats = stats({ todayReviewed: 1 });
+      state = { ...state, stats: nextStats };
+      return { card: reviewed, stats: nextStats, scheduledDays: 1 };
+    }),
+  };
+  Object.defineProperty(window, 'lab', { value: lab, configurable: true });
+});
+
+function renderRoom(onNotice = vi.fn(), client = new QueryClient({
+  defaultOptions: { queries: { retry: 0, gcTime: 0 } },
+})) {
+  const view = render(
+    <QueryClientProvider client={client}>
+      <LanguageRoom onNotice={onNotice} />
+    </QueryClientProvider>,
+  );
+  return { ...view, onNotice, client };
+}
+
+async function configureIelts(): Promise<void> {
+  await screen.findByText('先设一下');
+  const select = document.querySelector('.lang-side select');
+  expect(select).toBeTruthy();
+  fireEvent.change(select as HTMLSelectElement, { target: { value: 'ielts' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存并开始' }));
+  await screen.findByRole('tab', { name: '阅读' });
+}
+
+describe('LanguageRoom', () => {
+  it('首次未配置时按 Query 加载，选择雅思并保存后显示雅思页签和队列', async () => {
+    queue = [card('c1', 'abandon')];
+    const { onNotice } = renderRoom();
+    await configureIelts();
+    expect(await screen.findByText('abandon')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '听力' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '写作' })).toBeTruthy();
+    expect(lab.saveLanguageSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ deck: 'ielts', configured: true }),
+    );
+    expect(onNotice).toHaveBeenCalled();
+  });
+
+  it('评分后队列前进到下一张，并刷新今日查询', async () => {
+    queue = [card('c1', 'abandon'), card('c2', 'absorb')];
+    renderRoom();
+    await configureIelts();
+    expect(await screen.findByText('abandon')).toBeTruthy();
+    const todayCalls = lab.getLanguageToday.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: '显示答案' }));
+    fireEvent.click(await screen.findByRole('button', { name: /正确/ }));
+    expect(await screen.findByText('absorb')).toBeTruthy();
+    expect(lab.reviewLanguageCard).toHaveBeenCalledWith({ cardId: 'c1', rating: 3 });
+    await waitFor(() => expect(lab.getLanguageToday.mock.calls.length).toBeGreaterThan(todayCalls));
+  });
+
+  it('重新进入房间会重拉 language-state，不复用上次 queue', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 0, gcTime: 60_000 } } });
+    const first = renderRoom(vi.fn(), client);
+    await screen.findByText('先设一下');
+    expect(lab.getLanguageState).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    state = { ...makeState(true), queue: [card('c9', 'reloaded')] };
+    queue = [card('c9', 'reloaded')];
+    renderRoom(vi.fn(), client);
+    expect(await screen.findByText('reloaded')).toBeTruthy();
+    expect(lab.getLanguageState).toHaveBeenCalledTimes(2);
+  });
+});
