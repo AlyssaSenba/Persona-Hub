@@ -932,6 +932,8 @@
 
 ## 3. 注意与备注
 
+- **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
+
 - **Key 安全**：真实 Key 只在 `.env`（浏览器版在根目录，发布版在 `%LOCALAPPDATA%\PersonaHub\data\.env`）；不要提交、不要回显、不要截图、不要写进日志。若怀疑泄露，去 DeepSeek 平台撤销重发。应用层能保证不回显/不下发前端/不进 Git；聊天记录和系统日志不在应用控制内。
 - **不要重新引入 Electron**：这台 Windows 11 26200 上本地未签名 dev Electron 连 `--version` 都返回 `STATUS_BREAKPOINT`；DSH 能跑是因为它是签名成品、自带运行时。最终桌面壳用 Tauri 或正式签名方案。
 - **Tauri 桌面壳已带 sidecar + 桌宠 + 托盘 + 开机自启**：开发版仍用外部 4173；发布版自带 Node 运行时和 `server/`，可独立运行。桌宠气泡栈已接；Windows 系统通知、全局快捷键还没接。
