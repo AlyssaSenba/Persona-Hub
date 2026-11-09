@@ -25,6 +25,7 @@ jobs:
       - run: npm run build:app
       - run: npm run verify:package
       - run: npm test
+      - run: npm run test:ui
 
   windows-shell:
     # 桌面壳只在 Windows 发布；这里至少编译一次 Rust 并跑单元测试，
@@ -40,4 +41,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:ui
       - run: cargo test --manifest-path src-tauri/Cargo.toml
