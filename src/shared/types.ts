@@ -514,6 +514,8 @@ export interface MemoryContextPack {
   globalCore: string[];
   globalProfile: string[];
   roomMemory: string[];
+  /** L1 情节记忆的短行；默认只含 normal，尚未默认注入聊天提示词。 */
+  episodes: string[];
   crossRoomBrief: string[];
   moduleState: string;
   totalBudget: number;
