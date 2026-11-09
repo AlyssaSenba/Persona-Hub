@@ -88,10 +88,7 @@ import { HainanStore } from './hainan-store.ts';
 import { gradeHainanMos, newHainanMosAttempt } from './hainan-mos.ts';
 import { gradeIeltsAnswers } from './ielts-answers.ts';
 import { gradeIeltsReading } from './ielts-reading-answers.ts';
-import {
-  ChatSendSchema,
-  SettingsSaveSchema,
-} from './schemas.ts';
+import { ChatSendSchema } from './schemas.ts';
 import { HttpError } from './errors.ts';
 import { json } from './http.ts';
 import { parseBody } from './validation.ts';
@@ -100,6 +97,7 @@ import { handleCalendarRoute } from './routes/calendar.ts';
 import { handleLanguageStoreRoute } from './routes/language.ts';
 import { handleLanguageAiRoute } from './routes/language-ai.ts';
 import { handleChatRoute } from './routes/chat.ts';
+import { handleDataRoute } from './routes/data.ts';
 import { clampText } from './text.ts';
 import {
   applyPendingRestore,
@@ -1593,102 +1591,42 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
 
-  if (method === 'POST' && p === '/api/backup') {
-    json(res, 200, backupData());
+  if (
+    await handleDataRoute(
+      {
+        readBody,
+        loadSettings,
+        saveSettings,
+        publicSettings,
+        resetOnboarding: () => {
+          writeJson(SETTINGS_FILE, { ...loadSettings(), onboardingVersion: 0 });
+        },
+        clearApiKey: () => {
+          apiKey = null;
+        },
+        getPersonaText,
+        loadPreferences: () => loadPreferences(CONFIG_DIR),
+        savePreferences: (value) => savePreferences(CONFIG_DIR, value),
+        usageSnapshot: () => {
+          maybeWarnBudget();
+          return usageStore.snapshot(dailyBudgetCny());
+        },
+        backupData,
+        listBackups: () => listBackups(DATA_DIR),
+        stageRestore: (name) => stageRestore(DATA_DIR, name),
+        exportData,
+        openDataDir,
+        searchPlaces: (query) => searchPlaces(DATA_DIR, query),
+        ensureWeather: (city, maxAgeMs, force) => ensureWeather(DATA_DIR, city, maxAgeMs, force),
+      },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
-  if (method === 'GET' && p === '/api/backups') {
-    json(res, 200, { backups: listBackups(DATA_DIR) });
-    return;
-  }
-  if (method === 'POST' && p === '/api/backup/restore') {
-    const input = (await readBody(req)) as { name?: unknown };
-    try {
-      const marker = stageRestore(DATA_DIR, String(input.name ?? ''));
-      json(res, 200, { ok: true, ...marker, restartRequired: true });
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  if (method === 'GET' && p === '/api/export') {
-    json(res, 200, exportData());
-    return;
-  }
-  if (method === 'POST' && p === '/api/open-data') {
-    openDataDir();
-    json(res, 200, { ok: true });
-    return;
-  }
-  if (method === 'GET' && p === '/api/settings') {
-    json(res, 200, publicSettings(loadSettings()));
-    return;
-  }
-  if (method === 'GET' && p === '/api/usage') {
-    // 兜底：模型调用刚跨过 80% 时通常 recordUsage 已提醒；页面主动刷新用量时再补一次，
-    // 仍由 SQLite 的“当天已提醒”保证每天只发一条。
-    maybeWarnBudget();
-    json(res, 200, usageStore.snapshot(dailyBudgetCny()));
-    return;
-  }
-  if (method === 'POST' && p === '/api/settings') {
-    const body = parseBody<SettingsSaveInput>(SettingsSaveSchema, await readBody(req));
-    const saved = saveSettings(body);
-    json(res, 200, publicSettings(saved));
-    return;
-  }
-  if (method === 'POST' && p === '/api/onboarding/reset') {
-    // 只重置引导版本：不删聊天/记忆/Key；前端不会立刻弹，重启后启动检查才会显示。
-    const settings = loadSettings();
-    writeJson(SETTINGS_FILE, { ...settings, onboardingVersion: 0 });
-    json(res, 200, publicSettings(loadSettings()));
-    return;
-  }
-  if (method === 'POST' && p === '/api/clear-key') {
-    apiKey = null;
-    json(res, 200, publicSettings(loadSettings()));
-    return;
-  }
-  if (method === 'GET' && p === '/api/persona') {
-    json(res, 200, getPersonaText());
-    return;
-  }
-  if (method === 'GET' && p === '/api/preferences') {
-    json(res, 200, loadPreferences(CONFIG_DIR));
-    return;
-  }
-  if (method === 'POST' && p === '/api/preferences') {
-    const body = await readBody(req);
-    json(res, 200, savePreferences(CONFIG_DIR, body));
-    return;
-  }
-  if (method === 'POST' && p === '/api/appearance') {
-    const body = (await readBody(req)) as Partial<ThemeSettings>;
-    const preferences = loadPreferences(CONFIG_DIR);
-    const saved = savePreferences(CONFIG_DIR, { ...preferences, theme: body });
-    json(res, 200, saved.theme);
-    return;
-  }
-  if (method === 'GET' && p === '/api/weather/search') {
-    const places = await searchPlaces(DATA_DIR, url.searchParams.get('q') ?? '');
-    json(res, 200, { places });
-    return;
-  }
-  if (method === 'GET' && p === '/api/weather') {
-    const preferences = loadPreferences(CONFIG_DIR);
-    if (!preferences.weatherEnabled || !preferences.city) {
-      json(res, 200, { report: null });
-      return;
-    }
-    const report = await ensureWeather(
-      DATA_DIR,
-      preferences.city,
-      15 * 60 * 1000,
-      url.searchParams.get('force') === '1',
-    );
-    json(res, 200, { report });
-    return;
-  }
+
   if (method === 'GET' && p === '/api/proactive') {
     const limit = Number(url.searchParams.get('limit')) || 20;
     json(res, 200, { messages: proactiveStore.list(Math.min(Math.max(limit, 1), 100)) });
