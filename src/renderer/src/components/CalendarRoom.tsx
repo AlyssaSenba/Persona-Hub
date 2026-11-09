@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import FullCalendar from '@fullcalendar/react';
 import type { EventDropArg } from '@fullcalendar/core';
 import type { EventResizeDoneArg } from '@fullcalendar/interaction';
@@ -14,7 +15,6 @@ import type {
   CalendarEvent,
   CalendarEventInput,
   CalendarRecurrence,
-  CalendarSnapshot,
   ScheduleTask,
 } from '@shared/types';
 import { CalendarScopeDialog } from './CalendarScopeDialog';
@@ -285,8 +285,11 @@ function formFromEvent(event: CalendarEvent): EventForm {
 }
 
 export function CalendarRoom({ onNotice }: Props) {
-  const [snapshot, setSnapshot] = useState<CalendarSnapshot | null>(null);
-  const [tasks, setTasks] = useState<ScheduleTask[]>([]);
+  const queryClient = useQueryClient();
+  const [range, setRange] = useState(() => {
+    const initial = monthRange();
+    return { start: initial.start.toISOString(), end: initial.end.toISOString() };
+  });
   const [view, setView] = useState<CalendarView>('dayGridMonth');
   const [density, setDensity] = useState<Density>('stacked');
   const [selectedDate, setSelectedDate] = useState(todayStr);
@@ -306,36 +309,35 @@ export function CalendarRoom({ onNotice }: Props) {
   const [taskListOpen, setTaskListOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const calendarRef = useRef<FullCalendar | null>(null);
-  const rangeRef = useRef(monthRange());
+  const rangeRef = useRef({ start: new Date(range.start), end: new Date(range.end) });
+
+  // 请求按 range 做 queryKey：快速翻月时旧响应只会落回旧 key，不会覆盖当前月份。
+  const calendarQuery = useQuery({
+    queryKey: ['calendar', range.start, range.end],
+    queryFn: () => window.lab.getCalendar(range.start, range.end),
+  });
+  const scheduleQuery = useQuery({
+    queryKey: ['schedule'],
+    queryFn: () => window.lab.getSchedule(),
+    staleTime: 30_000,
+  });
+  const snapshot = calendarQuery.data ?? null;
+  const tasks = scheduleQuery.data?.tasks ?? [];
+
+  useEffect(() => {
+    if (!calendarQuery.error) return;
+    onNotice(
+      calendarQuery.error instanceof Error
+        ? calendarQuery.error.message
+        : String(calendarQuery.error),
+    );
+  }, [calendarQuery.error, onNotice]);
 
   const categories = snapshot?.categories ?? [];
   const categoryById = useMemo(
     () => new Map(categories.map((category) => [category.id, category])),
     [categories],
   );
-
-  const load = useCallback(
-    async (start: Date, end: Date): Promise<void> => {
-      rangeRef.current = { start, end };
-      try {
-        const [calendar, schedule] = await Promise.all([
-          window.lab.getCalendar(start.toISOString(), end.toISOString()),
-          window.lab.getSchedule(),
-        ]);
-        setSnapshot(calendar);
-        setTasks(schedule.tasks);
-      } catch (reason) {
-        onNotice(reason instanceof Error ? reason.message : String(reason));
-      }
-    },
-    [onNotice],
-  );
-
-  useEffect(() => {
-    const range = monthRange();
-    rangeRef.current = range;
-    void load(range.start, range.end);
-  }, [load]);
 
   // 日历选中的日期就是海南课程的“当前教学周”来源；周视图翻页时再由 datesSet 补一次。
   useEffect(() => {
@@ -404,18 +406,12 @@ export function CalendarRoom({ onNotice }: Props) {
     return [...calendarEvents, ...taskEvents];
   }, [snapshot, tasks, categoryById]);
 
-  function currentRange(): { start: Date; end: Date } {
-    const api = calendarRef.current?.getApi();
-    if (api) {
-      return { start: api.view.activeStart, end: api.view.activeEnd };
-    }
-    return rangeRef.current;
-  }
-
   async function afterMutation(): Promise<void> {
-    const range = currentRange();
-    rangeRef.current = range;
-    await load(range.start, range.end);
+    // Query 自己会合并并发请求；这里只负责让当前日历/任务重新取数。
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['schedule'] }),
+    ]);
   }
 
   /** 例外事件的 id 里保存的是原始 occurrence 键；改时间后 occurrenceStart 会变。 */
@@ -536,8 +532,7 @@ export function CalendarRoom({ onNotice }: Props) {
   async function saveCategories(): Promise<void> {
     setBusy(true);
     try {
-      const saved = await window.lab.saveCalendarCategories(categoryDraft);
-      setSnapshot((current) => (current ? { ...current, categories: saved } : current));
+      await window.lab.saveCalendarCategories(categoryDraft);
       setCategoryOpen(false);
       onNotice('分类颜色已保存。');
       await afterMutation();
@@ -932,10 +927,18 @@ export function CalendarRoom({ onNotice }: Props) {
             datesSet={(arg) => {
               rangeRef.current = { start: arg.start, end: arg.end };
               setViewTitle(arg.view.title);
+              // datesSet 在一次渲染里可能重复触发；只有范围真的变了才更新 state，
+              // 否则 setRange 会引发“渲染 → datesSet → setRange”的循环。
+              const nextStart = arg.start.toISOString();
+              const nextEnd = arg.end.toISOString();
+              setRange((prev) =>
+                prev.start === nextStart && prev.end === nextEnd
+                  ? prev
+                  : { start: nextStart, end: nextEnd },
+              );
               if (arg.view.type === 'timeGridWeek') {
                 publishHainanWeekForDate(arg.view.currentStart);
               }
-              void load(arg.start, arg.end);
             }}
             dayCellClassNames={(arg) => {
               const date = ymd(arg.date);
