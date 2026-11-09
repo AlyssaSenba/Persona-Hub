@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P4：拆出 memory 路由（2026-11-09 深夜）**：新增 `server/routes/memory.ts` 接管 6 个记忆路由，index 2,229 → 2,085 行；新增 context/update/extract 早退 HTTP 测试，`npm test` 203 条。见 2.89。
 - **P4：拆出 learning 路由（2026-11-09 深夜）**：新增 `server/routes/learning.ts` 接管 feedback/learning 5 个路由，index 2,324 → 2,229 行；新增反馈/参数校验 HTTP 测试，`npm test` 202 条。见 2.88。
 - **P4：拆出 schedule/notes/cycle 路由（2026-11-09 深夜）**：新增 `server/routes/{schedule,notes,cycle}.ts`，index 2,420 → 2,324 行；既有 HTTP 测试继续覆盖，`npm test` 201 条。见 2.87。
 - **P4 起步：拆出 focus 路由（2026-11-09 深夜）**：`server/routes/focus.ts` 接管 5 个 `/api/focus*` 路由，index 2,437 → 2,420 行；新增 1 条 HTTP 回归。`npm test` 200 → **201 条**。见 2.86。
@@ -1073,6 +1074,15 @@
 - **测试**：`http-security` 新增“磨合路由拆分后反馈/快照/参数校验”1 条（feedback → learning snapshot、compare 缺参数 400、update 缺 id 400；不触发模型）。`npm test` 201 → **202 条**。
 - **验证**：typecheck、lint（176 文件 0 告警）、`npm test` 202 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **边界**：consolidate/compare 的真实模型分支未在测试里跑（避免网络/Key）；本次只验证参数校验和本地路径。剩余 `/api/ielts`、`/api/hainan`、`/api/memory`、`/api/debug`、`/api/feedback`（已拆）、`/api/proactive`、`/api/events`。
+
+### 2.89 P4：拆出 memory 路由（2026-11-09 深夜）
+
+- **新增 `server/routes/memory.ts`**：接管 `GET /api/memory`、`POST /api/memory/rebuild|context|demo|update|extract` 共 6 个；`extractingMemory` 串行锁随路由移走。
+- **依赖注入**：`memoryStore/demoMemoryClient/loadSettings/resolveApiKey/budgetBlocked/budgetError/completeDeepSeek/loadChatHistory`；抽取逻辑（R18 过滤、Zod 前的输入整理、L1 情节摘要、`episodeId`）原样保留。
+- **index.mts**：2,229 → **2,085 行**；删除 6 个内联分支和 `MemoryExtractInput/MemoryUpdateInput/MemoryContextInput/buildMemoryExtractionPrompt/looksSexual/looksIntimate/parseMemoryExtraction/captureEpisodeFromMessages` import。
+- **测试**：`http-security` 新增“记忆路由拆分后 context/update/extract 早退路径”1 条（不触发模型）；给测试用 `DatabaseSync` 连接补 `busy_timeout=5000`，避免与 sidecar WAL checkpoint 瞬时锁。`npm test` 202 → **203 条**，连续两次全过。
+- **验证**：typecheck、lint（177 文件 0 告警）、`npm test` 203 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **边界**：extract 的模型分支仍未在自动测试里跑；只验证无消息早退。剩余 `/api/debug`、`/api/ielts`、`/api/hainan`、`/api/proactive`、`/api/events`。
 
 ## 3. 注意与备注
 
