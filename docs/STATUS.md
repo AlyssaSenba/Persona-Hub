@@ -9,6 +9,7 @@
 > **换会话请先读 [`docs/HANDOVER.md`](HANDOVER.md)**：当前快照、未完成清单、恢复目标、构建/安装/便携包命令、踩坑都在那里；本文件 2.x 只记逐条变更细节。
 
 ### 当前已完成
+- **P4：拆出 proactive/events 路由（2026-11-09 深夜）**：新增 `server/routes/proactive.ts`，index 1,943 → 1,930 行；SSE CORS 行为不变。见 2.91。
 - **P4：拆出 debug 路由（2026-11-09 深夜）**：新增 `server/routes/debug.ts` 接管 6 个调试路由，index 2,085 → 1,943 行；新增 demo patch 全流程 HTTP 测试，`npm test` 204 条。见 2.90。
 - **P4：拆出 memory 路由（2026-11-09 深夜）**：新增 `server/routes/memory.ts` 接管 6 个记忆路由，index 2,229 → 2,085 行；新增 context/update/extract 早退 HTTP 测试，`npm test` 203 条。见 2.89。
 - **P4：拆出 learning 路由（2026-11-09 深夜）**：新增 `server/routes/learning.ts` 接管 feedback/learning 5 个路由，index 2,324 → 2,229 行；新增反馈/参数校验 HTTP 测试，`npm test` 202 条。见 2.88。
@@ -1093,6 +1094,14 @@
 - **测试**：新增“调试路由拆分后 patch 列表/demo 提案/预览/应用/停用/启用”1 条（demo 模式，不调模型；结束时清掉生效 patch）。`npm test` 203 → **204 条**。
 - **验证**：typecheck、lint（178 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
 - **边界**：真实模型的 propose/preview 分支仍未自动测；剩余 `/api/ielts`、`/api/hainan`、`/api/proactive`、`/api/events`。
+
+### 2.91 P4：拆出 proactive/events 路由（2026-11-09 深夜）
+
+- **新增 `server/routes/proactive.ts`**：`GET /api/proactive`（最近主动消息）与 `GET /api/events`（SSE 订阅）搬到独立模块；依赖注入 `proactiveStore` 与 `originAllowed`。
+- **CORS 行为保持**：SSE 仍只对白名单 Origin 回显 `Access-Control-Allow-Origin`，不改成 `*`；token 校验仍由 handleApi 统一做。
+- **index.mts**：1,943 → **1,930 行**；删除两个内联分支。
+- **验证**：既有 `api-token` 的 SSE query token 用例继续通过；typecheck、lint（179 文件 0 告警）、`npm test` 204 条、`npm run test:ui` 12 条、build、build:app、verify:package 全过。
+- **边界**：剩余 `/api/ielts`（18 个）与 `/api/hainan`（7 个），都依赖本地文件/媒体/索引，下一轮单独处理。
 
 ## 3. 注意与备注
 

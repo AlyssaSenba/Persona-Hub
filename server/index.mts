@@ -77,6 +77,7 @@ import { handleFocusRoute } from './routes/focus.ts';
 import { handleLearningRoute } from './routes/learning.ts';
 import { handleMemoryRoute } from './routes/memory.ts';
 import { handleNotesRoute } from './routes/notes.ts';
+import { handleProactiveRoute } from './routes/proactive.ts';
 import { handleScheduleRoute } from './routes/schedule.ts';
 import { handleCycleRoute } from './routes/cycle.ts';
 import { clampText } from './text.ts';
@@ -1279,23 +1280,9 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     return;
   }
 
-  if (method === 'GET' && p === '/api/proactive') {
-    const limit = Number(url.searchParams.get('limit')) || 20;
-    json(res, 200, { messages: proactiveStore.list(Math.min(Math.max(limit, 1), 100)) });
-    return;
-  }
-  if (method === 'GET' && p === '/api/events') {
-    const headers: http.OutgoingHttpHeaders = {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    };
-    if (origin && originAllowed(origin)) {
-      headers['Access-Control-Allow-Origin'] = origin;
-      headers.Vary = 'Origin';
-    }
-    res.writeHead(200, headers);
-    proactiveStore.subscribe(res);
+  if (
+    await handleProactiveRoute({ proactiveStore, originAllowed }, req, res, url)
+  ) {
     return;
   }
   if (
