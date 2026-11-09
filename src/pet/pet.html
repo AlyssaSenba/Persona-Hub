@@ -145,6 +145,25 @@
         const MAX_AGE_MS = 30 * 1000;
         let apiBase = '';
 
+        // 发布版由 Rust 注入本地 API token；开发版没有就不带。
+        function apiToken() {
+          return typeof window.__PERSONA_API_TOKEN__ === 'string'
+            ? window.__PERSONA_API_TOKEN__
+            : '';
+        }
+
+        function authHeaders() {
+          const token = apiToken();
+          return token ? { 'X-Persona-Token': token } : {};
+        }
+
+        function eventsUrl(base) {
+          const token = apiToken();
+          return token
+            ? `${base}/api/events?token=${encodeURIComponent(token)}`
+            : `${base}/api/events`;
+        }
+
         function show(message) {
           if (!message || !message.id || !message.text || seen.has(message.id)) return;
           seen.add(message.id);
@@ -189,7 +208,10 @@
         async function pollFocus() {
           if (!apiBase) return;
           try {
-            const response = await fetch(`${apiBase}/api/focus`, { cache: 'no-store' });
+            const response = await fetch(`${apiBase}/api/focus`, {
+              cache: 'no-store',
+              headers: authHeaders(),
+            });
             if (!response.ok) return;
             const snapshot = await response.json();
             if (snapshot && snapshot.active) {
@@ -209,7 +231,7 @@
         async function connect() {
           try {
             apiBase = await invoke('api_base');
-            const source = new EventSource(`${apiBase}/api/events`);
+            const source = new EventSource(eventsUrl(apiBase));
             source.onmessage = (event) => {
               try {
                 show(JSON.parse(event.data));

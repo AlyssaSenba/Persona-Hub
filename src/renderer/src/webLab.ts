@@ -109,9 +109,27 @@ const listeners = new Set<(event: ChatEvent) => void>();
 const proactiveListeners = new Set<(message: ProactiveMessage) => void>();
 let proactiveSource: EventSource | null = null;
 
+/** 发布版由 Tauri 注入；开发版为空，服务端也不会要求 token。 */
+function apiToken(): string {
+  const value = (globalThis as { __PERSONA_API_TOKEN__?: unknown }).__PERSONA_API_TOKEN__;
+  return typeof value === 'string' ? value : '';
+}
+
+function authHeaders(): Record<string, string> {
+  const token = apiToken();
+  return token ? { 'X-Persona-Token': token } : {};
+}
+
+/** EventSource 不能设置 header，所以订阅时把 token 放 query。 */
+function withApiToken(path: string): string {
+  const token = apiToken();
+  if (!token) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+}
+
 function ensureProactiveSource(): void {
   if (proactiveSource) return;
-  proactiveSource = new EventSource('/api/events');
+  proactiveSource = new EventSource(withApiToken('/api/events'));
   proactiveSource.onmessage = (event) => {
     try {
       const message = JSON.parse(event.data) as ProactiveMessage;
@@ -137,6 +155,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...authHeaders(),
       ...(init?.headers ?? {}),
     },
   });
@@ -174,7 +193,7 @@ export function createWebLab(): LabApi {
     sendChat: async (input) => {
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(input),
       });
       if (!response.ok || !response.body) {
@@ -264,7 +283,7 @@ export function createWebLab(): LabApi {
     cancelChat: async (requestId: string) => {
       await fetch('/api/cancel', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ requestId }),
       });
       return { cancelled: true };

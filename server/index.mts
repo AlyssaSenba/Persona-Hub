@@ -151,6 +151,11 @@ const PORT = (() => {
   const value = Number(process.env.PORT);
   return Number.isInteger(value) && value >= 0 ? value : 4173;
 })();
+/**
+ * 发布版由 Tauri 每次启动生成并注入；设置后所有 /api 请求都要带 token
+ * （EventSource 不能带 header，所以也接受 ?token=）。开发版不设，保持原行为。
+ */
+const API_TOKEN = String(process.env.PERSONA_API_TOKEN ?? '').trim();
 const ROOT = process.cwd();
 /** 打包后由 Tauri 传入可写数据目录；开发时不设，沿用项目根目录。 */
 const DATA_DIR = path.resolve(process.env.PERSONA_DATA_DIR ?? ROOT);
@@ -1601,6 +1606,16 @@ function applyCors(res: http.ServerResponse, origin: string | undefined): void {
   }
 }
 
+/** 发布版要求 token；开发版没设 token 时直接放行。 */
+function apiTokenOk(req: http.IncomingMessage, url: URL): boolean {
+  if (!API_TOKEN) return true;
+  const header = req.headers['x-persona-token'];
+  const value = Array.isArray(header) ? header[0] : header;
+  if (typeof value === 'string' && value === API_TOKEN) return true;
+  // EventSource 不能设置 header，桌宠/主窗口订阅 /api/events 时用 query 传。
+  return url.searchParams.get('token') === API_TOKEN;
+}
+
 async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
   const method = req.method ?? 'GET';
   const p = url.pathname;
@@ -1616,10 +1631,14 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     applyCors(res, origin);
     res.writeHead(204, {
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Persona-Token',
       'Access-Control-Max-Age': '600',
     });
     res.end();
+    return;
+  }
+  if (!apiTokenOk(req, url)) {
+    json(res, 401, { error: '缺少或错误的本地 API token。' });
     return;
   }
   if (method === 'POST') {
