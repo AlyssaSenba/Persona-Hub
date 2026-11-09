@@ -7,6 +7,7 @@
 ## 0.0 2026-11-09 最新交接（Phrasebank 句式工作台 + 单列布局/全屏）
 
 ### 当前已完成
+- **审计第二批（2026-11-09 晚）**：FSRS 三档里的“正确”改回 FSRS Good（不再乘 Easy bonus）；日历“提前 3–7 天”提醒的扫描窗口按最大 remindBefore 扩展；海南教学周统一为 1–6，学期外不再改写课程周；memory outbox 的“写卡片 + 标记完成”进同一事务并按 origin 幂等。测试 159 → **162**。见 2.58。
 - **审计后的第一批修复（2026-11-09 晚）**：定时消息改成“先写主动消息、成功后再 ack”（写失败不再丢提醒）；静态文件/音频/PDF 统一走 `sendFileStream` 并监听 `error`（读失败不再可能带走 sidecar）；“忘记”重排队列按本轮 8 次封顶（原判断恒为真、会无限增长）；`build:app` 增加产物新鲜度校验（单独跑不会再装旧前端）。测试 156 → **159**。见 2.57。
 - **下一步计划（2026-11-09 已确认）**：Phase 1 剩余高危 bug（行动确认幂等、memory outbox 原子性、FSRS 3 分制、日历提前提醒窗口、海南教学周、随记/隐私硬边界）；Phase 2 架构（拆 routes + Zod、schema_version/PRAGMA/索引、TanStack Query + Zustand、样式拆文件、组件测试/Biome/CI）；Phase 3 内存（三窗口共享 WebView2 数据目录原型 → 按需气泡 → 房间懒加载）；Phase 4 content pack + L1 记忆 + 自动备份/恢复 + 本地 API token。见 D132。
 - **句式页切不到 EAP/ACW 修复**：在“学术句式（Phrasebank）”页从右栏“词表”选 EAP/ACW 时，之前只有下拉变化、主面板仍停在句式工作台；现在课程优先，能真正切到海南课程面板，切回句式也正常。见 2.56。
@@ -776,6 +777,15 @@
 - **build:app 不再装旧前端**：脚本先比较 `out/renderer/index.html` 与 `src/renderer`/`src/shared`/`server`/`persona.md` 的最新 mtime，过期直接退出 1 并提示先 `npm run build`；`npm run tauri build` 自带 build 所以不受影响。
 - **验证**：`npm run typecheck` 通过；`npm test` **159 条全过**（新增 `tests/scheduled-store.test.mts` 3 条：takeDue 不删、ack 后删、过期丢弃/ack 未知 id）；`npm run build` 通过；stale 时 `npm run build:app` 实测退出 1，build 后通过。
 - **边界**：本批不改安装版/便携包（按约定里程碑再重建）；FSRS、行动确认、memory outbox、日历提醒窗口、海南教学周等仍在 Phase 1 待办。
+
+### 2.58 审计第二批：SRS / 日历提醒 / 教学周 / outbox（2026-11-09 晚）
+
+- **FSRS 3 分制修正**：`正确(3)` 现在按 FSRS **Good** 计算，不再乘 Easy bonus（W[16]）。旧实现把“正确”当成“简单”，复习间隔系统性偏长；示例（stability 10 / difficulty 5 / 3 天后复习）从约 52 天变成 17 天。新增手算值回归测试。
+- **日历提前提醒**：`takeDueReminders` 的扫描窗口从固定 +2 天改为 `max(2 天, max(remindBefore)+1 小时)`（事件表与单次例外表取最大值），修掉“提前 3–7 天提醒永不触发”。新增“提前 5 天”测试。
+- **海南教学周统一**：新增 `HAINAN_WEEK_COUNT=6`、`hainanWeekInTerm()`（学期外返回 null）与 `currentHainanWeek()`；`hainanWeekForDate` 显示时夹到 1–6，不再出现“第 7 周”。前端 `publishHainanWeekForDate` 只在 1–6 周内写入 localStorage，点 12 月任意日期不再把课程周钉死；`readHainanWeek` 回退改为按锚点算当前周（今天 11-09 是第 6 周）。hainan 测试同步更新。
+- **memory outbox 幂等**：新增 `MemoryStore.hasOrigin()` 与 `processEventOnce()`，把“写卡片 + markEventDone”放进同一事务；已有同 origin 的卡片直接补标记，避免标记失败重复生成卡片。新增 memory-worker 测试。
+- **验证**：`npm run typecheck` 通过；`npm test` **162 条全过**；`npm run build`、`npm run build:app` 通过。
+- **边界**：本批未重建安装版/便携包；行动确认幂等、随记/R18 硬过滤仍在 Phase 1。
 
 ## 3. 注意与备注
 
