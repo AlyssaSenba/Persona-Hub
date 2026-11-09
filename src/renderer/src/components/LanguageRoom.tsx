@@ -120,9 +120,9 @@ export function LanguageRoom({ onNotice }: Props) {
   const stateQuery = useQuery({
     queryKey: ['language-state'],
     queryFn: () => window.lab.getLanguageState(),
-    // 房间内所有写操作都会把服务端返回的 snapshot 写回缓存；不自动重拉，
-    // 避免编辑到一半时 snapshot/form 被后台刷新覆盖。
-    staleTime: Number.POSITIVE_INFINITY,
+    // 房间内写操作会把服务端返回的 snapshot 写回缓存；staleTime 用默认 0，
+    // 让重新进入房间时一定重拉一次，避免 queue/form 用上次缓存。
+    staleTime: 0,
   });
   const cardsQuery = useQuery({
     queryKey: ['language-cards'],
