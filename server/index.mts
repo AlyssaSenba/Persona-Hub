@@ -65,9 +65,11 @@ import { LearningStore, consolidateLearning, isSensitiveFeedback } from './learn
 import {
   MemoryStore,
   buildMemoryExtractionPrompt,
+  looksIntimate,
   looksSexual,
   parseMemoryExtraction,
 } from './memory.ts';
+import { captureEpisodeFromMessages } from './memory-episodes.ts';
 import { MemoryClient } from './memory-client.ts';
 import { demoModule } from './modules/demo.ts';
 import { focusModule } from './modules/focus.ts';
@@ -2176,9 +2178,26 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         .filter((card) => !memoryStore.hasDuplicate(card.text))
         .map((card) => memoryStore.addCard(card));
       memoryStore.setLastExtractAt(new Date().toISOString());
+      // L1：同一批聊天顺便落一条本地情节摘要；失败不影响卡片整理。
+      let episodeId: string | undefined;
+      try {
+        const draft = captureEpisodeFromMessages(safeMessages, {
+          sensitivity: safeMessages.some(
+            (message) => looksSexual(message.content) || looksIntimate(message.content),
+          )
+            ? 'sensitive'
+            : 'normal',
+        });
+        if (draft && !memoryStore.hasEpisodeOverlap(draft.sourceRefs ?? [])) {
+          episodeId = memoryStore.insertEpisode(draft).id;
+        }
+      } catch (error) {
+        console.error('[episode] capture failed:', error);
+      }
       json(res, 200, {
         added: added.length,
         cards: added,
+        episodeId,
         message: added.length ? `新增 ${added.length} 条记忆。` : '这次没有新的记忆。',
       });
     } finally {

@@ -57,6 +57,19 @@ export interface EpisodeSelectOptions {
   includeSensitive?: boolean;
 }
 
+export interface EpisodeMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+  proactive?: boolean;
+}
+
+export interface CaptureEpisodeOptions {
+  room?: string;
+  sensitivity?: EpisodeSensitivity;
+}
+
 const MAX_TITLE = 80;
 const MAX_SUMMARY = 1200;
 const MAX_ROOM = 40;
@@ -148,7 +161,7 @@ function splitList(value: unknown): string[] {
 }
 
 export function episodeFromRow(row: Record<string, unknown>): MemoryEpisode {
-  const sensitivity =
+  const sensitivity: EpisodeSensitivity =
     row.sensitivity === 'sensitive' || row.sensitivity === 'private'
       ? row.sensitivity
       : 'normal';
@@ -166,6 +179,48 @@ export function episodeFromRow(row: Record<string, unknown>): MemoryEpisode {
     status: row.status === 'archived' ? 'archived' : 'active',
     createdAt: String(row.created_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
+  };
+}
+
+/**
+ * 从最近一段聊天生成本地情节摘要。
+ *
+ * 只取用户的普通消息，不把 AI 回复或原始全文写进 L1；标题用第一句截断，
+ * 摘要用用户消息拼接（最多 600 字），来源保留消息 id。这里不调用模型，
+ * 先保证零成本、可测试；以后需要更好的摘要再替换这一层。
+ */
+export function captureEpisodeFromMessages(
+  messages: EpisodeMessage[],
+  options: CaptureEpisodeOptions = {},
+): EpisodeInput | null {
+  const usable = messages.filter(
+    (message) =>
+      message &&
+      (message.role === 'user' || message.role === 'assistant') &&
+      typeof message.content === 'string' &&
+      message.content.trim() &&
+      !message.proactive &&
+      !message.content.startsWith('[错误]'),
+  );
+  const userMessages = usable.filter((message) => message.role === 'user');
+  if (!userMessages.length) return null;
+
+  const first = usable[0] ?? userMessages[0];
+  const last = usable[usable.length - 1] ?? userMessages[userMessages.length - 1];
+  const parts = userMessages
+    .map((message) => message.content.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  const title = parts[0]?.slice(0, 40) || '近期对话';
+  const summary = parts.join('；').slice(0, 600);
+  return {
+    title,
+    summary,
+    startedAt: first.createdAt,
+    endedAt: last.createdAt,
+    room: options.room ?? 'chat',
+    sourceRefs: usable.map((message) => message.id).filter(Boolean),
+    tags: ['chat'],
+    sensitivity: options.sensitivity ?? 'normal',
   };
 }
 

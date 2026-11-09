@@ -34,7 +34,7 @@
 |---|---|
 | 分支 | `main`，本地领先 `origin/main` **301** 个提交，**未 push**，工作区干净 |
 | 最新提交 | 本轮 P0–P3 起步（`git log -1`；chat-stream + Query 迁移 + content catalog + L1 episodes） |
-| 服务端测试 | `npm test` **199 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 5） |
+| 服务端测试 | `npm test` **200 条全过**（约 8–15 秒；含 chat-stream 4 + content 3 + memory-episodes 6） |
 | 组件测试 | `npm run test:ui` **12 条全过**（`action-panel` 3 + `api-url` 2 + `notes-room` 4 + `language-room` 3） |
 | 静态检查 | `npm run lint` **0 告警**（文件数随新增文件增长，最近一次约 161；以命令输出为准） |
 | 构建 | `npm run build` 通过；主包约 **357KB**（房间已懒加载；P1 后 +10KB） |
@@ -188,11 +188,11 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 - **许可**：雅思 MIT；Phrasebank University of Manchester（个人学习）；海南课程资料仅本机。新增内容必须先补 source/license。
 - **剩余**：前端还没接 catalog；`entriesPath` 是仓库路径/锚点，不是 HTTP URL。下一步可做“按 kind 加载”或继续 P3。
 
-### P3 — 记忆 L1（第一阶段完成，STATUS 2.83）
+### P3 — 记忆 L1（第一/二阶段完成，STATUS 2.83–2.84）
 
-- **已完成**：`memory_episodes` 表 + schema v2；`server/memory-episodes.ts` 校验/中文 bigram/评分/敏感过滤纯函数；`MemoryStore.insertEpisode/episodes/searchEpisodes`。只写 L1 表，不改 M0/M1 卡片检索/FTS。
-- **未接**：聊天摘要自动写入、`contextPack` 注入、用户查看/删除 UI。接入前不要把 L1 写进系统提示词；先做摘要触发与人工确认。
-- **下一步**：聊天摘要候选（从最近 N 条生成标题/摘要/时间/来源）→ 写 `memory_episodes`（sensitive 默认 private）→ 再评估 `contextPack` 只加“最近 2–3 条正常情节”，并补回归。
+- **已完成**：`memory_episodes` 表 + schema v2；`server/memory-episodes.ts` 校验/中文 bigram/评分/敏感过滤/capture 纯函数；`MemoryStore.insertEpisode/episodes/searchEpisodes/hasEpisodeOverlap`。`/api/memory/extract` 成功后写一条本地情节摘要（只用户普通消息、≤600 字、窗口重叠跳过、sensitive 标记）；`MemoryExtractResult` 增加可选 `episodeId`。
+- **未接**：`contextPack` 注入、用户查看/删除 UI、模型改写摘要。接入前不要把 L1 写进系统提示词。
+- **下一步**：评估 `contextPack` 只加“最近 2–3 条正常情节”，补检索评测（相关/敏感不召回/过期），再考虑 UI；不要在摘要里存原始全文。
 
 ### P4 — 剩余路由拆分（按依赖从少到多）
 
@@ -356,7 +356,7 @@ Remove-Item -Recurse -Force $stage
 ## 10. 已知遗留风险 / 次要审计项（未验证先别改）
 
 - **content pack 未开始**：词表/课程数据仍分散在 `server/decks/*`、`server/hainan*.ts`、`src/shared/hainan.ts`；先设计只读 catalog，再谈迁移。
-- **记忆 L1 第一阶段已做**：`memory_episodes` + 纯函数/Store（STATUS 2.83）；聊天摘要写入、contextPack 注入、用户 UI 仍未接。
+- **记忆 L1 第一/二阶段已做**：`memory_episodes` + 纯函数/Store + extract 后本地摘要（STATUS 2.83–2.84）；contextPack 注入、用户 UI 仍未接。
 - **IELTS/海南路径**：`D:\BaiduNetdiskDownload` 默认路径是机器相关的（README/代码已有）；雅思“15–20”与部分文档“15–22”存在口径差，动手前用 `server/ielts-library.ts` 实际扫描逻辑核对。
 - **index.mts 剩余路由**：IELTS/Hainan 依赖多、`/api/chat` 未拆；拆的时候注意 SSE/媒体/文件流。
 - **Biome a11y/hooks**：约 54 个历史错误（按钮键盘可达性、autoFocus、数组 index key、hooks 依赖、嵌套 hook 等），未修；不要一次开全量规则。

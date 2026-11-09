@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { MemoryStore } from '../server/memory.ts';
 import {
+  captureEpisodeFromMessages,
   episodeQueryTerms,
   normalizeEpisodeInput,
   scoreEpisode,
@@ -116,6 +117,35 @@ test('selectEpisodes：相关排序、默认排除敏感/归档、无查询按�
   assert.equal(selectEpisodes(list, '', { now, limit: 0 }).length, 0);
 });
 
+test('captureEpisodeFromMessages：只取用户普通消息，保留时间/来源/敏感标记', () => {
+  const draft = captureEpisodeFromMessages([
+    { id: 'm1', role: 'user', content: '  今天准备雅思阅读  ', createdAt: '2026-11-01T08:00:00.000Z' },
+    { id: 'm2', role: 'assistant', content: '好，先做 Passage 1。', createdAt: '2026-11-01T08:01:00.000Z' },
+    { id: 'm3', role: 'user', content: '压力有点大', createdAt: '2026-11-01T08:02:00.000Z' },
+    { id: 'm4', role: 'assistant', content: '主动消息', createdAt: '2026-11-01T08:03:00.000Z', proactive: true },
+    { id: 'm5', role: 'assistant', content: '[错误] 请求失败', createdAt: '2026-11-01T08:04:00.000Z' },
+  ]);
+  assert.ok(draft);
+  assert.equal(draft.title, '今天准备雅思阅读');
+  assert.equal(draft.summary, '今天准备雅思阅读；压力有点大');
+  assert.equal(draft.startedAt, '2026-11-01T08:00:00.000Z');
+  assert.equal(draft.endedAt, '2026-11-01T08:02:00.000Z');
+  assert.deepEqual(draft.sourceRefs, ['m1', 'm2', 'm3']);
+  assert.equal(draft.sensitivity, 'normal');
+
+  const sensitive = captureEpisodeFromMessages(
+    [{ id: 'm1', role: 'user', content: '最近很焦虑', createdAt: '2026-11-01T08:00:00.000Z' }],
+    { sensitivity: 'sensitive' },
+  );
+  assert.equal(sensitive?.sensitivity, 'sensitive');
+  assert.equal(
+    captureEpisodeFromMessages([
+      { id: 'm1', role: 'assistant', content: '只有回复', createdAt: '2026-11-01T08:00:00.000Z' },
+    ]),
+    null,
+  );
+});
+
 test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-episodes-'));
   // 模拟 v1 库：只有 schema_migrations=1，没有 memory_episodes。
@@ -145,6 +175,9 @@ test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移'
     assert.match(saved.id, /^ep_/);
     assert.equal(store.episodes().length, 1);
     assert.equal(store.searchEpisodes('雅思')[0]?.id, saved.id);
+    assert.equal(store.hasEpisodeWithSource('msg-1'), true);
+    assert.equal(store.hasEpisodeOverlap(['msg-1']), true);
+    assert.equal(store.hasEpisodeOverlap(['msg-2']), false);
 
     store.insertEpisode({
       title: '心理咨询片段',

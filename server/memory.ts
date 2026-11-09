@@ -53,6 +53,17 @@ function splitList(value: string): string[] {
     .filter(Boolean);
 }
 
+/** 情节表的 source_refs 是 JSON 数组；兼容旧的手写逗号格式。 */
+function episodeRefs(value: unknown): string[] {
+  const text = String(value ?? '');
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return Array.isArray(parsed) ? parsed.map((item) => String(item)).filter(Boolean) : [];
+  } catch {
+    return splitList(text);
+  }
+}
+
 function layerOf(value: unknown): MemoryLayer {
   const layers: MemoryLayer[] = ['core', 'episodic', 'semantic', 'sensitive'];
   return layers.includes(value as MemoryLayer) ? (value as MemoryLayer) : 'semantic';
@@ -595,6 +606,27 @@ export class MemoryStore {
 
   searchEpisodes(query: string, options: EpisodeSelectOptions = {}): MemoryEpisode[] {
     return selectEpisodes(this.episodes(200), query, options);
+  }
+
+  /** 自动摘要去重：同一批消息（按来源 id）只写一条情节。 */
+  hasEpisodeWithSource(ref: string): boolean {
+    if (!ref) return false;
+    const rows = this.db
+      .prepare('select source_refs from memory_episodes order by ended_at desc limit 100')
+      .all() as Array<{ source_refs?: string }>;
+    return rows.some((row) => episodeRefs(row.source_refs).includes(ref));
+  }
+
+  /** 自动摘要去重：窗口有重叠就跳过，避免每 8 条写一张重复情节。 */
+  hasEpisodeOverlap(refs: string[]): boolean {
+    const wanted = new Set(refs.filter(Boolean));
+    if (!wanted.size) return false;
+    const rows = this.db
+      .prepare('select source_refs from memory_episodes order by ended_at desc limit 20')
+      .all() as Array<{ source_refs?: string }>;
+    return rows.some((row) =>
+      episodeRefs(row.source_refs).some((ref) => wanted.has(ref)),
+    );
   }
 
   snapshot(): MemorySnapshot {
