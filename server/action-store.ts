@@ -26,7 +26,7 @@ const KINDS: ActionKind[] = [
   'save_memory',
   'unknown',
 ];
-const STATUSES: ActionStatus[] = ['proposed', 'confirmed', 'cancelled', 'failed'];
+const STATUSES: ActionStatus[] = ['proposed', 'executing', 'confirmed', 'cancelled', 'failed'];
 
 function parseJson(value: string | null): Record<string, unknown> | null {
   if (!value) return null;
@@ -63,6 +63,16 @@ export class ActionStore {
       );
       create index if not exists action_log_created on action_log(created_at);
     `);
+    // 进程在“执行中”崩溃时，副作用可能已经发生（例如任务已建）。启动时标成 failed
+    // 并提示先检查，避免用户再点一次确认导致重复创建。
+    this.memory.connection
+      .prepare(
+        `update action_log set status = 'failed', error = ?, updated_at = ? where status = 'executing'`,
+      )
+      .run(
+        '上次执行中断，可能已经生效；请先在任务/日程里确认，再决定是否重试。',
+        new Date().toISOString(),
+      );
   }
 
   private rowToAction(row: ActionRow): ActionRecord {
@@ -135,13 +145,32 @@ export class ActionStore {
     return this.rowToAction(this.getRow(id)!);
   }
 
+  /**
+   * 确认的第一步：原子地把 proposed 改成 executing。返回 null 表示已被处理过，
+   * 调用方不能再执行副作用（防止双击/重试重复建任务）。
+   */
+  beginConfirm(id: string): ActionRecord | null {
+    const row = this.getRow(String(id ?? ''));
+    if (!row) return null;
+    const result = this.memory.connection
+      .prepare(
+        `update action_log set status = 'executing', updated_at = ? where id = ? and status = 'proposed'`,
+      )
+      .run(new Date().toISOString(), row.id);
+    if (Number(result.changes) === 0) return null;
+    return this.rowToAction(this.getRow(row.id)!);
+  }
+
   markConfirmed(id: string, result: Record<string, unknown>): ActionRecord {
     const row = this.getRow(id);
     if (!row) throw new Error('找不到这条行动记录。');
-    if (row.status !== 'proposed') throw new Error('这个行动已经处理过了。');
+    if (row.status !== 'proposed' && row.status !== 'executing') {
+      throw new Error('这个行动已经处理过了。');
+    }
     this.memory.connection
       .prepare(
-        `update action_log set status = 'confirmed', result_json = ?, error = '', updated_at = ? where id = ?`,
+        `update action_log set status = 'confirmed', result_json = ?, error = '', updated_at = ?
+         where id = ? and status in ('proposed','executing')`,
       )
       .run(JSON.stringify(result), new Date().toISOString(), row.id);
     return this.rowToAction(this.getRow(row.id)!);
@@ -164,7 +193,8 @@ export class ActionStore {
     if (!row) throw new Error('找不到这条行动记录。');
     this.memory.connection
       .prepare(
-        `update action_log set status = 'failed', error = ?, updated_at = ? where id = ?`,
+        `update action_log set status = 'failed', error = ?, updated_at = ?
+         where id = ? and status in ('proposed','executing')`,
       )
       .run(error.slice(0, 500), new Date().toISOString(), row.id);
     return this.rowToAction(this.getRow(row.id)!);
