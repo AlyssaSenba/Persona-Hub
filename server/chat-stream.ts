@@ -28,7 +28,6 @@ import { notePromptLines } from './notes.ts';
 import { buildSystemPrompt } from './persona.ts';
 import { handleSchedulingMessage, type ScheduledStore } from './scheduled.ts';
 import type { ScheduleStore } from './schedule-store.ts';
-import { clockSnapshot, timeConflictHint } from './time-context.ts';
 import { randomTopicHint, wantsTopic } from './topics.ts';
 import { weatherPrompt } from './weather.ts';
 
@@ -96,31 +95,28 @@ export function demoReply(text: string): string {
 /**
  * “现在几点/今天几号/星期几”这类问题本地直接答，避免模型从聊天内容里
  * 推断时间（例如用户说“第二天”，模型就以为现在是凌晨）。
- *
- * 匹配放宽到“现在几点了”“几点来着”“今天周几”“现在是什么时间”，
- * 但带目的词的（几点吃饭/几点出发/几点上课）不拦，交给模型。
  */
-const TIME_PURPOSE =
-  /吃饭|早饭|午饭|晚饭|夜宵|出发|开始|上课|下课|上班|下班|开会|集合|见面|回来|回去|起床|睡|点名|值日|交|截止/;
-
 export function localTimeReply(text: string): string | null {
-  const raw = text.trim();
-  if (!raw || raw.length > 24) return null;
-  const compact = raw.replace(/[？?。！!~～，,、\s]/g, '');
-  if (!compact || TIME_PURPOSE.test(compact)) return null;
-  const timeQuery =
-    /^(现在|当前|此刻|这会儿)?(是)?(几点(钟|几分)?|几点了|什么时间|啥时间|时间|时刻)(来着|了|啦|呀|啊|呢)?$/.exec(
-      compact,
-    );
-  const dateQuery =
-    /^(现在|当前|今天|今日)?(是)?(几号|几月几号|什么日子|日期|星期几|周几|礼拜几)(来着|了|啦|呀|啊|呢)?$/.exec(
-      compact,
-    );
-  if (!timeQuery && !dateQuery) return null;
-  const clock = clockSnapshot();
-  if (timeQuery && dateQuery) return `现在是 ${clock.timeText}，${clock.dateText}。`;
-  if (dateQuery) return `今天是 ${clock.dateText}。`;
-  return `现在是 ${clock.timeText}。`;
+  const query = text.trim().match(
+    /^(现在|当前|此刻)?\s*(今天)?\s*(是)?\s*(几点(几分|钟)?|几点了|什么时间|啥时间|什么日子|几号|几月几号|日期|星期几|周几|时间|时刻)[了呢啊呀]?[？?。！!~\s]*$/,
+  );
+  if (!query) return null;
+  const kind = query[4] ?? '';
+  const wantsDate = /几号|几月|日期|星期|周几|什么日子/.test(kind);
+  const wantsTime = /点|时间/.test(kind);
+  const now = new Date();
+  const dateText = new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  })
+    .format(now)
+    .replace(/(\d日)(星期)/, '$1 $2');
+  const timeText = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  if (wantsDate && wantsTime) return `现在是 ${timeText}，${dateText}。`;
+  if (wantsDate) return `今天是 ${dateText}。`;
+  return `现在是 ${timeText}。`;
 }
 
 export function toHistory(
@@ -355,9 +351,6 @@ export async function handleChatStream(
           : [];
       const tools = chatToolDefinitions(settings);
       const correctionLines = stores.language.chatCorrectionLines();
-      // 用户这句话里的“晚安/早上好/深夜”和真实时间对不上时，给模型一条确定的硬提示；
-      // 提示词里已经有【时间校准】，但历史对话和用户原话会盖过它，这里按本轮单独钉一次。
-      const conflictHint = timeConflictHint(input.text);
       const systemPrompt = [
         buildSystemPrompt(
           persona,
@@ -373,7 +366,6 @@ export async function handleChatStream(
           episodeLines,
         ),
         ...(correctionLines.length ? ['', ...correctionLines] : []),
-        ...(conflictHint ? ['', '【本轮时间对不上（优先遵守）】', conflictHint] : []),
       ].join('\n');
       const messages = [
         {
