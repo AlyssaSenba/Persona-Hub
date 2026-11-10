@@ -7,9 +7,11 @@ import { gradeHainanMos, newHainanMosAttempt } from '../server/hainan-mos.ts';
 import { HainanStore } from '../server/hainan-store.ts';
 import {
   HAINAN_ACW_WEEKS,
+  HAINAN_EAP_WEEKS,
   currentHainanWeek,
   hainanWeekForDate,
   hainanWeekInTerm,
+  hainanWeekRange,
 } from '../src/shared/hainan.ts';
 import { HAINAN_MOS_SPEAKING } from '../src/shared/hainan-speaking.ts';
 
@@ -134,17 +136,35 @@ test('海南课程进度：模考记录、写作草稿、评估日期/成绩可�
       item.vocab.every((card) => card.definition && card.meaning),
     ),
   );
-  assert.equal(hainanWeekForDate('2026-11-02'), 5);
-  assert.equal(hainanWeekForDate('2026-11-08'), 5);
-  assert.equal(hainanWeekForDate('2026-11-09'), 6);
-  assert.equal(hainanWeekForDate('2026-11-15'), 6);
-  // 学期外只做显示夹取：不再出现“第 7 周”，也不会把课程周写死。
-  assert.equal(hainanWeekForDate('2026-11-16'), 6);
-  assert.equal(hainanWeekInTerm('2026-11-09'), 6);
-  assert.equal(hainanWeekInTerm('2026-11-16'), null);
-  assert.equal(hainanWeekInTerm('2026-12-28'), null);
-  assert.equal(hainanWeekInTerm('2026-10-26'), 4);
-  assert.equal(currentHainanWeek(new Date('2026-11-09T12:00:00')), 6);
+  assert.equal(hainanWeekForDate('2026-11-02'), 6);
+  assert.equal(hainanWeekForDate('2026-11-08'), 6);
+  assert.equal(hainanWeekForDate('2026-11-09'), 7);
+  assert.equal(hainanWeekForDate('2026-11-15'), 7);
+  assert.equal(hainanWeekForDate('2026-11-16'), 8);
+  // 军训周、9/21–10/4 空档周、学期外都不算课程周；学期后夹到第 15 周。
+  assert.equal(hainanWeekInTerm('2026-09-07'), null);
+  assert.equal(hainanWeekInTerm('2026-08-31'), null);
+  assert.equal(hainanWeekInTerm('2026-09-21'), null);
+  assert.equal(hainanWeekInTerm('2026-10-04'), null);
+  assert.equal(hainanWeekInTerm('2026-09-14'), 1);
+  assert.equal(hainanWeekInTerm('2026-10-05'), 2);
+  assert.equal(hainanWeekInTerm('2026-11-09'), 7);
+  assert.equal(hainanWeekInTerm('2026-11-16'), 8);
+  assert.equal(hainanWeekInTerm('2026-12-28'), 14);
+  assert.equal(hainanWeekInTerm('2027-01-04'), 15);
+  assert.equal(hainanWeekInTerm('2027-01-11'), null);
+  assert.equal(hainanWeekInTerm('2026-10-26'), 5);
+  assert.equal(hainanWeekForDate('2027-02-01'), 15);
+  assert.equal(currentHainanWeek(new Date('2026-11-09T12:00:00')), 7);
+  assert.equal(hainanWeekRange(7).start, '11/9');
+  assert.equal(hainanWeekRange(7).end, '11/15');
+  assert.equal(hainanWeekRange(1).start, '9/14');
+  assert.equal(HAINAN_EAP_WEEKS.length, 15);
+  assert.equal(HAINAN_ACW_WEEKS.length, 15);
+  assert.equal(HAINAN_ACW_WEEKS[6]?.title, 'Computer Networks');
+  assert.equal(HAINAN_ACW_WEEKS[9]?.title, 'Cybersecurity');
+  assert.equal(HAINAN_ACW_WEEKS[14]?.title, 'Poster Presentations');
+  assert.equal(HAINAN_ACW_WEEKS[13]?.vocab.length, 0);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-hainan-'));
   try {

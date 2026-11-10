@@ -35,10 +35,11 @@ test('内容包目录：雅思/句式/日语/海南的许可与隐藏标记正�
   assert.match(hainanDeck?.entriesPath ?? '', /src\/shared\/hainan\.ts/);
 });
 
-test('内容包目录：EAP/ACW 各 6 周课程都注册了', () => {
+test('内容包目录：EAP/ACW 各 15 周课程都注册了', () => {
   const courses = contentCatalog().filter((pack) => pack.kind === 'course');
-  assert.equal(courses.length, 12);
+  assert.equal(courses.length, 30);
   assert.ok(courses.some((pack) => pack.id === 'course:eap-w1'));
   assert.ok(courses.some((pack) => pack.id === 'course:acw-w6'));
+  assert.ok(courses.some((pack) => pack.id === 'course:acw-w15'));
   assert.ok(courses.every((pack) => pack.entriesPath.includes('src/shared/hainan.ts#')));
 });
