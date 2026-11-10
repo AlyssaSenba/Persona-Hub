@@ -556,15 +556,6 @@ out/                       构建产物（git 忽略）
 - 本地日历：141 条 `[课表导入]` 事件整体前移 7 天（行政周 3 从 9/21 回到 9/14），`行政周 3` 的备注从“教学周前”改成“教学周 1”；改前用 `VACUUM INTO` 备份到 `data/backups/memory-before-timetable-shift-*.sqlite`。2026-11-09~15 现有 11 条（高数 3、线代 2、学术英语 3、实践 2、AI 选修 1）。
 - 验证：`tests/hainan.test.mts` 覆盖行政周 1/3/6/11、军训周与空档周为 null、`hainanWeekRange(7)`、EAP/ACW 各 15 周；`tests/content.test.mts` 30 个周课程包；`tests/language-store.test.mts`/`http-security.test.mts` 的 deck 数改成跟 `LANGUAGE_DECKS.length` 走（35 套，其中 30 套海南周词表 hidden）。headless Edge 截图确认课表显示“行政周 11 · 11/9–11/15 · 教学周 7 · 本周（今天 11/10）”和 11 节课。
 
-## A36 时间校准：本地时钟快照 + 每轮时段词冲突提示（2026-11-10）
-
-- 问题：截图里 16:48 用户说“晚安”，模型顺着回“晚安/今晚”。时钟本身没坏（`localTimeReply` 直答 16:48 是对的），坏在语用：①用户原话和历史对话会盖过系统提示词里的【当前时间】；②旧规则“只有用户明确说‘我要睡了/晚安’才道晚安”反而给了它顺着的理由。
-- 单一时钟源：新增 `server/time-context.ts`。`clockSnapshot(now)` 返回 `{dateText, timeText, timeZone, period, minutes}`；`dayPeriod(hour)` 固定 5 早上 / 8 上午 / 11 中午 / 13 下午 / 17 傍晚 / 19 晚上 / 23 深夜；`clockLine(now)` 生成「现在是 … 16:48（Asia/Shanghai，下午；离“傍晚”还有 12 分）」，比单纯一个时段更能压住“今晚/晚安”；`timeConflictHint(text, now)` 在用户这句话的时段词与真实时段冲突时返回一条硬提示（晚安/好梦/该睡了、早安/早上好、中午好、晚上好、深夜/半夜/凌晨 五类）。
-- 接入：`persona.ts` 的 `timeBlock()` 改用 `clockSnapshot`/`clockLine`，规则改成“05:00–19:59 之间不要回‘晚安/好梦/明天见’，20:00 之后才顺着道晚安”“回复里的时段词必须和上面一致”；`chat-stream.ts` 每轮把 `timeConflictHint(input.text)` 追加到 system prompt 末尾的【本轮时间对不上（优先遵守）】段，位置在历史消息之前、规则之后。
-- 本地直答放宽：`localTimeReply` 改成分词式匹配（现在几点了 / 几点来着 / 几点啦 / 今天周几 / 现在是什么时间），带目的词的（几点吃饭 / 几点睡 / 几点出发）仍返回 null 交给模型，避免误拦“我们几点吃饭”。
-- 边界：冲突检测是关键词级，只覆盖这五类时段词；不做“回复后重写”（会多一次模型调用并破坏流式）；时区取 `Intl.DateTimeFormat().resolvedOptions().timeZone`，不硬编码。
-- 验证：`tests/time-context.test.mts` 4 条（时段边界、16:48 时钟行、五类冲突与正常时段、系统提示词含时钟行/晚安规则/以【时间校准】收尾）；`tests/chat-stream.test.mts` 的 `localTimeReply` 扩到 8 个问句 + 2 个目的词；`npm test` 205 → **208 条**全过，typecheck/lint/build 通过。
-
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
