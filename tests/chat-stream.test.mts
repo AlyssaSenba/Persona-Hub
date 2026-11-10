@@ -88,9 +88,15 @@ function message(
 
 test('localTimeReply 只拦时间/日期问句，普通聊天返回 null', () => {
   assert.equal(localTimeReply('你好'), null);
-  assert.equal(localTimeReply('现在几点来着？'), null);
+  assert.match(localTimeReply('现在几点来着？') ?? '', /^现在是 \d{2}:\d{2}。$/);
   assert.match(localTimeReply('现在几点？') ?? '', /^现在是 \d{2}:\d{2}。$/);
+  assert.match(localTimeReply('几点啦') ?? '', /^现在是 \d{2}:\d{2}。$/);
   assert.match(localTimeReply('今天几号') ?? '', /^今天是 /);
+  assert.match(localTimeReply('现在周几') ?? '', /^今天是 /);
+  assert.match(localTimeReply('现在是什么时间') ?? '', /^现在是 \d{2}:\d{2}。$/);
+  // 带目的词的不是“现在几点”，交给模型。
+  assert.equal(localTimeReply('我们几点吃饭'), null);
+  assert.equal(localTimeReply('你几点睡'), null);
 });
 
 test('toHistory 过滤系统/主动/错误消息、只留最近 20 条、单条截断 4000 字', () => {
