@@ -290,7 +290,7 @@ if (await handleXxxRoute({ ...依赖 }, req, res, url)) return;
 ### P2 — content pack（已完成只读目录，STATUS 2.82）
 
 - **新增** `server/content/catalog.ts`（Zod `ContentPackSchema`）+ `server/routes/content.ts`（`GET /api/content`）。
-- **范围**：5 个内置词表 + 12 个海南周词表（`hidden:true`）+ 12 个 EAP/ACW 周课程 = 29 包；只登记 `source/license/entriesPath`，不搬数据、不读 `data/ielts-pages`/`data/hainan`。
+- **范围**：5 个内置词表 + 30 个海南周词表（`hidden:true`）+ 30 个 EAP/ACW 周课程 = 65 包（2026-11-10 从 1–6 周扩到 1–15 周，见 STATUS 2.99）；只登记 `source/license/entriesPath`，不搬数据、不读 `data/ielts-pages`/`data/hainan`。
 - **许可**：雅思 MIT；Phrasebank University of Manchester（个人学习）；海南课程资料仅本机。新增内容必须先补 source/license。
 - **剩余**：前端还没接 catalog；`entriesPath` 是仓库路径/锚点，不是 HTTP URL。下一步可做“按 kind 加载”或继续 P3。
 
