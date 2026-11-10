@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-10 16:50（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 205、test:ui 19、lint 184 文件 0 告警；安装版已含 2.99 的周次修正与课表重排）
+> 更新时间：2026-11-10 17:10（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 208、test:ui 22、lint 187 文件 0 告警；安装版已含 2.99 的周次修正与 2.100 的时间校准）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1175,6 +1175,15 @@
 - **`.env` 规范**：用户把 Cloud Campus 账号写成了 `cloudcampus：…,password:…`，改成标准 `CLOUDCAMPUS_USER=` / `CLOUDCAMPUS_PASSWORD=`，`.env.example` 同步占位符；`.env` 仍在 `.gitignore`，值不写进仓库/文档/日志。
 - **验证**：`npm test` 205 条全过、`npm run typecheck` 通过；headless Edge 截图确认课表显示“行政周 11 · 11/9–11/15 · 教学周 7 · 本周（今天 11/10）”与 11 节课；`tests/hainan.test.mts` 覆盖行政周 1/3/6/11、军训周/空档周为 null、第 15 周后为 null、`hainanWeekRange(7)` = 11/9–11/15。
 - **边界**：第 14–15 周只有课程地图和任务，没有新词卡；课程周与行政周的换算只覆盖本学期 2026-2027-1；EOS 模考和 Cloud Campus 自动同步仍未做。
+
+### 2.100 时间校准：本地时钟快照 + 每轮时段词冲突提示（2026-11-10）
+
+- **问题**：16:48 用户说“晚安”，模型顺着回“晚安/今晚”。时钟没错（`localTimeReply` 直答 16:48），错在语用：用户原话/历史盖过【当前时间】，旧规则“用户说晚安才道晚安”还给了顺着的理由。
+- **新增 `server/time-context.ts`**：`clockSnapshot()`（dateText/timeText/timeZone/period/minutes）、`dayPeriod()`（5/8/11/13/17/19/23 分段）、`clockLine()`（带“离‘傍晚’还有 12 分”）、`timeConflictHint(text, now)`（晚安/早上好/中午好/晚上好/深夜 五类，和真实时段冲突时返回硬提示）。
+- **接入**：`persona.ts` 的 `timeBlock()` 改用 `clockSnapshot`/`clockLine`，规则改为“05:00–19:59 不要回‘晚安/好梦/明天见’、20:00 后才顺着道晚安”“回复里的时段词必须和时钟一致”；`chat-stream.ts` 每轮把冲突提示追加到 system prompt 末尾【本轮时间对不上（优先遵守）】。
+- **本地直答放宽**：`localTimeReply` 支持“现在几点了/几点来着/几点啦/今天周几/现在是什么时间”；带目的词的“几点吃饭/几点睡/几点出发”仍返回 null。
+- **验证**：新增 `tests/time-context.test.mts` 4 条（时段边界、16:48 时钟行、五类冲突、系统提示词收尾）；`tests/chat-stream.test.mts` 的 `localTimeReply` 扩到 8 个问句；`npm test` 205 → **208 条**全过、typecheck/lint/build 通过；已重新 `build` + `build:app` + 安装并启动。
+- **边界**：冲突检测是关键词级；不做回复后重写（会多一次模型调用/破坏流式）；时区取本机 `Intl`。
 
 ## 3. 注意与备注
 
