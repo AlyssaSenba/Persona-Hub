@@ -238,7 +238,15 @@ export type ChatEvent =
   | { requestId: string; type: 'chunk'; text: string }
   | { requestId: string; type: 'done' }
   | { requestId: string; type: 'error'; error: string }
-  | { requestId: string; type: 'tool_proposal'; actions: ActionRecord[] };
+  | { requestId: string; type: 'tool_proposal'; actions: ActionRecord[] }
+  | {
+      requestId: string;
+      type: 'history_reset';
+      /** 旧窗口最后一条消息的时间；前端只保留比它新的消息。 */
+      clearedBefore: string;
+      /** “2 天 4 小时”这种可读间隔，用来提示“已开新的一段”。 */
+      gapText: string;
+    };
 
 export interface PersonaPatchProposal {
   title: string;

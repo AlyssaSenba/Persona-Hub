@@ -1128,6 +1128,7 @@ const chatStreamContext: ChatStreamContext = {
     cycle: cycleStore,
     note: noteStore,
     action: actionStore,
+    chatHistory: chatHistoryStore,
   },
   budgetBlocked,
   budgetError,

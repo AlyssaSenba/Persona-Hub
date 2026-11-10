@@ -190,3 +190,35 @@ test('聊天归档：过滤错误/主动/空内容，时间统一成 ISO，保�
     f.close();
   }
 });
+
+test('新的一段：rotate 把当前窗口归档后清空，旧消息仍能用“加载更早”翻到', () => {
+  const f = fixture(100);
+  try {
+    const all = makeMessages(6);
+    f.store.save(all);
+    assert.equal(f.store.load().length, 6);
+
+    f.store.rotate();
+    assert.deepEqual(f.store.load(), []);
+    assert.equal(archiveLines(f.dir).length, 6);
+    // 和“清空聊天”不同：这里不写 clearedAt，归档仍然可见。
+    assert.equal(fs.existsSync(path.join(f.dir, 'chat-archive', 'meta.json')), false);
+    assert.equal(f.store.archivedMessages().length, 6);
+    const oldest = all[0] as ChatMessage;
+    assert.equal(f.store.hasEarlier(oldest), false);
+    const page = f.store.pageBefore(all[5]?.createdAt ?? '', all[5]?.id ?? '', 50);
+    assert.equal(page.messages.length, 5);
+
+    // 新消息照常写回；rotate 空窗口时不重复归档。
+    const fresh: ChatMessage = { id: 'm-new', role: 'user', content: '新的一段', createdAt: new Date().toISOString() };
+    f.store.save([fresh]);
+    assert.deepEqual(
+      f.store.load().map((message) => message.id),
+      ['m-new'],
+    );
+    f.store.rotate();
+    assert.equal(archiveLines(f.dir).length, 7);
+  } finally {
+    f.close();
+  }
+});

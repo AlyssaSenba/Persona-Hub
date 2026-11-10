@@ -16,6 +16,7 @@ import {
   type ActionContext,
 } from './actions.ts';
 import type { ActionStore } from './action-store.ts';
+import type { ChatHistoryStore } from './chat-history.ts';
 import type { CalendarStore } from './calendar-store.ts';
 import type { CycleStore } from './cycle-store.ts';
 import { cyclePromptLines } from './cycle.ts';
@@ -28,6 +29,7 @@ import { notePromptLines } from './notes.ts';
 import { buildSystemPrompt } from './persona.ts';
 import { handleSchedulingMessage, type ScheduledStore } from './scheduled.ts';
 import type { ScheduleStore } from './schedule-store.ts';
+import { gapSince, lastChatAt } from './time-gap.ts';
 import { randomTopicHint, wantsTopic } from './topics.ts';
 import { weatherPrompt } from './weather.ts';
 
@@ -62,6 +64,8 @@ export interface ChatStreamStores {
   cycle: CycleStore;
   note: NoteStore;
   action: ActionStore;
+  /** 24 小时没聊就换新的一段：只清当前窗口并归档，不碰记忆。 */
+  chatHistory: ChatHistoryStore;
 }
 
 export interface ChatStreamContext {
@@ -306,6 +310,26 @@ export async function handleChatStream(
     if (!res.writableEnded) controller.abort();
   });
 
+  // 隔了多久：平时什么都不加；跨过 30 分钟/2 小时才给一行，24 小时以上换新的一段。
+  // 时钟是本地算的，不花请求、不加延迟。
+  const lastAt = lastChatAt(input.history);
+  const gap = gapSince(new Date(), lastAt);
+  if (gap.resetHistory) {
+    try {
+      ctx.stores.chatHistory.rotate();
+      if (lastAt) {
+        sse(res, {
+          type: 'history_reset',
+          requestId: input.requestId,
+          clearedBefore: lastAt,
+          gapText: gap.duration,
+        });
+      }
+    } catch {
+      // 归档失败就保留旧窗口：宁可多带一次历史，也不丢消息。
+    }
+  }
+
   try {
     const weather =
       !timeReply &&
@@ -366,13 +390,14 @@ export async function handleChatStream(
           episodeLines,
         ),
         ...(correctionLines.length ? ['', ...correctionLines] : []),
+        ...(gap.lines.length ? ['', '【时间间隔】', ...gap.lines] : []),
       ].join('\n');
       const messages = [
         {
           role: 'system',
           content: systemPrompt,
         },
-        ...toHistory(input.history),
+        ...(gap.resetHistory ? [] : toHistory(input.history)),
         { role: 'user', content: input.text },
       ];
       if (ctx.budgetBlocked()) throw ctx.budgetError();
