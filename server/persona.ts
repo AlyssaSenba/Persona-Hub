@@ -4,7 +4,6 @@ import {
   type PersonaPatch,
   type PersonaPatchProposal,
 } from '../src/shared/types.ts';
-import { clockLine, clockSnapshot } from './time-context.ts';
 
 const RELATIONSHIP_LABEL: Record<LabSettings['relationship'], string> = {
   couple: '情侣',
@@ -114,11 +113,43 @@ function stripMetaSections(text: string): string {
 
 /** 每轮重建：只给真实时间，不拿时间编造用户行为。 */
 function timeBlock(): string[] {
-  const clock = clockSnapshot();
-  const daytime = clock.minutes >= 11 * 60 && clock.minutes < 19 * 60;
+  const now = new Date();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '本地时区';
+  const dateText = new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  })
+    .format(now)
+    .replace(/(\d日)(星期)/, '$1 $2');
+  const timeText = new Intl.DateTimeFormat('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now);
+  const hour = now.getHours();
+  const period =
+    hour < 5
+      ? '凌晨'
+      : hour < 8
+        ? '早上'
+        : hour < 11
+          ? '上午'
+          : hour < 13
+            ? '中午'
+            : hour < 17
+              ? '下午'
+              : hour < 19
+                ? '傍晚'
+                : hour < 23
+                  ? '晚上'
+                  : '深夜';
+
+  const daytime = hour >= 11 && hour < 19;
   return [
     '【当前时间】',
-    `- ${clockLine(clock.now)}`,
+    `- 现在是 ${dateText} ${timeText}（${timeZone}），${period}。`,
     '- 用户问时间/日期时按这个回答；不要主动报时。',
     '- 时间只是背景：不要每轮提，也不要拿时间编造用户的位置、行为、吃没吃饭或睡没睡。',
     '- 用户说“累/困”不等于要睡觉；不要用“你睡/去睡/睡吧/晚安”替用户结束对话。',
@@ -127,8 +158,7 @@ function timeBlock(): string[] {
           '- 现在是白天/傍晚（还没到深夜）：不要说“睡吧/去睡/该睡了/晚安/关灯/放下手机睡觉”；用户说累时先问“想闭眼休息十分钟，还是想让我陪你聊会儿？”。',
         ]
       : []),
-    '- 用户说“晚安/我要睡了”时先看这一行的时间：05:00–19:59 之间不要回“晚安/好梦/明天见”，可以说“现在才下午/傍晚，这么早？”；20:00 之后才顺着道晚安。',
-    '- 回复里如果要带时段词（早上/上午/中午/下午/傍晚/晚上/深夜），必须和上面的时段一致；不确定就换个说法。',
+    '- 只有用户明确说“我要睡了/晚安”才道晚安；用户说“我不睡”时不要劝睡，可以问想做什么或陪着。',
     '',
   ];
 }
