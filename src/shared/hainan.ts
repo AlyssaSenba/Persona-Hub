@@ -12,41 +12,81 @@ export function hainanVocabDeckId(course: HainanCourseId, week: number): string 
   return `hainan-${course}-w${week}`;
 }
 
-/** 当前教学周；用户 2026-11-08 确认是第 5 周。 */
-export const HAINAN_CURRENT_WEEK = 5;
+/** 课程周总数：Cloud Campus 的 EAP101/ALC1 与 ACW1 都是第 1–15 周。 */
+export const HAINAN_WEEK_COUNT = 15;
 
-/** 课程只排到第 6 周；教学周统一用它做上下界。 */
-export const HAINAN_WEEK_COUNT = 6;
+/**
+ * 课表“行政周”第 1 周的周一。
+ *
+ * 用户 2026-11-10 给的线索：行政周 6 = 国庆回来只有周四周五的那一周（10/5–10/11）
+ * = 课程第 2 周。往前推：行政周 1 = 8/31（军训周），行政周 3（9/14）上课程第 1 周，
+ * 行政周 4–5（9/21–10/4）没有 ALC1 课，行政周 6（10/5）接课程第 2 周，之后
+ * 课程周 = 行政周 − 4。旧代码把行政周 1 当成 9/7，整份课表因此晚了一周。
+ */
+export const HAINAN_ADMIN_WEEK1_START = '2026-08-31';
 
-/** 第 5 周的周一；用这一天做锚点，避免学期开始日不确定时算错。 */
-export const HAINAN_WEEK5_START = '2026-11-02';
+/** 课程周 → 行政周的两处例外（其余是 行政周 − 4）。 */
+const COURSE_WEEK_TO_ADMIN: Record<number, number> = { 1: 3, 2: 6 };
+const ADMIN_WEEK_TO_COURSE: Record<number, number> = { 3: 1, 6: 2 };
 
-/** 相对第 5 周锚点算原始周次；学期外会超出 1–6，返回 null 交给调用方决定。 */
-function rawHainanWeek(value: Date | string): number | null {
+function startOfDay(value: Date | string): number | null {
   const date = value instanceof Date ? value : new Date(`${value}T12:00:00`);
   if (!Number.isFinite(date.getTime())) return null;
-  const anchor = new Date(`${HAINAN_WEEK5_START}T12:00:00`);
-  const day = (item: Date): number =>
-    Date.UTC(item.getFullYear(), item.getMonth(), item.getDate());
-  const diffDays = Math.floor((day(date) - day(anchor)) / 86_400_000);
-  return HAINAN_CURRENT_WEEK + Math.floor(diffDays / 7);
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
-/** 把日历上的某一天换算成教学周；超出 1–6 时夹到边界（用于显示）。 */
-export function hainanWeekForDate(value: Date | string): number {
-  const raw = rawHainanWeek(value);
-  if (raw === null) return HAINAN_CURRENT_WEEK;
-  return Math.max(1, Math.min(HAINAN_WEEK_COUNT, raw));
+/** 日历日期 → 行政周（1 起）；学期开始前返回 null。 */
+export function adminWeekForDate(value: Date | string): number | null {
+  const day = startOfDay(value);
+  const start = startOfDay(HAINAN_ADMIN_WEEK1_START);
+  if (day === null || start === null) return null;
+  const week = Math.floor((day - start) / 86_400_000 / 7) + 1;
+  return week < 1 ? null : week;
 }
 
-/** 只有落在 1–6 教学周内的日期才返回周次；学期外返回 null，避免把课程周钉死。 */
+/** 行政周 → 课程周；军训周、空档周和第 15 周之后返回 null。 */
+export function hainanWeekForAdminWeek(adminWeek: number): number | null {
+  if (!Number.isFinite(adminWeek) || adminWeek < 1) return null;
+  const fixed = ADMIN_WEEK_TO_COURSE[adminWeek];
+  if (fixed) return fixed;
+  if (adminWeek < 7) return null;
+  const week = adminWeek - 4;
+  return week > HAINAN_WEEK_COUNT ? null : week;
+}
+
+/** 课程周 → 行政周；给“第 N 周对应哪几天”用。 */
+export function adminWeekForHainanWeek(week: number): number {
+  return COURSE_WEEK_TO_ADMIN[week] ?? week + 4;
+}
+
+/** 课程周对应的周一到周日；面板上显示具体日期用。 */
+export function hainanWeekRange(week: number): { start: string; end: string } {
+  const start = new Date(`${HAINAN_ADMIN_WEEK1_START}T12:00:00`);
+  start.setDate(start.getDate() + (adminWeekForHainanWeek(week) - 1) * 7);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const format = (date: Date): string =>
+    `${date.getMonth() + 1}/${date.getDate()}`;
+  return { start: format(start), end: format(end) };
+}
+
+/** 只有落在 1–15 课程周内的日期才返回周次；军训周、空档周、学期外返回 null。 */
 export function hainanWeekInTerm(value: Date | string): number | null {
-  const raw = rawHainanWeek(value);
-  if (raw === null || raw < 1 || raw > HAINAN_WEEK_COUNT) return null;
-  return raw;
+  const admin = adminWeekForDate(value);
+  if (admin === null) return null;
+  return hainanWeekForAdminWeek(admin);
 }
 
-/** 当前日期对应的教学周；学期结束后夹在第 6 周。 */
+/** 把日历上的某一天换算成课程周；学期外夹到 1 或 15（用于显示）。 */
+export function hainanWeekForDate(value: Date | string): number {
+  const week = hainanWeekInTerm(value);
+  if (week !== null) return week;
+  const admin = adminWeekForDate(value);
+  if (admin === null) return 1;
+  return admin < 6 ? 1 : HAINAN_WEEK_COUNT;
+}
+
+/** 当前日期对应的课程周；2026-11-10 = 行政周 11 = 课程第 7 周。 */
 export function currentHainanWeek(now: Date = new Date()): number {
   return hainanWeekForDate(now);
 }
@@ -204,6 +244,177 @@ export const HAINAN_EAP_WEEKS: HainanWeek[] = [
       { term: 'proofread', meaning: '校对' },
       { term: 'structure', meaning: '结构' },
       { term: 'conclusion', meaning: '结论' },
+    ],
+  },
+  {
+    week: 7,
+    title: 'MOS revision + speaking carousel',
+    rw: ['Reviewing and refining academic writing (MOS revision)', 'Timed planning for a source-based paragraph'],
+    ls: ['Speaking carousel', 'Mock speaking preparation', 'DEP Prep - Cornell practice task'],
+    tasks: [
+      '把 W1–W6 的段落、引用和 checklist 过一遍',
+      '用 1 分钟准备 + 2 分钟说 3 张 MOS 卡',
+      '记下 carousel 里被问住的问题，下次先练',
+    ],
+    vocab: [
+      { term: 'revise', meaning: '复习；修改' },
+      { term: 'refine', meaning: '打磨；改进' },
+      { term: 'mock', meaning: '模拟的' },
+      { term: 'carousel', meaning: '轮转（口语轮站练习）' },
+      { term: 'fluency', meaning: '流利度' },
+      { term: 'feedback', meaning: '反馈' },
+    ],
+  },
+  {
+    week: 8,
+    title: 'Mid-Semester Exam Week',
+    rw: ['Mid-semester exam (reading + writing)', 'Reading and writing clinic (optional)'],
+    ls: ['Listening and speaking clinic (optional)', 'DEP Prep - speaking in academic contexts'],
+    tasks: [
+      '按 40 分钟阅读 + 20 分钟听力做一套 MOS',
+      '限时 50 分钟写一段 130–150 词的 source-based paragraph',
+      '把错题按题型归类（TFNG / 填空 / 匹配）',
+    ],
+    vocab: [
+      { term: 'mid-semester', meaning: '期中' },
+      { term: 'consolidate', meaning: '巩固' },
+      { term: 'accuracy', meaning: '准确度' },
+      { term: 'strategy', meaning: '策略' },
+      { term: 'clinic', meaning: '辅导课' },
+      { term: 'benchmark', meaning: '基准' },
+    ],
+  },
+  {
+    week: 9,
+    title: 'Academic summary + presentations',
+    rw: ['Understanding academic summary', 'Writing an academic summary'],
+    ls: ['Academic presentations at university', 'DEP Prep - introduction to oral presentations'],
+    tasks: [
+      '给一篇 400 词文章写 80 词 summary（只写主旨 + 2 个支撑点）',
+      '列一个 3 分钟 presentation 的提纲',
+      '背 5 个 presentation 开场句式',
+    ],
+    vocab: [
+      { term: 'summary', meaning: '摘要' },
+      { term: 'main idea', meaning: '主旨' },
+      { term: 'paraphrase', meaning: '转述' },
+      { term: 'audience', meaning: '听众' },
+      { term: 'signpost', meaning: '过渡提示词' },
+      { term: 'visual aid', meaning: '视觉辅助' },
+    ],
+  },
+  {
+    week: 10,
+    title: 'Source-based body paragraph + poster intro',
+    rw: ['Planning and writing a source-based body paragraph (2–3 sources)', 'Integrating evidence and in-text citation'],
+    ls: ['Introduction to academic poster presentations', 'Presenting evidence from academic sources', 'DEP Prep - oral presentation skills'],
+    tasks: [
+      '用 2–3 个来源写一段 body paragraph（topic sentence → evidence → explanation）',
+      '定 poster 的 future career 题目',
+      '先列 3 个 credible sources，再动笔',
+    ],
+    vocab: [
+      { term: 'body paragraph', meaning: '主体段' },
+      { term: 'source-based', meaning: '基于资料的' },
+      { term: 'integrate', meaning: '整合' },
+      { term: 'poster', meaning: '海报' },
+      { term: 'evidence', meaning: '证据' },
+      { term: 'transition', meaning: '过渡' },
+    ],
+  },
+  {
+    week: 11,
+    title: 'Cohesion + extended response + poster planning',
+    rw: ['Cohesion and coherence in academic writing', 'Planning and writing an extended academic response (three paragraphs)'],
+    ls: ['Planning an academic poster presentation', 'DEP vocabulary for oral presentations'],
+    tasks: [
+      '写一个 3 段的 extended response',
+      '做一版 poster 版式草稿（A2/A3，标题 + 5 个问题）',
+      '整理 10 个 presentation 词块',
+    ],
+    vocab: [
+      { term: 'cohesion', meaning: '衔接' },
+      { term: 'coherence', meaning: '连贯' },
+      { term: 'extended response', meaning: '多段长回答' },
+      { term: 'outline', meaning: '提纲' },
+      { term: 'heading', meaning: '小标题' },
+      { term: 'caption', meaning: '图表说明' },
+    ],
+  },
+  {
+    week: 12,
+    title: 'Referencing revisited + poster delivery',
+    rw: ['Critiquing and revisiting referencing', 'APA7 reference list check'],
+    ls: ['Delivering the poster presentation and receiving feedback', 'Active listening practice and planning the EOS poster', 'DEP Prep - academic discussions (Q&A)'],
+    tasks: [
+      '按 APA7 把 poster 的 3 个来源排好',
+      '自己计时讲一遍 3 分钟 poster',
+      '准备 5 个可能被问到的问题和答法',
+    ],
+    vocab: [
+      { term: 'reference list', meaning: '参考文献列表' },
+      { term: 'in-text citation', meaning: '文内引用' },
+      { term: 'Q&A', meaning: '问答环节' },
+      { term: 'delivery', meaning: '呈现；演讲表达' },
+      { term: 'rehearsal', meaning: '排练' },
+      { term: 'non-verbal', meaning: '非语言的' },
+    ],
+  },
+  {
+    week: 13,
+    title: 'Integrated reading-to-writing + EOS practice',
+    rw: ['Guided integrated reading-to-writing practice', 'Timed source-based writing'],
+    ls: ['EOS practice and receive feedback', 'DEP Prep - giving extended answers'],
+    tasks: [
+      '一篇阅读 + 一段写作连做，限时 50 分钟',
+      '按 rubric 给自己打分，标出最弱的一项',
+      '把 feedback 改成 3 条可执行动作',
+    ],
+    vocab: [
+      { term: 'integrated task', meaning: '综合任务' },
+      { term: 'synthesise', meaning: '综合（多来源）' },
+      { term: 'source use', meaning: '资料使用' },
+      { term: 'rubric', meaning: '评分标准' },
+      { term: 'extended answer', meaning: '展开回答' },
+      { term: 'self-assess', meaning: '自评' },
+    ],
+  },
+  {
+    week: 14,
+    title: 'Timed writing + mock EOS poster',
+    rw: ['Timed writing practice and feedback', 'EOS writing rehearsal'],
+    ls: ['Mock EOS poster presentation', 'DEP Prep - speaking test preparation'],
+    tasks: [
+      '限时写 3 段 source-based response',
+      '完整走一遍 poster 演讲 + Q&A',
+      '把 EOS 评分表逐条对一遍',
+    ],
+    vocab: [
+      { term: 'timed writing', meaning: '限时写作' },
+      { term: 'mock exam', meaning: '模拟考试' },
+      { term: 'feedback', meaning: '反馈' },
+      { term: 'fluency', meaning: '流利度' },
+      { term: 'accuracy', meaning: '准确度' },
+      { term: 'time management', meaning: '时间管理' },
+    ],
+  },
+  {
+    week: 15,
+    title: 'End-of-Semester Exam Week',
+    rw: ['End-of-semester exam (reading + writing)', 'Reading and writing clinic and reflection (optional)'],
+    ls: ['EOS poster presentation / speaking assessment', 'Listening and speaking clinic and reflection (optional)'],
+    tasks: [
+      '考前把 poster 和 3 个来源再核对一遍',
+      '复习 W1–W14 的段落结构和引用格式',
+      '考完写一条这学期英语学习的复盘',
+    ],
+    vocab: [
+      { term: 'exam week', meaning: '考试周' },
+      { term: 'reflection', meaning: '反思' },
+      { term: 'self-assessment', meaning: '自评' },
+      { term: 'clinic', meaning: '辅导课' },
+      { term: 'next step', meaning: '下一步' },
+      { term: 'goal', meaning: '目标' },
     ],
   },
 ];
@@ -384,6 +595,244 @@ export const HAINAN_ACW_WEEKS: HainanWeek[] = [
       { term: "Transactions", definition: "A sequence of operations performed as a single, indivisible unit of work. Transactions are essential for ensuring data integrity and consistency.", meaning: "作为单一不可分割工作单元执行的一系列操作。事务对于确保数据完整性和一致性至关重要。" },
       { term: "Infrastructure", definition: "Foundational hardware, software, and network components that are essential for the operation and management of information systems and services.", meaning: "对信息系统和服务的运行与管理至关重要的基础硬件、软件和网络组件。" },
     ],
+  },
+  {
+    week: 7,
+    title: "Computer Networks",
+    rw: [
+      "Read the Week 7 networks slides",
+      "Match network devices to their jobs",
+    ],
+    ls: [
+      "Describe how data travels across a network",
+      "Explain bandwidth vs latency",
+    ],
+    tasks: [
+      "看 Week 7 slides 和 H5P 词卡",
+      "画一张 LAN / WAN 对比图",
+      "用 3 句话解释 router 和 switch 的区别",
+    ],
+    vocab: [
+      { term: "Network", definition: "A system of interconnected devices that share information and resources.", meaning: "由多台设备互联、用来共享信息和资源的系统。" },
+      { term: "Router", definition: "A device that directs data between different networks, ensuring it reaches the correct destination.", meaning: "在不同网络之间转发数据、把数据送到正确目的地的设备。" },
+      { term: "Switch", definition: "A device that connects multiple devices within the same network to enable communication between them.", meaning: "在同一网络内连接多台设备、让它们互相通信的设备。" },
+      { term: "Server", definition: "A powerful computer that stores data and provides services to other devices on the network.", meaning: "存储数据并给网络上其他设备提供服务的性能较强的计算机。" },
+      { term: "Client", definition: "A device that requests services or information from a server within a network.", meaning: "向网络中的服务器请求服务或信息的设备。" },
+      { term: "Workstation", definition: "A high-performance computer used for specialized tasks, often connected to a network for data sharing.", meaning: "用于专业任务的高性能计算机，通常接入网络共享数据。" },
+      { term: "Protocol", definition: "A set of rules governing data exchange between devices in a network.", meaning: "规定网络中设备之间如何交换数据的一套规则。" },
+      { term: "IP Address", definition: "A unique numerical label assigned to each device on a network to identify and locate it.", meaning: "分配给网络中每台设备、用于标识和定位它的唯一数字标签。" },
+      { term: "Bandwidth", definition: "The maximum data transfer rate of a network or internet connection, measured in bits per second.", meaning: "网络或联网连接的最大数据传输速率，单位是比特每秒。" },
+      { term: "Latency", definition: "The time delay between sending and receiving data over a network.", meaning: "数据在网络中发送和接收之间的时间延迟。" },
+      { term: "Encryption", definition: "The process of converting data into a code to prevent unauthorized access.", meaning: "把数据转换成编码、防止未授权访问的过程。" },
+      { term: "LAN", definition: "A network that connects devices within a small geographical area, such as a building or campus.", meaning: "连接一个较小地理范围（如一栋楼或校园）内设备的网络。" },
+      { term: "WAN", definition: "A network that connects devices over large geographical areas, such as cities or countries.", meaning: "覆盖较大地理范围（如城市或国家）的设备网络。" },
+      { term: "Ethernet", definition: "A common wired networking technology used for local area networks.", meaning: "用于局域网的一种常见有线联网技术。" },
+    ],
+  },
+  {
+    week: 8,
+    title: "Web Development and Design",
+    rw: [
+      "Read the web development slides",
+      "Tell front-end from back-end",
+    ],
+    ls: [
+      "Describe how a web page is built",
+      "Explain what an API does",
+    ],
+    tasks: [
+      "看 Week 8 slides 和 H5P 词卡",
+      "列一个网页的 front-end / back-end 分工表",
+      "用 2 句话说明 API 在做什么",
+    ],
+    vocab: [
+      { term: "HTML", definition: "A markup language used to define the structure of web pages.", meaning: "用来定义网页结构的标记语言。" },
+      { term: "CSS", definition: "A computer language for laying out and structuring web pages.", meaning: "用来布局和排版网页的计算机语言。" },
+      { term: "DOM", definition: "The structure and content of a document on the web.", meaning: "网页文档的结构与内容（文档对象模型）。" },
+      { term: "Front-end", definition: "The look, design, or user experience of a website or application.", meaning: "网站或应用中用户看到的外观、设计和交互体验。" },
+      { term: "Back-end", definition: "The database, server logic, or integration with third-party services that supports a website.", meaning: "支撑网站的数据库、服务器逻辑或第三方服务集成。" },
+      { term: "Framework", definition: "A structure that provides a foundation for developing software applications.", meaning: "为开发软件应用提供基础结构的框架。" },
+      { term: "API", definition: "A set of mechanisms that enable two software components to communicate with each other.", meaning: "让两个软件组件互相通信的一组机制。" },
+      { term: "Web Development", definition: "The process of building and maintaining websites, focusing on both front-end (design) and back-end (functionality).", meaning: "构建和维护网站的过程，同时涉及前端（设计）和后端（功能）。" },
+      { term: "Client", definition: "A person or device that uses the services provided by a server in a network.", meaning: "使用网络中服务器所提供服务的用户或设备。" },
+      { term: "Server", definition: "A computer program that provides services to several computers connected in a network.", meaning: "向网络中多台计算机提供服务的计算机程序。" },
+    ],
+  },
+  {
+    week: 9,
+    title: "Software Development",
+    rw: [
+      "Read the software development slides",
+      "Put the development stages in order",
+    ],
+    ls: [
+      "Explain requirement gathering to maintenance",
+      "Give an example of testing",
+    ],
+    tasks: [
+      "看 Week 9 slides 和 H5P 词卡",
+      "把 SDLC 五个阶段排成一条流程",
+      "每个阶段各写一句你会做什么",
+    ],
+    vocab: [
+      { term: "Requirement gathering", definition: "The process of identifying and documenting the needs and expectations of a software project.", meaning: "识别并记录软件项目的需求和期望的过程。" },
+      { term: "Design", definition: "To make or draw plans for something.", meaning: "为某物制定或绘制方案。" },
+      { term: "Implementation", definition: "The act of starting to use a plan or system.", meaning: "开始启用某个计划或系统的行为。" },
+      { term: "Testing", definition: "The process of using or trying something to see if it works, is suitable, obeys the rules, etc.", meaning: "试用某物以检验它是否可用、合适、符合规则的过程。" },
+      { term: "Deployment", definition: "The process of releasing and installing software for use in a specific environment or system.", meaning: "把软件发布并安装到特定环境中使用的过程。" },
+      { term: "Maintenance", definition: "The process of keeping or continuing something.", meaning: "保持或继续某事物的过程。" },
+    ],
+  },
+  {
+    week: 10,
+    title: "Cybersecurity",
+    rw: [
+      "Read the cybersecurity slides",
+      "Match each attack to a defence",
+    ],
+    ls: [
+      "Explain why cybersecurity matters",
+      "Describe phishing and malware",
+    ],
+    tasks: [
+      "看 Week 10 slides 和 H5P 词卡",
+      "给 3 种攻击各配一条防护措施",
+      "用一个日常例子说明 data breach 的后果",
+    ],
+    vocab: [
+      { term: "Cybersecurity", definition: "Protecting systems, networks, and programs from digital attacks.", meaning: "保护系统、网络和程序免受数字攻击。" },
+      { term: "Hacker", definition: "A person who exploits weaknesses in computer systems or networks to gain unauthorized access.", meaning: "利用计算机系统或网络漏洞获取未授权访问的人。" },
+      { term: "Data Breach", definition: "An incident where confidential information is accessed or released without authorization.", meaning: "机密信息被未经授权访问或泄露的事件。" },
+      { term: "Firewall", definition: "A security system that monitors and controls incoming and outgoing network traffic.", meaning: "监控并控制进出网络流量的安全系统。" },
+      { term: "Phishing", definition: "A type of cyberattack where fraudulent emails or messages are sent to steal sensitive information.", meaning: "通过发送诈骗邮件或消息窃取敏感信息的一类网络攻击。" },
+      { term: "Malware", definition: "Malicious software designed to damage or gain unauthorized access to a system.", meaning: "旨在破坏系统或获取未授权访问的恶意软件。" },
+      { term: "Man-in-the-Middle Attack", definition: "An attack where the hacker intercepts communication between two parties.", meaning: "攻击者截获通信双方之间通信的攻击。" },
+      { term: "Password Attack", definition: "A method where attackers attempt to guess or crack passwords to gain access to a system.", meaning: "攻击者通过猜测或破解密码来获取系统访问权限的方法。" },
+    ],
+  },
+  {
+    week: 11,
+    title: "Cloud Computing",
+    rw: [
+      "Read the cloud computing slides",
+      "Compare IaaS, PaaS and SaaS",
+    ],
+    ls: [
+      "Explain scalability and elasticity",
+      "Describe public vs private deployment",
+    ],
+    tasks: [
+      "看 Week 11 slides 和 H5P 词卡",
+      "画一张 IaaS / PaaS / SaaS 分层图",
+      "举 2 个你常用的云服务例子",
+    ],
+    vocab: [
+      { term: "Cloud Computing", definition: "The practice of using a network of remote servers hosted on the internet to store, manage, and process data rather than using a local server or a personal computer.", meaning: "使用互联网上的远程服务器网络来存储、管理和处理数据，而不是用本地服务器或个人电脑。" },
+      { term: "On-Demand Service", definition: "Services available as needed without requiring direct human intervention.", meaning: "需要时即可获得、无需直接人工干预的服务。" },
+      { term: "Scalability", definition: "The ability of a system to handle a growing amount of work or its potential to accommodate growth.", meaning: "系统处理不断增长的工作量或容纳增长的能力。" },
+      { term: "Elasticity", definition: "The ability to automatically increase or decrease resources as needed.", meaning: "按需自动增加或减少资源的能力。" },
+      { term: "SaaS", definition: "A software distribution model in which applications are hosted by a service provider and made available to customers over the internet.", meaning: "由服务商托管应用、客户通过互联网使用的软件分发模式。" },
+      { term: "PaaS", definition: "A cloud computing model that provides users with a platform allowing them to develop, run, and manage applications without dealing with the underlying infrastructure.", meaning: "为用户提供平台、让其无需管理底层基础设施即可开发、运行和管理应用的云计算模式。" },
+      { term: "IaaS", definition: "A cloud computing model where virtualized computing resources are provided over the internet.", meaning: "通过互联网提供虚拟化计算资源的云计算模式。" },
+      { term: "Virtualization", definition: "The process of creating a virtual version of something, such as an operating system, a server, a storage device, or network resources.", meaning: "为操作系统、服务器、存储设备或网络资源创建虚拟版本的过程。" },
+      { term: "Multi-Tenancy", definition: "A software architecture where a single instance of a software application serves multiple customers (tenants), each with its own separate data and configuration.", meaning: "同一个软件实例服务多个客户（租户）、每个客户有独立数据和配置的软件架构。" },
+      { term: "Cloud Security", definition: "The protection of data, applications, and infrastructure associated with cloud computing from threats and vulnerabilities.", meaning: "保护云计算相关的数据、应用和基础设施免受威胁和漏洞影响。" },
+      { term: "Hybrid Cloud", definition: "A cloud computing environment that uses a mix of on-premises private cloud and public cloud services with orchestration between the platforms.", meaning: "混合使用本地私有云和公有云服务、并在两者之间做编排的云计算环境。" },
+      { term: "Public Deployment", definition: "A cloud deployment model where services are hosted on a public cloud and available to the general public or a large industry group over the internet.", meaning: "服务托管在公有云上、通过互联网向公众或大型行业群体开放的云部署模式。" },
+      { term: "Private Deployment", definition: "A cloud deployment model where services are hosted in a private environment, typically within an organization's own data centers, offering greater control over resources and security.", meaning: "服务托管在私有环境（通常是组织自己的数据中心）、对资源和安全有更强控制力的云部署模式。" },
+    ],
+  },
+  {
+    week: 12,
+    title: "Artificial Intelligence",
+    rw: [
+      "Read the AI slides",
+      "Explain machine learning in one paragraph",
+    ],
+    ls: [
+      "Discuss AI in daily life",
+      "Describe NLP and recommendation systems",
+    ],
+    tasks: [
+      "看 Week 12 slides 和 H5P 词卡",
+      "列 3 个你每天会遇到的 AI 功能",
+      "用 3 句话说明 machine learning 和普通程序的区别",
+    ],
+    vocab: [
+      { term: "Artificial Intelligence (AI)", definition: "The study and development of computer systems that can copy intelligent human behavior.", meaning: "研究和开发能够模仿人类智能行为的计算机系统。" },
+      { term: "Machine Learning", definition: "A way for computers to learn from data and get better at tasks without being programmed for every detail.", meaning: "让计算机从数据中学习、无需为每个细节编程就能把任务做得更好的方法。" },
+      { term: "Neural Networks", definition: "A type of machine learning model inspired by how the human brain works, used to recognize patterns and make decisions.", meaning: "受人类大脑工作方式启发的一类机器学习模型，用于识别模式并做决策。" },
+      { term: "Algorithm", definition: "A set of steps or rules for solving a problem or performing a task.", meaning: "解决问题或完成任务的一套步骤或规则。" },
+      { term: "Big Data", definition: "Very large and complex sets of data that can't be processed with traditional methods.", meaning: "传统方法无法处理的、规模极大且复杂的数据集。" },
+      { term: "Automation", definition: "Using technology to perform tasks without human intervention.", meaning: "用技术在没有人工干预的情况下完成任务。" },
+      { term: "Natural Language Processing (NLP)", definition: "A field of AI that enables computers to understand, interpret, and respond to human language.", meaning: "让计算机理解、解释并回应人类语言的人工智能领域。" },
+      { term: "Recommendation System", definition: "An AI-based system that predicts a user's preferences and suggests items based on data analysis of past behavior.", meaning: "基于对过去行为的数据分析预测用户偏好并推荐内容的 AI 系统。" },
+    ],
+  },
+  {
+    week: 13,
+    title: "Emerging Trends",
+    rw: [
+      "Read the emerging trends slides",
+      "Pick one trend and explain its impact",
+    ],
+    ls: [
+      "Discuss quantum computing, XR and IoT",
+      "Explain blockchain in simple terms",
+    ],
+    tasks: [
+      "看 Week 13 slides 和 H5P 词卡",
+      "选一个趋势写 3 句 impact",
+      "给 poster 补一个 ACW 概念",
+    ],
+    vocab: [
+      { term: "Quantum Computing", definition: "A type of computing that uses quantum bits (qubits) to perform calculations more efficiently than traditional computing.", meaning: "使用量子比特（qubit）进行计算、比传统计算更高效的一类计算。" },
+      { term: "Extended Reality (XR)", definition: "Technologies that either improve the real world with digital elements or create entirely virtual environments.", meaning: "用数字元素增强现实世界、或创建完全虚拟环境的技术。" },
+      { term: "IoT", definition: "A network of physical objects embedded with sensors and connected to the internet.", meaning: "嵌入传感器并接入互联网的物理设备网络。" },
+      { term: "5G", definition: "The fifth-generation technology standard for cellular networks that promises faster speeds and lower latency.", meaning: "第五代蜂窝网络技术标准，速度更快、延迟更低。" },
+      { term: "Decentralised", definition: "Control being shared out rather than being in a central location.", meaning: "控制权被分散共享，而不是集中在某个中心位置。" },
+      { term: "Edge Computing", definition: "The practice of processing data closer to the source of data collection rather than in a centralized data-processing warehouse.", meaning: "把数据处理放在离数据采集源头更近的地方，而不是集中式数据处理仓库。" },
+      { term: "3D Printed Bodies", definition: "Objects, including complex structures, that are created layer by layer using 3D printing technology.", meaning: "用 3D 打印技术逐层制造的物体（包括复杂结构）。" },
+      { term: "Blockchain", definition: "A decentralized digital ledger that records transactions across multiple computers securely.", meaning: "在多台计算机上安全记录交易的去中心化数字账本。" },
+      { term: "Bandwidth Constraint", definition: "The limitation on the amount of data that can be transmitted.", meaning: "可传输数据量受到的限制。" },
+    ],
+  },
+  {
+    week: 14,
+    title: "Assessment Preparation",
+    rw: [
+      "Review Weeks 1–13 vocabulary",
+      "Draft the poster content",
+    ],
+    ls: [
+      "Rehearse the 3–5 minute poster talk",
+      "Prepare 1–2 Q&A answers",
+    ],
+    tasks: [
+      "把 W1–W13 的词卡过一遍（优先 due）",
+      "poster 内容按 5 个问题补齐",
+      "计时试讲一次，控制在 3–5 分钟",
+    ],
+    // Cloud Campus 第 14–15 周没有词汇互动书，不硬凑新词。
+    vocab: [],
+  },
+  {
+    week: 15,
+    title: "Poster Presentations",
+    rw: [
+      "Finalise the poster",
+      "Check APA7 references",
+    ],
+    ls: [
+      "Deliver the 3–5 minute poster presentation",
+      "Answer 1–2 questions",
+    ],
+    tasks: [
+      "提前把 poster 打印/上传好",
+      "3 个 credible sources + APA7 引用再核一遍",
+      "准备好 1–2 个问题的答法",
+    ],
+    vocab: [],
   },
 ];
 

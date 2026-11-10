@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { after, before } from 'node:test';
+import { LANGUAGE_DECKS } from '../server/language-decks.ts';
 
 let child: ChildProcess;
 let dir: string;
@@ -931,7 +932,7 @@ test('外语：设置、队列、复习、导入与删除', async () => {
     stats: { newCount: number };
   }>('/api/language');
   assert.equal(initial.settings.configured, false);
-  assert.equal(initial.decks.length, 17);
+  assert.equal(initial.decks.length, LANGUAGE_DECKS.length);
   assert.equal(initial.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
   assert.equal(
     (initial.decks.find((deck) => deck.id === 'ja-n5') as { language?: string } | undefined)
@@ -1843,3 +1844,5 @@ test('聊天历史：窗口保留、归档分页、改小上限立即生效、�
   ).json()) as { messages: unknown[] };
   assert.equal(afterClear.messages.length, 0);
 });
+
+

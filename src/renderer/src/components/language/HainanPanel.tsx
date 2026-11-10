@@ -10,7 +10,10 @@ import {
   HAINAN_EAP_ASSESSMENTS,
   HAINAN_EAP_WEEKS,
   HAINAN_MOS,
+  HAINAN_WEEK_COUNT,
+  adminWeekForHainanWeek,
   hainanVocabDeckId,
+  hainanWeekRange,
   type HainanCourseId,
 } from '@shared/hainan';
 import { errorText, type LanguagePanelProps } from './shared';
@@ -71,6 +74,8 @@ export function HainanPanel({
 
   const weeks = course === 'eap' ? HAINAN_EAP_WEEKS : HAINAN_ACW_WEEKS;
   const activeWeek = weeks.find((item) => item.week === week) ?? weeks[0];
+  const activeRange = hainanWeekRange(activeWeek.week);
+  const activeAdminWeek = adminWeekForHainanWeek(activeWeek.week);
   const attempts = state?.attempts ?? [];
 
   const weekBar = (
@@ -121,7 +126,7 @@ export function HainanPanel({
     const onWeek = (event: Event): void => {
       const detail = Number((event as CustomEvent<number>).detail);
       if (!Number.isFinite(detail)) return;
-      const next = Math.max(1, Math.min(6, Math.round(detail)));
+      const next = Math.max(1, Math.min(HAINAN_WEEK_COUNT, Math.round(detail)));
       setWeek(next);
       setCurrentWeek(next);
     };
@@ -220,7 +225,7 @@ export function HainanPanel({
         <div>
           <h3>海南学习</h3>
           <p className="muted">
-            EAP101/ALC1 与 ACW 的 1–6 周课程地图、读写/听说任务，以及 ALC1 MOS 机考模考。
+            EAP101/ALC1 与 ACW 的 1–{HAINAN_WEEK_COUNT} 周课程地图、读写/听说任务，以及 ALC1 MOS 机考模考。
           </p>
         </div>
         <div className="lang-skill-actions">
@@ -282,9 +287,10 @@ export function HainanPanel({
                 {activeWeek.week === currentWeek ? ' · 本周' : ''} · {activeWeek.title}
               </h4>
               <p className="muted">
+                行政周 {activeAdminWeek} · {activeRange.start}–{activeRange.end}
                 {course === 'eap'
-                  ? 'RW = Reading & Writing · LS = Listening & Speaking'
-                  : 'ACW 每周主题同时练读写（RW）和听说（LS）。'}
+                  ? ' · RW = Reading & Writing · LS = Listening & Speaking'
+                  : ' · ACW 每周主题同时练读写（RW）和听说（LS）。'}
               </p>
             </div>
             <ExternalLink className="ghost small" href={CLOUD_COURSE[course]}>
@@ -323,32 +329,41 @@ export function HainanPanel({
           <div className="hainan-card">
             <div className="hainan-card-head">
               <h4>本周词汇</h4>
-              <button
-                type="button"
-                className="ghost small"
-                onClick={() => setSection('vocab')}
-              >
-                背这一周
-              </button>
+              {activeWeek.vocab.length ? (
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => setSection('vocab')}
+                >
+                  背这一周
+                </button>
+              ) : null}
             </div>
-            <div className="hainan-vocab">
-              {activeWeek.vocab.map((item) => (
-                <div className="hainan-vocab-item" key={item.term}>
-                  <b>{item.term}</b>
-                  {item.definition ? (
-                    <small className="hainan-vocab-def">{item.definition}</small>
-                  ) : null}
-                  <span>{item.meaning}</span>
-                </div>
-              ))}
-            </div>
+            {activeWeek.vocab.length ? (
+              <div className="hainan-vocab">
+                {activeWeek.vocab.map((item) => (
+                  <div className="hainan-vocab-item" key={item.term}>
+                    <b>{item.term}</b>
+                    {item.definition ? (
+                      <small className="hainan-vocab-def">{item.definition}</small>
+                    ) : null}
+                    <span>{item.meaning}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">
+                本周没有新的词卡（Cloud Campus 第 14–15 周没有词汇互动书）；去“词汇”页复习前几周。
+              </p>
+            )}
           </div>
 
-          {course === 'acw' && week === 6 ? (
+          {course === 'acw' && week >= 10 ? (
             <div className="hainan-card">
               <h4>Poster 项目 · Future Careers</h4>
               <p className="muted">
-                ACW 不单独打分，但为 EOS Poster 提供 discipline knowledge。先做提纲、来源和演讲卡，暂不生成海报图。
+                ACW 不单独打分，但为 EOS Poster 提供 discipline knowledge。第 10 周开始定题、第 14 周排练、第 15 周正式
+                poster presentation；先做提纲、来源和演讲卡，暂不生成海报图。
               </p>
               <ul>
                 <li>选一个与 CS 相关的 future career</li>

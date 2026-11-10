@@ -1,9 +1,10 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { LanguageSettings, MemoryEvent } from '../src/shared/types.ts';
+import { LANGUAGE_DECKS } from '../server/language-decks.ts';
 import { LanguageStore } from '../server/language-store.ts';
 import { processMemoryEvent } from '../server/memory-worker.ts';
 import { MemoryStore } from '../server/memory.ts';
@@ -61,7 +62,7 @@ test('设置：默认未配置；保存后灌入词表并给出新词队列', ()
 
     const snapshot = f.store.snapshot();
     assert.equal(snapshot.stats.newCount, 12);
-    assert.equal(snapshot.decks.length, 17);
+    assert.equal(snapshot.decks.length, LANGUAGE_DECKS.length);
     assert.equal(snapshot.decks.find((deck) => deck.id === 'ielts')?.count, 1625);
     assert.equal(snapshot.decks.find((deck) => deck.id === 'ja-n5')?.language, 'ja');
     assert.equal(snapshot.decks.find((deck) => deck.id === 'hainan-eap-w5')?.count, 6);
@@ -543,13 +544,13 @@ test('旧库自定义词表：补 builtin/sort 列，内置词表 seed 后仍可
     `);
     const store = new LanguageStore(memory, configDir);
     const decks = store.decks();
-    assert.equal(decks.length, 18);
+    assert.equal(decks.length, LANGUAGE_DECKS.length + 1);
     assert.equal(decks.find((deck) => deck.id === 'custom-old')?.builtin, false);
     assert.equal(decks.find((deck) => deck.id === 'cet4')?.builtin, true);
     const renamed = store.updateDeck({ id: 'custom-old', name: '旧词表改名' });
     assert.equal(renamed.name, '旧词表改名');
     store.removeDeck('custom-old');
-    assert.equal(store.decks().length, 17);
+    assert.equal(store.decks().length, LANGUAGE_DECKS.length);
   } finally {
     memory.connection.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -630,3 +631,5 @@ test('英语聊天纠错：关闭时不注入；三种模式各自给出规则�
     f.close();
   }
 });
+
+
