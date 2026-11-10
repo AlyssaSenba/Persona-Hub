@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-10 16:50（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 205、test:ui 19、lint 184 文件 0 告警；安装版已含 2.99 的周次修正与课表重排）
+> 更新时间：2026-11-10 18:55（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 211、test:ui 22、lint 187 文件 0 告警；安装版已含 2.99 的周次修正与 2.100 的间隔感知）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1175,6 +1175,16 @@
 - **`.env` 规范**：用户把 Cloud Campus 账号写成了 `cloudcampus：…,password:…`，改成标准 `CLOUDCAMPUS_USER=` / `CLOUDCAMPUS_PASSWORD=`，`.env.example` 同步占位符；`.env` 仍在 `.gitignore`，值不写进仓库/文档/日志。
 - **验证**：`npm test` 205 条全过、`npm run typecheck` 通过；headless Edge 截图确认课表显示“行政周 11 · 11/9–11/15 · 教学周 7 · 本周（今天 11/10）”与 11 节课；`tests/hainan.test.mts` 覆盖行政周 1/3/6/11、军训周/空档周为 null、第 15 周后为 null、`hainanWeekRange(7)` = 11/9–11/15。
 - **边界**：第 14–15 周只有课程地图和任务，没有新词卡；课程周与行政周的换算只覆盖本学期 2026-2027-1；EOS 模考和 Cloud Campus 自动同步仍未做。
+
+### 2.100 间隔感知：平时 0 token，24 小时清可见历史、不动记忆（2026-11-10）
+
+- **问题**：模型只有被问“几点了”才有时间；隔几小时回来还接着旧话题。用户要求：历史 ≠ 记忆，历史是 app 里可见的聊天，超过 24 小时清掉；记忆按原样保留。
+- **新增 `server/time-gap.ts`**：`gapSince(now, lastAt)` 本地算间隔，分四档（<30 分钟不加；30 分钟–2 小时一行；2–24 小时加“别直接接旧话题”；≥24 小时新的一段）；`durationText` / `lastSeenText` / `lastChatAt` 都是纯函数。
+- **24 小时路径**：`ChatHistoryStore.rotate()` 把当前窗口归档后清空（不写 `clearedAt`，`加载更早` 仍可翻到）；`/api/chat` 先发 SSE `history_reset {clearedBefore, gapText}`，模型历史用 `[]`，提示词追加【时间间隔】；前端只保留本轮新消息并提示“记忆还在”。
+- **记忆不动**：`memory` 卡片/情节、`memoryEnabled`、每 8 条整理规则都没改。
+- **接入**：`ChatStreamContext.stores` 加 `chatHistory`；`ChatEvent` 加 `history_reset`；只改 `chat-stream.ts`、`chat-history.ts`、`time-gap.ts`、`index.mts`、`types.ts`、`App.tsx`。
+- **验证**：`tests/time-gap.test.mts` 5 条 + `chat-history.test.mts` rotate 1 条；临时数据目录实测 3 天前两条消息 → 发“我回来了”收到 `history_reset`（gapText “2 天 23 小时”），`chat-archive/2026-11.jsonl` 有旧消息、`/api/chat/history` 变空；`npm test` 205 → **211 条**全过、typecheck/lint/build 通过。
+- **边界**：阈值写死 30 分钟/2 小时/24 小时；主动消息不算“最后一条”；打开 app 不会立刻清屏，只有发消息时触发；跨时区按本机时区。
 
 ## 3. 注意与备注
 

@@ -172,6 +172,8 @@ export default function App() {
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const historyRetryTimer = useRef<number | null>(null);
   const onboardingDecided = useRef(false);
+  /** 服务端判定“隔了 24 小时以上、已开新的一段”时，记下旧窗口最后一条消息的时间。 */
+  const resetBeforeRef = useRef<string | null>(null);
 
   function focusComposer(): void {
     window.requestAnimationFrame(() => composerRef.current?.focus());
@@ -285,6 +287,12 @@ export default function App() {
           ),
         );
       }
+      if (event.type === 'history_reset') {
+        // 24 小时没聊：服务端已把旧窗口归档并清空；这里只留本轮的新消息，别把旧记录再带回去。
+        resetBeforeRef.current = event.clearedBefore;
+        setHistoryHasMore(true);
+        setNotice(`距上次对话已 ${event.gapText}，聊天已开新的一段；记忆还在。`);
+      }
       if (event.type === 'tool_proposal') {
         setActions((current) => mergeActions(current, event.actions));
         // 只有工具调用、没有正文时，不要留下一个空的“…”气泡。
@@ -298,6 +306,13 @@ export default function App() {
         }
       }
       if (event.type === 'done') {
+        const cutoff = resetBeforeRef.current;
+        resetBeforeRef.current = null;
+        if (cutoff) {
+          // 只保留本轮（cutoff 之后）的消息；旧记录已经在 chat-archive 里，能用“加载更早”翻回来。
+          setMessages((previous) => previous.filter((message) => message.createdAt > cutoff));
+          lastMemoryCountRef.current = 0;
+        }
         const assistantId = assistantRef.current;
         if (assistantId) {
           setMessages((previous) =>

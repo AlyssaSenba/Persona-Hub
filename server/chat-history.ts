@@ -148,6 +148,19 @@ export class ChatHistoryStore {
     this.markCleared(new Date().toISOString());
   }
 
+  /**
+   * 新的一段对话（隔了 24 小时以上）：把当前窗口整体归档后清空。
+   * 和 clear() 不同，这里不写 clearedAt，所以“加载更早”还能翻到旧消息；
+   * 归档失败时不写空文件，宁可保留窗口，也不丢消息。
+   */
+  rotate(): ChatMessage[] {
+    const messages = readMessagesFile(this.chatFile);
+    if (messages.length === 0) return messages;
+    this.archive(messages);
+    this.write([]);
+    return [];
+  }
+
   private limit(): number {
     return Math.max(1, Math.floor(this.retention()));
   }

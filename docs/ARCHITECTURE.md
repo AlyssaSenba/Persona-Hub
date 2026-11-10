@@ -556,6 +556,22 @@ out/                       构建产物（git 忽略）
 - 本地日历：141 条 `[课表导入]` 事件整体前移 7 天（行政周 3 从 9/21 回到 9/14），`行政周 3` 的备注从“教学周前”改成“教学周 1”；改前用 `VACUUM INTO` 备份到 `data/backups/memory-before-timetable-shift-*.sqlite`。2026-11-09~15 现有 11 条（高数 3、线代 2、学术英语 3、实践 2、AI 选修 1）。
 - 验证：`tests/hainan.test.mts` 覆盖行政周 1/3/6/11、军训周与空档周为 null、`hainanWeekRange(7)`、EAP/ACW 各 15 周；`tests/content.test.mts` 30 个周课程包；`tests/language-store.test.mts`/`http-security.test.mts` 的 deck 数改成跟 `LANGUAGE_DECKS.length` 走（35 套，其中 30 套海南周词表 hidden）。headless Edge 截图确认课表显示“行政周 11 · 11/9–11/15 · 教学周 7 · 本周（今天 11/10）”和 11 节课。
 
+## A36 间隔感知：平时 0 token，隔久了才提示（2026-11-10）
+
+- 问题：模型只在用户问“几点了”时拿到时间，隔几小时回来仍接着旧话题；但每轮都把时间塞进提示词既费 token，也会让时间行出现在提示词开头而打断 DeepSeek 的前缀缓存（缓存命中 ¥0.04/M、未命中 ¥2/M，按 8–10k 输入算差 ≈¥0.01/轮）。
+- 方案（`server/time-gap.ts`，纯函数）：`gapSince(now, lastAt)` 用**本地时钟**算距最后一条普通消息的间隔，分四档：
+  | 间隔 | 行为 | 提示词 |
+  |---|---|---|
+  | < 30 分钟 | 什么都不加 | 0 行 |
+  | 30 分钟–2 小时 | 加一行“距上次对话 1 小时 12 分钟（上次 15:36，现在 16:48）” | 1 行 |
+  | 2–24 小时 | 再加“他隔了很久才回来：不要直接接着上一个话题追问……” | 2 行 |
+  | ≥ 24 小时 | **新的一段**：不把旧聊天记录发给模型 + 归档并清空 app 里可见的窗口 | 2 行 |
+- 历史 ≠ 记忆：24 小时路径只动 `ChatHistoryStore`（新增 `rotate()`：把当前窗口整体归档后清空，**不写 `clearedAt`**，所以“加载更早”仍能翻到旧消息）；`memory` 卡片/情节、`memoryEnabled`、每 8 条整理一次的规则都没有改。前端收到 SSE `history_reset {clearedBefore, gapText}` 后只保留本轮新消息，并提示“距上次对话已 X，聊天已开新的一段；记忆还在”。
+- 接入：`ChatStreamContext.stores` 增加 `chatHistory`；`/api/chat` 在写 SSE 头之后立刻算 gap，`resetHistory` 时先 `rotate()` 再发 `history_reset`（归档失败就保留旧窗口，不丢消息）；模型消息用 `gap.resetHistory ? [] : toHistory(input.history)`，提示词末尾追加 `【时间间隔】`。
+- 成本：平时 0 token、0 延迟（`new Date()` 本地）；只有回来第一句多 25–50 tokens（≈¥0.0001），24 小时档还会**少发** 3–5k 历史。
+- 边界：阈值写死 30 分钟 / 2 小时 / 24 小时；主动消息不算“最后一条”；跨时区按本机时区算；24 小时清空只影响可见窗口和本次上下文，`chat-archive` 与记忆都在。
+- 验证：`tests/time-gap.test.mts` 5 条（文案、四档、坏时间、`lastChatAt`）+ `tests/chat-history.test.mts` 新增 rotate 1 条；实机集成：往临时数据目录写 3 天前的两条消息，发“我回来了”收到 `history_reset{clearedBefore,gapText:"2 天 23 小时"}`，`chat-archive/2026-11.jsonl` 出现旧消息、`/api/chat/history` 变空；`npm test` 205 → **211 条**全过。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
