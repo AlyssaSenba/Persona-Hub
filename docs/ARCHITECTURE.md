@@ -474,14 +474,14 @@ out/                       构建产物（git 忽略）
 ## A27 海南学习：EAP / ACW 1–6 周 + ALC1 MOS 模考（2026-11-08）
 
 - 入口：右侧“词表”选择器新增 **EAP 课程（海南）/ ACW 课程（海南）** 两个 option；选课程时左侧 `.lang-main` 换成 `HainanPanel`，标准词汇页签隐藏，右侧词表选择器保留（选回词汇词表即恢复背单词）；不占 IELTS 的五个页签。
-- EAP：第 1–6 周课程地图（RW 读写 / LS 听说 / 任务 / 词汇），默认定位当前第 5 周；评估权重 Participation 15 / MOS Speaking 10 / MOS Exam 25 / EOS Speaking 20 / EOS Exam 30；日期/成绩手动录入。
-- ACW：第 1–6 周 CS 主题（计算机基础/硬件/OS/编程语言/数据结构/数据库），每周 RW/LS 任务、词汇、讨论；词汇从 Cloud Campus 每周 H5P `content.json` 的 Dialogcards 直接提取英文释义，再翻成中文（不直接用术语机翻）；第 6 周附 Poster 提纲，不生成海报图。
-- 词汇卡组：EAP/ACW 第 1–6 周各自注册成内置词表 `hainan-eap-wN` / `hainan-acw-wN`（`server/language-decks.ts` 从 `HAINAN_*_WEEKS` 生成），但 `hidden:true`，不出现在全局词表下拉；课程页“词汇”页签用 deck 覆盖直接复习本周词表，英文释义放在卡片 example（`Definition: ...`），中文在 meaning。见 A31。
-- 教学周联动：`src/shared/hainan.ts` 用 2026-11-02（第 5 周周一）做锚点算 `hainanWeekForDate()`；`CalendarRoom` 在选中日期变化和周视图 `datesSet` 时把周次写 `localStorage['persona.hainanWeek']` 并派发 `persona:hainan-week`，`HainanPanel` 挂载/收到事件时切到对应周（限制在 1–6 周）。
-- 课表导入：`四班课表最新.html` 的行政周 1–18 按“教学周 = 行政周 − 4”换算成日期（行政周 1 周一起 2026-09-07），50 条规则展开为 229 条 `calendar_events`（类别 `study`，notes 保留教师/地点/行政周/教学周；军事训练两周合并为一条全天日程）；按用户要求删除不上课的 88 条（体育/思政/军事理论/大学生心理健康/军事训练），保留 141 条（学术英语/实践/高数/线代/选修）。
+- EAP：课程地图（RW 读写 / LS 听说 / 任务 / 词汇），默认定位当前周（2026-11-10 起按 A35 的行政周/课程周换算）；评估权重 Participation 15 / MOS Speaking 10 / MOS Exam 25 / EOS Speaking 20 / EOS Exam 30；日期/成绩手动录入。
+- ACW：CS 主题（计算机基础/硬件/OS/编程语言/数据结构/数据库/网络/Web/软件工程/网络安全/云计算/AI/新兴趋势/评估准备/Poster），每周 RW/LS 任务、词汇、讨论；词汇从 Cloud Campus 每周 H5P `content.json` 的 Dialogcards 直接提取英文释义，再翻成中文（不直接用术语机翻）；Poster 提纲从第 10 周起显示，不生成海报图。
+- 词汇卡组：EAP/ACW 每周各自注册成内置词表 `hainan-eap-wN` / `hainan-acw-wN`（`server/language-decks.ts` 从 `HAINAN_*_WEEKS` 生成，第 1–15 周），但 `hidden:true`，不出现在全局词表下拉；课程页“词汇”页签用 deck 覆盖直接复习本周词表，英文释义放在卡片 example（`Definition: ...`），中文在 meaning。见 A31。
+- 教学周联动：`src/shared/hainan.ts` 以 **行政周 1 = 2026-08-31** 为锚点算 `hainanWeekForDate()`（课程周 = 行政周 − 4，第 1 周在 9/14、第 2 周在 10/5，见 A35）；`CalendarRoom` 在选中日期变化和周视图 `datesSet` 时把周次写 `localStorage['persona.hainanWeek.v2']` 并派发 `persona:hainan-week`，`HainanPanel` 挂载/收到事件时切到对应周（限制在 1–15 周）。
+- 课表导入：`四班课表最新.html` 的行政周 1–18 按“课程周 = 行政周 − 4（第 1 周在 9/14）”换算成日期（**行政周 1 周一起 2026-08-31**），34 条规则展开为 141 条 `calendar_events`（类别 `study`，notes 保留教师/地点/行政周/教学周）；体育/思政/军事理论/大学生心理健康/军事训练按用户要求不导入。2026-11-10 已把 141 条整体前移 7 天并修正周次备注（见 A35）。
 - MOS 模考：`server/hainan-mos.ts` 保存 MOC 答案键（阅读 25 题 30 分、听力 20 题 30 分），`POST /api/hainan/mos/grade` 交卷后判分；原卷 13 页渲染到 `data/hainan/mos/pages/`，听力 `listening.wav` 支持 Range；前端用雅思 CBT 同款双栏：左题面（paper head + 可滚动页图）、右 sticky 答题卡（2 列 38px 输入 + 已填计数 + 交卷），阅读/听力/写作分节计时，写作草稿存 `data/hainan/progress.json`。课程地图在 `src/shared/hainan.ts`，答案键只在服务端，原卷/音频/进度在 `data/hainan`（gitignore，不进安装包）。
 - 口语卡：`src/shared/hainan-speaking.ts` 从《ALC1 MOS Speaking Cards.docx》整理 8 个 LS Lesson × 4 张卡（32 张）；MOS 模考新增 **Speaking** 子页签（Reading/Listening/Writing/Speaking），按 lesson 展示 command/focus/作答要求/prompt + 3 个 cover points，只做展示，不录音、不评分、不写数据库。见 A33。
-- 边界：目前只接第 1–6 周和一份 MOS MOC；EOS 模考、Cloud Campus 自动同步、H5P 互动题导入、TTS/口语 ASR/评分未接；ACW Poster 只做提纲，不生成海报图。
+- 边界：目前接第 1–15 周（第 14–15 周没有词汇互动书）和一份 MOS MOC；EOS 模考、Cloud Campus 自动同步、H5P 互动题导入、TTS/口语 ASR/评分未接；ACW Poster 只做提纲，不生成海报图。周次口径见 A35。
 
 ## A28 专注常用任务标签（2026-11-08）
 
@@ -544,6 +544,17 @@ out/                       构建产物（git 忽略）
 - 路线图：8 步（背景/研究空白/研究目的/方法/结果/讨论/局限/结论），每步按 section/fn 选 3 条候选；点候选填入草稿，也可自己改；最后生成带 Topic 的提纲并可复制。提纲状态存 localStorage。
 - 边界：不做 AI 评分、不录音、不自动判分；每日练习和提纲只存在本机浏览器 localStorage，不跨设备；只做精选 52 条，不自动同步官网；旧的 `kind:'phrase'` 词卡分支保留，但工作台不调用队列；窄屏（<1200px）右侧栏仍固定 360px，会压缩主区，当前未做折叠侧栏/抽屉，后续如常在窄窗使用再补。
 - 验证：`tests/language-store.test.mts` 覆盖 52 条、14 个分类、可选中、`queue` 复习；`tests/http-security.test.mts` 覆盖 `/api/language/phrasebank` 52 条且 id 唯一；`npm test` 156 条、typecheck/build 通过；1680×998 headless Edge + CDP 实测：右侧 `.lang-side` 可见 360px、主区 968px、单列句式行 926px；`.lang-main` 滚到 500 后搜索栏/写作台仍可见（top 134/179）；点全屏后 `.sidebar` 和 `.lang-side` 均 `display:none`、主区单栏，`.lang-head`/`.phrasebank-subtabs` 仍可见，按钮变“退出全屏”，再点恢复；插入后写作台 715px（1095 宽）可见；每日 4 题仍为中文情境 + 3 个英文选项；路线图 8 步可生成 `Topic: [未填写]` 提纲。
+
+## A35 课程周次修正：行政周 → 课程周（2026-11-10）
+
+- 问题：旧模型把 **2026-11-02 当成第 5 周周一**（`HAINAN_WEEK5_START`），只做 1–6 周；课表导入又把 **行政周 1 当成 2026-09-07**。用户给的线索：**行政周 6 = 国庆回来只有周四周五的那一周（10/5–10/11）= 课程第 2 周**。
+- 推导（写进 `src/shared/hainan.ts`）：行政周 1 = **2026-08-31**（军训周）；行政周 3 = 9/14 上课程第 1 周（`ALC1W1L1 Intro+RW-Sep.14.pptx`）；行政周 4–5（9/21–10/4）没有 ALC1 课；行政周 6 = 10/5 接课程第 2 周；之后 **课程周 = 行政周 − 4**。2026-11-10 = 行政周 11 = 课程第 7 周。
+- 数据：`HAINAN_WEEK_COUNT` 6 → **15**；`HAINAN_ADMIN_WEEK1_START = '2026-08-31'`；新增 `adminWeekForDate()`、`hainanWeekForAdminWeek()`、`adminWeekForHainanWeek()`、`hainanWeekRange()`；`hainanWeekInTerm()` 对军训周、9/21–10/4 空档周和第 15 周之后返回 null，`hainanWeekForDate()` 只做显示夹取。删除 `HAINAN_CURRENT_WEEK` / `HAINAN_WEEK5_START`。
+- 内容：EAP/ACW 各补到第 15 周（RW/LS/任务/词汇）。EAP 第 7–15 周按 Cloud Campus 周主题整理；ACW 第 7–13 周的词汇直接取每周 H5P `content.content.json` 的 Dialogcards 英文释义再翻成中文（第 14–15 周没有词汇互动书，`vocab: []`）。`HainanPanel` 周次条、面板上限、词汇空态、Poster 卡片（第 10 周起显示）一起改；顶部显示“行政周 N · 月/日范围”。
+- 日历联动：`hainanWeek.ts` 的 localStorage key 升到 `persona.hainanWeek.v2`，旧版存下的“第 6 周”不会被继续沿用；日历选中日期/翻周时照旧 `publishHainanWeekForDate()`。
+- 课表：`四班课表最新.html` 加真实日期（行政周 1 = 8/31）、下拉项带“行政周（M/D–M/D）· 教学周 N”、默认打开本周、带“本周/今天是 11/10”标记；课程条目与日历一致（去掉体育/思政/军事理论/心理健康/军训，共 34 条规则 → 141 节课）。
+- 本地日历：141 条 `[课表导入]` 事件整体前移 7 天（行政周 3 从 9/21 回到 9/14），`行政周 3` 的备注从“教学周前”改成“教学周 1”；改前用 `VACUUM INTO` 备份到 `data/backups/memory-before-timetable-shift-*.sqlite`。2026-11-09~15 现有 11 条（高数 3、线代 2、学术英语 3、实践 2、AI 选修 1）。
+- 验证：`tests/hainan.test.mts` 覆盖行政周 1/3/6/11、军训周与空档周为 null、`hainanWeekRange(7)`、EAP/ACW 各 15 周；`tests/content.test.mts` 30 个周课程包；`tests/language-store.test.mts`/`http-security.test.mts` 的 deck 数改成跟 `LANGUAGE_DECKS.length` 走（35 套，其中 30 套海南周词表 hidden）。headless Edge 截图确认课表显示“行政周 11 · 11/9–11/15 · 教学周 7 · 本周（今天 11/10）”和 11 节课。
 
 ---
 

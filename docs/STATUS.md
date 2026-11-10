@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-10 01:05（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 205、test:ui 19、lint 184 文件 0 告警；安装资源 22:52、便携包 20:15、exe 18:40 均落后于 staged 00:42）
+> 更新时间：2026-11-10 16:50（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 205、test:ui 19、lint 184 文件 0 告警；安装版已含 2.99 的周次修正与课表重排）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -54,21 +54,21 @@
 - **句式工作台布局**：右侧 `.lang-side` 恢复；面板从三栏改成“顶部搜索 + 分类下拉 + 全宽单列列表”，搜索栏/写作台放在 `.phrasebank-sticky` 里固定，列表单独滚动；全屏复用 `sidebarHidden`，只收起左右两侧栏，外语标题和页签保留。见 2.55。
 - **ALC1 MOS Speaking Cards**：从用户 docx 整理 8 个 LS Lesson × 4 张卡（32 张），并入 **MOS 模考** 子页签（Reading/Listening/Writing/Speaking）；选 Speaking 时隐藏题面/答题卡/计时，按 lesson 展示 command/focus/作答要求 + 2×2 题卡（prompt + 3 个 cover points），不录音、不评分、不计时、不写数据库。见 2.54。
 - **MOS 模考改用雅思式双栏**：课程模式不再强制单列，题面在左、答题卡在右（sticky、2 列 38px 输入、已填计数、交卷），听力音频移到右栏；写作仍是左题面右编辑。见 2.53。
-- **海南课程内“词汇”页签**：EAP/ACW 第 1–6 周各有一个内部词表（`hidden:true`，不再出现在“词表”下拉）；课程页页签为“词汇 / 本周 / MOS 模考 / 评估”，“词汇”页签按当前教学周用 deck 覆盖复习，不切换全局词表。见 2.51。
+- **海南课程内“词汇”页签**：EAP/ACW 第 1–15 周各有一个内部词表（`hidden:true`，不再出现在“词表”下拉）；课程页页签为“词汇 / 本周 / MOS 模考 / 评估”，“词汇”页签按当前教学周用 deck 覆盖复习，不切换全局词表。见 2.51、2.99。
 - **词汇卡长释义修复**：`.lang-card` 在 `.lang-main` 的 flex 列里会被压缩到 `min-height:260px`，长的中文释义 + ACW `Definition:` 段落会溢出卡片边框；改为 `flex-shrink:0`（卡片随内容长高，由 `.lang-main` 滚动），并给释义/补充段落加 `overflow-wrap:anywhere`。见 2.52。
 - **专注按任务统计**：`FocusSnapshot.taskStats` 把本周 completed 会话按 `task_title` 汇总（空标题归“自由专注”，最多 8 组），专注页新增“本周按任务”横条面板，显示本周时长、段数、今日时长；聊天背景的专注摘要追加“本周按任务：学习 90 分钟…”。见 2.50。
 - **聊天记录归档**：`chat.json` 只保留最近 100/200/500 条（设置 → 文件，默认 200）；超出的按月份追加到 `chat-archive/YYYY-MM.jsonl`（按 id 去重、只追加不覆盖），第一次归档前备份 `chat.json`；聊天页顶部“加载更早”用 `before/beforeId/limit` 翻归档，并保持滚动位置；清空只清当前窗口，归档被 `clearedAt` 挡住。见 2.49。
 - **专注常用任务**：专注页“绑定任务”原来只列日程 open 任务，日程为空时只有“不绑定”。现在下拉框分“常用”和“日程待办”两组：常用固定 10 个（学习/运动/写作/建模/绘画/阅读/外语/编程/复盘/整理），没有日程待办也能直接绑定；`POST /api/focus/start` 新增可选 `taskTitle`，服务端清理后写 `focus_sessions.task_title`，不创建 `tasks`，结束后不弹完成待办。见 2.48。
 - **对话打开定位**：`.chat` 改为 `scroll-behavior:auto`；`view==='chat'` 变化时 `requestAnimationFrame` 后直接滚到 `scrollHeight`，从日历切回对话不再停在长历史中间；有待确认行动时仍优先滚到行动卡。安装版实测 `scrollTop=7791 / max=7791`。
 - **日历滚动/穿模**：周视图限制 `06:00–22:00`；列表视图补 `.fc-list > .fc-scroller` 高度与滚动；列表日期头用不透明 `panel-2` + `z-index:3`，解决“全天/经期”穿过“星期一”。
-- **课表**：`四班课表最新.html` 按行政周 1–18、教学周=行政周−4 展开 229 条，导入后删除不上课的 88 条，保留 141 条（学术英语 50、实践 27、高数 36、线代 20、AI 选修 8）；当前周 11/2–8 有 13 条（含经期 1 条）。
-- **海南学习**：右侧“词表”中的 EAP/ACW 课程入口，1–6 周课程地图/MOS 模考/ACW H5P 英文释义词汇；日历切周联动。
+- **课表**：`四班课表最新.html` 按行政周 1–18、课程周 = 行政周 − 4（第 1 周在 9/14）展开 141 条（学术英语 50、实践 27、高数 36、线代 20、AI 选修 8）；2026-11-10 已整体前移 7 天并修正周次，本周 11/9–15 有 11 条。见 2.99。
+- **海南学习**：右侧“词表”中的 EAP/ACW 课程入口，1–15 周课程地图/MOS 模考/ACW H5P 英文释义词汇；日历切周联动（行政周 1 = 8/31，今天第 7 周）。见 2.99。
 
 ### 接下来（按优先级）
 1. **句式工作台真机复核**：在安装版 Tauri 里按 1680×998 复测右侧栏 360px、搜索/写作台滚动固定、全屏只收左右侧栏且外语页签保留、Esc 恢复；再用 1095 宽确认单列列表仍可读；并在安装版里点一次“句式 → 右栏选 EAP/ACW → 切回句式”，确认 2.56 的修复在 WebView2 里同样生效。
 2. **窄屏侧栏**：`<1200px` 时右侧 360px + 左侧导航会把主区压到约 383px；如果常用窄窗口，下一步做“侧栏抽屉/可折叠”，不要直接再隐藏（用户明确要保留右侧栏）。
 3. **句式内容/持久化（可选）**：52 条够用后再扩 General Functions 或收藏夹；每日练习/错题/提纲目前只在本机 localStorage，若要跨设备再迁到 SQLite/接口。
-4. **海南课程下一步**：EOS 模考（需要 week 7–15 内容）、Cloud Campus 自动同步（按用户选择的本机 `.env`，不得写进仓库）、H5P 更多周导入、EAP 写作按 ALC1 rubric AI 批改。
+4. **海南课程下一步**：EOS 模考（week 7–15 已有课程地图，缺原卷）、Cloud Campus 自动同步（按用户选择的本机 `.env`，不得写进仓库）、H5P 更多周导入、EAP 写作按 ALC1 rubric AI 批改。
 5. **雅思**：Task 1 真题语言/结构批改（不伪造 Task Achievement）；阅读错题本；全真模考串联。
 6. 其他后置：Windows 通知、NSIS、Tauri 气泡 E2E、便携包完全绿色数据目录。
 
@@ -1165,6 +1165,17 @@
 - **验证**：`npx biome lint --only=a11y .` 185 文件 0 问题；`npm test` 205 条、`test:ui` 19 条、typecheck、lint、build、build:app、verify:package 全过。
 - **剩余 P5**：全仓 `format:check` 仍有历史格式差异；未统一跑 `biome format --write`。
 
+### 2.99 课程周次修正 + 课表重排 + EAP/ACW 补到第 15 周（2026-11-10）
+
+- **问题**：旧模型 `HAINAN_WEEK5_START = 2026-11-02`（第 5 周）和课表导入的“行政周 1 = 9/7”都错了一周；用户更正：**行政周 6 = 国庆回来只有周四周五的那一周（10/5–10/11）= 课程第 2 周**。
+- **口径**（`src/shared/hainan.ts`）：行政周 1 = **2026-08-31**；行政周 3 = 9/14 是课程第 1 周；行政周 4–5（9/21–10/4）没课；行政周 6 = 10/5 是第 2 周；之后课程周 = 行政周 − 4。**2026-11-10 = 行政周 11 = 课程第 7 周**。新增 `adminWeekForDate()`/`hainanWeekForAdminWeek()`/`adminWeekForHainanWeek()`/`hainanWeekRange()`，删掉 `HAINAN_CURRENT_WEEK`、`HAINAN_WEEK5_START`；`HAINAN_WEEK_COUNT` 6 → 15。
+- **内容**：EAP/ACW 补到第 15 周（RW/LS/任务/词汇）。EAP 第 7–15 周按 Cloud Campus 周主题整理；ACW 第 7–13 周词汇从每周 H5P `content.content.json` 的 Dialogcards 取英文释义再翻中文（W7 网络 14 词、W8 Web 10、W9 软件工程 6、W10 安全 8、W11 云 13、W12 AI 8、W13 新兴趋势 9），第 14–15 周没有词汇互动书 → `vocab: []`。`HainanPanel` 周次条上限、空词汇提示、Poster 卡片（第 10 周起）和“行政周 N · 日期范围”副标题一起改。
+- **本地日历**：141 条 `[课表导入]` 事件整体前移 7 天（行政周 3：9/21 → 9/14），`行政周 3` 备注“教学周前”改“教学周 1”；改前 `VACUUM INTO` 备份到 `data/backups/memory-before-timetable-shift-2026-11-10T08-40-23-473Z.sqlite`。11/9–15 现有 11 条（高数 3、线代 2、学术英语 3、实践 2、AI 选修 1）。
+- **课表文件**：`四班课表最新.html` 加真实日期（行政周 1 = 8/31）、下拉项“行政周 N（M/D–M/D）· 教学周 N”、默认本周、“本周（今天 11/10）”标记；课程与日历一致（去掉体育/思政/军理/心理健康/军训，34 条规则 → 141 节）。
+- **`.env` 规范**：用户把 Cloud Campus 账号写成了 `cloudcampus：…,password:…`，改成标准 `CLOUDCAMPUS_USER=` / `CLOUDCAMPUS_PASSWORD=`，`.env.example` 同步占位符；`.env` 仍在 `.gitignore`，值不写进仓库/文档/日志。
+- **验证**：`npm test` 205 条全过、`npm run typecheck` 通过；headless Edge 截图确认课表显示“行政周 11 · 11/9–11/15 · 教学周 7 · 本周（今天 11/10）”与 11 节课；`tests/hainan.test.mts` 覆盖行政周 1/3/6/11、军训周/空档周为 null、第 15 周后为 null、`hainanWeekRange(7)` = 11/9–11/15。
+- **边界**：第 14–15 周只有课程地图和任务，没有新词卡；课程周与行政周的换算只覆盖本学期 2026-2027-1；EOS 模考和 Cloud Campus 自动同步仍未做。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
@@ -1226,3 +1237,4 @@
 - **安装版**：本次雅思听力 CBT + 自动判分已重建 Tauri（23:26）、`scripts/install-windows.ps1 -Launch` 安装（23:26）、便携包 23:26 重打（59 项，40,000,423 字节）；安装版 `/api/health`、`/api/ielts/library`（6 本、21/22 缺）、audio Range 206、page PNG 200、`/api/ielts/check` 正常；WebView2 CDP 复核雅思页签/6 页题面/40 格/07:39+30:53。`materials/weekly/listening` 由测试覆盖，桌面窗口里的实际点击仍需你点开确认。
 - NSIS 安装包（虚拟网卡已能联网，可再试）、Windows 系统通知、Tauri 气泡 E2E 环境复验、便携包可选“完全绿色”数据目录。
 - 语言测试数据备份 `memory-before-language-reset-20261106-030100.sqlite` 保留在 `data\backups`，确认不需要后可删。
+
