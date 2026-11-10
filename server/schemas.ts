@@ -12,7 +12,9 @@ export const ChatSendSchema = z.object({
   requestId: z.string().min(1).max(120),
   // 与 README 的“单条最多 8000 字”保持一致；超长直接 400，不送给模型。
   text: z.string().min(1).max(8000),
-  history: z.array(ChatMessageSchema).max(100).default([]),
+  // 前端只发最近 40 条，模型侧 toHistory 再取最近 20 条；这里放到 500（= 聊天保留上限）
+  // 只是防止旧客户端/异常调用把整段历史全塞进来，真正的体积上限是 5MB 请求体。
+  history: z.array(ChatMessageSchema).max(500).default([]),
 });
 
 /** 设置是扁平对象；这里只拒绝数组/原始值/null，具体字段仍由 saveSettings 归一化。 */

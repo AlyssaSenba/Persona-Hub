@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -159,6 +159,39 @@ test('POST /api/chat 超长文本返回 400', async () => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ requestId: 'r1', text: 'a'.repeat(9000), history: [] }),
+  });
+  assert.equal(response.status, 400);
+});
+
+test('POST /api/chat 历史超过 100 条也照常回复（只取最近 20 条，不再 400）', async () => {
+  const now = Date.now();
+  const history = Array.from({ length: 150 }, (_, index) => ({
+    id: `h-${index}`,
+    role: index % 2 === 0 ? 'user' : 'assistant',
+    content: `第 ${index} 条`,
+    createdAt: new Date(now - (150 - index) * 1000).toISOString(),
+  }));
+  const response = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requestId: 'r-hist', text: '你好', history }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /"type":"done"/);
+});
+
+test('POST /api/chat 历史超过 500 条仍然 400（体积护栏）', async () => {
+  const now = Date.now();
+  const history = Array.from({ length: 501 }, (_, index) => ({
+    role: 'user',
+    content: `m${index}`,
+    createdAt: new Date(now - 1000).toISOString(),
+  }));
+  const response = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requestId: 'r-hist2', text: '你好', history }),
   });
   assert.equal(response.status, 400);
 });
