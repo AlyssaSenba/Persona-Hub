@@ -496,6 +496,7 @@ out/                       构建产物（git 忽略）
 - 存储：`server/chat-history.ts` 的 `ChatHistoryStore`。当前窗口保留 `chatRetention` 条（设置 100/200/500，默认 200）；超出的按 `createdAt` 月份追加到 `data/chat-archive/YYYY-MM.jsonl`，每行一个 `{id, role, content, createdAt}`，按 id 去重、只追加不覆盖。第一次归档前把原 `chat.json` 复制到 `data/backups/chat-before-archive-<时间戳>.json`；归档失败时保留全部消息，不截断。
 - 清空：`POST /api/chat/history/clear` 只清当前窗口并写 `chat-archive/meta.json` 的 `clearedAt`；归档文件保留，但 `pageBefore`/导出会过滤掉清空时间之前的消息，避免“清空后又从加载更早翻出来”。彻底删除归档需手动删目录。
 - 接口：`GET /api/chat/history` 返回 `{messages, hasMore}`；`?before=<ISO>&beforeId=<id>&limit=50` 返回归档里紧邻游标之前的一页（1–100，升序），`beforeId` 用于同一毫秒内的稳定分页。`POST /api/chat/history` 仍接收完整列表，服务端先和现有窗口按 id 合并再截断；窗口大小变大时不会把已归档消息自动搬回，仍通过“加载更早”取。
+- `/api/chat` 的历史条数：前端只发**最近 40 条**（模型侧 `toHistory` 再取最近 20 条），schema 上限 **500**（= 聊天保留上限）。2026-11-10 之前前端把整段可见历史（上限 200/500）全发、schema 卡 100，长会话会直接 400“history Too big”，聊天整条失败；现在客户端截断 + 服务端放宽，501 条仍是 400（体积护栏）。
 - UI：聊天页顶部有“加载更早”按钮（`hasMore` 时显示）；取到后按 `createdAt` 合并到前面，并用 `scrollHeight - scrollTop` 保持当前阅读位置，不跳回底部，也不触发“每 8 条整理记忆”的游标。设置 → 文件新增“聊天记录保留”下拉，改小后服务端立即整理，前端重新拉取窗口并提示“已按新上限整理”。
 - 导出/备份：导出 JSON 升到 `version=5`，新增 `chatArchive`；备份复制 `chat-archive/`。
 - 验证：`tests/chat-history.test.mts` 4 条 + HTTP 集成 1 条（205 条窗口/分页/改 100/清空隔离）；`npm test` 152 条、typecheck/build 通过；headless Edge + CDP 实测“加载更早”从 200 → 205 条、滚动位置保持（`scrollTop=411`）、下拉 100/200/500 与保存后从 200 条整理到 100 条。

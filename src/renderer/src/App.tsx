@@ -547,6 +547,9 @@ export default function App() {
       content: '',
       createdAt: now,
     };
+    // 只把最近一段发给服务端：模型侧本来也只取最近 20 条（toHistory），
+    // 整段可见历史（上限 200/500）会在长会话里撞上接口的条数上限并整条消息失败。
+    const sentHistory = history.slice(-40);
 
     requestRef.current = requestId;
     assistantRef.current = assistantId;
@@ -555,7 +558,7 @@ export default function App() {
     setError('');
 
     try {
-      const result = await window.lab.sendChat({ requestId, text, history });
+      const result = await window.lab.sendChat({ requestId, text, history: sentHistory });
       if (!result.started) {
         setStreaming(false);
         requestRef.current = null;

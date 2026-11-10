@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-10 18:55（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 211、test:ui 22、lint 187 文件 0 告警；安装版已含 2.99 的周次修正与 2.100 的间隔感知）
+> 更新时间：2026-11-10 19:45（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 213、test:ui 22、lint 187 文件 0 告警；安装版已含 2.99 的周次修正、2.100 的间隔感知与 2.101 的长会话修复）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1185,6 +1185,14 @@
 - **接入**：`ChatStreamContext.stores` 加 `chatHistory`；`ChatEvent` 加 `history_reset`；只改 `chat-stream.ts`、`chat-history.ts`、`time-gap.ts`、`index.mts`、`types.ts`、`App.tsx`。
 - **验证**：`tests/time-gap.test.mts` 5 条 + `chat-history.test.mts` rotate 1 条；临时数据目录实测 3 天前两条消息 → 发“我回来了”收到 `history_reset`（gapText “2 天 23 小时”），`chat-archive/2026-11.jsonl` 有旧消息、`/api/chat/history` 变空；`npm test` 205 → **211 条**全过、typecheck/lint/build 通过。
 - **边界**：阈值写死 30 分钟/2 小时/24 小时；主动消息不算“最后一条”；打开 app 不会立刻清屏，只有发消息时触发；跨时区按本机时区。
+
+### 2.101 长会话聊天 400「history Too big」修复（2026-11-10）
+
+- **现象**：聊天框报 `参数不合法：history Too big: expected array to have <=100 items`，整条消息发不出去。
+- **原因**：前端 `startRequest` 把**整段可见历史**（上限 200/500 条）原样发给 `/api/chat`，而 `ChatSendSchema.history` 卡在 `.max(100)`；聊到第 101 条就必然 400。模型侧其实只用 `toHistory` 的最近 20 条。
+- **修复**：前端只发 `history.slice(-40)`；服务端上限放宽到 **500**（= 聊天保留上限），501 条仍 400 当体积护栏。没动聊天存储/归档/记忆。
+- **验证**：新增 HTTP 回归 2 条（150 条 → 200 + `done`；501 条 → 400）；打包后的服务端实测 150 条历史返回 200；`npm test` 211 → **213 条**全过、typecheck/lint/build 通过，已重装并启动。
+- **边界**：模型上下文仍只看最近 20 条；发多一条也不会让模型“记得更多”，只是不再报错。
 
 ## 3. 注意与备注
 
