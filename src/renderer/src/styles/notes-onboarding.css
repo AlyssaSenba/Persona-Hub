@@ -619,6 +619,15 @@
   gap: 8px;
 }
 
+/* 隐藏按钮：贴在卡片右上角，点一下只收起这张卡，不会执行任何操作。 */
+.action-dismiss {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+}
+
 .action-kind {
   color: var(--accent-text);
   font-size: 11px;
