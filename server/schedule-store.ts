@@ -31,7 +31,8 @@ const MAX_TITLE = 120;
 const MAX_NOTES = 1000;
 const MAX_TASKS = 500;
 /** 只补最近 30 分钟到点的提醒；更早的不再逐条补，避免启动时刷屏。 */
-const REMIND_GRACE_MS = 30 * 60 * 1000;
+/** 超过这个时间的迟到提醒不再补发（只静默标记），避免开机时刷屏。 */
+const REMIND_SILENT_AFTER_MS = 12 * 60 * 60 * 1000;
 
 function clampText(value: unknown, max: number): string {
   return String(value ?? '')
@@ -274,18 +275,19 @@ export class ScheduleStore {
   }
 
   /**
-   * 到点提醒：先静默标记 30 分钟以前的任务，避免启动时补发一堆旧提醒；
-   * 再取最近到点的最多 3 条，标记后交给主动消息通道。
+   * 到点提醒：只静默 12 小时以前的任务（避免启动时补发一堆陈年提醒）；
+   * 12 小时内的迟到提醒照常补发，文案带“已经过点了”，最多一次 3 条。
+   * 以前是 30 分钟窗口，结果合盖/关机错过一会儿就永远收不到（2026-11-13 修）。
    */
   takeDueReminders(now = new Date()): ScheduleTask[] {
     const current = now.toISOString();
-    const graceStart = new Date(now.getTime() - REMIND_GRACE_MS).toISOString();
+    const silentBefore = new Date(now.getTime() - REMIND_SILENT_AFTER_MS).toISOString();
     this.memory.connection
       .prepare(
         `update tasks set reminded_at = ?
          where status='open' and remind=1 and reminded_at is null and due_at is not null and due_at < ?`,
       )
-      .run(current, graceStart);
+      .run(current, silentBefore);
     const rows = this.memory.connection
       .prepare(
         `select * from tasks
@@ -293,7 +295,7 @@ export class ScheduleStore {
            and due_at is not null and due_at <= ? and due_at >= ?
          order by due_at asc limit 3`,
       )
-      .all(current, graceStart) as unknown as TaskRow[];
+      .all(current, silentBefore) as unknown as TaskRow[];
     const tasks = rows.map((row) => this.rowToTask(row));
     const mark = this.memory.connection.prepare('update tasks set reminded_at = ? where id = ?');
     for (const task of tasks) mark.run(current, task.id);
