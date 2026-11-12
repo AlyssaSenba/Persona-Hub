@@ -745,25 +745,28 @@ export function LanguageRoom({ onNotice }: Props) {
       }${roomTab !== 'practice' ? ' is-no-side' : ''}`}
     >
       <section className="lang-main" aria-label="外语练习">
-        {course ? null : (
-          <div className="lang-room-tabs" role="tablist" aria-label="外语房间">
-            {(['today', 'practice', 'library'] as const).map((key) => (
+        <div className="lang-room-tabs" role="tablist" aria-label="外语房间">
+          {(['today', 'practice', 'library'] as const).map((key) => {
+            // 课程（EAP/ACW）算“练习”的子视图：点任意房间页签都退出课程。
+            const active = roomTab === key || (Boolean(course) && key === 'practice');
+            return (
               <button
                 key={key}
                 type="button"
                 role="tab"
-                aria-selected={roomTab === key}
-                className={roomTab === key ? 'active' : ''}
+                aria-selected={active}
+                className={active ? 'active' : ''}
                 onClick={() => {
+                  setCourse(null);
                   setRoomTab(key);
                   if (key !== 'practice') setPlanHeader(null);
                 }}
               >
                 {key === 'today' ? '今天' : key === 'practice' ? '练习' : '资料'}
               </button>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </div>
 
         {course || roomTab === 'practice' ? (
           <div className="lang-room-head">
