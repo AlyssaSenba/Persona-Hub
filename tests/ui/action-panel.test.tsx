@@ -23,17 +23,22 @@ describe('ActionPanel', () => {
   it('待确认时显示按钮并回调 confirm', () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
+    const onDismiss = vi.fn();
     render(
       <ActionPanel
         actions={[action()]}
         busyId={null}
         onConfirm={onConfirm}
         onCancel={onCancel}
+        onDismiss={onDismiss}
       />,
     );
     expect(screen.getByText('等你确认')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '确认创建' }));
     expect(onConfirm).toHaveBeenCalledWith('a1');
+
+    fireEvent.click(screen.getByRole('button', { name: '隐藏这张卡' }));
+    expect(onDismiss).toHaveBeenCalledWith('a1');
   });
 
   it('executing 显示“正在执行”且没有确认按钮', () => {
@@ -43,6 +48,7 @@ describe('ActionPanel', () => {
         busyId={null}
         onConfirm={() => undefined}
         onCancel={() => undefined}
+        onDismiss={() => undefined}
       />,
     );
     expect(screen.getByText('正在执行')).toBeTruthy();
@@ -56,9 +62,11 @@ describe('ActionPanel', () => {
         busyId={null}
         onConfirm={() => undefined}
         onCancel={() => undefined}
+        onDismiss={() => undefined}
       />,
     );
     expect(screen.getByText('没有执行')).toBeTruthy();
     expect(screen.getByText('创建任务「写周报」')).toBeTruthy();
   });
 });
+

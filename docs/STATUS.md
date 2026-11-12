@@ -1209,6 +1209,12 @@
 - **数据**：把那条任务从 11/12 00:20 改到 **11/13 00:20**，并清空 `reminded_at` 让提醒重新生效。
 - **验证**：新增 1 条 actions 回归（过去 → 次日同一时刻；未来不动），reschedule 的同时刻用例改用未来时间；`npm test` 215 → **216 条**全过、typecheck/lint/build 通过；已重装启动。
 
+### 2.104 行动卡可隐藏 + 取消失败刷新账本（2026-11-12）
+
+- **问题**：已取消的确认卡还挂在“等你确认”里，点“取消”会报“已经处理过了”，然后卡片继续挡聊天。
+- **修复**：①确认卡右上角加 **×**（`aria-label="隐藏这张卡"`），只从本地列表收起、不执行任何操作；②`cancelAction` 失败时重新 `getActions(10)`，让服务端已经处理过的旧卡自动消失。
+- **验证**：`tests/ui/action-panel.test.tsx` 增加隐藏按钮回调断言（`test:ui` 22 条全过）、typecheck/build 通过；已重装启动。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。

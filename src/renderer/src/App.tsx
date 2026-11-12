@@ -965,6 +965,14 @@ export default function App() {
       setNotice('这次行动已取消。');
     } catch (reason) {
       setNotice(reason instanceof Error ? reason.message : String(reason));
+      // 服务端说这条已经处理过（例如在别处取消/执行过）时，把账本重新拉一遍，
+      // 免得旧卡片一直挂在“等你确认”里挡住聊天。
+      try {
+        const snapshot = await window.lab.getActions(10);
+        setActions(snapshot.actions);
+      } catch {
+        // 刷新失败就保留现有状态。
+      }
     } finally {
       setActionBusy(null);
     }
@@ -1390,6 +1398,9 @@ export default function App() {
               busyId={actionBusy}
               onConfirm={(id) => void confirmAction(id)}
               onCancel={(id) => void cancelAction(id)}
+              onDismiss={(id) =>
+                setActions((current) => current.filter((action) => action.id !== id))
+              }
             />
           </div>
         </section>

@@ -6,6 +6,7 @@ interface Props {
   busyId: string | null;
   onConfirm: (id: string) => void;
   onCancel: (id: string) => void;
+  onDismiss: (id: string) => void;
 }
 
 const KIND_LABEL: Record<ActionRecord['kind'], string> = {
@@ -60,7 +61,7 @@ function timeLabel(iso: string): string {
  * 聊天上方的行动卡：AI 只能用工具“提议”，用户点确认后才执行。
  * 最近行动是账本的可见部分，证明 AI 做过什么。
  */
-export function ActionPanel({ actions, busyId, onConfirm, onCancel }: Props) {
+export function ActionPanel({ actions, busyId, onConfirm, onCancel, onDismiss }: Props) {
   // 删除类动作的“第二次确认”；只记 id，账本刷新后失效的 id 会被清掉。
   const [confirmId, setConfirmId] = useState<string | null>(null);
   useEffect(() => {
@@ -87,6 +88,16 @@ export function ActionPanel({ actions, busyId, onConfirm, onCancel }: Props) {
                 <div className="action-card-head">
                   <span className="action-kind">{KIND_LABEL[action.kind]}</span>
                   <span className="muted">{timeLabel(action.createdAt)}</span>
+                  <button
+                    type="button"
+                    className="ghost small action-dismiss"
+                    aria-label="隐藏这张卡"
+                    title="隐藏这张卡（不会执行）"
+                    onClick={() => onDismiss(action.id)}
+                    disabled={busy}
+                  >
+                    ×
+                  </button>
                 </div>
                 <p className="action-preview">{action.preview}</p>
                 {destructive ? (
