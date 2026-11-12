@@ -1,6 +1,6 @@
-# STATUS — 当前进度、下一步与交接备注
+﻿# STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-12 16:10（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 216、test:ui 22、lint 188 文件 0 告警；安装版已含 2.99–2.103）
+> 更新时间：2026-11-12 16:45（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 217、test:ui 22、lint 189 文件 0 告警；安装版已含 2.99–2.105）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1215,6 +1215,13 @@
 - **修复**：①确认卡右上角加 **×**（`aria-label="隐藏这张卡"`），只从本地列表收起、不执行任何操作；②`cancelAction` 失败时重新 `getActions(10)`，让服务端已经处理过的旧卡自动消失。
 - **验证**：`tests/ui/action-panel.test.tsx` 增加隐藏按钮回调断言（`test:ui` 22 条全过）、typecheck/build 通过；已重装启动。
 
+### 2.105 外语“今天一屏”：一个池子、按表分段（2026-11-12）
+
+- **问题**：词表下拉兼任模块切换/资料库/任务入口，每日任务按单个词表算，用户每天先选词表、且觉得清单机械。
+- **改动**：外语默认落到 **今天页**（一句话 + 开始复习 N / 学新词 M + 课程一行 + 学习内容入口）；词表管理收进抽屉（在学/暂停/归档 + 权重）；`language_decks` 加 `state/weight`，迁移顺序修正（`ensureDeckPlanColumns` 必须最早）；新增 `/api/language/plan`、`/plan/session`、`/decks/plan`。复习按权重分段、不交错；新词按权重最大余额法；课程本周单独上限 6。
+- **验证**：新增 1 条计划分配测试（8 个新词 → 雅思 6 / 日语 2，分段不交错），`npm test` 216 → **217 条**全过、typecheck/lint/build 通过；打包服务端实测 `/api/language/plan` 正常；已重装启动。
+- **未做**：重置复习进度（等用户确认后执行）、考试目标驱动、跨语言混合出卡。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
@@ -1276,4 +1283,5 @@
 - **安装版**：本次雅思听力 CBT + 自动判分已重建 Tauri（23:26）、`scripts/install-windows.ps1 -Launch` 安装（23:26）、便携包 23:26 重打（59 项，40,000,423 字节）；安装版 `/api/health`、`/api/ielts/library`（6 本、21/22 缺）、audio Range 206、page PNG 200、`/api/ielts/check` 正常；WebView2 CDP 复核雅思页签/6 页题面/40 格/07:39+30:53。`materials/weekly/listening` 由测试覆盖，桌面窗口里的实际点击仍需你点开确认。
 - NSIS 安装包（虚拟网卡已能联网，可再试）、Windows 系统通知、Tauri 气泡 E2E 环境复验、便携包可选“完全绿色”数据目录。
 - 语言测试数据备份 `memory-before-language-reset-20261106-030100.sqlite` 保留在 `data\backups`，确认不需要后可删。
+
 

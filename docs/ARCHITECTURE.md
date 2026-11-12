@@ -595,6 +595,16 @@ out/                       构建产物（git 忽略）
 - 验证：`tests/actions.test.mts` 新增 1 条（过去钟点 → 次日同一时刻、未来时间不动）；reschedule 的“同时刻不重复改”用例改用未来时间。`npm test` 215 → **216 条**全过。
 - 边界：滚动是确定性的兜底，不改用户明确给的未来时间；如果用户真的要“补记一个过去的时间”，目前会被推到下一个同一时刻（暂不支持补记，后续如需要可加显式标志）。
 
+## A39 外语“今天一屏”：一个池子、按表分段（2026-11-12）
+
+- 问题：外语房间的“词表”下拉同时承担模块切换、资料库、任务入口；`queue/stats/今天的三件事` 都按当前单选词表算，于是切词表=换一套每日任务，用户每天要先“选词表”，还觉得任务机械。
+- 信息架构：外语房间默认落到 **今天页**——只有“一句话交代 + 两个独立按钮（开始复习 N / 学新词 M）+ 课程一行 + 学习内容入口”，没有下拉和分组；页签（词汇/听力/阅读/写作/复盘）保留。词表管理收进 **“学习内容”抽屉**（`DeckPlanDrawer`：在学/暂停/归档 + 1–5 权重）。
+- 数据：`language_decks` 加 `state`（active/paused/archived）和 `weight`；`ensureDeckPlanColumns()` 必须在其它迁移之前补列（`backfillGroups → settings → deckRows` 会读它们），`applyDeckPlanDefaults()` 首次升级给默认在学集合（雅思 3 / 日常 1 / 日语 1；四级暂停；海南周词表归档），用 `language_meta('deck-plan-defaults')` 只跑一次。新建/导入默认 `archived`，要手动“在学”。
+- 计划：`LanguageStore.plan(now)` 跨在学词表算——复习按权重排序、每段连续取该表到期卡直到 `dailyReview` 上限（不交错）；新词按权重用最大余额法分 `dailyNew`（再按剩余新词截断）；课程只取本周 `hainan-eap-wN` / `hainan-acw-wN`，每段上限 6、不占主预算。`narration` 是本地模板句，不调模型、不花 token。
+- 接口：`GET /api/language/plan`、`GET /api/language/plan/session?kind=review|new|course`、`POST /api/language/decks/plan`；前端 `TodayPanel` 点击后把整段卡一次取回、切到词汇页顺序清完，顶部条显示“今天 · 复习 雅思 6 · 日常 2”。
+- 边界：`settings.deck` 仍保留（词汇页单表练习用），但今天页不再依赖它；计划只统计 `kind:'word'` 且非 hidden 的词表；尚未做“考试目标驱动”和跨语言混合队列。
+- 验证：`tests/language-store.test.mts` 新增 1 条（雅思:日语:日常 = 3:1:1 时 8 个新词分成 6/2、分段不交错、暂停的词表不进计划）；`npm test` 216 → **217 条**；打包后的服务端实测 `/api/language/plan` 返回“今天没有到期的卡。新词 8 个（雅思 6、日语 N5 2）。”，`test:ui` 22 条通过。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

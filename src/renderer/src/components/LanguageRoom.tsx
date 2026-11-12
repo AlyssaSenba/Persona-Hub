@@ -8,6 +8,8 @@ import type {
   LanguageImportPreview,
   LanguageImportRow,
   LanguageJaDisplay,
+  LanguagePlan,
+  LanguagePlanSegment,
   LanguageQueueMode,
   LanguageRating,
   LanguageSettings,
@@ -23,6 +25,7 @@ import { IeltsWritingPanel } from './language/IeltsWritingPanel';
 import { ListeningPanel } from './language/ListeningPanel';
 import { IeltsLibraryPanel } from './language/IeltsLibraryPanel';
 import { HainanPanel } from './language/HainanPanel';
+import { DeckPlanDrawer, TodayPanel } from './language/TodayPanel';
 import { errorText, speak } from './language/shared';
 import { PhrasebankRoom } from './PhrasebankRoom';
 import { resolveLanguageView } from './languageView';
@@ -101,6 +104,7 @@ function cardFront(
 /** 外语房间：今日编排 + 词汇（英语/日语）+ 输入/输出 + 雅思专项。 */
 export function LanguageRoom({ onNotice }: Props) {
   const [tab, setTab] = useState<
+    | 'today'
     | 'vocab'
     | 'input'
     | 'output'
@@ -109,7 +113,7 @@ export function LanguageRoom({ onNotice }: Props) {
     | 'ielts'
     | 'reading'
     | 'writing'
-  >('vocab');
+  >('today');
   const [course, setCourse] = useState<'eap' | 'acw' | null>(null);
   const [ieltsTarget, setIeltsTarget] = useState<{
     book: number;
@@ -137,6 +141,15 @@ export function LanguageRoom({ onNotice }: Props) {
   const today = todayQuery.data ?? null;
   const [queue, setQueue] = useState<LanguageCard[]>([]);
   const [queueMode, setQueueMode] = useState<LanguageQueueMode>('due');
+  /** 今天页的计划快照；切到“今天”或复习完再拉。 */
+  const [plan, setPlan] = useState<LanguagePlan | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  /** 从今天页启动的计划会话：词汇页顶部显示“今天 · 复习 …”。 */
+  const [planHeader, setPlanHeader] = useState<{
+    kind: 'review' | 'new' | 'course';
+    segments: LanguagePlanSegment[];
+  } | null>(null);
+  const [decksOpen, setDecksOpen] = useState(false);
   const [activeGroup, setActiveGroup] = useState<LanguageGroup | null>(null);
   const [groups, setGroups] = useState<LanguageGroup[]>([]);
   const [groupsOpen, setGroupsOpen] = useState(false);
@@ -182,7 +195,7 @@ export function LanguageRoom({ onNotice }: Props) {
   const skillsEnabled = currentDeck?.id === 'ielts';
   const dailyListeningEnabled = !isJapanese && !skillsEnabled;
   const tabItems = useMemo(() => {
-    const items: Array<[string, string]> = [['vocab', '词汇']];
+    const items: Array<[string, string]> = [['today', '今天'], ['vocab', '词汇']];
     if (skillsEnabled) {
       items.push(['ielts', '听力'], ['reading', '阅读'], ['writing', '写作'], ['review', '复盘']);
     } else {
@@ -192,7 +205,7 @@ export function LanguageRoom({ onNotice }: Props) {
     }
     return items;
   }, [dailyListeningEnabled, skillsEnabled]);
-  const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
+  const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'today';
   const cbtMode =
     !course &&
     skillsEnabled &&
@@ -223,9 +236,70 @@ export function LanguageRoom({ onNotice }: Props) {
     [queryClient],
   );
 
+  useEffect(() => {
+    // 还没配过（首次进入）先落到词汇页的“先设一下”，别让今天页空转。
+    if (snapshot && !snapshot.settings.configured) setTab('vocab');
+  }, [snapshot]);
+
+  /** 今天页：拉计划；切到“今天”时重算一次。 */
+  const loadPlan = useCallback(async () => {
+    setPlanLoading(true);
+    try {
+      setPlan(await window.lab.getLanguagePlan());
+    } catch (error) {
+      onNotice(errorText(error));
+    } finally {
+      setPlanLoading(false);
+    }
+  }, [onNotice]);
+
+  useEffect(() => {
+    if (activeTab === 'today') void loadPlan();
+  }, [activeTab, loadPlan]);
+
+  /** 从今天页开始一项：取这一段的卡，切到词汇页连续清完。 */
+  async function startPlan(kind: 'review' | 'new' | 'course'): Promise<void> {
+    setBusy(true);
+    try {
+      const session = await window.lab.getLanguagePlanSession(kind);
+      if (!session.cards.length) {
+        onNotice('这一项今天没有卡了。');
+        await loadPlan();
+        return;
+      }
+      setQueue(session.cards);
+      setIndex(0);
+      setRevealed(false);
+      setQueueMode('due');
+      setActiveGroup(null);
+      setPlanHeader({ kind, segments: session.segments });
+      setTab('vocab');
+    } catch (error) {
+      onNotice(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 学习内容抽屉：改词表在学/暂停/归档或权重。 */
+  async function saveDeckPlan(
+    id: string,
+    patch: { state?: 'active' | 'paused' | 'archived'; weight?: number },
+  ): Promise<void> {
+    setBusy(true);
+    try {
+      const next = await window.lab.saveLanguageDeckPlan({ id, ...patch });
+      applySnapshot(next);
+      await loadPlan();
+    } catch (error) {
+      onNotice(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const loadQueue = useCallback(
-    async (mode: LanguageQueueMode = 'due', notify = false, group?: LanguageGroup) => {
-      const result = await window.lab.getLanguageQueue(mode, group?.number);
+    async (mode: LanguageQueueMode = 'due', notify = false, group?: LanguageGroup) => {      const result = await window.lab.getLanguageQueue(mode, group?.number);
       setQueue(result.cards);
       setQueueMode(mode);
       setActiveGroup(group ?? null);
@@ -727,10 +801,42 @@ export function LanguageRoom({ onNotice }: Props) {
           </div>
         )}
 
+        {!course && !showPhrasebank && activeTab === 'vocab' && planHeader ? (
+          <div className="lang-plan-bar">
+            <span>
+              今天 ·{' '}
+              {planHeader.kind === 'review'
+                ? '复习'
+                : planHeader.kind === 'new'
+                  ? '新词'
+                  : '课上词汇'}{' '}
+              {planHeader.segments.map((segment) => `${segment.name} ${segment.count}`).join(' · ')}
+            </span>
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => {
+                setPlanHeader(null);
+                setTab('today');
+              }}
+            >
+              回到今天
+            </button>
+          </div>
+        ) : null}
+
         {course ? (
           <HainanPanel onNotice={onNotice} course={course} />
         ) : showPhrasebank ? (
           <PhrasebankRoom onNotice={onNotice} />
+        ) : activeTab === 'today' ? (
+          <TodayPanel
+            plan={plan}
+            loading={planLoading}
+            busy={busy}
+            onStart={(kind) => void startPlan(kind)}
+            onOpenDecks={() => setDecksOpen(true)}
+          />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}
@@ -1292,6 +1398,15 @@ export function LanguageRoom({ onNotice }: Props) {
 
         {error || loadError ? <p className="notes-error">{error || loadError}</p> : null}
       </section>
+
+      {decksOpen ? (
+        <DeckPlanDrawer
+          decks={snapshot?.decks ?? []}
+          busy={busy}
+          onSave={(id, patch) => void saveDeckPlan(id, patch)}
+          onClose={() => setDecksOpen(false)}
+        />
+      ) : null}
 
       <aside
         className={`lang-side${cbtMode ? ' is-hidden' : ''}${course ? ' is-course' : ''}`}
