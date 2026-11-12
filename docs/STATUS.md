@@ -1234,6 +1234,12 @@
 - **验证**：typecheck / lint / `test:ui` 22 条 / `npm test` 217 条 / build 通过；已重新打包安装并启动（21:50）。
 - **注意（环境）**：华为「文件搬家」在 17:07 把桌面移到了 `D:\HuaweiMoveData\Users\6fish\Desktop`，仓库现在在 `D:\HuaweiMoveData\Users\6fish\Desktop\AI伙伴`；`C:\Users\6fish\Desktop\AI伙伴` 只剩一个空目录。
 
+### 2.107 今天/资料页收掉右侧空档（2026-11-12 晚）
+
+- **问题**：侧栏只是 `display:none`，`.language-room` 的网格仍保留 `minmax(300px,360px)` 第二列，今天页右边白留一块。
+- **改动**：房间加 `is-no-side` 类（`roomTab !== 'practice'` 时），网格收成一列；今天页改成两栏：左侧计划、右侧“今天的小结”（复习 x/y、新词 x/y、连续、正确率、在学词表），≤1100px 自动堆叠；资料页也用满宽度。
+- **验证**：typecheck / lint / `test:ui` 22 条 / build 通过；已重装启动（22:13）。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。

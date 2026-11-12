@@ -2997,12 +2997,71 @@
 }
 
 /* —— 今天一屏（外语）—— */
+/* 今天/资料页没有右栏，房间网格收成一列（否则会白留 360px 空档）。 */
+.language-room.is-no-side {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .lang-plan-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  align-items: start;
+  gap: 24px;
+  padding: 18px 16px;
+  max-width: 1200px;
+}
+
+.lang-plan-main {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 16px;
-  max-width: 720px;
+  min-width: 0;
+}
+
+.lang-plan-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.lang-plan-side h4 {
+  margin: 6px 0 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.lang-plan-metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.lang-plan-metric b {
+  font-variant-numeric: tabular-nums;
+}
+
+.lang-plan-side-decks {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.lang-plan-side-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1100px) {
+  .lang-plan-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .lang-plan-narration {
