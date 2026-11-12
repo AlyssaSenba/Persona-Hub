@@ -3002,16 +3002,15 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* 宽屏两栏（计划 1fr + 分表进度 320），窄屏自动堆叠；不居中留大边。 */
+/* 单列通栏：和小屏一致，计划在上、分表进度在下；宽屏也不切两栏。 */
 .lang-plan-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
-  align-items: start;
-  gap: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   width: 100%;
-  max-width: 1400px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 24px 28px 32px;
+  padding: 20px 24px 28px;
 }
 
 .lang-plan-main {
@@ -3033,7 +3032,7 @@
 }
 
 .lang-plan-side h4 {
-  margin: 6px 0 2px;
+  margin: 2px 0 4px;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -3061,15 +3060,26 @@
   white-space: nowrap;
 }
 
+.lang-plan-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 .lang-plan-metric {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .lang-plan-metric b {
+  font-size: 16px;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3079,11 +3089,13 @@
   line-height: 1.6;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 620px) {
   .lang-plan-page {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-    padding: 18px 16px 24px;
+    padding: 16px 14px 22px;
+  }
+
+  .lang-plan-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

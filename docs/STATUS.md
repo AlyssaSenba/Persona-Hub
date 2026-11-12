@@ -1260,6 +1260,12 @@
   - 溢出防护：所有网格列用 `minmax(0,1fr)`、词表名 `ellipsis`、chip 自动换行；动作卡两栏在小屏仍并排但可收缩。
 - **验证**：`npm test` 217 条、typecheck / lint / `test:ui` 22 条 / build 通过；已重装启动（22:44）。
 
+### 2.110 今天页改回单列通栏（2026-11-12 深夜）
+
+- **问题**：2.109 的宽屏两栏在 1920 下仍然难看（左宽右窄、两块离得远）；用户要的是小屏那版单列。
+- **改动**：`.lang-plan-page` 改为**单列 flex**（`max-width:1240` 居中、顶部对齐、`padding:20px 24px`），任何宽度都不再切两栏；「分表进度」变成通栏卡片，今天的四个数字放进卡内 **4 列指标行**（`≤620px` 变 2×2），不再是一长串 label/value。
+- **验证**：typecheck / lint / `test:ui` 22 条 / build 通过；已重装启动（23:01）。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
