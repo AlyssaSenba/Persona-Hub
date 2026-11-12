@@ -118,6 +118,31 @@ export class ActionStore {
     return Number(row.count) || 0;
   }
 
+  /**
+   * 同一件事最近是否已经提过/建过（同标题 + 同到期，默认 24 小时内）。
+   * 用来拦住模型对同一句“提醒我……”反复提议，避免一次对话里冒出三张一样的卡。
+   */
+  hasRecentDuplicate(
+    kind: ActionKind,
+    payload: { title?: unknown; dueAt?: unknown } | undefined,
+    withinHours = 24,
+  ): boolean {
+    const title = String(payload?.title ?? '').trim();
+    if (!title) return false;
+    const dueAt = String(payload?.dueAt ?? '').trim();
+    const since = new Date(Date.now() - withinHours * 3_600_000).toISOString();
+    const row = this.memory.connection
+      .prepare(
+        `select 1 as hit from action_log
+          where kind = ? and status in ('proposed', 'executing', 'confirmed') and created_at >= ?
+            and json_extract(payload_json, '$.title') = ?
+            and (? = '' or json_extract(payload_json, '$.dueAt') = ?)
+          limit 1`,
+      )
+      .get(kind, since, title, dueAt, dueAt) as { hit?: number } | undefined;
+    return Boolean(row?.hit);
+  }
+
   propose(draft: ActionDraft): ActionRecord {
     const now = new Date().toISOString();
     const id = randomUUID();
