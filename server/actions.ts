@@ -93,6 +93,22 @@ function dateGap(start: string, end: string): number {
   return Math.round((to - from) / 86400000);
 }
 
+/**
+ * 模型常把“今晚 00:20”算成今天 00:20（15:00 说这句话时已经过去）。
+ * 到期/开始时间必须是未来：过去的时间按同一个本地钟点往后滚整天，直到晚于现在（最多 7 天）。
+ * 返回滚动的天数，调用方用它把结束时间一起平移。
+ */
+function nextFutureWallClock(iso: string, now = new Date()): { iso: string; days: number } {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return { iso, days: 0 };
+  let days = 0;
+  while (date.getTime() <= now.getTime() && days < 7) {
+    date.setDate(date.getDate() + 1);
+    days += 1;
+  }
+  return { iso: date.toISOString(), days };
+}
+
 /** 标题比较键：去空白/引号、忽略大小写，容忍用户口头的简体说法。 */
 function titleKey(value: string): string {
   return String(value ?? '')
@@ -193,7 +209,9 @@ function normalizeRescheduleTask(
   const when = normalizeWhen(args.dueAt);
   if (!when) return { ok: false, kind: 'reschedule_task', error: '新的到期时间无法识别。' };
   // 只有日期时按当天 09:00 处理，和 create_task 一致。
-  const dueAt = when.dateOnly ? new Date(`${when.iso}T09:00:00`).toISOString() : when.iso;
+  const dueAt = when.dateOnly
+    ? new Date(`${when.iso}T09:00:00`).toISOString()
+    : nextFutureWallClock(when.iso).iso;
   if (dueAt === task.dueAt) {
     return { ok: false, kind: 'reschedule_task', error: '新时间和原来一样，没有需要改的。' };
   }
@@ -571,10 +589,10 @@ function normalizeTask(args: Record<string, unknown>): ToolCallNormalize {
   if (args.dueAt !== undefined && args.dueAt !== null && String(args.dueAt).trim()) {
     const when = normalizeWhen(args.dueAt);
     if (!when) return { ok: false, kind: 'create_task', error: '任务时间无法识别。' };
-    // 只有日期时按当天 09:00 处理，避免落到 UTC 零点。
+    // 只有日期时按当天 09:00 处理，避免落到 UTC 零点；带具体时间的过去钟点按“第二天同一时刻”滚。
     dueAt = when.dateOnly
       ? new Date(`${when.iso}T09:00:00`).toISOString()
-      : when.iso;
+      : nextFutureWallClock(when.iso).iso;
   }
   const payload: TaskCreateInput = {
     title,
@@ -604,6 +622,13 @@ function normalizeCalendar(args: Record<string, unknown>): ToolCallNormalize {
     ? String(args.category)
     : 'personal';
   let startAt = start.iso;
+  let rollDays = 0;
+  if (!allDay) {
+    // “今晚 00:20”这种已经过去的钟点，滚到下一个同一时刻（次日凌晨）。
+    const rolled = nextFutureWallClock(start.iso);
+    startAt = rolled.iso;
+    rollDays = rolled.days;
+  }
   let endAt: string | undefined;
   if (allDay) {
     // 全天事件用日期字符串；结束日按半开区间 +1 天由 CalendarStore 兜底。
@@ -619,7 +644,9 @@ function normalizeCalendar(args: Record<string, unknown>): ToolCallNormalize {
       if (!end || end.dateOnly) {
         return { ok: false, kind: 'create_calendar_event', error: '日程结束时间需要带具体时间。' };
       }
-      endAt = end.iso;
+      const endDate = new Date(end.iso);
+      endDate.setDate(endDate.getDate() + rollDays);
+      endAt = endDate.toISOString();
     }
   }
   const payload: CalendarEventInput = {
@@ -718,7 +745,8 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
             title: { type: 'string', description: '任务标题，简短具体' },
             dueAt: {
               type: 'string',
-              description: 'ISO 8601 时间（带时区或本地时间）；只有日期也可以。没有明确时间就省略',
+              description:
+                'ISO 8601 时间（带时区或本地时间）；只有日期也可以。没有明确时间就省略。必须是未来时间：如果用户说的时间今天已经过了（比如下午 3 点说“今晚 00:20”），要落到下一个同一时刻（次日凌晨）。',
             },
             durationMin: { type: 'integer', minimum: 0, maximum: 1440 },
             priority: { type: 'integer', minimum: 0, maximum: 3, description: '0 普通，3 最高' },
