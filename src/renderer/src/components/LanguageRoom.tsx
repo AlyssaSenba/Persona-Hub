@@ -745,6 +745,7 @@ export function LanguageRoom({ onNotice }: Props) {
       }${roomTab !== 'practice' ? ' is-no-side' : ''}`}
     >
       <section className="lang-main" aria-label="外语练习">
+        {roomTab === 'practice' || course ? (
         <div className="lang-head">
           <div>
             <h2>外语练习</h2>
@@ -799,6 +800,7 @@ export function LanguageRoom({ onNotice }: Props) {
             </div>
           ) : null}
         </div>
+        ) : null}
 
         {course ? null : (
           <div className="lang-room-tabs" role="tablist" aria-label="外语房间">
@@ -868,6 +870,7 @@ export function LanguageRoom({ onNotice }: Props) {
             plan={plan}
             loading={planLoading}
             busy={busy}
+            decks={allDecks}
             extras={extras}
             onExtra={(target) => {
               setRoomTab('practice');
