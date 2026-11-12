@@ -1036,6 +1036,16 @@ export class LanguageStore {
       course,
       today: { reviewed: today.reviewed, newWords: today.newWords, accuracy: this.stats(now, active[0]?.id).accuracy, streakDays: this.stats(now, active[0]?.id).streakDays },
       activeDecks: active.map((deck) => deck.id),
+      decks: ordered.map((deck) => {
+        const pending = this.deckPending(deck.id, now);
+        return {
+          deck: deck.id,
+          name: deck.name,
+          due: pending.due,
+          new: pending.fresh,
+          weight: deck.weight,
+        };
+      }),
       serverNow: now.toISOString(),
     };
   }

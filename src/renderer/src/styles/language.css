@@ -3002,18 +3002,89 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* 居中一列：宽度收在 720，左右留白是“设计”，不是空档。 */
+/* 宽屏两栏（计划 1fr + 分表进度 320），窄屏自动堆叠；不居中留大边。 */
 .lang-plan-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  align-items: start;
+  gap: 28px;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 24px 28px 32px;
+}
+
+.lang-plan-main {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 28px 16px 40px;
-  align-self: center;
-  justify-content: center;
-  flex: 1 1 auto;
+  gap: 16px;
+  min-width: 0;
+}
+
+.lang-plan-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel-2);
+}
+
+.lang-plan-side h4 {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.lang-plan-deck-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+}
+
+.lang-plan-deck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lang-plan-deck-num {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lang-plan-metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.lang-plan-metric b {
+  font-variant-numeric: tabular-nums;
+}
+
+.lang-plan-side-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1180px) {
+  .lang-plan-page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 18px 16px 24px;
+  }
 }
 
 .lang-plan-hero h3 {

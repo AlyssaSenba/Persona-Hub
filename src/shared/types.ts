@@ -691,6 +691,8 @@ export interface LanguagePlan {
   course: LanguagePlanSegment[];
   today: { reviewed: number; newWords: number; accuracy: number; streakDays: number };
   activeDecks: LanguageDeckId[];
+  /** 每个在学词表今天的余额（到期/未学），给“分表进度”用。 */
+  decks: Array<{ deck: LanguageDeckId; name: string; due: number; new: number; weight: number }>;
   serverNow: string;
 }
 
