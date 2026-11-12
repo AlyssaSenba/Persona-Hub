@@ -50,6 +50,8 @@ import type {
   LanguageOutput,
   LanguageOutputPrompt,
   LanguageQueue,
+  LanguagePlan,
+  LanguagePlanSession,
   PhrasebankResponse,
   LanguageRating,
   LanguageReadingCheckResult,
@@ -427,6 +429,14 @@ export function createWebLab(): LabApi {
       }),
     getLanguage: () => request<LanguageSnapshot>('/api/language'),
     getLanguageState: () => request<LanguageState>('/api/language/state'),
+    getLanguagePlan: () => request<LanguagePlan>('/api/language/plan'),
+    getLanguagePlanSession: (kind) =>
+      request<LanguagePlanSession>(`/api/language/plan/session?kind=${kind}`),
+    saveLanguageDeckPlan: (input) =>
+      request<{ snapshot: LanguageSnapshot }>('/api/language/decks/plan', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }).then((result) => result.snapshot),
     saveLanguageSettings: (input: LanguageSettings) =>
       request<LanguageSnapshot>('/api/language/settings', {
         method: 'POST',
@@ -766,3 +776,4 @@ export function createWebLab(): LabApi {
       }),
   };
 }
+

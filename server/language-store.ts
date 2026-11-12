@@ -19,6 +19,9 @@ import type {
   IeltsWritingReview,
   LanguageOutput,
   LanguageQueueMode,
+  LanguagePlan,
+  LanguagePlanSegment,
+  LanguagePlanSession,
   LanguageRating,
   LanguageReadingExercise,
   LanguageReviewResult,
@@ -33,6 +36,7 @@ import type {
 } from '../src/shared/types.ts';
 import type { MemoryStore } from './memory.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
+import { hainanWeekForDate } from '../src/shared/hainan.ts';
 import { LANGUAGE_DECKS, languageDeck } from './language-decks.ts';
 import { LANGUAGE_MATERIALS } from './language-materials.ts';
 import { pickOutputPrompt } from './language-output.ts';
@@ -363,6 +367,7 @@ export class LanguageStore {
       create index if not exists language_outputs_time on language_outputs(created_at);
     `);
     // 旧库没有 deck 列时必须先补列，再建带 deck 的唯一索引，否则启动直接 SQL 报错。
+    this.ensureDeckPlanColumns();
     this.migrateDeckColumn();
     this.migrateCardColumns();
     this.migrateDeckLanguage();
@@ -376,6 +381,7 @@ export class LanguageStore {
     `);
     this.migrateGroupColumn();
     this.migrateMaterialLogs();
+    this.applyDeckPlanDefaults();
     // 复习队列按 deck + state + due_at 取卡：没有这个索引会随词表增长全表扫描。
     // 放在 group_no 迁移之后，旧库补完列才建索引。
     this.memory.connection.exec(`
@@ -384,6 +390,47 @@ export class LanguageStore {
       create index if not exists language_cards_group
         on language_cards(deck, group_no, state);
     `);
+  }
+
+  /**
+   * 今日计划：词表加 state（在学/暂停/归档）和 weight（新词权重）。
+   * 列必须最早补上——后面的迁移（backfillGroups → settings → deckRows）会读这两列。
+   */
+  private ensureDeckPlanColumns(): void {
+    const columns = this.memory.connection
+      .prepare('pragma table_info(language_decks)')
+      .all() as unknown as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === 'state')) {
+      this.memory.connection.exec(
+        "alter table language_decks add column state text not null default 'active'",
+      );
+    }
+    if (!columns.some((column) => column.name === 'weight')) {
+      this.memory.connection.exec(
+        'alter table language_decks add column weight integer not null default 1',
+      );
+    }
+  }
+
+  /**
+   * 首次升级的默认计划：雅思（权重 3）、日常（1）、日语（1）在学；四级是示例、默认暂停；
+   * 海南周词表只从课程页进，默认归档，不参与每日池子。
+   */
+  private applyDeckPlanDefaults(): void {
+    const done = this.memory.connection
+      .prepare("select value from language_meta where key = 'deck-plan-defaults'")
+      .get() as { value?: string } | undefined;
+    if (done?.value === '1') return;
+    this.memory.connection.exec(
+      "update language_decks set state = 'paused' where id in ('cet4', 'daily')",
+    );
+    this.memory.connection.exec(
+      "update language_decks set state = 'archived' where id like 'hainan-%'",
+    );
+    this.memory.connection.exec("update language_decks set weight = 3 where id = 'ielts'");
+    this.memory.connection
+      .prepare("insert or replace into language_meta(key, value) values ('deck-plan-defaults', '1')")
+      .run();
   }
 
   /** 旧版输入库只记 understood；补 read/listened 两列，旧记录视为已读。 */
@@ -513,10 +560,12 @@ export class LanguageStore {
     builtin: number;
     sort: number;
     created_at: string;
+    state: string;
+    weight: number;
   }> {
     return this.memory.connection
       .prepare(
-        'select id, name, description, language, builtin, sort, created_at from language_decks order by sort asc, created_at asc',
+        'select id, name, description, language, builtin, sort, created_at, state, weight from language_decks order by sort asc, created_at asc',
       )
       .all() as unknown as Array<{
       id: string;
@@ -526,6 +575,8 @@ export class LanguageStore {
       builtin: number;
       sort: number;
       created_at: string;
+      state: string;
+      weight: number;
     }>;
   }
   private migrateDeckLanguage(): void {
@@ -668,8 +719,8 @@ export class LanguageStore {
     const now = new Date().toISOString();
     this.memory.connection
       .prepare(
-        `insert into language_decks(id, name, description, language, builtin, sort, created_at)
-         values (?, ?, ?, ?, 0, 100, ?)`,
+        `insert into language_decks(id, name, description, language, builtin, sort, created_at, state, weight)
+         values (?, ?, ?, ?, 0, 100, ?, 'archived', 1)`,
       )
       .run(id, name, clean(input?.description, 120), language, now);
     return {
@@ -680,6 +731,8 @@ export class LanguageStore {
       builtin: false,
       language,
       kind: 'word',
+      state: 'archived',
+      weight: 1,
     };
   }
 
@@ -707,6 +760,8 @@ export class LanguageStore {
       builtin: false,
       language: this.deckLanguage(id),
       kind: 'word',
+      state: (this.decks().find((deck) => deck.id === id)?.state ?? 'archived') as LanguageDeck['state'],
+      weight: this.decks().find((deck) => deck.id === id)?.weight ?? 1,
     };
   }
 
@@ -848,13 +903,184 @@ export class LanguageStore {
         kind: definition?.kind === 'phrase' ? ('phrase' as const) : ('word' as const),
         // 海南周词表只从课程页进入，不出现在词表下拉里。
         hidden: deck.id.startsWith('hainan-'),
+        state: (['active', 'paused', 'archived'].includes(deck.state)
+          ? deck.state
+          : 'active') as LanguageDeck['state'],
+        weight: Math.min(5, Math.max(1, Number(deck.weight) || 1)),
       };
     });
   }
 
-  /** 当前词表的分组列表；组号在发新词时写死，用于“复习往期”。 */
-  groups(now = new Date()): LanguageGroup[] {
+  /** 今天（本地日）跨词表的复习/新学数量；计划页的“今天 0/0”用它。 */
+  private planToday(now: Date): { reviewed: number; newWords: number } {
+    const row = this.memory.connection
+      .prepare(
+        `select
+           sum(case when r.state_before != 'new' then 1 else 0 end) as reviewed,
+           sum(case when r.state_before = 'new' then 1 else 0 end) as fresh
+         from language_reviews r
+         where r.reviewed_at >= ?`,
+      )
+      .get(startOfTodayIso(now)) as { reviewed?: number; fresh?: number } | undefined;
+    return { reviewed: Number(row?.reviewed) || 0, newWords: Number(row?.fresh) || 0 };
+  }
+
+  /** 一个词表现在还欠多少：到期复习 + 没学过的卡。 */
+  private deckPending(deck: string, now: Date): { due: number; fresh: number } {
+    const row = this.memory.connection
+      .prepare(
+        `select
+           sum(case when state != 'new' and due_at <= ? then 1 else 0 end) as due,
+           sum(case when state = 'new' then 1 else 0 end) as fresh
+         from language_cards where deck = ?`,
+      )
+      .get(now.toISOString(), deck) as { due?: number; fresh?: number } | undefined;
+    return { due: Number(row?.due) || 0, fresh: Number(row?.fresh) || 0 };
+  }
+
+  /** 最大余额法：按权重把预算分给各词表，再按“还能学的新词”截断。 */
+  private allocateByWeight(
+    budget: number,
+    items: Array<{ deck: string; weight: number; available: number }>,
+  ): Array<{ deck: string; count: number }> {
+    const totalWeight = items.reduce((sum, item) => sum + item.weight, 0);
+    if (budget <= 0 || totalWeight <= 0) return [];
+    const shares = items.map((item) => {
+      const exact = (budget * item.weight) / totalWeight;
+      return { deck: item.deck, count: Math.floor(exact), rest: exact - Math.floor(exact), available: item.available };
+    });
+    let left = budget - shares.reduce((sum, item) => sum + item.count, 0);
+    for (const share of [...shares].sort((a, b) => b.rest - a.rest)) {
+      if (left <= 0) break;
+      share.count += 1;
+      left -= 1;
+    }
+    return shares
+      .map((share) => ({ deck: share.deck, count: Math.min(share.count, share.available) }))
+      .filter((share) => share.count > 0);
+  }
+
+  /**
+   * 今日计划：一个池子、一份预算，但按词表分段。
+   * - 复习：在学词表按权重排序，每段把该词表的到期卡连续出完，总上限 dailyReview；
+   * - 新词：按权重分配 dailyNew，再按各表剩余新词截断；
+   * - 课程：本学期本周的 EAP/ACW 周词表单独一段（上限 6），不占主预算。
+   */
+  plan(now = new Date()): LanguagePlan {
     const settings = this.settings();
+    const decks = this.decks().filter((deck) => !deck.hidden && deck.kind === 'word');
+    const active = decks.filter((deck) => deck.state === 'active');
+    const today = this.planToday(now);
+    const ordered = [...active].sort(
+      (a, b) => b.weight - a.weight || a.name.localeCompare(b.name),
+    );
+
+    const reviewBudget = Math.max(0, (settings.dailyReview || 0) - today.reviewed);
+    const reviewSegments: LanguagePlanSegment[] = [];
+    let remaining = reviewBudget;
+    for (const deck of ordered) {
+      // 内置词表第一次进计划时也要先落卡，否则新词数是 0。
+      this.seedDeck(deck.id);
+      if (remaining <= 0) continue;
+      const due = this.deckPending(deck.id, now).due;
+      const take = Math.min(due, remaining);
+      if (take <= 0) continue;
+      reviewSegments.push({ deck: deck.id, name: deck.name, count: take });
+      remaining -= take;
+    }
+
+    const newBudget = Math.max(0, (settings.dailyNew || 0) - today.newWords);
+    const newSegments: LanguagePlanSegment[] = this.allocateByWeight(
+      newBudget,
+      ordered.map((deck) => ({
+        deck: deck.id,
+        weight: deck.weight,
+        available: this.deckPending(deck.id, now).fresh,
+      })),
+    ).map((item) => ({
+      deck: item.deck,
+      name: active.find((deck) => deck.id === item.deck)?.name ?? item.deck,
+      count: item.count,
+    }));
+
+    const week = hainanWeekForDate(now);
+    const course: LanguagePlanSegment[] = [];
+    for (const id of [`hainan-eap-w${week}`, `hainan-acw-w${week}`]) {
+      const deck = this.decks().find((item) => item.id === id);
+      if (!deck) continue;
+      const due = Math.min(6, this.deckPending(id, now).due);
+      if (due > 0) course.push({ deck: id, name: deck.name, count: due });
+    }
+
+    const byDeck = (segments: LanguagePlanSegment[]): string =>
+      segments.length
+        ? `（${segments.map((segment) => `${segment.name} ${segment.count}`).join('、')}）`
+        : '';
+    const reviewTotal = reviewSegments.reduce((sum, segment) => sum + segment.count, 0);
+    const newTotal = newSegments.reduce((sum, segment) => sum + segment.count, 0);
+    const reviewText =
+      reviewTotal > 0
+        ? `今天到期 ${reviewTotal} 张${byDeck(reviewSegments)}`
+        : '今天没有到期的卡';
+    const newText =
+      newTotal > 0 ? `新词 ${newTotal} 个${byDeck(newSegments)}` : '新词已经学完';
+    const narration =
+      reviewTotal > 0 || newTotal > 0
+        ? `${reviewText}。${newText}。`
+        : '今天的卡都清完了，想加练就去各技能页。';
+
+    return {
+      narration,
+      review: { total: reviewTotal, segments: reviewSegments },
+      newWords: { total: newTotal, segments: newSegments },
+      course,
+      today: { reviewed: today.reviewed, newWords: today.newWords, accuracy: this.stats(now, active[0]?.id).accuracy, streakDays: this.stats(now, active[0]?.id).streakDays },
+      activeDecks: active.map((deck) => deck.id),
+      serverNow: now.toISOString(),
+    };
+  }
+
+  /** 按计划取一段卡：复习按词表连续，新词按分配数量。 */
+  planSession(now: Date, kind: 'review' | 'new' | 'course'): LanguagePlanSession {
+    const plan = this.plan(now);
+    const segments =
+      kind === 'review' ? plan.review.segments : kind === 'new' ? plan.newWords.segments : plan.course;
+    const cards: LanguageCard[] = [];
+    for (const segment of segments) {
+      const rows =
+        kind === 'new'
+          ? (this.memory.connection
+              .prepare(
+                "select * from language_cards where deck = ? and state = 'new' order by rowid asc limit ?",
+              )
+              .all(segment.deck, segment.count) as unknown as CardRow[])
+          : (this.memory.connection
+              .prepare(
+                "select * from language_cards where deck = ? and state != 'new' and due_at <= ? order by due_at asc, rowid asc limit ?",
+              )
+              .all(segment.deck, now.toISOString(), segment.count) as unknown as CardRow[]);
+      cards.push(...rows.map((row) => this.rowToCard(row)));
+    }
+    return { kind, segments, cards, serverNow: now.toISOString() };
+  }
+
+  /** 改词表在计划里的状态/权重；内置词表也能调（不动卡片）。 */
+  setDeckPlan(input: { id?: unknown; state?: unknown; weight?: unknown }): LanguageSnapshot {
+    const id = clean(input?.id, 60);
+    const row = this.deckRows().find((deck) => deck.id === id);
+    if (!row) throw new Error('没有找到这个词表。');
+    const state = ['active', 'paused', 'archived'].includes(String(input?.state))
+      ? String(input?.state)
+      : row.state;
+    const weight = clampInt(input?.weight, 1, 5, Number(row.weight) || 1);
+    this.memory.connection
+      .prepare('update language_decks set state = ?, weight = ? where id = ?')
+      .run(state, weight, id);
+    return this.snapshot();
+  }
+
+  /** 当前词表的分组列表；组号在发新词时写死，用于“复习往期”。 */
+  groups(now = new Date()): LanguageGroup[] {    const settings = this.settings();
     const rows = this.memory.connection
       .prepare(
         `select group_no as number,
@@ -2000,3 +2226,4 @@ export class LanguageStore {
     ];
   }
 }
+

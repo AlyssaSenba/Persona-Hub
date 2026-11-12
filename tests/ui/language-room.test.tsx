@@ -35,6 +35,8 @@ function deck(id: string, name: string, overrides: Partial<LanguageDeck> = {}): 
     builtin: true,
     language: 'en',
     kind: 'word',
+    state: 'active',
+    weight: 1,
     ...overrides,
   };
 }

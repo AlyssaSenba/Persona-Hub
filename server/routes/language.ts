@@ -96,6 +96,30 @@ export async function handleLanguageStoreRoute(
     json(res, 200, { groups: store.groups(), serverNow: new Date().toISOString() });
     return true;
   }
+  if (method === 'GET' && p === '/api/language/plan') {
+    const now = new Date();
+    json(res, 200, store.plan(now));
+    return true;
+  }
+  if (method === 'GET' && p === '/api/language/plan/session') {
+    const now = new Date();
+    const kind = url.searchParams.get('kind');
+    if (kind !== 'review' && kind !== 'new' && kind !== 'course') {
+      json(res, 400, { error: 'kind 只能是 review / new / course。' });
+      return true;
+    }
+    json(res, 200, store.planSession(now, kind));
+    return true;
+  }
+  if (method === 'POST' && p === '/api/language/decks/plan') {
+    const input = (await ctx.readBody(req)) as { id?: unknown; state?: unknown; weight?: unknown };
+    try {
+      json(res, 200, { snapshot: store.setDeckPlan(input) });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
   if (method === 'POST' && p === '/api/language/review') {
     const input = parseBody<{ cardId: string; rating: LanguageRating }>(
       LanguageReviewSchema,

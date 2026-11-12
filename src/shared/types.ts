@@ -666,6 +666,39 @@ export interface LanguageDeck {
   kind: 'word' | 'phrase';
   /** 不在“词表”下拉里显示（海南周词表从课程页进入）。 */
   hidden?: boolean;
+  /** 今日计划里的状态：在学 / 暂停 / 归档。 */
+  state: LanguageDeckState;
+  /** 新词分配权重（1–5），越大分到的新词越多。 */
+  weight: number;
+}
+
+/** 词表在“今日计划”里的状态；只有 active 参与每天的分段。 */
+export type LanguageDeckState = 'active' | 'paused' | 'archived';
+
+/** 今日计划里的一段（一个词表今天分到多少）。 */
+export interface LanguagePlanSegment {
+  deck: LanguageDeckId;
+  name: string;
+  count: number;
+}
+
+export interface LanguagePlan {
+  /** 本地模板生成的一句话，不调模型。 */
+  narration: string;
+  review: { total: number; segments: LanguagePlanSegment[] };
+  newWords: { total: number; segments: LanguagePlanSegment[] };
+  /** 课程词表（EAP/ACW 本周），单独上限，不占主目标权重。 */
+  course: LanguagePlanSegment[];
+  today: { reviewed: number; newWords: number; accuracy: number; streakDays: number };
+  activeDecks: LanguageDeckId[];
+  serverNow: string;
+}
+
+export interface LanguagePlanSession {
+  kind: 'review' | 'new' | 'course';
+  segments: LanguagePlanSegment[];
+  cards: LanguageCard[];
+  serverNow: string;
 }
 
 export interface PhrasebankPhrase {
@@ -1510,6 +1543,13 @@ export interface LabApi {
     group?: number,
     deck?: LanguageDeckId,
   ): Promise<LanguageQueue>;
+  getLanguagePlan(): Promise<LanguagePlan>;
+  getLanguagePlanSession(kind: 'review' | 'new' | 'course'): Promise<LanguagePlanSession>;
+  saveLanguageDeckPlan(input: {
+    id: LanguageDeckId;
+    state?: LanguageDeckState;
+    weight?: number;
+  }): Promise<LanguageSnapshot>;
   getPhrasebank(): Promise<PhrasebankResponse>;
   getLanguageGroups(): Promise<LanguageGroupsResponse>;
   reviewLanguageCard(input: {
