@@ -177,7 +177,7 @@ test('complete_task：唯一匹配才提议，找不到/重名/已完成都进�
 test('reschedule_task：只改到期时间，预览是旧值 → 新值', () => {
   const ok = normalizeToolCall(
     'reschedule_task',
-    JSON.stringify({ title: '周报', dueAt: '2026-11-07T15:00:00+08:00' }),
+    JSON.stringify({ title: '周报', dueAt: '2026-12-07T15:00:00+08:00' }),
     settings(),
     context([task()]),
   );
@@ -187,7 +187,7 @@ test('reschedule_task：只改到期时间，预览是旧值 → 新值', () => 
   const payload = ok.draft.payload as { taskId: string; fromDueAt: string; toDueAt: string };
   assert.equal(payload.taskId, 'task-1');
   assert.equal(payload.fromDueAt, '2026-11-06T07:00:00.000Z');
-  assert.equal(payload.toDueAt, '2026-11-07T07:00:00.000Z');
+  assert.equal(payload.toDueAt, '2026-12-07T07:00:00.000Z');
   assert.match(ok.draft.preview, /→/);
   assert.match(ok.draft.preview, /周报/);
 
@@ -208,11 +208,12 @@ test('reschedule_task：只改到期时间，预览是旧值 → 新值', () => 
   );
   assert.equal(invalid.ok, false);
 
+  const sameFutureDue = new Date(Date.now() + 3 * 24 * 3600_000).toISOString();
   const same = normalizeToolCall(
     'reschedule_task',
-    JSON.stringify({ title: '周报', dueAt: '2026-11-06T15:00:00+08:00' }),
+    JSON.stringify({ title: '周报', dueAt: sameFutureDue }),
     settings(),
-    context([task()]),
+    context([task({ dueAt: sameFutureDue })]),
   );
   assert.equal(same.ok, false);
   if (!same.ok) assert.match(same.error, /一样/);
@@ -714,3 +715,28 @@ test('工具定义：记忆关闭时不提供 save_memory；账本行不回声�
   assert.match(doneLine, /完成任务「写周报」/);
   assert.match(doneLine, /已确认/);
 });
+
+test('工具时间：过去的具体钟点滚到下一个同一时刻（“今晚 00:20”不会落到今天已过的 00:20）', () => {
+  const context = { tasks: [], events: [] } as unknown as ActionContext;
+  const past = new Date(Date.now() - 5 * 3600_000);
+  const pastIso = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, '0')}-${String(past.getDate()).padStart(2, '0')}T${String(past.getHours()).padStart(2, '0')}:${String(past.getMinutes()).padStart(2, '0')}:00`;
+
+  const result = normalizeToolCall('create_task', JSON.stringify({ title: '提醒收尾', dueAt: pastIso }), settings(), context);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  const due = new Date(String(result.draft.payload.dueAt));
+  assert.ok(due.getTime() > Date.now(), 'dueAt 应该在将来');
+  // 钟点保持不变（本地时:分一致），只是往后滚了整天。
+  assert.equal(due.getHours(), past.getHours());
+  assert.equal(due.getMinutes(), past.getMinutes());
+  assert.ok(due.getTime() - past.getTime() >= 20 * 3600_000);
+
+  // 未来时间不动。
+  const future = new Date(Date.now() + 6 * 3600_000);
+  const futureIso = future.toISOString();
+  const kept = normalizeToolCall('create_task', JSON.stringify({ title: '提醒收尾', dueAt: futureIso }), settings(), context);
+  assert.equal(kept.ok, true);
+  if (!kept.ok) return;
+  assert.equal(kept.draft.payload.dueAt, futureIso);
+});
+
