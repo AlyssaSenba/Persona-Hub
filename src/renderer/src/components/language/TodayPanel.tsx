@@ -50,98 +50,132 @@ export function TodayPanel({
 
   return (
     <div className="lang-plan-page">
-      <div className="lang-plan-hero">
-        <h3>今天</h3>
-        <p className="lang-plan-narration">{plan.narration}</p>
-      </div>
-
-      {plan.activeDecks.length === 0 ? (
-        <div className="lang-plan-empty">
-          <p className="muted">还没有「在学」的词表。选 1–3 个要学的，今天的计划才会出来。</p>
-          <button type="button" className="primary" onClick={onOpenDecks}>
-            去选在学词表
-          </button>
+      <div className="lang-plan-main">
+        <div className="lang-plan-hero">
+          <h3>今天</h3>
+          <p className="lang-plan-narration">{plan.narration}</p>
         </div>
-      ) : (
-        <div className="lang-plan-actions">
-          <button
-            type="button"
-            className="lang-plan-action is-primary"
-            onClick={() => onStart('review')}
-            disabled={busy || !hasReview}
-          >
-            <span className="lang-plan-action-label">复习</span>
-            <b>{review.total}</b>
-            <small>{hasReview ? '到期卡片' : '今天没有到期'}</small>
-          </button>
-          <button
-            type="button"
-            className="lang-plan-action"
-            onClick={() => onStart('new')}
-            disabled={busy || !hasNew}
-          >
-            <span className="lang-plan-action-label">新词</span>
-            <b>{newWords.total}</b>
-            <small>{hasNew ? '今天的新词' : '新词已学完'}</small>
-          </button>
-        </div>
-      )}
 
-      {hasCourse ? (
-        <div className="lang-plan-course">
-          <span>
-            课上词汇：
-            {plan.course.map((segment) => `${segment.name} ${segment.count}`).join('、')}
-          </span>
-          <button
-            type="button"
-            className="ghost small"
-            onClick={() => onStart('course')}
-            disabled={busy}
-          >
-            复习课上词汇
-          </button>
-        </div>
-      ) : null}
-
-      <div className="lang-plan-stats">
-        今天 复习 {plan.today.reviewed}/{plan.today.reviewed + review.total} · 新词{' '}
-        {plan.today.newWords}/{plan.today.newWords + newWords.total} · 连续 {plan.today.streakDays} 天
-        · 正确率 {Math.round(plan.today.accuracy * 100)}%
-      </div>
-
-      {extras.length ? (
-        <div className="lang-plan-extra">
-          <span className="muted">顺手做一段</span>
-          {extras.map((extra) => (
+        {plan.activeDecks.length === 0 ? (
+          <div className="lang-plan-empty">
+            <p className="muted">还没有「在学」的词表。选 1–3 个要学的，今天的计划才会出来。</p>
+            <button type="button" className="primary" onClick={onOpenDecks}>
+              去选在学词表
+            </button>
+          </div>
+        ) : (
+          <div className="lang-plan-actions">
             <button
-              key={extra.key}
               type="button"
-              className="lang-plan-chip"
-              onClick={() => onExtra(extra.tab)}
+              className="lang-plan-action is-primary"
+              onClick={() => onStart('review')}
+              disabled={busy || !hasReview}
+            >
+              <span className="lang-plan-action-label">复习</span>
+              <b>{review.total}</b>
+              <small>{hasReview ? '到期卡片' : '今天没有到期'}</small>
+            </button>
+            <button
+              type="button"
+              className="lang-plan-action"
+              onClick={() => onStart('new')}
+              disabled={busy || !hasNew}
+            >
+              <span className="lang-plan-action-label">新词</span>
+              <b>{newWords.total}</b>
+              <small>{hasNew ? '今天的新词' : '新词已学完'}</small>
+            </button>
+          </div>
+        )}
+
+        {hasCourse ? (
+          <div className="lang-plan-course">
+            <span>
+              课上词汇：
+              {plan.course.map((segment) => `${segment.name} ${segment.count}`).join('、')}
+            </span>
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => onStart('course')}
               disabled={busy}
             >
-              {extra.label}
+              复习课上词汇
             </button>
-          ))}
-        </div>
-      ) : null}
+          </div>
+        ) : null}
 
-      <div className="lang-plan-decks">
-        <span className="muted">在学</span>
-        {plan.activeDecks.length ? (
-          plan.activeDecks.map((id) => (
-            <span className="lang-plan-chip is-static" key={id}>
-              {nameOf(id)}
-            </span>
+        {extras.length ? (
+          <div className="lang-plan-extra">
+            <span className="muted">顺手做一段</span>
+            {extras.map((extra) => (
+              <button
+                key={extra.key}
+                type="button"
+                className="lang-plan-chip"
+                onClick={() => onExtra(extra.tab)}
+                disabled={busy}
+              >
+                {extra.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="lang-plan-decks">
+          <span className="muted">在学</span>
+          {plan.activeDecks.length ? (
+            plan.activeDecks.map((id) => (
+              <span className="lang-plan-chip is-static" key={id}>
+                {nameOf(id)}
+              </span>
+            ))
+          ) : (
+            <span className="muted">无</span>
+          )}
+          <button type="button" className="ghost small" onClick={onOpenDecks}>
+            管理
+          </button>
+        </div>
+      </div>
+
+      <aside className="lang-plan-side" aria-label="分表进度">
+        <h4>分表进度</h4>
+        {plan.decks.length ? (
+          plan.decks.map((item) => (
+            <div className="lang-plan-deck-row" key={item.deck}>
+              <span className="lang-plan-deck-name">{item.name}</span>
+              <span className="lang-plan-deck-num">到期 {item.due}</span>
+              <span className="lang-plan-deck-num">新 {item.new}</span>
+            </div>
           ))
         ) : (
-          <span className="muted">无</span>
+          <p className="muted">还没有在学词表</p>
         )}
-        <button type="button" className="ghost small" onClick={onOpenDecks}>
-          管理
-        </button>
-      </div>
+
+        <h4>今天</h4>
+        <div className="lang-plan-metric">
+          <span>复习</span>
+          <b>
+            {plan.today.reviewed} / {plan.today.reviewed + review.total}
+          </b>
+        </div>
+        <div className="lang-plan-metric">
+          <span>新词</span>
+          <b>
+            {plan.today.newWords} / {plan.today.newWords + newWords.total}
+          </b>
+        </div>
+        <div className="lang-plan-metric">
+          <span>连续</span>
+          <b>{plan.today.streakDays} 天</b>
+        </div>
+        <div className="lang-plan-metric">
+          <span>正确率</span>
+          <b>{Math.round(plan.today.accuracy * 100)}%</b>
+        </div>
+        <p className="muted lang-plan-side-hint">复习和新词是两条独立任务；换“在学”或权重去资料。</p>
+      </aside>
     </div>
   );
 }

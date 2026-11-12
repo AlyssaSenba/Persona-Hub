@@ -1251,6 +1251,15 @@
   - 资料页用满宽度。
 - **验证**：typecheck / lint / `test:ui` 22 条 / build 通过；已重装启动（22:29）。
 
+### 2.109 全屏适配：宽屏两栏 + 分表进度（2026-11-12 深夜）
+
+- **问题**：2.108 的 720 居中列在 1920 全屏下四周留白过大，像“浮在中间”。
+- **改动**：
+  - 今天页改成**宽屏两栏**（计划 `1fr` + 分表进度 `260–320px`），`max-width:1400`、顶部对齐、`padding:24px 28px`；`≤1180px` 自动堆成单列（`grid-template-columns: minmax(0,1fr)`）；
+  - 右侧新增**分表进度**：每个在学词表的“到期/新”余额（`/api/language/plan` 新增 `decks: [{deck,name,due,new,weight}]`），下面是今天的小结；
+  - 溢出防护：所有网格列用 `minmax(0,1fr)`、词表名 `ellipsis`、chip 自动换行；动作卡两栏在小屏仍并排但可收缩。
+- **验证**：`npm test` 217 条、typecheck / lint / `test:ui` 22 条 / build 通过；已重装启动（22:44）。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
