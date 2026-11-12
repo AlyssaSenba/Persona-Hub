@@ -603,6 +603,17 @@ out/                       构建产物（git 忽略）
 - 计划：`LanguageStore.plan(now)` 跨在学词表算——复习按权重排序、每段连续取该表到期卡直到 `dailyReview` 上限（不交错）；新词按权重用最大余额法分 `dailyNew`（再按剩余新词截断）；课程只取本周 `hainan-eap-wN` / `hainan-acw-wN`，每段上限 6、不占主预算。`narration` 是本地模板句，不调模型、不花 token。
 - 接口：`GET /api/language/plan`、`GET /api/language/plan/session?kind=review|new|course`、`POST /api/language/decks/plan`；前端 `TodayPanel` 点击后把整段卡一次取回、切到词汇页顺序清完，顶部条显示“今天 · 复习 雅思 6 · 日常 2”。
 - 边界：`settings.deck` 仍保留（词汇页单表练习用），但今天页不再依赖它；计划只统计 `kind:'word'` 且非 hidden 的词表；尚未做“考试目标驱动”和跨语言混合队列。
+
+## A40 外语层级修正：今天 / 练习 / 资料（2026-11-12 晚）
+
+- 问题：A39 把「今天」做成了**词表下面的一个页签**，房间仍由词表驱动；用户要的是「今天」当管家（最高优先级），词表是它下面的资源。
+- 新层级：房间级页签 `roomTab: today | practice | library`（课程模式 EAP/ACW 时不显示），默认 `today`。
+  - **今天**：`TodayPanel`（计划 + 复习/新词/课程 + “顺手做一段”）。“顺手做一段”按当前词表支持给 1–3 个入口（雅思：听力真题/阅读/写作；日常英语：听力仿真；日语：读一段/写几句），点击后 `roomTab='practice'` + 切到对应技能页签。
+  - **练习**：= 原界面（右栏词表下拉 + 词汇/听力/阅读/写作/复盘），代码与交互不变；技能页签只在 `practice` 下显示。
+  - **资料**：`LibraryPanel`——词表清单（在学/暂停/归档、权重、词数、语言），不做题；加词/导入/新建/词条搜索仍留在练习页右栏，避免两套入口。
+- 细节：`tabItems` 去掉「今天」，`activeTab` 回退 `vocab`；`roomTab !== 'practice'` 时右栏加 `is-hidden`；进入练习计划后的“今天 · 复习 …”条只在 `practice + vocab` 显示，“回到今天”改为切 `roomTab`。
+- 验证：typecheck/lint/`test:ui`（22 条）/`npm test`（217 条）/build 通过；已重装启动。
+- 环境备注：华为「文件搬家」把桌面移到 `D:\HuaweiMoveData\Users\6fish\Desktop`，仓库随之移动；本会话的 `C:\Users\6fish\Desktop\AI伙伴` 已是空目录。
 - 验证：`tests/language-store.test.mts` 新增 1 条（雅思:日语:日常 = 3:1:1 时 8 个新词分成 6/2、分段不交错、暂停的词表不进计划）；`npm test` 216 → **217 条**；打包后的服务端实测 `/api/language/plan` 返回“今天没有到期的卡。新词 8 个（雅思 6、日语 N5 2）。”，`test:ui` 22 条通过。
 
 ---
