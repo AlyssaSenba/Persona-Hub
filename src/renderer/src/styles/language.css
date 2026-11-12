@@ -3153,3 +3153,49 @@
   margin: 0;
   font-size: 12px;
 }
+
+/* —— 房间级页签：今天 / 练习 / 资料 —— */
+.lang-room-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lang-room-tabs button {
+  border: none;
+  background: none;
+  padding: 8px 14px;
+  font-size: 14px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.lang-room-tabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+/* 今天页的“顺手做一段” */
+.lang-plan-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+/* 资料页 */
+.lang-library {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 0 16px;
+  max-width: 760px;
+}
+
+.lang-library-head h3 {
+  margin: 0 0 4px;
+}
