@@ -198,7 +198,8 @@ export function LibraryPanel({ decks, busy, onSave }: LibraryProps) {
       <div className="lang-library-head">
         <h3>资料（词表）</h3>
         <p className="muted">
-          只有「在学」的词表会进今天的计划，新词按权重分。现在在学 {active.length} 个，建议 ≤3。
+          只有「在学」的词表会进今天的计划；新词按权重分——数字越大，这个表每天分到的新词越多
+          （权重 3 比 1 多三倍，5 是上限）。现在在学 {active.length} 个，建议 ≤3。
           加词、导入、新建、词条搜索在「练习」页右栏。
         </p>
       </div>
@@ -224,14 +225,15 @@ export function LibraryPanel({ decks, busy, onSave }: LibraryProps) {
               <option value="paused">暂停</option>
               <option value="archived">归档</option>
             </select>
-            <label className="lang-drawer-weight">
-              <span>权重</span>
+            <label className="lang-drawer-weight" title="数字越大，每天分到的新词越多（3 比 1 多，5 是上限）">
+              <span>新词权重</span>
               <input
                 type="number"
                 min={1}
                 max={5}
                 value={deck.weight}
-                aria-label={`${deck.name} 权重`}
+                aria-label={`${deck.name} 新词权重，1 到 5，数字越大分到的新词越多`}
+                title="数字越大，每天分到的新词越多（3 比 1 多，5 是上限）"
                 disabled={busy || deck.state !== 'active'}
                 onChange={(event) =>
                   onSave(deck.id, { weight: Number(event.target.value) || 1 })
@@ -243,6 +245,7 @@ export function LibraryPanel({ decks, busy, onSave }: LibraryProps) {
       </ul>
       <p className="muted lang-drawer-hint">
         新建/导入的词表默认“归档”，在这里点成「在学」才会进计划；暂停的词卡进度会保留。
+        权重只影响“每天新词怎么分”，不影响复习；权重 3 比 1 多，5 是上限。
       </p>
     </div>
   );
