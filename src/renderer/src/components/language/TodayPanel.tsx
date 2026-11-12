@@ -153,28 +153,28 @@ export function TodayPanel({
           <p className="muted">还没有在学词表</p>
         )}
 
-        <h4>今天</h4>
-        <div className="lang-plan-metric">
-          <span>复习</span>
-          <b>
-            {plan.today.reviewed} / {plan.today.reviewed + review.total}
-          </b>
+        <div className="lang-plan-metrics">
+          <div className="lang-plan-metric">
+            <span>复习</span>
+            <b>
+              {plan.today.reviewed} / {plan.today.reviewed + review.total}
+            </b>
+          </div>
+          <div className="lang-plan-metric">
+            <span>新词</span>
+            <b>
+              {plan.today.newWords} / {plan.today.newWords + newWords.total}
+            </b>
+          </div>
+          <div className="lang-plan-metric">
+            <span>连续</span>
+            <b>{plan.today.streakDays} 天</b>
+          </div>
+          <div className="lang-plan-metric">
+            <span>正确率</span>
+            <b>{Math.round(plan.today.accuracy * 100)}%</b>
+          </div>
         </div>
-        <div className="lang-plan-metric">
-          <span>新词</span>
-          <b>
-            {plan.today.newWords} / {plan.today.newWords + newWords.total}
-          </b>
-        </div>
-        <div className="lang-plan-metric">
-          <span>连续</span>
-          <b>{plan.today.streakDays} 天</b>
-        </div>
-        <div className="lang-plan-metric">
-          <span>正确率</span>
-          <b>{Math.round(plan.today.accuracy * 100)}%</b>
-        </div>
-        <p className="muted lang-plan-side-hint">复习和新词是两条独立任务；换“在学”或权重去资料。</p>
       </aside>
     </div>
   );
