@@ -742,7 +742,7 @@ export function LanguageRoom({ onNotice }: Props) {
     <div
       className={`language-room${cbtMode ? ' is-cbt' : ''}${course ? ' is-course' : ''}${
         showPhrasebank ? ' is-phrasebank' : ''
-      }`}
+      }${roomTab !== 'practice' ? ' is-no-side' : ''}`}
     >
       <section className="lang-main" aria-label="外语练习">
         <div className="lang-head">
