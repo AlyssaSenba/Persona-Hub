@@ -181,7 +181,7 @@ export function LanguageRoom({ onNotice }: Props) {
   const isPhraseDeck = currentDeck?.kind === 'phrase';
   // 课程模块（EAP/ACW）优先于句式工作台：句式页只改 course 不改 settings.deck，
   // 所以这里必须先排除 course，否则右栏选了课程主面板仍停在句式工作台。
-  const { isPhrasebankDeck, showPhrasebank } = resolveLanguageView({
+  const { showPhrasebank } = resolveLanguageView({
     course,
     deck: currentDeck,
   });
@@ -741,9 +741,11 @@ export function LanguageRoom({ onNotice }: Props) {
                 ? course === 'eap'
                   ? 'EAP101/ALC1：第 1–6 周读写/听说 + MOS 模考；从右侧“词表”切回词汇或其他课程。'
                   : 'ACW1：第 1–6 周 CS 主题 + 读写/听说任务；从右侧“词表”切回词汇或其他课程。'
-                : showPhrasebank
-                  ? '学术句式工作台：面板查句式、每日 4 题、写作路线图；不占每日新词/复习。'
-                  : activeTab === 'vocab'
+                : activeTab === 'today'
+                  ? '今天的计划：一句话说明要做什么，复习和新词各自独立；词表管理在右下角“学习内容”。'
+                  : showPhrasebank
+                    ? '学术句式工作台：面板查句式、每日 4 题、写作路线图；不占每日新词/复习。'
+                    : activeTab === 'vocab'
                     ? isJapanese
                       ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
                       : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
@@ -784,7 +786,7 @@ export function LanguageRoom({ onNotice }: Props) {
           ) : null}
         </div>
 
-        {course || isPhrasebankDeck ? null : (
+        {course ? null : (
           <div className="lang-tabs" role="tablist" aria-label="练习类型">
             {tabItems.map(([key, label]) => (
               <button
@@ -827,8 +829,6 @@ export function LanguageRoom({ onNotice }: Props) {
 
         {course ? (
           <HainanPanel onNotice={onNotice} course={course} />
-        ) : showPhrasebank ? (
-          <PhrasebankRoom onNotice={onNotice} />
         ) : activeTab === 'today' ? (
           <TodayPanel
             plan={plan}
@@ -837,6 +837,8 @@ export function LanguageRoom({ onNotice }: Props) {
             onStart={(kind) => void startPlan(kind)}
             onOpenDecks={() => setDecksOpen(true)}
           />
+        ) : showPhrasebank ? (
+          <PhrasebankRoom onNotice={onNotice} />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}
