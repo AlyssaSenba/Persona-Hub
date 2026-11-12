@@ -3358,3 +3358,17 @@
 .lang-library-head h3 {
   margin: 0 0 4px;
 }
+
+.lang-room-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 12px;
+}
+
+.lang-room-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}

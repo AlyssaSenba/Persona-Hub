@@ -745,63 +745,6 @@ export function LanguageRoom({ onNotice }: Props) {
       }${roomTab !== 'practice' ? ' is-no-side' : ''}`}
     >
       <section className="lang-main" aria-label="外语练习">
-        {roomTab === 'practice' || course ? (
-        <div className="lang-head">
-          <div>
-            <h2>外语练习</h2>
-            <p className="muted">
-              {course
-                ? course === 'eap'
-                  ? 'EAP101/ALC1：第 1–6 周读写/听说 + MOS 模考；从右侧“词表”切回词汇或其他课程。'
-                  : 'ACW1：第 1–6 周 CS 主题 + 读写/听说任务；从右侧“词表”切回词汇或其他课程。'
-                : roomTab === 'today'
-                  ? '今天是根：一句话交代今天要做什么，复习和新词各自独立；词表在“资料”里管。'
-                  : roomTab === 'library'
-                    ? '资料：管词表（在学/暂停/归档、权重、导入/新建、词条）。这里不做题，做题去“练习”。'
-                    : showPhrasebank
-                      ? '学术句式工作台：面板查句式、每日 4 题、写作路线图；不占每日新词/复习。'
-                      : activeTab === 'vocab'
-                    ? isJapanese
-                      ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
-                      : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
-                    : activeTab === 'input'
-                      ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
-                      : activeTab === 'output'
-                        ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
-                        : activeTab === 'review'
-                          ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
-                          : activeTab === 'reading'
-                            ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
-                            : activeTab === 'listening'
-                              ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
-                              : activeTab === 'ielts'
-                                ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
-                                : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
-            </p>
-          </div>
-          {!course && roomTab === 'practice' && !showPhrasebank && activeTab === 'vocab' ? (
-            <div className="lang-head-actions">
-              <button
-                type="button"
-                className="ghost small"
-                onClick={() => void openGroups()}
-                disabled={busy}
-              >
-                复习往期
-              </button>
-              <button
-                type="button"
-                className="ghost small"
-                onClick={() => void loadQueue('due', true)}
-                disabled={busy}
-              >
-                重新取一组
-              </button>
-            </div>
-          ) : null}
-        </div>
-        ) : null}
-
         {course ? null : (
           <div className="lang-room-tabs" role="tablist" aria-label="外语房间">
             {(['today', 'practice', 'library'] as const).map((key) => (
@@ -821,6 +764,56 @@ export function LanguageRoom({ onNotice }: Props) {
             ))}
           </div>
         )}
+
+        {course || roomTab === 'practice' ? (
+          <div className="lang-room-head">
+            <p className="muted lang-room-desc">
+              {course
+                ? course === 'eap'
+                  ? 'EAP101/ALC1：第 1–6 周读写/听说 + MOS 模考；从右侧“词表”切回词汇或其他课程。'
+                  : 'ACW1：第 1–6 周 CS 主题 + 读写/听说任务；从右侧“词表”切回词汇或其他课程。'
+                : showPhrasebank
+                  ? '学术句式工作台：面板查句式、每日 4 题、写作路线图；不占每日新词/复习。'
+                  : activeTab === 'vocab'
+                    ? isJapanese
+                      ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
+                      : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
+                    : activeTab === 'input'
+                      ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
+                      : activeTab === 'output'
+                        ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
+                        : activeTab === 'review'
+                          ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
+                          : activeTab === 'reading'
+                            ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
+                            : activeTab === 'listening'
+                              ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
+                              : activeTab === 'ielts'
+                                ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
+                                : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
+            </p>
+            {!course && !showPhrasebank && activeTab === 'vocab' ? (
+              <div className="lang-head-actions">
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => void openGroups()}
+                  disabled={busy}
+                >
+                  复习往期
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => void loadQueue('due', true)}
+                  disabled={busy}
+                >
+                  重新取一组
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {course || roomTab !== 'practice' ? null : (
           <div className="lang-tabs" role="tablist" aria-label="练习类型">
