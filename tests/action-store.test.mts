@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -200,5 +200,28 @@ test('启动时把中断的 executing 标成 failed 并提示检查', () => {
       // 已关闭时忽略。
     }
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('行动账本：同标题同到期 24 小时内不重复（拦模型重复提议）', () => {
+  const f = fixture();
+  try {
+    const draft = {
+      kind: 'create_task' as const,
+      preview: '创建任务「提醒收尾」，到期 11/12 00:20',
+      payload: { title: '提醒收尾', dueAt: '2026-11-11T16:20:00.000Z' },
+    };
+    const first = f.store.propose(draft);
+    assert.equal(f.store.hasRecentDuplicate('create_task', draft.payload), true);
+    assert.equal(
+      f.store.hasRecentDuplicate('create_task', { title: '提醒收尾', dueAt: '2026-11-13T16:20:00.000Z' }),
+      false,
+    );
+    assert.equal(f.store.hasRecentDuplicate('create_task', { title: '别的任务' }), false);
+    // 取消掉之后不再算重复，可以重新提。
+    f.store.markCancelled(first.id);
+    assert.equal(f.store.hasRecentDuplicate('create_task', draft.payload), false);
+  } finally {
+    f.close();
   }
 });

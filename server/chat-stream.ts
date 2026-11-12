@@ -123,6 +123,25 @@ export function localTimeReply(text: string): string | null {
   return `现在是 ${timeText}。`;
 }
 
+/**
+ * 工具只在“这句话确实要做事”时发送：带动作词，或是上一句 AI 在问、用户短答“行/好/可以”。
+ * 闲聊（“好无聊”“在吗”“讲个笑话”）不挂 7 个工具，模型就没法把它误判成建任务/建日程。
+ * 顺带省 token：不带 tools 的请求少约 3.7k 字符。
+ */
+const ACTION_WORDS =
+  /提醒|任务|待办|日程|安排|记一下|记下|记住|记着|帮我记|帮我存|完成|改期|推迟|延期|删除|删掉|取消|叫我|别忘|截止|到期|建个|加个|存一下|闹钟|定时/;
+const AFFIRM_REPLY = /^(行|好|可以|嗯|对|是|要|确认|建吧|删吧|好的|行吧|没问题|ok|OK)[。！!~～\s]*$/;
+
+export function shouldOfferTools(
+  text: string,
+  history: Array<{ role: string; content: string }> | undefined,
+): boolean {
+  if (ACTION_WORDS.test(text)) return true;
+  if (!AFFIRM_REPLY.test(text.trim())) return false;
+  const lastAssistant = [...(history ?? [])].reverse().find((item) => item.role === 'assistant');
+  return Boolean(lastAssistant && /[？?]|吗|要不要|需要我/.test(lastAssistant.content));
+}
+
 export function toHistory(
   history: ChatMessage[],
 ): Array<{ role: 'user' | 'assistant'; content: string }> {
@@ -373,7 +392,8 @@ export async function handleChatStream(
         settings.memoryEnabled && settings.memoryEpisodesEnabled
           ? stores.memory.episodePromptLines(input.text, 2)
           : [];
-      const tools = chatToolDefinitions(settings);
+      const allowTools = shouldOfferTools(input.text, input.history);
+      const tools = allowTools ? chatToolDefinitions(settings) : [];
       const correctionLines = stores.language.chatCorrectionLines();
       const systemPrompt = [
         buildSystemPrompt(
@@ -401,11 +421,15 @@ export async function handleChatStream(
         { role: 'user', content: input.text },
       ];
       if (ctx.budgetBlocked()) throw ctx.budgetError();
+      let streamedText = '';
       await streamDeepSeek(
         key,
         messages,
         controller.signal,
-        (text) => sse(res, { type: 'chunk', text }),
+        (text) => {
+          streamedText += text;
+          sse(res, { type: 'chunk', text });
+        },
         'chat',
         {
           tools,
@@ -413,13 +437,34 @@ export async function handleChatStream(
             if (controller.signal.aborted) return;
             const context = ctx.actionContext();
             const actions: ActionRecord[] = [];
+            let skippedDuplicate = false;
             for (const call of calls.slice(0, 3)) {
               const normalized = normalizeToolCall(call.name, call.arguments, settings, context);
-              actions.push(
-                normalized.ok
-                  ? stores.action.propose(normalized.draft)
-                  : stores.action.recordFailure(normalized.kind, normalized.error),
-              );
+              if (!normalized.ok) {
+                actions.push(stores.action.recordFailure(normalized.kind, normalized.error));
+                continue;
+              }
+              // 同一件事（同标题 + 同到期）24 小时内已经提过/建过，就不再重复出卡。
+              if (
+                (normalized.draft.kind === 'create_task' ||
+                  normalized.draft.kind === 'create_calendar_event') &&
+                stores.action.hasRecentDuplicate(normalized.draft.kind, normalized.draft.payload)
+              ) {
+                skippedDuplicate = true;
+                continue;
+              }
+              actions.push(stores.action.propose(normalized.draft));
+            }
+            // 模型只给工具调用、没写字时，补一句本地提示，别让这一轮看起来“没回复”。
+            if (!streamedText.trim()) {
+              if (actions.length) {
+                sse(res, { type: 'chunk', text: '我先按这个记一笔，你点确认才会真的写进去。' });
+              } else if (skippedDuplicate) {
+                sse(res, {
+                  type: 'chunk',
+                  text: '这条刚才已经建过了，不用再建；要改时间直接跟我说。',
+                });
+              }
             }
             if (actions.length) sse(res, { type: 'tool_proposal', actions });
           },
