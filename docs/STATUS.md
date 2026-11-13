@@ -1289,6 +1289,13 @@
 - **验证**：`npm test` 217 → **218 条**全过、lint 190 文件 0 告警、build 通过；重装后把该任务的 `reminded_at` 清空，01:31 已补发到 `proactive.json`（“「提醒千羽收尾：手机放到床以外」已经过点了。”）。
 - **边界**：机器睡眠/关机期间应用无法唤醒系统发通知；要“合盖也响”只能靠 Windows 任务计划 + 系统通知，或别在提醒时间合盖。
 
+### 2.114 外语：跨词表混合队列的卡片按自身语言显示（2026-11-13）
+
+- **现象**：从“今天”点新词进练习，右栏词表是日语 N5，卡片却是英语 `abbreviation`；卡片上方的 汉字/假名/罗马音 怎么切都没变化。
+- **根因**：今天的计划按权重把在学词表拼成一组（雅思 w3 + 日语 N5 w1，每日新词 8 = 雅思 6 + 日语 2），第一张是雅思的英语卡；但卡片区用 `settings.deck`（右栏选中/默认词表）判断语言，把日语开关套到了英语卡上，而 `cardFront` 对 `language=en` 的卡只返回单词本身，开关自然“失灵”。
+- **改动**：`LanguageRoom` 卡片区改用卡片自身 `language`（`currentIsJapanese`）与卡片所属词表（`currentIsPhrase`）；卡片不属于右栏词表时卡头加来源标签 `.lang-deck-tag`（如“雅思”）；右栏词表仍是默认词表/加词目标，不随卡片变。`tests/ui/language-room.test.tsx` 增加回归用例：英语卡无日语开关且有“雅思”标签，翻到日语卡后开关出现、切“假名”生效。
+- **验证**：`npm test` 218 通过、`npm run test:ui` 23 通过、`npm run typecheck` / `npm run lint` / `npm run build` 通过。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
