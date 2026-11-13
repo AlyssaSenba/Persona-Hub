@@ -255,6 +255,24 @@
   color: var(--accent-text);
 }
 
+/* 今天的计划会把多个词表拼成一组，卡片不是右栏选中的词表时用它标明来源。 */
+.lang-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.lang-deck-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-text);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .lang-lemma {
   margin-top: 6px;
   font-size: 38px;

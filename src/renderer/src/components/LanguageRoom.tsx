@@ -170,8 +170,14 @@ export function LanguageRoom({ onNotice }: Props) {
   const [newDeckLanguage, setNewDeckLanguage] = useState<'en' | 'ja'>('en');
 
   const current = queue[index] ?? null;
+  // 今天的计划会把多个词表拼成一组（例如雅思 6 + 日语 N5 2），卡片得按自己的语言渲染；
+  // 右栏选中的词表只决定统计/队列/表单，不能用来判断这张卡是不是日语。
+  const currentIsJapanese = current?.language === 'ja';
+  const currentCardDeck = current
+    ? (snapshot?.decks.find((deck) => deck.id === current.deck) ?? null)
+    : null;
   const currentDeck = snapshot?.decks.find((deck) => deck.id === snapshot.settings.deck) ?? null;
-  const isPhraseDeck = currentDeck?.kind === 'phrase';
+  const currentIsPhrase = currentCardDeck?.kind === 'phrase';
   // 课程模块（EAP/ACW）优先于句式工作台：句式页只改 course 不改 settings.deck，
   // 所以这里必须先排除 course，否则右栏选了课程主面板仍停在句式工作台。
   const { showPhrasebank } = resolveLanguageView({
@@ -184,6 +190,10 @@ export function LanguageRoom({ onNotice }: Props) {
   );
   const japaneseDecks = allDecks.filter((deck) => deck.language === 'ja' && !deck.hidden);
   const isJapanese = currentDeck?.language === 'ja';
+  /** 卡片不属于右栏选中的词表时，在卡头标出来源，混合队列才不至于“词表写日语、卡片是英语”。 */
+  const showCardDeckTag = Boolean(
+    currentCardDeck && snapshot && currentCardDeck.id !== snapshot.settings.deck,
+  );
   // 雅思只保留 词汇/听力(真题)/阅读/写作/复盘；日常英语保留输入/输出/听力仿真；日语不显示听力。
   const skillsEnabled = currentDeck?.id === 'ielts';
   const dailyListeningEnabled = !isJapanese && !skillsEnabled;
@@ -1195,18 +1205,25 @@ export function LanguageRoom({ onNotice }: Props) {
             ) : current && front ? (
               <div className="lang-card">
                 <div className="lang-card-top">
-                  <span className={`lang-badge is-${current.state}`}>
-                    {activeGroup
-                      ? `${activeGroup.label} · ${STATE_LABEL[current.state]}`
-                      : current.groupNo
-                        ? `${groupLabel(current.groupNo)} · ${STATE_LABEL[current.state]}`
-                        : STATE_LABEL[current.state]}
-                  </span>
+                  <div className="lang-card-meta">
+                    <span className={`lang-badge is-${current.state}`}>
+                      {activeGroup
+                        ? `${activeGroup.label} · ${STATE_LABEL[current.state]}`
+                        : current.groupNo
+                          ? `${groupLabel(current.groupNo)} · ${STATE_LABEL[current.state]}`
+                          : STATE_LABEL[current.state]}
+                    </span>
+                    {showCardDeckTag && currentCardDeck ? (
+                      <span className="lang-deck-tag" title="这张卡来自这个词表">
+                        {currentCardDeck.name}
+                      </span>
+                    ) : null}
+                  </div>
                   <span className="muted">
                     第 {index + 1} / {queue.length} 个
                   </span>
                 </div>
-                {isJapanese ? (
+                {currentIsJapanese ? (
                   // biome-ignore lint/a11y/useSemanticElements: 三段式切换用 role=group 包按钮，不改成 fieldset 以保留横向样式
                   <div className="lang-script-toggle" role="group" aria-label="日语显示方式">
                     {(
@@ -1227,7 +1244,7 @@ export function LanguageRoom({ onNotice }: Props) {
                     ))}
                   </div>
                 ) : null}
-                {isPhraseDeck ? (
+                {currentIsPhrase ? (
                   <>
                     <div className="lang-phrase-tag">{current.tags[1] ?? 'Academic phrase'}</div>
                     <div className="lang-prompt">{current.meaning}</div>
@@ -1235,7 +1252,9 @@ export function LanguageRoom({ onNotice }: Props) {
                 ) : (
                   <>
                     <div className="lang-word-line">
-                      <div className={`lang-lemma${isJapanese ? ' is-ja' : ''}`}>{front.main}</div>
+                      <div className={`lang-lemma${currentIsJapanese ? ' is-ja' : ''}`}>
+                        {front.main}
+                      </div>
                       <button
                         type="button"
                         className="lang-speak"
@@ -1251,7 +1270,7 @@ export function LanguageRoom({ onNotice }: Props) {
                         🔊
                       </button>
                     </div>
-                    {isJapanese
+                    {currentIsJapanese
                       ? front.sub
                         ? <div className="lang-phonetic">{front.sub}</div>
                         : null
@@ -1262,7 +1281,7 @@ export function LanguageRoom({ onNotice }: Props) {
                 )}
                 {revealed ? (
                   <>
-                    {isPhraseDeck ? (
+                    {currentIsPhrase ? (
                       <>
                         <div className="lang-phrase-line">
                           <div className="lang-phrase">{current.lemma}</div>
@@ -1281,7 +1300,7 @@ export function LanguageRoom({ onNotice }: Props) {
                     ) : (
                       <>
                         <div className="lang-meaning">{current.meaning}</div>
-                        {isJapanese &&
+                        {currentIsJapanese &&
                         (current.lemma !== current.kana || current.romaji) ? (
                           <p className="lang-forms">
                             汉字：{current.lemma || '—'} · 假名：{current.kana || '—'} · 罗马音：
