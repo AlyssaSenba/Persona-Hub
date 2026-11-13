@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   LanguageCard,
   LanguageDeck,
+  LanguagePlan,
+  LanguagePlanSession,
   LanguageSettings,
   LanguageState,
   LanguageStats,
@@ -107,6 +109,19 @@ function today(overrides: Partial<LanguageToday> = {}): LanguageToday {
   };
 }
 
+function emptyPlan(): LanguagePlan {
+  return {
+    narration: '今天的卡都清完了',
+    review: { total: 0, segments: [] },
+    newWords: { total: 0, segments: [] },
+    course: [],
+    today: { reviewed: 0, newWords: 0, accuracy: 0, streakDays: 0 },
+    activeDecks: [],
+    decks: [],
+    serverNow: new Date().toISOString(),
+  };
+}
+
 let state: LanguageState;
 let queue: LanguageCard[];
 let lab: Record<string, ReturnType<typeof vi.fn>>;
@@ -145,6 +160,11 @@ beforeEach(() => {
       state = { ...state, stats: nextStats };
       return { card: reviewed, stats: nextStats, scheduledDays: 1 };
     }),
+    getLanguagePlan: vi.fn(async () => emptyPlan()),
+    getLanguagePlanSession: vi.fn(
+      async (kind: LanguagePlanSession['kind']) =>
+        ({ kind, segments: [], cards: [], serverNow: new Date().toISOString() }) as LanguagePlanSession,
+    ),
   };
   Object.defineProperty(window, 'lab', { value: lab, configurable: true });
 });
@@ -208,5 +228,72 @@ describe('LanguageRoom', () => {
     renderRoom(vi.fn(), client);
     expect(await screen.findByText('reloaded')).toBeTruthy();
     expect(lab.getLanguageState).toHaveBeenCalledTimes(2);
+  });
+
+  it('今天的计划跨词表时，卡片按自己的语言显示：英语卡不给日语开关，并标出来源词表', async () => {
+    const now = new Date().toISOString();
+    const segments = [
+      { deck: 'ielts', name: '雅思', count: 6 },
+      { deck: 'ja-n5', name: '日语 N5', count: 2 },
+    ];
+    state = {
+      settings: settings({ configured: true, deck: 'ja-n5' }),
+      decks: [
+        deck('ielts', '雅思', { count: 1625 }),
+        deck('ja-n5', '日语 N5', { language: 'ja', count: 60 }),
+      ],
+      stats: stats(),
+      queue: [],
+      groups: [],
+      today: today(),
+      cards: [],
+      serverNow: now,
+    };
+    const plan: LanguagePlan = {
+      ...emptyPlan(),
+      narration: '新词 8 个（雅思 6、日语 N5 2）',
+      newWords: { total: 8, segments },
+      activeDecks: ['ielts', 'ja-n5'],
+      decks: [
+        { deck: 'ielts', name: '雅思', due: 0, new: 1625, weight: 3 },
+        { deck: 'ja-n5', name: '日语 N5', due: 0, new: 60, weight: 1 },
+      ],
+      serverNow: now,
+    };
+    const cards = [
+      card('en-1', 'abbreviation', { deck: 'ielts' }),
+      card('ja-1', '漢字', {
+        deck: 'ja-n5',
+        language: 'ja',
+        kana: 'かんじ',
+        romaji: 'kanji',
+        phonetic: '',
+        meaning: '汉字的意思',
+      }),
+    ];
+    lab.getLanguagePlan = vi.fn(async () => plan);
+    lab.getLanguagePlanSession = vi.fn(async () => ({
+      kind: 'new' as const,
+      segments,
+      cards,
+      serverNow: now,
+    }));
+
+    renderRoom();
+    fireEvent.click(await screen.findByRole('button', { name: /新词/ }));
+
+    // 第一张是雅思的英语卡：显示英语，不出现日语三段式开关，卡头标“雅思”。
+    expect(await screen.findByText('abbreviation')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '日语显示方式' })).toBeNull();
+    expect(screen.getByTitle('这张卡来自这个词表').textContent).toBe('雅思');
+
+    // 翻到第二张日语卡：开关回来，切“假名”后正面跟着换成假名。
+    fireEvent.click(screen.getByRole('button', { name: '显示答案' }));
+    fireEvent.click(await screen.findByRole('button', { name: /正确/ }));
+    expect(await screen.findByText('漢字')).toBeTruthy();
+    const toggle = await screen.findByRole('group', { name: '日语显示方式' });
+    expect(toggle).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '假名' }));
+    expect(await screen.findByText('かんじ')).toBeTruthy();
   });
 });
