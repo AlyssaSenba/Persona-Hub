@@ -94,6 +94,43 @@ test('addCard 遇到坏时间退回 now，不会写进非法值', () => {
   });
 });
 
+test('没有对话时间的卡标成 write，提示词里显示“更早消息”', () => {
+  withStore((store) => {
+    const card = store.addCard(draft({ text: '用户养过一只叫豆豆的猫。' }));
+    assert.equal(card.timeSource, 'write');
+    const lines = store.promptLines('今天吃什么', { memoryEnabled: true } as LabSettings);
+    assert.ok(
+      lines.some((line) => line.startsWith('- [更早消息]') && line.includes('豆豆')),
+      `实际：${JSON.stringify(lines)}`,
+    );
+  });
+});
+
+test('有对话时间的卡保留日期，不标“更早消息”', () => {
+  withStore((store) => {
+    store.addCard(
+      draft({ text: '用户昨晚在写小说。', createdAt: '2026-11-16T17:00:00.000Z' }),
+    );
+    const lines = store.promptLines('今天吃什么', { memoryEnabled: true } as LabSettings);
+    assert.ok(lines.some((line) => line.startsWith('- [2026-11-16]') && line.includes('小说')));
+    assert.ok(!lines.some((line) => line.startsWith('- [更早消息]')));
+  });
+});
+
+test('整理时模型没给 sourceRefs，就退回窗口起点时间', () => {
+  const messages = [
+    message('u1', 'user', '我们聊聊小说。', '2026-11-16T17:00:00.000Z'),
+    message('a1', 'assistant', '好啊。', '2026-11-16T17:02:00.000Z'),
+  ];
+  const raw = JSON.stringify({
+    memories: [{ text: '用户想聊小说。', layer: 'semantic', kind: 'fact', confidence: 0.9 }],
+  });
+  const drafts = parseMemoryExtraction(raw, messages, [], settings);
+  assert.equal(drafts.length, 1);
+  assert.equal(drafts[0]?.createdAt, '2026-11-16T17:00:00.000Z');
+  assert.equal(drafts[0]?.timeSource, 'message');
+});
+
 test('extractionWindow 只取最后一段连续对话', () => {
   const messages = [
     message('m1', 'user', '上午那句', '2026-11-16T10:00:00.000Z'),

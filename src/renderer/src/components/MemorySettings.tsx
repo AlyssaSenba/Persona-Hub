@@ -29,6 +29,7 @@ function meta(card: MemoryCard): string {
     KIND_LABEL[card.kind],
     `置信度 ${card.confidence.toFixed(1)}`,
   ];
+  if (card.timeSource === 'write') bits.push('更早消息（查不到来源时间）');
   if (card.sensitivity !== 'normal') bits.push('敏感（不普通检索）');
   if (card.r18) bits.push('R18');
   if (card.visibility === 'hidden') bits.push('不被看见');
