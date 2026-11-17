@@ -32,6 +32,10 @@ const MAX_CARDS = 5000;
 const MAX_TEXT = 500;
 const MAX_CONTEXT = 400;
 const MAX_BATCH = 5;
+/** core 每轮都进提示词，要有上限；按最新排序，旧卡片先让位。 */
+const CORE_CARD_LIMIT = 24;
+/** 除关键词命中之外，每轮再带几条“最近写下的事实”。 */
+const RECENT_MEMORY_LIMIT = 5;
 
 function clampText(value: unknown, max: number): string {
   return String(value ?? '')
@@ -795,6 +799,13 @@ export class MemoryStore {
     };
   }
 
+  /**
+   * core 每轮都注入，所以仍要有上限；但必须取“最新”的那批。
+   *
+   * 旧实现是 `order by created_at asc limit 12`：用户的 core 卡一旦超过 12 条，
+   * 之后新写的称呼/边界/承诺就永远进不了提示词（2026-11-17 排查：18 条里只进了最老的 12 条，
+   * “AI 给用户起的称呼是千羽”“名字定为 Owl”这类新事实全被挡在外面）。
+   */
   coreCards(): MemoryCard[] {
     const rows = this.db
       .prepare(
@@ -802,9 +813,27 @@ export class MemoryStore {
          where layer='core' and status='active' and visibility='visible'
            and sensitivity='normal' and r18=0
            and namespace = 'global/core'
-         order by created_at asc limit 12`,
+         order by created_at desc limit ?`,
       )
-      .all() as Array<Record<string, unknown>>;
+      .all(CORE_CARD_LIMIT) as Array<Record<string, unknown>>;
+    return rows.map((row) => this.rowToCard(row));
+  }
+
+  /**
+   * 最近写入、可以进普通提示词的 profile 事实卡（不含 core / 房间卡 / 敏感 / R18）。
+   *
+   * 用户问“昨晚我们聊了什么”“你还记得吗”这类话时，句子里往往没有可检索的关键词，
+   * 只走 FTS 会一条都取不到，于是出现“记忆里有、AI 说不记得”。
+   */
+  private recentProfileCards(limit = RECENT_MEMORY_LIMIT): MemoryCard[] {
+    const rows = this.db
+      .prepare(
+        `select * from memories
+         where status='active' and visibility='visible' and sensitivity='normal' and r18=0
+           and layer <> 'core' and namespace like 'global/profile%'
+         order by created_at desc limit ?`,
+      )
+      .all(limit) as Array<Record<string, unknown>>;
     return rows.map((row) => this.rowToCard(row));
   }
 
@@ -889,10 +918,27 @@ export class MemoryStore {
       .run(manifest.id, JSON.stringify(manifest), new Date().toISOString());
   }
 
+  /**
+   * 聊天提示词用的记忆行，三条通道：
+   * 1. core：称呼/关系/边界，几乎每轮都用得上；
+   * 2. FTS：这句话命中的事实；
+   * 3. 最近：最近写下的几条事实。用户问“昨晚/刚才/之前”时句子里没有可检索的关键词，
+   *    只靠 FTS 会取不到任何东西，所以再补几条最新的（和 FTS 命中的去重）。
+   */
   promptLines(query: string, settings: LabSettings): string[] {
     if (!settings.memoryEnabled) return [];
     const pack = this.contextPack({ module: 'chat', query, room: 'chat' });
-    return [...pack.globalCore, ...pack.globalProfile, ...pack.roomMemory, ...pack.crossRoomBrief];
+    const seen = new Set([...pack.globalCore, ...pack.globalProfile, ...pack.roomMemory]);
+    const recentLines = this.recentProfileCards()
+      .map((card) => this.formatCard(card))
+      .filter((line) => !seen.has(line));
+    return [
+      ...pack.globalCore,
+      ...pack.globalProfile,
+      ...recentLines,
+      ...pack.roomMemory,
+      ...pack.crossRoomBrief,
+    ];
   }
 
   enqueueEvent(
