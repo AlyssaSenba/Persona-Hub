@@ -170,6 +170,15 @@ async function extractChunk(
   return { cards, episodeId };
 }
 
+/** 路径里的 id 可能带 %：解不开就原样用，别让一个坏 URL 变成 500。 */
+function decodePathId(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /** 情节列表用的轻量视图：不带 namespace/createdAt 这些内部字段。 */
 function episodeView(episode: MemoryEpisode): MemoryEpisodeView {
   return {
@@ -226,7 +235,7 @@ export async function handleMemoryRoute(
   }
   const episodeMessages = /^\/api\/memory\/episodes\/([^/]+)\/messages$/.exec(p);
   if (method === 'GET' && episodeMessages) {
-    const id = decodeURIComponent(episodeMessages[1] ?? '');
+    const id = decodePathId(episodeMessages[1] ?? '');
     const episode = ctx.memoryStore.episodeById(id);
     if (!episode) {
       json(res, 404, { error: '这条情节不存在。' });
@@ -245,7 +254,7 @@ export async function handleMemoryRoute(
   }
   const episodeDelete = /^\/api\/memory\/episodes\/([^/]+)\/delete$/.exec(p);
   if (method === 'POST' && episodeDelete) {
-    const id = decodeURIComponent(episodeDelete[1] ?? '');
+    const id = decodePathId(episodeDelete[1] ?? '');
     const ok = ctx.memoryStore.deleteEpisode(id);
     json(res, ok ? 200 : 404, ok ? { ok: true } : { error: '这条情节不存在。' });
     return true;
@@ -344,8 +353,11 @@ export async function handleMemoryRoute(
     }
     const force = input.force === true;
     const cursor = ctx.memoryStore.getExtractCursorAt();
-    if (!cursor && !force) {
-      // 首次升级：别把历史 400+ 条一次性重算；从下一段对话开始按段整理。
+    // 老用户升级：游标还没建立，但之前整理过记忆（lastExtractAt 有值）。
+    // 这时别把历史 400+ 条一次性重算，游标指到最新一条，从下一段开始。
+    // 全新库没有 lastExtractAt，游标留空，照常整理当前这段（否则第一段对话永远不落）。
+    const hasExtractHistory = Boolean(ctx.memoryStore.getLastExtractAt());
+    if (!cursor && hasExtractHistory && !force) {
       const newest = all[all.length - 1];
       if (newest) ctx.memoryStore.setExtractCursorAt(newest.createdAt);
       json(res, 200, {

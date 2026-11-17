@@ -1002,8 +1002,21 @@ export class MemoryStore {
     const episodes = this.searchEpisodes(input.query, { limit: 3 }).map((episode) =>
       this.formatEpisode(episode),
     );
+    return {
+      globalCore: this.coreCards().map((card) => this.formatCard(card)),
+      globalProfile,
+      roomMemory,
+      episodes,
+      crossRoomBrief: this.crossRoomBriefLines(),
+      moduleState: this.moduleStateProviders.get(input.module)?.(input.room) ?? '',
+      totalBudget: 1200,
+    };
+  }
+
+  /** 最近 24h 的模块事件简报；promptLines/contextPack 共用，避免重复查库。 */
+  private crossRoomBriefLines(): string[] {
     const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const briefRows = this.db
+    const rows = this.db
       .prepare(
         `select kind, count(*) as count from memory_events
          where status='done' and occurred_at >= ?
@@ -1016,15 +1029,7 @@ export class MemoryStore {
       'task.completed': '任务',
       'review.completed': '复习',
     };
-    return {
-      globalCore: this.coreCards().map((card) => this.formatCard(card)),
-      globalProfile,
-      roomMemory,
-      episodes,
-      crossRoomBrief: briefRows.map((row) => `${labels[row.kind] ?? row.kind} ${row.count} 次`),
-      moduleState: this.moduleStateProviders.get(input.module)?.(input.room) ?? '',
-      totalBudget: 1200,
-    };
+    return rows.map((row) => `${labels[row.kind] ?? row.kind} ${row.count} 次`);
   }
 
   /** 模块提供一段紧凑状态，进 contextPack 的 moduleState；不经过卡片。 */
@@ -1094,7 +1099,7 @@ export class MemoryStore {
       seen.add(card.id);
       lines.push(this.formatCard(card));
     }
-    lines.push(...this.contextPack({ module: 'chat', query, room: 'chat' }).crossRoomBrief);
+    lines.push(...this.crossRoomBriefLines());
     return lines;
   }
 
@@ -1178,6 +1183,11 @@ export class MemoryStore {
     this.db
       .prepare('insert into memory_meta(key, value) values (?, ?) on conflict(key) do update set value=excluded.value')
       .run('lastExtractAt', value);
+  }
+
+  /** 上次成功整理的时间；老用户升级时用它判断“历史不重算”。 */
+  getLastExtractAt(): string {
+    return this.getMeta('lastExtractAt');
   }
 
   /** 已整理到的最后一条消息时间（ISO）；空串 = 还没建立游标。 */
@@ -1303,7 +1313,7 @@ export function pendingChatSegments(
     const endedAt = Date.parse(last?.createdAt ?? '');
     chunks.push({
       messages: pending,
-      closed: Number.isFinite(endedAt) && now - endedAt > EXTRACT_SEGMENT_GAP_MS,
+      closed: Number.isFinite(endedAt) && now - endedAt >= EXTRACT_SEGMENT_GAP_MS,
     });
   }
   return chunks;
