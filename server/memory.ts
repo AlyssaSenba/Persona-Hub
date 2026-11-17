@@ -44,6 +44,14 @@ function clampText(value: unknown, max: number): string {
     .slice(0, max);
 }
 
+/** 只接受能解析的时间并统一成 ISO；坏值/空值返回空串，由调用方退回 now。 */
+function isoTime(value: unknown): string {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  const at = new Date(text);
+  return Number.isFinite(at.getTime()) ? at.toISOString() : '';
+}
+
 function normalize(text: string): string {
   return text
     .replace(/[\s，。！？、；：,.!?;:'"“”‘’（）()]/g, '')
@@ -557,7 +565,7 @@ export class MemoryStore {
 
   listCards(): MemoryCard[] {
     const rows = this.db
-      .prepare('select * from memories order by created_at desc limit ?')
+      .prepare('select * from memories order by created_at desc, id desc limit ?')
       .all(MAX_CARDS) as Array<Record<string, unknown>>;
     return rows.map((row) => this.rowToCard(row));
   }
@@ -676,7 +684,9 @@ export class MemoryStore {
       context: clampText(input.context, MAX_CONTEXT),
       tags: input.tags.map((tag) => clampText(tag, 20)).filter(Boolean).slice(0, 8),
       sourceRefs: input.sourceRefs.map((ref) => clampText(ref, 80)).filter(Boolean).slice(0, 10),
-      createdAt: now,
+      // createdAt 记“这段话发生在什么时候”（来源消息时间），排序/提示词里的日期都靠它；
+      // 写入时间另存 updatedAt，方便排查“什么时候整理出来的”。
+      createdAt: isoTime(input.createdAt) || now,
       updatedAt: now,
     };
     this.insert(card);
@@ -742,7 +752,7 @@ export class MemoryStore {
           `select * from memories
            where status='active' and visibility='visible' and sensitivity='normal' and r18=0
              ${prefix ? 'and namespace like ?' : ''}
-           order by created_at desc limit ?`,
+           order by created_at desc, id desc limit ?`,
         )
         .all(...(prefix ? [prefix, limit] : [limit])) as Array<Record<string, unknown>>;
       return rows.map((row) => this.rowToCard(row));
@@ -813,7 +823,7 @@ export class MemoryStore {
          where layer='core' and status='active' and visibility='visible'
            and sensitivity='normal' and r18=0
            and namespace = 'global/core'
-         order by created_at desc limit ?`,
+         order by created_at desc, id desc limit ?`,
       )
       .all(CORE_CARD_LIMIT) as Array<Record<string, unknown>>;
     return rows.map((row) => this.rowToCard(row));
@@ -831,7 +841,7 @@ export class MemoryStore {
         `select * from memories
          where status='active' and visibility='visible' and sensitivity='normal' and r18=0
            and layer <> 'core' and namespace like 'global/profile%'
-         order by created_at desc limit ?`,
+         order by created_at desc, id desc limit ?`,
       )
       .all(limit) as Array<Record<string, unknown>>;
     return rows.map((row) => this.rowToCard(row));
@@ -1031,6 +1041,41 @@ export class MemoryStore {
   }
 }
 
+/**
+ * 自动整理只看“连着聊的那一段”：从最后一条往前取，遇到超过 maxGapMinutes 的空档就停。
+ *
+ * 不这样切，一次整理会把 11-06 的消息和 11-10 的消息塞进同一个窗口（真实出现过），
+ * 抽出来的卡片既混串、时间也对不上；卡片时间虽然还能靠 sourceRefs 修，内容混串修不了。
+ */
+export function extractionWindow(
+  messages: ChatMessage[],
+  max = 12,
+  maxGapMinutes = 120,
+): ChatMessage[] {
+  const usable = (Array.isArray(messages) ? messages : []).filter(
+    (message) =>
+      message &&
+      (message.role === 'user' || message.role === 'assistant') &&
+      Boolean(message.content) &&
+      !message.proactive &&
+      !message.content.startsWith('[错误]') &&
+      Number.isFinite(Date.parse(message.createdAt)),
+  );
+  const picked: ChatMessage[] = [];
+  for (let index = usable.length - 1; index >= 0 && picked.length < max; index -= 1) {
+    const current = usable[index];
+    if (!current) continue;
+    const newer = picked[picked.length - 1];
+    if (newer) {
+      const gapMinutes = (Date.parse(newer.createdAt) - Date.parse(current.createdAt)) / 60000;
+      // 越过大空档就停：只整理最后这一段连续对话，宁可少整理，也不把两段对话混成一张卡。
+      if (gapMinutes > maxGapMinutes) break;
+    }
+    picked.push(current);
+  }
+  return picked.reverse();
+}
+
 export function buildMemoryExtractionPrompt(input: {
   messages: ChatMessage[];
   existing: MemoryCard[];
@@ -1064,6 +1109,8 @@ export function buildMemoryExtractionPrompt(input: {
     '',
     '【硬要求】',
     '- 只提取对未来有用的事实/偏好/边界/承诺；不提取一次性寒暄、天气、普通任务过程。',
+    '- 只记“关于用户”的事：用户的偏好、习惯、经历、关系、边界、承诺，以及用户和 AI 的称呼/约定。',
+    '- AI 自己的表态、语气、能力边界、设定不要存成记忆（那是人设的事，不是用户的事实）。',
     '- 一条记忆一件事；text 是一句完整、可独立理解的话，最多 80 字。',
     '- 用户明说 > AI 推断；推断必须 source="inference"，confidence < 0.8。',
     '- 不存密码、身份证、银行卡、精确住址；不存第三人具体身份/联系方式/住址。',
@@ -1105,6 +1152,11 @@ export function parseMemoryExtraction(
   const items = (parsed as { memories?: unknown }).memories;
   if (!Array.isArray(items)) return [];
   const validIds = new Set(messages.map((message) => message.id));
+  const messageAt = new Map(
+    messages
+      .filter((message) => message.id)
+      .map((message) => [message.id, isoTime(message.createdAt)] as const),
+  );
   const seen = new Set(existing.map((card) => normalize(card.text)));
   const cards: MemoryDraft[] = [];
 
@@ -1128,6 +1180,11 @@ export function parseMemoryExtraction(
     const sourceRefs = Array.isArray(record.sourceRefs)
       ? record.sourceRefs.map((ref) => String(ref)).filter((ref) => validIds.has(ref)).slice(0, 5)
       : [];
+    // 卡片时间取来源消息里最早的一条：同一批整理的 5 张卡不会都盖上“整理时刻”。
+    const occurredAt = sourceRefs
+      .map((ref) => messageAt.get(ref) ?? '')
+      .filter(Boolean)
+      .sort()[0];
     seen.add(key);
     const confidence = Math.min(1, Math.max(0, Number(record.confidence) || 0.6));
     const layer = layerOf(record.layer);
@@ -1153,6 +1210,7 @@ export function parseMemoryExtraction(
       sensitivity,
       r18,
       status: needsReview ? 'candidate' : 'active',
+      ...(occurredAt ? { createdAt: occurredAt } : {}),
     });
     if (cards.length >= MAX_BATCH) break;
   }

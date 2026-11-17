@@ -499,6 +499,8 @@ export type MemoryDraft = Omit<
   room?: string;
   sharePolicy?: MemorySharePolicy;
   schemaVersion?: number;
+  /** 这张卡对应的对话发生时间（取来源消息的最早一条）；缺省时用写入时间。 */
+  createdAt?: string;
 };
 
 export interface MemoryEvent {
