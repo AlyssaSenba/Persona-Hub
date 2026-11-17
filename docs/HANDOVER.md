@@ -1,138 +1,109 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-10 01:05（Asia/Shanghai）
-> 状态：上一轮目标已 **complete**（15/15 轮，`goal-0cb376b6-773d-4893-be18-b3b844d4a0cb`）；新会话从这里开始，不要恢复旧 goal。
+> 最后更新：2026-11-17 10:45（Asia/Shanghai）
+> 状态：最近一轮（外语卡片 / 上游网络重试 / 消息时间标签）已提交并装机；校园网排查暂停，等下一次失败样本。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-10 01:05 收束版）
+## 0. 新会话入口（2026-11-17 10:40 交接版）
 
 ### 0.1 一句话状态
 
-P0–P4 已全部完成，P5 的组件测试与 a11y 已落地；`server/index.mts` 只剩 `/api/health` 一个内联 API，其余路由都在 `server/routes/`。当前**唯一明确的 P5 遗留**是全仓 `biome format`。所有改动已本地提交，**未 push**。
+外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。
 
-### 0.2 5 分钟开工（先跑，别先改）
+**唯一没做完的产品需求：外语复习进度的「重置」**——用户 11/12 说“先用两天再重置”，之后一直推迟。别擅自执行，等他明确说“现在重置”。
+
+### 0.2 开工先跑（2026-11-17 10:40 实测）
 
 ```powershell
-git status --short          # 期望：空
-git log --oneline -5
-git rev-list --count origin/main..main
-npm run typecheck
-npm run lint                # 期望：184 文件 0 告警（a11y.recommended 已开）
-npm test                    # 期望：205 条全过
-npm run test:ui             # 期望：19 条全过
+git status --short      # 期望：空
+git log --oneline -8
+npm run typecheck       # 期望：无 TS 错误
+npm run lint            # 期望：Checked 192 files, 0 告警
+npm test                # 期望：226 条全过（约 20s）
+npm run test:ui         # 期望：23 条全过（8 个文件）
 ```
 
-如果只是继续做小改动，不必先跑 complete build；提交前至少跑 typecheck/lint/test/test:ui，涉及渲染层再跑 build。
+安装版：`%LOCALAPPDATA%\PersonaHub\app\app` 于 **10:10:37** 构建，应用 10:10:45 启动，已含 2.116。
 
-### 0.3 本会话已完成（P0–P5）
+### 0.3 这次（11/12–11/17）做了什么
 
-| 阶段 | 结果 | 关键文件 / 测试 |
+| 版本 | 内容 | 关键文件 |
 |---|---|---|
-| P0 | `/api/chat` 流式主流程拆出 | `server/chat-stream.ts`、`server/routes/chat.ts`、`tests/chat-stream.test.mts`（4 条） |
-| P1 | TanStack Query + Zustand 铺到随记/外语/设置文件页 | `NotesRoom.tsx`、`LanguageRoom.tsx`、`SettingsModal.tsx`、`store/notesPrefs.ts`；UI 测试覆盖 |
-| P2 | content pack 只读目录 | `server/content/catalog.ts`、`server/routes/content.ts`、`tests/content.test.mts`（3 条） |
-| P3 | L1 情节记忆 + 可选注入 | `server/memory-episodes.ts`、`server/memory.ts`（schema v2）、`memoryEpisodesEnabled`（默认 false）、`tests/memory-episodes.test.mts`（7 条） |
-| P4 | 全部主要路由拆分（除 health） | `server/routes/{actions,calendar,language,language-ai,chat,content,focus,schedule,notes,cycle,learning,memory,debug,proactive,hainan,ielts,data}.ts`；`index.mts` 2,437 → 1,594 行 |
-| P5 | 组件测试 + a11y | SettingsModal 3、CalendarRoom 2、MemorySettings 2；`biome.json` 开 `a11y.recommended`，全仓 0 告警 |
+| 2.105 | 外语今日计划：`/api/language/plan`、`/plan/session`、`/decks/plan`；`language_decks.state/weight`；复习按权重分段不交错、新词最大余额法、课程上限 6 | `server/language-store.ts`、`server/routes/language.ts`、`TodayPanel.tsx` |
+| 2.106–2.112 | 房间层级改为 今天/练习/资料；`roomTab`；课程模式页签常驻（点击退出课程）；去掉重复标题、说明移到页签下；权重写清“数字越大新词越多” | `LanguageRoom.tsx`、`styles/language.css` |
+| 2.107–2.110 | 今天页版式三改：先修侧栏空档 → 两栏 → **最终单列通栏**（`max-width:1240`、4 列指标行、`≤620px` 2×2） | `styles/language.css` |
+| 2.113 | 提醒：静默窗口 30 分钟 → **12 小时**，迟到照发“已经过点了”，每次最多 3 条 | `server/schedule-store.ts`、`tests/reminder.test.mts` |
+| 2.114 | 混合队列卡片按**卡片自身语言**显示，并标来源词表 | `LanguageRoom.tsx`、`tests/ui/language-room.test.tsx` |
+| 2.115 | 上游网络失败重试 1 次 + 按 `cause.code` 分诊报错 | `server/upstream.ts`、`tests/upstream.test.mts` |
+| 2.116 | 历史消息给**用户消息**加 `[今天 08:54]` 标签，修“把今早当昨晚” | `server/time-gap.ts`、`server/chat-history.ts`、`server/persona.ts` |
 
-关键数字：`npm test` **205**、`npm run test:ui` **19**、lint **184 文件 0 告警**、`index.mts` **1,594 行**。
+### 0.4 下一步待办（按优先级）
 
-### 0.4 下一会话待办（按优先级）
+1. **外语「重置复习进度」**（唯一明确的产品需求，未做）
+   - 用户已选：**连卡片 FSRS 进度一起清**；词条、自定义词表、导入记录保留。
+   - 做法：`VACUUM INTO` 备份 `memory.sqlite` → 清空 `language_reviews` → 卡片重置 `state='new'、due_at=now、reps/lapses/stability/difficulty` 归零 → 重新走“选在学 → 预算 → 权重”引导。
+   - 交互：设置里一个入口 + 两次确认；或用户当场口头确认后 Agent 一次性执行（要有备份路径）。
+   - 触发条件：用户说“现在重置”。**不要主动做。**
+2. **删掉「练习 → 词汇」里旧的“今天的三件事”面板**：和新今天页重复，两套口径。
+3. **今天页“顺手做一段”**：现在按右栏选中的词表给入口（雅思→听力真题/阅读/写作；日常英语→听力仿真；日语→输入/输出）。若计划是多词表混合，可改成按 `plan.decks` 给入口。
+4. **可选**：今天页加“最近 7 天”小图（`window.lab.getLanguageWeekly` 已有），填补 1080p 下半屏空白。
+5. **明确不做**（用户拍板）：Windows 计划任务/系统通知、调整提醒时间安排。
+6. **校园网失败样本（2.115 的尾巴，可选）**：`fetch failed` 且没有 `cause.code` 时只会报“网络请求失败”；下次再遇到（JXL + 早上首条）把时间点和 `data\logs\sidecar.log` 里对应行留好，再补分诊表。
 
-1. **全仓格式化（唯一明确 P5 遗留）**
-   - 现状：`npm run format:check` 会报大量历史格式差异；功能提交里没有混入全仓格式化。
-   - 做法：单独一个 commit，先 `npm run format`（即 `biome format --write src server tests scripts`），再跑 `npm run typecheck && npm run lint && npm test && npm run test:ui && npm run build && npm run build:app && npm run verify:package`。
-   - 注意：diff 可能很大，必须单独提交，不要和功能改动混在一起；不要格式化 `out/`、`src-tauri/resources/`、`node_modules/`、`data/`。
+### 0.5 这次动过的关键位置
 
-2. **L1 情节注入评测（功能已可用，默认关）**
-   - 当前：`memoryEpisodesEnabled` 默认 false；只有同时 `memoryEnabled=true` 才注入；最多 2 条 `normal`，敏感/私密/归档默认排除；提示词在 `buildSystemPrompt` 的【最近情节（只作背景）】段。
-   - 需要评估：敏感不召回、过期情节不召回、一次性闲聊不记、查询相关度、token 预算、是否值得默认开。
-   - 涉及文件：`server/memory-episodes.ts`、`server/memory.ts`、`server/chat-stream.ts`、`server/persona.ts`、`MemorySettings.tsx`；测试 `tests/memory-episodes.test.mts`、`tests/ui/memory-settings.test.tsx`。
-   - 不要在没有评测/用户确认时把默认值改成 true。
+- 今天页 / 资料页：`src/renderer/src/components/language/TodayPanel.tsx`（`TodayPanel`、`LibraryPanel`）
+- 房间层级：`LanguageRoom.tsx`（`roomTab: today|practice|library`、课程中高亮“练习”、点击退出课程、`tabItems` 去掉“今天”、`is-no-side`）
+- 样式：`styles/language.css` 末尾 `.lang-plan-*`、`.lang-room-tabs`、`.lang-room-head`、`.lang-library`
+- 计划后端：`server/language-store.ts` 的 `ensureDeckPlanColumns()`（**必须最早**，`backfillGroups → settings → deckRows` 会读 state/weight）、`applyDeckPlanDefaults()`（`language_meta('deck-plan-defaults')` 只跑一次）、`plan()`、`planSession()`、`setDeckPlan()`、`decks[]`（每个在学词表的 due/new）
+- 路由：`server/routes/language.ts` → `GET /api/language/plan`、`GET /api/language/plan/session?kind=review|new|course`、`POST /api/language/decks/plan`
+- 类型：`src/shared/types.ts` 的 `LanguagePlan.decks`、`LanguageDeck.state/weight`、`LanguagePlanSession.kind`
+- 提醒：`server/schedule-store.ts` `REMIND_SILENT_AFTER_MS = 12h`
+- 网络：`server/upstream.ts`（`fetchWithRetry` / `describeUpstreamError`）
+- 时间标签：`server/time-gap.ts`（`messageTimeLabel`）、`server/chat-history.ts`（`toHistory`）
 
-3. **真实模型分支手工回归（自动测试不调模型）**
-   - `/api/chat` 真实 DeepSeek 流式、取消、工具确认卡；`/api/ielts/writing/review` 模型 JSON 批改；`/api/memory/extract` 的 L1 写入与 `episodeId`；`/api/debug/propose|preview`。
-   - 用临时 `PERSONA_DATA_DIR` + `NO_OPEN=1`；只有用户明确授权才可用真实 Key。不要读/提交真实 `data/`、`.env`。
-   - 自动测试只覆盖演示/早退/参数分支；502/JSON 解析失败、真实 SSE 仍靠手工。
+### 0.6 产品规格（用户拍板的层级，别改回去）
 
-4. **Settings 主表单是否 Query 化（P1 唯一未完成点）**
-   - 文件页备份已 Query 化；主设置表单仍由 `App.tsx` 的 `settings/form` 受控。
-   - 若迁移，先评估 `onboardingVersion` 缓存、保存后 form 回填、首次引导重置；现有 `tests/ui/settings-modal.test.tsx` 只覆盖文件页。
+- **今天 = 根**，默认页；词表不是导航，也不在首页出现。
+- **练习 = 原界面**：右栏词表下拉 + 词汇/听力/阅读/写作/复盘，位置和逻辑不变。
+- **资料 = 只管词表**：在学/暂停/归档 + 新词权重 + 词数，不做题；加词/导入/新建/词条搜索仍在练习页右栏（不重复做第二套入口）。
+- 复习、新词是**两条独立任务**；复习按词表分段连续清（**不交错**）；新词按权重用**最大余额法**；课程（EAP/ACW 本周）单独一段、上限 6、不占主预算。
+- **权重**：数字越大分到的新词越多（3 比 1 多，5 是上限），只影响新词、不影响复习。
+- 课程模式（EAP/ACW）下三个房间页签**常驻**，点任意页签退出课程。
 
-5. **安装版 / 便携包（里程碑再做，不要现在主动重建）**
-   - 当前 staged 资源 `src-tauri/resources/app` 是 **2026-11-10 00:42**，已包含全部最新代码。
-   - 已安装 `%LOCALAPPDATA%\PersonaHub\app\app` 仍是 **2026-11-09 22:52**，落后；exe 仍是 **18:40**（`lib.rs` 未改，exe 不需要变）。
-   - 便携包 `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip` 仍是 **20:15**，已过期。
-   - 重建命令见第 6.3/6.4 节；复制前先停 `persona-hub` 进程；不要在未获用户同意时重建/分发。
+### 0.7 环境（重要）
 
-6. **CI / push**
-   - 本地领先 `origin/main` 约 330 个提交，**未 push**；GitHub Actions 从未真正跑过。
-   - 只有用户明确授权才能 push；push 后先看 Ubuntu 的 `build:app/verify:package` 和 Windows/Rust job。
-   - NSIS 安装包仍未验证。
+- 仓库：`C:\Users\6fish\Desktop\AI伙伴`（2026-11-17 已回到 C:）。
+- **路径会漂**：11/12 17:07 华为“文件搬家”把桌面整体移到 `D:\HuaweiMoveData\Users\6fish\Desktop\AI伙伴`，11/17 又回到 C:。新会话先 `Test-Path <候选>\.git` + `git log -1` 确认哪个是真仓库；DSH 的 cwd 可能是空壳目录，别在里面改东西。
+- 数据：`%LOCALAPPDATA%\PersonaHub\data`（`memory.sqlite`、`memory\cards\*.md`、`chat.json`、`chat-archive\*.jsonl`、`config`、`backups`）。
+- 安装/更新流程：`npm run build` → `npm run build:app` → `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Launch`。
+- 服务只监听 `127.0.0.1`，发布版每次启动随机 token。
 
-7. **a11y 豁免复核**
-   - 现在 `a11y.recommended` 已开且 0 告警；但有几处 `biome-ignore`：
-     - IELTS 页图 `onError`（3 个文件，加载失败兜底，不是交互）
-     - MOS/雅思听力 `<audio>` 无字幕轨（2 个文件）
-     - Notes 视觉卡片单选、InputPanel 只读正文 `role=textbox`、App 消息项/反馈行容器
-   - 如果以后要更严格，优先补真实字幕/把视觉单选换成原生 radio；不要直接删豁免。
+### 0.8 坑（这次踩到的，务必避免）
 
-8. **已知架构重复（未动）**
-   - 时间/日期工具、雅思 book 列表、练习 kind 注册、海南 JSON 存储仍有多处重复；改前先 grep 调用面，别顺手重构。
+1. **别用 PowerShell 改中文文件**：`Set-Content`/`Add-Content` 会把 UTF-8 写成 GBK 或**写空**（本次 `docs/STATUS.md` 被写空过一次，`git checkout HEAD~1 -- docs/STATUS.md` 才恢复）；双引号 here-string 里 `` `r `` 会被当回车（`roomTab` 变成 CR + `oomTab`）。改文档/源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`。
+2. **新测试文件必须加进 `package.json` 的 `test` 脚本**，否则 `npm test` 不跑（`tests/reminder.test.mts` 已加）。
+3. **中文 commit message 写文件 + `git commit -F`**；`-m` 带中文偶尔报 `pathspec ... did not match`。
+4. **应用运行时别直接写 `memory.sqlite`**（WAL + 锁）：查看用只读连接，修改先退出应用。
+5. `Get-Content`/`Select-String` 控制台显示乱码是显示问题，文件本身没事，以 `read` 工具为准。
+6. 不 push（除非用户明确授权）、不 force push、不加 co-author、不打印 `.env`/Key。
 
-9. **文档**
-   - `docs/STATUS.md` 最新到 **2.98**；`docs/API.md` 已补 `memoryEpisodesEnabled`；`docs/MEMORY.md` 已写 L1 可选注入；`docs/ARCHITECTURE.md` 已写路由/测试/a11y。
-   - 每次功能提交同步更新 STATUS 对应小节；不要只改代码不改文档。
+### 0.9 用户偏好（继续遵守）
 
-### 0.5 不能破坏的约定（重要）
-
-1. **不 push**：除非用户当下明确授权；Agent 只做本地 commit。
-2. **一个逻辑变更一个 commit**；提交信息写真实意图，不写 `update`/`fix`/`misc`；不加 co-author。
-3. **媒体 URL**：任何 `<img>/<audio>/<video>/<a href>` 指向 `/api/...` 都必须用 `src/renderer/src/apiUrl.ts` 的 `apiAssetUrl()`（query token）；`fetch` 才用 `authHeaders()`。否则安装版 401/裂图。
-4. **路由拆分约定**：`handleXxxRoute(ctx, req, res, url): Promise<boolean>`；依赖通过 ctx 注入，不要在新文件 import `index.mts`；路径/错误文案保持原样；`/api/health` 故意留在 index。
-5. **聊天用量**：`chat-stream` 的 `recordUsage` 必须回调 index 的唯一 UsageStore，不要在模块里 new；预算/Key 校验顺序不要改。
-6. **L1 敏感边界**：`memoryEpisodesEnabled` 必须与 `memoryEnabled` 同时为真才注入；默认 false；只取 normal、最多 2 条；不要把 sensitive/private/archived 放进提示词。
-7. **服务端测试文件列表硬编码**在 `package.json` 的 `test` 脚本里；新增 `tests/*.test.mts` 必须把它加进列表，否则 `npm test` 不会跑。
-8. **UI 测试**：`tests/ui/**/*.test.tsx` 由 Vitest glob 自动收；断言用 `toBeTruthy()` / `toBeNull()`，不要用 `toBeInTheDocument()`（类型增强没生效）。
-9. **SQLite**：Node 24 导出 `DatabaseSync` 不是 `Database`；测试用临时数据目录；schema v2 迁移是 additive，不要降级/重建真实库。
-10. **PowerShell 不要用 `Set-Content` 改源码**（会把 UTF-8 中文写成 GBK/乱码）；用 `edit`/`write` 工具或 Node `fs.writeFileSync(path, text, 'utf8')`。`Get-Content` 在控制台乱码不代表文件坏，以 `read` 工具为准。
-11. **a11y**：`biome.json` 已开 `a11y.recommended`，新组件必须过；确需豁免时写 `biome-ignore` + 具体理由，不要全局关规则。
-12. **安装/发布**：安装版/便携包只在里程碑重建；不要主动改 updater/发布流程；不要提交 `out/`、`data/`、`.env`、构建产物。
-
-### 0.6 当前精确快照（2026-11-10 01:05）
-
-| 项 | 状态 |
-|---|---|
-| 分支 | `main`，本地领先 `origin/main` 约 **330** 个提交，**未 push**，工作区干净 |
-| 最新提交 | 本次收束文档提交（以 `git log -1` 为准；上一代码提交 `92d1b90`） |
-| 服务端测试 | `npm test` **205 条全过** |
-| 组件测试 | `npm run test:ui` **19 条全过**（7 个文件） |
-| 静态检查 | `npm run lint` **0 告警**（184 文件，含 a11y.recommended） |
-| 主包 | `npm run build` 通过；主包约 357KB，房间已懒加载 |
-| 打包烟测 | `npm run build:app && npm run verify:package` 通过（staged 资源 00:42） |
-| 已安装 exe | `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`，**2026-11-09 18:40**，SHA256 `7F740A51D596DB2DA7296FA3822A7BC983DFCCAF7791A7B4A672821E3DC5FAF9` |
-| 已安装资源 | `%LOCALAPPDATA%\PersonaHub\app\app`，**2026-11-09 22:52**（落后于 staged 00:42） |
-| 便携包 | `%LOCALAPPDATA%\PersonaHub\PersonaHub-portable.zip`，**2026-11-09 20:15**，41,703,587 字节（已过期） |
-| 运行中 | `persona-hub` 进程（22:55 启动，资源 22:52） |
-| CI | `.github/workflows/test.yml` 含 lint/build/build:app/verify/test/test:ui + Windows/Rust；**未 push，从未在 GitHub 跑过** |
-| 旧 goal | `goal-0cb376b6-773d-4893-be18-b3b844d4a0cb`，revision 5，**complete**，disarmed；不要恢复，新会话如需长跑请 `create_goal` 新目标 |
-
-> `index.mts` 当前 **1,594 行**；除 `/api/health` 外 API 都在 `server/routes/`，`/api/chat` 主流程在 `server/chat-stream.ts`。`index.mts` 现在主要是启动、静态服务、host/token/CORS、DB/store 初始化、`completeDeepSeek`、`serveLocalFile`。
-
-### 0.7 阅读顺序
-
-1. `AGENTS.md` → `README.md` → 本节 → `docs/STATUS.md` 的 2.79–2.98。
-2. 具体改动看 `docs/ARCHITECTURE.md`（路由/测试/a11y）、`docs/API.md`（settings 字段）、`docs/MEMORY.md`（L1）。
-3. 第 5 节是历史路线图，状态以本节为准；第 10 节是历史风险清单，当前真实风险以 0.4 为准。
+- **先给方案再改代码**；不要“顺手”改无关的地方。
+- 层级就是：今天（管家）> 练习 / 资料；不要把词表放回导航，也不要在每个词表下再塞一个“今天”。
+- 视觉：**单列通栏**、大屏不要切两栏（两栏两版都被否）；别过度留白。
+- 说明文字放页签下面，不要重复房间名（顶部已有“外语练习”）。
+- 回答先给结论/原因，再给方案；不要用“已完成 X 项”的机械清单凑数。
 
 ---
 
 ## 1. 历史快照（2026-11-09，保留）
 
-> 这一节记录上一轮交接时的安装/资源状态，方便对照“哪些已经过期”；当前值见 0.6。
+> 这一节记录上一轮交接时的安装/资源状态，方便对照“哪些已经过期”；当前值见 0.2。
 
 | 项 | 当时状态 |
 |---|---|
