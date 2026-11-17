@@ -297,7 +297,7 @@ score = 0.55*text_relevance
 ## 14. L1 情节记忆（第一/二阶段已落地）
 
 - 表：`memory_episodes(id, namespace, room, title, summary, summary_kind, digest_json, started_at, ended_at, source_refs JSON, tags JSON, sensitivity, status, created_at, updated_at)`；索引 `(status, ended_at desc)`、`(room, ended_at desc)`；`schema_migrations` 记为 **v3**（v2 建表，v3 加 `summary_kind`/`digest_json`，老库自动加列）。
-- 写入：`MemoryStore.insertEpisode()` 只校验/写 L1 表，不写 `memories`/`memory_fts`，也不进收件箱。`POST /api/memory/extract` 在卡片整理成功后写一条情节（来源消息 id、窗口重叠跳过、sensitive 独立标记）。**2026-11-17 起优先用模型纪要**（见 §16.4）：`summary_kind='model'` + `digest_json` 存双方要点；没 Key/预算不足/模型或校验失败时回退 `captureEpisodeFromMessages()`（`summary_kind='raw'`，用户原话拼接 ≤600 字）。
+- 写入：`MemoryStore.insertEpisode()` 只校验/写 L1 表，不写 `memories`/`memory_fts`，也不进收件箱。**整理时机（2026-11-17 起）**：一段对话安静满 120 分钟才自动整理（隔 2 小时以上回来会先补整理上一段），不再每 8 条触发；`memory_meta.extractCursorAt` 记已整理到的最后一条消息时间，服务端从游标之后取未整理的段、按 12 条切块、块与块首尾相接；手动“整理记忆”用 `force` 只整理最后 12 条、不推进游标。**内容**：优先模型纪要（见 §16.4），失败回退 `captureEpisodeFromMessages()`（raw）。
 - 检索：`selectEpisodes()` 默认只看 `status='active'` + `sensitivity='normal'`；sensitive/private 需要显式 `includeSensitive`。查询词用英文词 + 中文相邻 bigram；评分 `0.6*相关性 + 0.2*标签命中 + 0.2*时间衰减(90 天)`，无命中直接 0（不让“越新越靠前”带进无关情节）。
 - contextPack：`MemoryContextPack.episodes` 返回最近 ≤3 条 normal 情节短行：model 是 `[纪要 11-16 01:22 | room] 用户：…；他：…`（600 字），raw 是 `[情节 | 起–止 | room] 标题：摘要`（220 字）；sensitive/private/archived 默认排除。**只返回、未自动注入聊天提示词**。
 - 可选注入：设置 `memoryEpisodesEnabled`（默认 false，且要求 `memoryEnabled=true`）开启后，`chat-stream` 只取最近 2 条 normal 情节传给 `buildSystemPrompt` 的【最近情节（只作背景）】段；关闭时提示词不变。

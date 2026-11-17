@@ -1,36 +1,36 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-17 15:51（Asia/Shanghai）
-> 状态：2.118–2.122 已提交（记忆召回 / 卡片按对话时间排序 / AI 自身卡迁出 / **记忆主体改造 P0：情节改模型纪要**）。**下一件事是 P1 卡片 `speaker/claim`，或按 §0.4 的待办推进**；外语「重置复习进度」仍待用户发话。
+> 最后更新：2026-11-17 16:37（Asia/Shanghai）
+> 状态：2.118–2.123 已提交（记忆召回 / 卡片按对话时间排序 / AI 自身卡迁出 / **记忆纪要 P0** / **按对话段落整理**）。**下一件事是 P1 卡片 `speaker/claim`**；外语「重置复习进度」仍待用户发话。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-17 15:51 交接版）
+## 0. 新会话入口（2026-11-17 16:37 交接版）
 
 ### 0.0 先看这一条
 
-**记忆改造 P0 已完成（STATUS 2.122）**：`memory_episodes` 的摘要不再是“用户原话拼接”，而是**模型纪要 + 覆盖校验 + raw 回退**。用户 15:46 拍板：**他的每一条回复都要一句纪要**（寒暄也写一句），所以 assistant 消息也必须进 `points`，设计稿的 `smalltalk` 已取消。schema v3（`summary_kind`/`digest_json`）、四个纯函数、extract 路由、真实模型实测、`npm test` 248 条均已完成。**下一步默认 P1**（卡片扩 `speaker/claim`，见 §0.11.5），但动手前先问用户要不要做；不要一口气把 P2 也铺开。
+**记忆改造 P0 已完成（2.122）**：`memory_episodes` 的摘要不再是“用户原话拼接”，而是**模型纪要 + 覆盖校验 + raw 回退**。用户 15:46 拍板：**他的每一条回复都要一句纪要**（寒暄也写一句），所以 assistant 消息也必须进 `points`，设计稿的 `smalltalk` 已取消。**整理时机也改完（2.123）**：用户问“是每条都整理还是聊完一段”，并推荐后者；现在一段对话安静满 120 分钟才自动整理，`extractCursorAt` 游标从上次结束处接着整理，不再每 8 条触发、也不会漏中间几条。**下一步默认 P1**（卡片扩 `speaker/claim`，见 §0.11.5）；动手前先跟用户确认一次注入口径。
 
 ### 0.1 一句话状态
 
-外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），并完成了**记忆主体改造 P0**（2.122：情节摘要改模型纪要，双方每条消息都要覆盖）。
+外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），完成了**记忆纪要 P0**（2.122：双方每条消息都要覆盖）和**按对话段落整理**（2.123：安静 2 小时才整理、游标接续）。
 
 **没做完的产品需求：外语复习进度的「重置」**——用户 11/12 说“先用两天再重置”，之后一直推迟。别擅自执行，等他明确说“现在重置”。
 
-### 0.2 开工先跑（2026-11-17 15:51 实测）
+### 0.2 开工先跑（2026-11-17 16:37 实测）
 
 ```powershell
 git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 195 files, 0 告警
-npm test                # 期望：248 条全过（约 15s）
+npm test                # 期望：251 条全过（约 15s）
 npm run test:ui         # 期望：23 条全过（8 个文件）
 ```
 
-安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **15:52** 资源热更新并重启（`lib.rs` 未改，exe 未变），含 2.118–2.122；迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`；真实库 schema 已升 **v3**、`memory_episodes` 两列已加、24 条旧情节仍 `raw`。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
+安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **16:38** 资源热更新并重启（`lib.rs` 未改，exe 未变），含 2.118–2.123；迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`；真实库 schema 已升 **v3**、`memory_episodes` 两列已加、24 条旧情节仍 `raw`；`extractCursorAt` 会在下一次整理调用时建立（指向当时最新一条，不重算历史）。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
 
 ### 0.3 这次（11/12–11/17）做了什么
 
@@ -48,6 +48,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | 2.120 | AI 自身表态移入 `global/ai`（不进 core/普通检索）；专注卡文本带本地结束时间、`createdAt` 用事件时间；新增 `timeSource`（message/event/write），write 的卡提示词显示 `[更早消息]`、设置页标注 | `server/memory.ts`、`server/memory-worker.ts`、`MemorySettings.tsx`、`scripts/repair-memory-timeline.mts`、DECISIONS D138 |
 | 2.121 | **设计定稿、无代码**：记忆主体改为 AI；AI 的话进记忆但只存“要点 + 消息 id”，原话留 `chat-archive`；情节摘要改成**模型纪要 + 覆盖校验 + 失败退回本地拼接**（P0），卡片扩 `speaker/claim`（P1） | 见 §0.11、`docs/MEMORY.md` §16、DECISIONS D139 |
 | 2.122 | **记忆主体改造 P0**：`memory_episodes` 摘要改“模型纪要 + 覆盖校验 + raw 回退”；`summary_kind`/`digest_json`（schema v3）；用户拍板“他的每条回复都要一句纪要”，assistant 也必须进 points、`smalltalk` 取消；真实模型实测 6 条对话全覆盖 | `server/memory-episodes.ts`、`server/routes/memory.ts`、`server/memory.ts`、`tests/memory-episodes.test.mts`、`tests/schema.test.mts` |
+| 2.123 | **按对话段落整理**：安静 120 分钟才自动整理（回访时补上一段）；`memory_meta.extractCursorAt` 游标从上次结束处接续，按 12 条切块、块与块首尾相接（最多 3 块/次）；手动“整理记忆”用 `force`；升级只建游标不重算历史 | `server/memory.ts`、`server/routes/memory.ts`、`src/renderer/src/App.tsx`、`MemorySettings.tsx`、`src/shared/types.ts`、`tests/memory-time.test.mts` |
 
 ### 0.4 下一步待办（按优先级）
 
@@ -66,7 +67,8 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 ### 0.5 这次动过的关键位置
 
 - 情节纪要纯函数：`server/memory-episodes.ts`（`buildEpisodeDigestPrompt` / `parseEpisodeDigest` / `validateEpisodeDigest` / `formatEpisodeDigest` / `episodeDraftFromDigest`、`MemoryEpisode.summaryKind/digest`）
-- 情节路由与落库：`server/routes/memory.ts`（`buildModelEpisodeDraft`，extract 后“模型→校验→重试一次→raw 回退”）、`server/memory.ts`（`migrateEpisodeColumns`、v3、`insertEpisode`、`formatEpisode`）
+- 情节路由与落库：`server/routes/memory.ts`（`buildModelEpisodeDraft`、`extractChunk`，按段循环 + `force`）、`server/memory.ts`（`migrateEpisodeColumns`、v3、`insertEpisode`、`formatEpisode`、`splitChatSegments`/`pendingChatSegments`、`get/setExtractCursorAt`）
+- 整理触发：`src/renderer/src/App.tsx`（安静 120 分钟 / 回访补整理）、`src/renderer/src/components/MemorySettings.tsx`（文案 + `force`）
 - 今天页 / 资料页：`src/renderer/src/components/language/TodayPanel.tsx`（`TodayPanel`、`LibraryPanel`）
 - 房间层级：`LanguageRoom.tsx`（`roomTab: today|practice|library`、课程中高亮“练习”、点击退出课程、`tabItems` 去掉“今天”、`is-no-side`）
 - 样式：`styles/language.css` 末尾 `.lang-plan-*`、`.lang-room-tabs`、`.lang-room-head`、`.lang-library`

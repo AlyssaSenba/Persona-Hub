@@ -1380,6 +1380,19 @@
 - **验证**：`npm test` 242 → **248**（新增：digest 合法才 model、提示词含双方要求与重试缺失、解析坏形状、覆盖缺 user/缺 ai/坏 refs、格式化、草稿来源/标题、v3 列与 round-trip）；`npm run typecheck`、`npm run lint` 通过；`npm run build` / `build:app` 通过；15:52 因 `lib.rs` 未改，走资源热更新（停 app → 备份 `memory.sqlite*` → 替换 `install\app` → 重启），真实库 `schema_migrations` 升到 v3、`memory_episodes` 两列已加、24 条旧情节仍 `raw`，exe 未变。
 - **边界**：P0 只动 `memory_episodes` + extract 路由，卡片语义与 `promptLines` 的 core/最近通道没动（那是 P1）；正常窗口（≤12 条）拼出来不会触发 800 字上限。
 
+### 2.123 记忆整理改成“聊完一段再整理”（2026-11-17）
+
+- **用户反馈**：问“P0 是每条都整理，还是聊完一段再整理”，并明确“推荐后者”。
+- **旧行为**：客户端每 8 条普通消息触发一次，窗口取最近 12 条（>120 分钟空档切断）；P0 只换了窗口里的内容，没动触发时机。结果是长对话会在中途被整理，而且“每 8 条触发 + 12 条窗口 + 情节按来源去重”会在消息数不是 12 的倍数时漏掉中间几条（例如 9–12 条可能永远进不了任何情节）。
+- **新行为**：
+  1. **触发**：一段对话**安静满 120 分钟**才自动整理；隔了 2 小时以上才回来时，客户端先把上一段补整理。手动“整理记忆”仍随时可用（`force`，只整理最后 12 条、不推进自动游标）。
+  2. **游标**：`memory_meta.extractCursorAt` 记“已整理到的最后一条消息时间”；服务端每次从游标之后取未整理的段，按 12 条切块、块与块首尾相接，最多 3 块/次。升级后首次调用只把游标设到最新一条（不重算 400+ 条历史）。
+  3. **段落**：`splitChatSegments()` 按 >120 分钟空档切；“是否结束”由 `pendingChatSegments()` 用 `now - 最后一条 > 120 分钟` 判断。卡片和情节共用同一段窗口，不再各自挑窗口。
+- **改动文件**：`server/memory.ts`（split/pending/cursor）、`server/routes/memory.ts`（按段循环 + force）、`src/renderer/src/App.tsx`（idle/回访触发）、`MemorySettings.tsx`（文案 + force）、`src/shared/types.ts`（`MemoryExtractInput.force`）。
+- **实测**（临时数据目录 + 真实 Key，4199）：先放 4 条旧消息 → 第一次调用只建立游标、不重算；追加 2 条（14:00/14:01）后再调 → 只整理这 1 段、新增 1 张卡 + 1 条 model 情节（71 字，含他的回复），游标推进到 14:01；再调返回“这段对话还没结束”。
+- **验证**：`npm test` 248 → **251**（新增：切段、游标过滤、closed 判定、游标存取）；typecheck、lint、build 通过；16:38 资源热更新并重启安装版（exe 未变），`extractCursorAt` 在下一次整理调用时建立。
+- **边界**：自动整理只读 `chat.json`（最多保留 200/500 条），更早的归档不参与；升级前历史不重算；手动“整理记忆”只覆盖当前窗口最后 12 条。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
