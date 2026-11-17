@@ -315,7 +315,7 @@ score = 0.55*text_relevance
 - 在普通聊天主动提心理咨询内容。
 - 记忆越存越多、从不整理。
 
-## 16. 记忆主体是 AI（P0 已实现，2026-11-17）
+## 16. 记忆主体是 AI（P0/P1 已实现，2026-11-17）
 
 > 用户 2026-11-17 明确：**这些记忆的主体是他（AI），不是“用户档案”**；用户可以审、改、删，但对话不是用户独白，AI 说过的话也要记。此前“记忆只记关于用户”的定位（见第 1、2 节与第 49 行）**从本节起修正**，旧文字保留作历史。实现见 STATUS 2.122，决策见 DECISIONS D139。
 
@@ -335,17 +335,18 @@ score = 0.55*text_relevance
 
 原则：**卡片只存要点 + 消息 id，原话留在归档**；纪要可展开回原文；“不漏要点”靠覆盖校验，不靠逐字复制。
 
-### 16.3 卡片字段（P1）
+### 16.3 卡片字段（P1，已实现 2026-11-17）
 
-- `speaker: user | ai | both`
+- `speaker: user | ai | both`（默认 `user`）
 - `claim: fact | commitment | stance | exchange`
   - `fact` 用户事实（最可信，core 主力）
   - `commitment` 双方约定/承诺（可进 core）
-  - `stance` AI 的立场/边界（低权重，只按需召回）
+  - `stance` AI 的立场/边界
   - `exchange` 问答要点（“我问了什么、他答了什么”）
 - AI 侧内容**只在这四个信号下生成**：用户明确采纳 / 反复追问同一主题 / 承诺或边界声明 / 用户提问且答案重要。
-- 注入分组：【我记得你说过】【我们约定过】【我记得我说过】；AI 侧每轮 ≤2–3 条、不进 core（`commitment` 除外）。
-- `global/ai` 命名空间保留给 `stance`；是否重新注入待定。
+- 注入分组：【我记得你说过】【我们约定过】【我记得我说过】；AI 侧每轮 ≤2–3 条、不进 core（`commitment` 除外）。实现取 ≤3 条，只走 `global/ai` 的 FTS。
+- `global/ai` 命名空间保留给 `stance`/`exchange`；旧 3 张卡没有 `speaker=ai`，保持“不注入”，是否重新归类待确认。
+- 实现：`memories.speaker/claim` 列 + frontmatter；`parseMemoryExtraction` 解析并做 `ai+fact → stance` 兜底；`promptLines` 分组；设置页显示“你说过/他说过 · 事实/约定/立场/问答”。
 
 ### 16.4 情节纪要（P0 已实现）
 
@@ -370,5 +371,5 @@ score = 0.55*text_relevance
 
 1. ~~AI 每条回复都要一句纪要，还是只记承诺/结论/建议。~~ **已定（2026-11-17）**：每条回复都要一句纪要，寒暄也写；`smalltalk` 取消。
 2. 是否做情节列表 UI。
-3. `global/ai` 三张卡是否恢复注入。
+3. 旧 `global/ai` 三张卡是否重归类为 `stance` 并恢复注入（当前保持不注入）。
 

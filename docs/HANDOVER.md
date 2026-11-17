@@ -1,36 +1,36 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-17 16:37（Asia/Shanghai）
-> 状态：2.118–2.123 已提交（记忆召回 / 卡片按对话时间排序 / AI 自身卡迁出 / **记忆纪要 P0** / **按对话段落整理**）。**下一件事是 P1 卡片 `speaker/claim`**；外语「重置复习进度」仍待用户发话。
+> 最后更新：2026-11-17 16:54（Asia/Shanghai）
+> 状态：2.118–2.124 已提交（记忆召回 / 卡片按对话时间排序 / AI 自身卡迁出 / **记忆纪要 P0** / **按对话段落整理** / **卡片 speaker/claim P1**）。**下一件事按 §0.4 挑**（外语「重置复习进度」仍等用户发话）；P2 情节列表 UI 未做。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-17 16:37 交接版）
+## 0. 新会话入口（2026-11-17 16:54 交接版）
 
 ### 0.0 先看这一条
 
-**记忆改造 P0 已完成（2.122）**：`memory_episodes` 的摘要不再是“用户原话拼接”，而是**模型纪要 + 覆盖校验 + raw 回退**。用户 15:46 拍板：**他的每一条回复都要一句纪要**（寒暄也写一句），所以 assistant 消息也必须进 `points`，设计稿的 `smalltalk` 已取消。**整理时机也改完（2.123）**：用户问“是每条都整理还是聊完一段”，并推荐后者；现在一段对话安静满 120 分钟才自动整理，`extractCursorAt` 游标从上次结束处接着整理，不再每 8 条触发、也不会漏中间几条。**下一步默认 P1**（卡片扩 `speaker/claim`，见 §0.11.5）；动手前先跟用户确认一次注入口径。
+**记忆改造三段都已完成**：P0 纪要（2.122）让每段对话的双方每条消息都有要点；整理时机（2.123）改成“安静 2 小时后按段整理、游标接续”；P1 卡片（2.124）加上 `speaker/claim`，他的承诺/立场/重要回答也能被记，注入按【我记得你说过】【我们约定过】【我记得我说过】分组、他说过的话每轮 ≤3 条。下一步默认从 §0.4 挑（外语收尾/重置进度、P2 情节 UI）；P2 别自己开工，先问用户。
 
 ### 0.1 一句话状态
 
-外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），完成了**记忆纪要 P0**（2.122：双方每条消息都要覆盖）和**按对话段落整理**（2.123：安静 2 小时才整理、游标接续）。
+外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），并完成**纪要 P0**（2.122）、**按段整理**（2.123）、**卡片 speaker/claim P1**（2.124）。
 
 **没做完的产品需求：外语复习进度的「重置」**——用户 11/12 说“先用两天再重置”，之后一直推迟。别擅自执行，等他明确说“现在重置”。
 
-### 0.2 开工先跑（2026-11-17 16:37 实测）
+### 0.2 开工先跑（2026-11-17 16:54 实测）
 
 ```powershell
 git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 195 files, 0 告警
-npm test                # 期望：251 条全过（约 15s）
+npm test                # 期望：254 条全过（约 15s）
 npm run test:ui         # 期望：23 条全过（8 个文件）
 ```
 
-安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **16:38** 资源热更新并重启（`lib.rs` 未改，exe 未变），含 2.118–2.123；迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`；真实库 schema 已升 **v3**、`memory_episodes` 两列已加、24 条旧情节仍 `raw`；`extractCursorAt` 会在下一次整理调用时建立（指向当时最新一条，不重算历史）。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
+安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **16:55** 资源热更新并重启（`lib.rs` 未改，exe 未变），含 2.118–2.124；迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`；真实库 schema 已升 **v3**，`memory_episodes` 两列已加、24 条旧情节仍 `raw`，`memories` 已加 `speaker/claim` 两列（133 张旧卡均 `user/fact`）；`extractCursorAt` 会在下一次整理调用时建立（指向当时最新一条，不重算历史）。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
 
 ### 0.3 这次（11/12–11/17）做了什么
 
@@ -49,10 +49,11 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | 2.121 | **设计定稿、无代码**：记忆主体改为 AI；AI 的话进记忆但只存“要点 + 消息 id”，原话留 `chat-archive`；情节摘要改成**模型纪要 + 覆盖校验 + 失败退回本地拼接**（P0），卡片扩 `speaker/claim`（P1） | 见 §0.11、`docs/MEMORY.md` §16、DECISIONS D139 |
 | 2.122 | **记忆主体改造 P0**：`memory_episodes` 摘要改“模型纪要 + 覆盖校验 + raw 回退”；`summary_kind`/`digest_json`（schema v3）；用户拍板“他的每条回复都要一句纪要”，assistant 也必须进 points、`smalltalk` 取消；真实模型实测 6 条对话全覆盖 | `server/memory-episodes.ts`、`server/routes/memory.ts`、`server/memory.ts`、`tests/memory-episodes.test.mts`、`tests/schema.test.mts` |
 | 2.123 | **按对话段落整理**：安静 120 分钟才自动整理（回访时补上一段）；`memory_meta.extractCursorAt` 游标从上次结束处接续，按 12 条切块、块与块首尾相接（最多 3 块/次）；手动“整理记忆”用 `force`；升级只建游标不重算历史 | `server/memory.ts`、`server/routes/memory.ts`、`src/renderer/src/App.tsx`、`MemorySettings.tsx`、`src/shared/types.ts`、`tests/memory-time.test.mts` |
+| 2.124 | **记忆 P1**：卡片加 `speaker/claim`（user/ai/both × fact/commitment/stance/exchange）；他的话按四信号生成、落 `global/ai`；注入分【我记得你说过】【我们约定过】【我记得我说过】，他的话每轮 ≤3 条、不进 core；`force` 在全新库上也能直接整理 | `server/memory.ts`、`src/shared/types.ts`、`MemorySettings.tsx`、`tests/memory-prompt.test.mts`、`tests/memory-time.test.mts` |
 
 ### 0.4 下一步待办（按优先级）
 
-0. **记忆改造 P1（可选，先问用户）**：卡片加 `speaker: user|ai|both`、`claim: fact|commitment|stance|exchange`（§0.11.5）；注入分组与 AI 侧限额一起做。P0 已在 2.122 完成，别重复做；P2（情节列表 UI、重算旧纪要）等 P1 验收后再说。
+0. **记忆 P2（可选，先问用户）**：情节列表 UI（现在只能开 SQLite 看）、旧 `global/ai` 3 张卡是否重归类为 `stance`、同 `speaker+claim` 的近义去重。P0/P1 已在 2.122–2.124 完成，别重复做。
 1. **外语「重置复习进度」**（未做）
    - 用户已选：**连卡片 FSRS 进度一起清**；词条、自定义词表、导入记录保留。
    - 做法：`VACUUM INTO` 备份 `memory.sqlite` → 清空 `language_reviews` → 卡片重置 `state='new'、due_at=now、reps/lapses/stability/difficulty` 归零 → 重新走“选在学 → 预算 → 权重”引导。
@@ -69,6 +70,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 - 情节纪要纯函数：`server/memory-episodes.ts`（`buildEpisodeDigestPrompt` / `parseEpisodeDigest` / `validateEpisodeDigest` / `formatEpisodeDigest` / `episodeDraftFromDigest`、`MemoryEpisode.summaryKind/digest`）
 - 情节路由与落库：`server/routes/memory.ts`（`buildModelEpisodeDraft`、`extractChunk`，按段循环 + `force`）、`server/memory.ts`（`migrateEpisodeColumns`、v3、`insertEpisode`、`formatEpisode`、`splitChatSegments`/`pendingChatSegments`、`get/setExtractCursorAt`）
 - 整理触发：`src/renderer/src/App.tsx`（安静 120 分钟 / 回访补整理）、`src/renderer/src/components/MemorySettings.tsx`（文案 + `force`）
+- 卡片字段与注入：`server/memory.ts`（`speakerOf`/`claimOf`/`normalizeSpeakerClaim`、`promptLines` 分组、`coreCards` 排除他的立场）、`src/shared/types.ts`（`MemorySpeaker`/`MemoryClaim`）、`MemorySettings.tsx`（卡片元信息）
 - 今天页 / 资料页：`src/renderer/src/components/language/TodayPanel.tsx`（`TodayPanel`、`LibraryPanel`）
 - 房间层级：`LanguageRoom.tsx`（`roomTab: today|practice|library`、课程中高亮“练习”、点击退出课程、`tabItems` 去掉“今天”、`is-no-side`）
 - 样式：`styles/language.css` 末尾 `.lang-plan-*`、`.lang-room-tabs`、`.lang-room-head`、`.lang-library`
@@ -228,7 +230,9 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
    - 重启后 `summary_kind` 分布正确（model/raw）。
    - 跑完 `npm run typecheck` / `npm run lint` / `npm run build` + `build:app` + 安装重启（用户要能立刻用）。
 
-#### 0.11.5 P1（P0 验收后再做）
+#### 0.11.5 P1（已实现 2.124）
+
+> 实现取 AI 侧每轮 ≤3 条；旧 `global/ai` 3 张卡没有 `speaker=ai`，保持 D138 的“不注入”，未自动重归类。P2 未做。
 
 - 卡片加 `speaker: user|ai|both`、`claim: fact|commitment|stance|exchange`（frontmatter + `memories` 列 + 类型）。
 - 抽取提示词允许四类；**AI 侧只在这四个信号下生成**：用户明确采纳 / 反复追问同一主题 / 承诺或边界声明 / 用户提问且答案重要。

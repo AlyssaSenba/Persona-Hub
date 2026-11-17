@@ -283,10 +283,12 @@ type MemoryKind = 'relationship' | 'preference' | 'fact' | 'habit' | 'boundary' 
 type MemoryStatus = 'active' | 'candidate' | 'archived';
 type MemoryVisibility = 'visible' | 'hidden';
 type MemorySensitivity = 'normal' | 'sensitive' | 'private';
+type MemorySpeaker = 'user' | 'ai' | 'both';           // 谁说的（默认 user）
+type MemoryClaim = 'fact' | 'commitment' | 'stance' | 'exchange'; // 性质（默认 fact）
 
 interface MemoryCard {
   id: string;
-  namespace: string;          // global/core | global/profile | rooms/focus | private/counseling
+  namespace: string;          // global/core | global/profile | global/ai | rooms/focus | private/counseling
   module: string;             // focus / language / chat ...
   room: string;               // language:en ...
   sharePolicy: 'global' | 'room' | 'private';
@@ -295,6 +297,7 @@ interface MemoryCard {
   schemaVersion: number;
   layer: MemoryLayer; kind: MemoryKind; text: string;
   subject: 'user' | 'third_party' | 'shared';
+  speaker: MemorySpeaker; claim: MemoryClaim;
   tags: string[]; context: string; confidence: number;
   sourceRefs: string[];
   visibility: MemoryVisibility; sensitivity: MemorySensitivity;

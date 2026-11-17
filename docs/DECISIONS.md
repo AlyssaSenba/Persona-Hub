@@ -1124,3 +1124,18 @@
 - 替代：把整段聊天记录塞进 prompt（贵、乱）；把 AI 原话逐字存卡（复读、自我强化）；只记用户（现状，用户明确否掉）。
 - 后果：每次整理多一次模型调用（约 ¥0.002–0.004）；`memory_episodes` 加 `summary_kind`/`digest_json` 两列（schema v3）；`npm test` 242 → 248（解析/覆盖/回退/格式化/v3 迁移）；无 Key 或预算不足自动降级 raw，不阻塞聊天。真实模型实测：6 条对话 → 6 条 point（user/ai 各 3）、summary 164 字、覆盖校验通过。
 
+## D140 卡片分“谁说的/什么性质”，AI 侧按四信号生成、分组注入
+
+- 状态：accepted（2026-11-17，P1 已实现；STATUS 2.124）
+- 背景：D139 把记忆主体改成他（AI），P0 只解决了“每段对话有双方纪要”；长期卡片仍只记“关于用户”，他说过的建议/承诺/立场进不了卡片。
+- 决定：
+  1. 卡片加 `speaker: user|ai|both` 与 `claim: fact|commitment|stance|exchange`（frontmatter + `memories` 列，老卡默认 `user/fact`）；
+  2. 抽取提示词允许四类；AI 侧只在四个信号下生成：用户明确采纳 / 同一主题被反复追问 / 承诺或边界声明 / 用户提问且答案重要；他的话只存要点，不逐字复述；
+  3. 他的立场/问答落 `global/ai`，不进 core、不占 profile 名额；承诺按 layer 走（core 承诺仍是候选，需用户收下）；
+  4. 注入分【我记得你说过】【我们约定过】【我记得我说过】；AI 侧每轮 ≤3 条，只走 `global/ai` 的 FTS；
+  5. 旧 `global/ai` 3 张卡没有 `speaker=ai`，保持 D138 的“不注入”，不自动重归类。
+- 理由：用户提问得到的解答、他给出的建议就是记忆价值；但全量存他的话会复读、会自我强化，所以只存要点、只按需召回、限额。
+- 替代：只记用户（用户明确否掉）；把 AI 台词全量入卡（复读、占 token）；AI 侧也进 core（挤掉用户称呼/边界）。
+- 后果：`npm test` 251 → 254；AI 侧卡片只在相关提问时出现、最多 3 条；同 `speaker+claim` 的近义去重未做（P2）。真实模型实测（6 条对话、`force:true`）：4 张卡含 user/fact、ai/stance（`global/ai`）、both/commitment（core 候选）；`promptLines` 分组正确。
+
+

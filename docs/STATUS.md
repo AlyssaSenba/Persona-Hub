@@ -1393,6 +1393,18 @@
 - **验证**：`npm test` 248 → **251**（新增：切段、游标过滤、closed 判定、游标存取）；typecheck、lint、build 通过；16:38 资源热更新并重启安装版（exe 未变），`extractCursorAt` 在下一次整理调用时建立。
 - **边界**：自动整理只读 `chat.json`（最多保留 200/500 条），更早的归档不参与；升级前历史不重算；手动“整理记忆”只覆盖当前窗口最后 12 条。
 
+### 2.124 记忆 P1：卡片记“谁说的/什么性质”，注入分组（2026-11-17）
+
+- **用户拍板**（选择“记忆 P1”）：记忆主体是他（AI），他的承诺/立场/重要回答也要记，不是只记“关于用户”。
+- **schema**：`memories` 加 `speaker`（`user|ai|both`，默认 `user`）与 `claim`（`fact|commitment|stance|exchange`，默认 `fact`），frontmatter 同步写；老卡自动加列并按“用户/事实”读，`memory-rebuild` 后字段还在（新增 round-trip 测试）。
+- **抽取**：提示词允许四类 claim；他的话只在四个信号下生成——用户明确采纳 / 同一主题被反复追问 / 承诺或边界声明 / 用户提问且答案重要；他的话只存要点、不逐字复述。解析时 `speaker=ai` 但 claim 没给或给了 `fact` → 按 `stance` 处理；他的立场/问答落 `global/ai`（不进 core、不占 profile 名额），承诺仍按 layer 走（core 卡需收下才生效）。
+- **注入**（`promptLines`）：分【我记得你说过】【我们约定过】【我记得我说过】；他的卡片只走 FTS（`global/ai`、`speaker=ai`），每轮最多 3 条、不进 core；`coreCards()` 排除 `speaker=ai`（承诺除外）。旧 `global/ai` 的 3 张卡没有 `speaker=ai`，保持 D138 的“不注入”，是否重归类待确认。
+- **UI**：设置 → 记忆的卡片元信息显示“你说过/他说过/双方 · 事实/约定/立场/问答”。
+- **附带修**：手动“整理记忆”（`force`）在全新库上会被“游标初始化”早退拦掉；现在 `force` 优先，升级后第一下也能整理当前窗口。
+- **实测**（临时库 + 真实 Key，`force:true`）：6 条对话（写作拖延 → 建议 → 采纳 → 约定周日复盘）抽出 4 张卡：用户目标/采纳（user/fact/profile）、他的建议（ai/stance/global/ai）、双方约定（both/commitment/core candidate）；`promptLines` 输出【我记得你说过】2 条 +【我记得我说过】1 条（上限 3）。
+- **验证**：`npm test` 251 → **254**（分组/每轮上限/解析/默认值/frontmatter 重建）；typecheck、lint、build 通过；16:55 资源热更新并重启安装版（exe 未变），真实库 `memories` 两列已加、133 张旧卡均是 `user/fact`（不重算）。
+- **边界**：旧卡不自动改 speaker/claim；`global/ai` 旧卡未重归类；同 `speaker+claim` 的近义去重未做（P2）。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
