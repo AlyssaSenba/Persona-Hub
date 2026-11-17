@@ -45,3 +45,6 @@ npm-debug.log*
 
 # experiment outputs (generated transcripts/reports)
 experiments/self-anchor/out/
+
+# local network diagnostics (含本机网络信息，只作排障样本)
+网络诊断/
