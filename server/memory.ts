@@ -5,8 +5,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { atomicWriteFile } from './json-file.ts';
 import {
   episodeFromRow,
+  normalizeDigest,
   normalizeEpisodeInput,
   selectEpisodes,
+  type EpisodeDigest,
   type EpisodeInput,
   type EpisodeSelectOptions,
   type MemoryEpisode,
@@ -713,6 +715,25 @@ export class MemoryStore {
   /** 用户删除一条情节：只删 L1 行，聊天原文仍在 chat.json/归档里。 */
   deleteEpisode(id: string): boolean {
     const result = this.db.prepare('delete from memory_episodes where id = ?').run(id);
+    return Number(result.changes) > 0;
+  }
+
+  /** 重算旧纪要：只改摘要/结构化纪要，不动标题、来源、时间。 */
+  updateEpisodeDigest(
+    id: string,
+    input: { summary: string; digest: EpisodeDigest },
+    now: Date = new Date(),
+  ): boolean {
+    const summary = clampText(input.summary, 1200);
+    const digest = normalizeDigest(input.digest);
+    if (summary.length < 2 || !digest) return false;
+    const result = this.db
+      .prepare(
+        `update memory_episodes
+         set summary = ?, summary_kind = 'model', digest_json = ?, updated_at = ?
+         where id = ?`,
+      )
+      .run(summary, JSON.stringify(digest), now.toISOString(), id);
     return Number(result.changes) > 0;
   }
 
