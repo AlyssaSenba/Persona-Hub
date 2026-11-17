@@ -29,8 +29,9 @@ import { notePromptLines } from './notes.ts';
 import { buildSystemPrompt } from './persona.ts';
 import { handleSchedulingMessage, type ScheduledStore } from './scheduled.ts';
 import type { ScheduleStore } from './schedule-store.ts';
-import { gapSince, lastChatAt } from './time-gap.ts';
+import { gapSince, lastChatAt, messageTimeLabel } from './time-gap.ts';
 import { randomTopicHint, wantsTopic } from './topics.ts';
+import { describeUpstreamError, fetchWithRetry, isNetworkError } from './upstream.ts';
 import { weatherPrompt } from './weather.ts';
 
 /**
@@ -82,6 +83,12 @@ export interface ChatStreamContext {
   budgetError: () => Error;
   actionContext: () => ActionContext;
   recordUsage: RecordChatUsage;
+}
+
+/** 上游网络层错误翻成人话；其他错误（401/429 等）保留原文。 */
+function chatErrorText(error: unknown): string {
+  if (error instanceof Error && isNetworkError(error)) return describeUpstreamError(error);
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function demoReply(text: string): string {
@@ -144,6 +151,7 @@ export function shouldOfferTools(
 
 export function toHistory(
   history: ChatMessage[],
+  now: Date = new Date(),
 ): Array<{ role: 'user' | 'assistant'; content: string }> {
   if (!Array.isArray(history)) return [];
   return history
@@ -157,7 +165,11 @@ export function toHistory(
         !message.content.startsWith('[错误]'),
     )
     .slice(-20)
-    .map((message) => ({ role: message.role, content: message.content.slice(0, 4000) }));
+    .map((message) => {
+      const label = messageTimeLabel(message.createdAt, now);
+      const content = message.content.slice(0, 4000);
+      return { role: message.role, content: label ? `[${label}] ${content}` : content };
+    });
 }
 
 function delay(ms: number): Promise<void> {
@@ -199,21 +211,25 @@ async function streamDeepSeek(
   },
   recordUsage: RecordChatUsage,
 ): Promise<void> {
-  const response = await fetch('https://api.deepseek.com/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'deepseek-flash',
-      messages,
-      stream: true,
-      stream_options: { include_usage: true },
-      max_tokens: 1200,
-      temperature: 0.7,
-      thinking: { type: 'disabled' },
-      ...(options.tools?.length ? { tools: options.tools, tool_choice: 'auto' } : {}),
-    }),
-    signal,
-  });
+  const response = await fetchWithRetry(
+    'https://api.deepseek.com/chat/completions',
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'deepseek-flash',
+        messages,
+        stream: true,
+        stream_options: { include_usage: true },
+        max_tokens: 1200,
+        temperature: 0.7,
+        thinking: { type: 'disabled' },
+        ...(options.tools?.length ? { tools: options.tools, tool_choice: 'auto' } : {}),
+      }),
+      signal,
+    },
+    { retries: 1, delayMs: 1500 },
+  );
   if (!response.ok) {
     const text = await response.text();
     // 老接口/不支持 tools 时退回普通聊天，避免整个聊天被工具拖垮。
@@ -331,8 +347,9 @@ export async function handleChatStream(
 
   // 隔了多久：平时什么都不加；跨过 30 分钟/2 小时才给一行，24 小时以上换新的一段。
   // 时钟是本地算的，不花请求、不加延迟。
+  const now = new Date();
   const lastAt = lastChatAt(input.history);
-  const gap = gapSince(new Date(), lastAt);
+  const gap = gapSince(now, lastAt);
   if (gap.resetHistory) {
     try {
       ctx.stores.chatHistory.rotate();
@@ -417,8 +434,8 @@ export async function handleChatStream(
           role: 'system',
           content: systemPrompt,
         },
-        ...(gap.resetHistory ? [] : toHistory(input.history)),
-        { role: 'user', content: input.text },
+        ...(gap.resetHistory ? [] : toHistory(input.history, now)),
+        { role: 'user', content: `[${messageTimeLabel(now.toISOString(), now)}] ${input.text}` },
       ];
       if (ctx.budgetBlocked()) throw ctx.budgetError();
       let streamedText = '';
@@ -475,7 +492,7 @@ export async function handleChatStream(
     sse(res, { type: 'done' });
   } catch (error) {
     if (controller.signal.aborted) sse(res, { type: 'done' });
-    else sse(res, { type: 'error', error: error instanceof Error ? error.message : String(error) });
+    else sse(res, { type: 'error', error: chatErrorText(error) });
   } finally {
     ctx.controllers.delete(input.requestId);
     res.end();

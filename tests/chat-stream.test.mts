@@ -93,21 +93,26 @@ test('localTimeReply 只拦时间/日期问句，普通聊天返回 null', () =>
   assert.match(localTimeReply('今天几号') ?? '', /^今天是 /);
 });
 
-test('toHistory 过滤系统/主动/错误消息、只留最近 20 条、单条截断 4000 字', () => {
+test('toHistory 过滤系统/主动/错误消息、只留最近 20 条、单条截断 4000 字并带本地时间标签', () => {
+  const now = new Date('2026-01-01T00:01:40.000Z');
   const history: ChatMessage[] = Array.from({ length: 25 }, (_, index) =>
     message(String(index), index % 2 === 0 ? 'user' : 'assistant', `m${index}`),
   );
   history.push(message('90', 'assistant', '主动消息', { proactive: true }));
   history.push(message('91', 'assistant', '[错误] 请求失败'));
 
-  const trimmed = toHistory(history);
+  const trimmed = toHistory(history, now);
   assert.equal(trimmed.length, 20);
-  assert.equal(trimmed[0]?.content, 'm5');
-  assert.equal(trimmed[19]?.content, 'm24');
+  assert.match(trimmed[0]?.content ?? '', /^\[今天 \d{2}:\d{2}\] m5$/);
+  assert.equal(trimmed[19]?.content.endsWith('m24'), true);
   assert.ok(trimmed.every((item) => item.role === 'user' || item.role === 'assistant'));
 
-  const long = toHistory([message('1', 'user', 'x'.repeat(5000))]);
-  assert.equal(long[0]?.content.length, 4000);
+  const long = toHistory([message('1', 'user', 'x'.repeat(5000))], now);
+  assert.equal((long[0]?.content ?? '').replace(/^\[[^\]]+\] /, '').length, 4000);
+
+  // 没有 createdAt 的旧消息不加标签，内容原样。
+  const unstamped = toHistory([{ ...message('2', 'user', '没有时间'), createdAt: '' }], now);
+  assert.equal(unstamped[0]?.content, '没有时间');
 });
 
 test('演示模式 /api/chat 返回 SSE chunk → done', async () => {
