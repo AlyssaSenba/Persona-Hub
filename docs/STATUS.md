@@ -1369,6 +1369,17 @@
   - `docs/DECISIONS.md` D139：方向 + P0 accepted，P1/P2 proposed。
 - **下一步（新会话第一件事）**：照 HANDOVER §0.11.4 实现 P0；先确认“AI 每条回复都要纪要还是只记关键”这个未决点。
 
+### 2.122 记忆主体改造 P0：情节摘要改“模型纪要 + 覆盖校验 + raw 回退”（2026-11-17）
+
+- **用户拍板**（15:46）：**他的每一条回复都要有一句纪要**（不是只记承诺/结论/建议），所以 assistant 消息也必须被至少一条 point 覆盖，寒暄也写一句（如“他应了一声”）；设计稿里的 `smalltalk` 因此取消。
+- **schema v3**：`memory_episodes` 加 `summary_kind`（`raw|model`）和 `digest_json`（`{points[], open}`）；老库启动时自动加列（`migrateEpisodeColumns`），`schema_migrations` 记 v3；已有情节仍是 `raw`。
+- **纯函数**（`server/memory-episodes.ts`）：`buildEpisodeDigestPrompt`（每行 `[id=…] 角色：内容`、明确“他的每条回复也要一句 text”、重试时补缺失 id）、`parseEpisodeDigest`（容忍 ```json 围栏与前后杂物，坏 JSON/坏形状返回 null）、`validateEpisodeDigest`（refs ⊆ 窗口 id；user 与 assistant 每条都必须被 point 覆盖；坏 refs 直接判不合格）、`formatEpisodeDigest`（`用户：…；他：…｜没聊完：…`，≤800 字）、`episodeDraftFromDigest`。
+- **路由**（`POST /api/memory/extract`）：卡片整理之后，用**同一个 `extractionWindow` 窗口**（<2 条跳过）调一次 `deepseek-flash`（jsonMode、maxTokens 800、temperature 0.2、`usageKind='memory.episode'`）；解析/校验不过 → 带缺失 id 重试一次 → 仍不过、异常或预算不足 → `captureEpisodeFromMessages()` 回退 `raw`；窗口重叠去重不变。无 Key/演示模式本来就走不到这里（extract 先 400），但代码仍按“失败退 raw”处理。
+- **注入**：`episodePromptLines` 对 model 情节输出 `[纪要 11-16 01:22 | chat] …`（600 字上限，避免后几条要点被截），raw 仍是 `[情节 | 起–止 | chat] 标题：摘要`（220 字）；开关仍是 `memoryEpisodesEnabled`（默认关）。
+- **真实模型实测**：用 6 条合成对话（小说续篇讨论），真实 `deepseek-flash` 返回 6 条 point、user/ai 各 3 条全部覆盖，summary 164 字，含“主角没回去、结尾停在车站看手机”“从没露脸的消息切入”“今晚先写五百字”；覆盖校验 `ok`、`missing` 为空。另用临时数据目录起 4199 服务 + 真实 Key 调 `POST /api/memory/extract`：返回 `episodeId`，落库 `summary_kind=model`、summary 150 字、6 条 point（user/ai 各 3）全覆盖，卡片整理照常；测试数据已清理，未碰真实库。
+- **验证**：`npm test` 242 → **248**（新增：digest 合法才 model、提示词含双方要求与重试缺失、解析坏形状、覆盖缺 user/缺 ai/坏 refs、格式化、草稿来源/标题、v3 列与 round-trip）；`npm run typecheck`、`npm run lint` 通过；`npm run build` / `build:app` 通过；15:52 因 `lib.rs` 未改，走资源热更新（停 app → 备份 `memory.sqlite*` → 替换 `install\app` → 重启），真实库 `schema_migrations` 升到 v3、`memory_episodes` 两列已加、24 条旧情节仍 `raw`，exe 未变。
+- **边界**：P0 只动 `memory_episodes` + extract 路由，卡片语义与 `promptLines` 的 core/最近通道没动（那是 P1）；正常窗口（≤12 条）拼出来不会触发 800 字上限。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。

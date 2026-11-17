@@ -312,7 +312,7 @@ interface MemoryContextPack {
   globalCore: string[];
   globalProfile: string[];
   roomMemory: string[];
-  episodes: string[];       // L1 情节短行；默认只含 normal，尚未注入聊天提示词
+  episodes: string[];       // L1 情节短行；model 为 `[纪要 MM-DD HH:mm | room] 用户：…；他：…`，raw 为 `[情节 | 起–止 | room]`；默认只含 normal，尚未注入聊天提示词
   crossRoomBrief: string[];
   moduleState: string;
   totalBudget: number;
@@ -341,7 +341,7 @@ interface MemoryExtractResult {
   added: number;
   cards: MemoryCard[];
   message: string;
-  episodeId?: string;   // L1 情节摘要写入成功时存在
+  episodeId?: string;   // L1 情节写入成功时存在（model 纪要或 raw 回退）
 }
 
 interface MemoryUpdateInput {
@@ -579,7 +579,7 @@ interface NoteSnapshot {
 - 真相源：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文）；索引：`memory.sqlite`（`node:sqlite` + FTS5）。开发版在仓库根，发布版在 `data/`；`.gitignore` 覆盖 `memory/` 和 `*.sqlite`。
 - 中文检索：应用层把中文切成“单字 + 相邻 bigram”，写入 `memory_fts.tokens`；查询用 bigram `AND` + `bm25()`。`unicode61` 直接查中文不命中，`trigram` 只支持 3 字以上，所以不要裸用。
 - `GET /api/memory`：返回 `MemorySnapshot`（卡片、收件箱数、生效数、上次抽取时间）。
-- `POST /api/memory/extract`：需要真实 Key；body 可带 `messages`（默认读 `chat.json` 最近 12 条）或 `instruction`。抽取 0–5 条：normal 且高置信自动 `active`；core/sensitive/r18/推断/低置信进 `candidate`。R18 关闭时不抽取性内容。整理成功后还会用 `captureEpisodeFromMessages()` 写一条 L1 情节摘要（只取用户普通消息、≤600 字、窗口重叠跳过、sensitive 标记），返回可选 `episodeId`；L1 写入失败不影响卡片整理。
+- `POST /api/memory/extract`：需要真实 Key；body 可带 `messages`（默认读 `chat.json` 最近 12 条）或 `instruction`。抽取 0–5 条：normal 且高置信自动 `active`；core/sensitive/r18/推断/低置信进 `candidate`。R18 关闭时不抽取性内容。整理成功后**用同一窗口（≥2 条普通消息、过 120 分钟空档切分）落一条 L1 情节**：优先调 `deepseek-flash`（jsonMode、max_tokens 800）产出 `points[{speaker,text,refs}] + open`，本地校验“每条 user 与 assistant 消息都被至少一条 point 覆盖”，不达标带缺失 id 重试一次，仍失败/无 Key/预算不足/调用异常回退 `captureEpisodeFromMessages()`（只取用户原话拼接）。落库 `memory_episodes.summary_kind='model'|'raw'` + `digest_json`；窗口重叠跳过、sensitive 标记不变，返回可选 `episodeId`；L1 写入失败不影响卡片整理。
 - `POST /api/memory/update`：`approve` / `reject` / `archive` / `delete` / `edit`；`edit` 改正文，`visibility` / `sensitivity` 可一起改。
 - `POST /api/memory/rebuild`：按 Markdown 重建 SQLite/FTS；用户手改卡片后点“重新索引”。
 - 注入：`buildSystemPrompt` 末尾追加 `【记忆（只在相关时用）】`；core 每轮精简，其他按 FTS5 + 标签取 3–6 条；`sensitive`/`r18`/`candidate`/`archived`/`hidden` 不进普通检索。

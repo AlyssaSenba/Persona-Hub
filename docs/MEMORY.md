@@ -296,13 +296,13 @@ score = 0.55*text_relevance
 
 ## 14. L1 情节记忆（第一/二阶段已落地）
 
-- 表：`memory_episodes(id, namespace, room, title, summary, started_at, ended_at, source_refs JSON, tags JSON, sensitivity, status, created_at, updated_at)`；索引 `(status, ended_at desc)`、`(room, ended_at desc)`；`schema_migrations` 记为 v2。
-- 写入：`MemoryStore.insertEpisode()` 只校验/写 L1 表，不写 `memories`/`memory_fts`，也不进收件箱。`POST /api/memory/extract` 在卡片整理成功后用 `captureEpisodeFromMessages()` 写一条本地摘要（只取用户普通消息、≤600 字、来源消息 id、窗口重叠跳过、sensitive 命中独立标记）；不调模型、不存原始全文。
+- 表：`memory_episodes(id, namespace, room, title, summary, summary_kind, digest_json, started_at, ended_at, source_refs JSON, tags JSON, sensitivity, status, created_at, updated_at)`；索引 `(status, ended_at desc)`、`(room, ended_at desc)`；`schema_migrations` 记为 **v3**（v2 建表，v3 加 `summary_kind`/`digest_json`，老库自动加列）。
+- 写入：`MemoryStore.insertEpisode()` 只校验/写 L1 表，不写 `memories`/`memory_fts`，也不进收件箱。`POST /api/memory/extract` 在卡片整理成功后写一条情节（来源消息 id、窗口重叠跳过、sensitive 独立标记）。**2026-11-17 起优先用模型纪要**（见 §16.4）：`summary_kind='model'` + `digest_json` 存双方要点；没 Key/预算不足/模型或校验失败时回退 `captureEpisodeFromMessages()`（`summary_kind='raw'`，用户原话拼接 ≤600 字）。
 - 检索：`selectEpisodes()` 默认只看 `status='active'` + `sensitivity='normal'`；sensitive/private 需要显式 `includeSensitive`。查询词用英文词 + 中文相邻 bigram；评分 `0.6*相关性 + 0.2*标签命中 + 0.2*时间衰减(90 天)`，无命中直接 0（不让“越新越靠前”带进无关情节）。
-- contextPack：`MemoryContextPack.episodes` 返回最近 ≤3 条 normal 情节短行（`[情节 | 起–止 | room] 标题：摘要`，单条 220 字）；sensitive/private/archived 默认排除。**只返回、未自动注入聊天提示词**。
+- contextPack：`MemoryContextPack.episodes` 返回最近 ≤3 条 normal 情节短行：model 是 `[纪要 11-16 01:22 | room] 用户：…；他：…`（600 字），raw 是 `[情节 | 起–止 | room] 标题：摘要`（220 字）；sensitive/private/archived 默认排除。**只返回、未自动注入聊天提示词**。
 - 可选注入：设置 `memoryEpisodesEnabled`（默认 false，且要求 `memoryEnabled=true`）开启后，`chat-stream` 只取最近 2 条 normal 情节传给 `buildSystemPrompt` 的【最近情节（只作背景）】段；关闭时提示词不变。
-- 未接：用户查看/删除 UI、模型改写摘要；提示词注入已是可选开关（默认关）。接入前先做人工确认、预算与检索评测。
-- 约束：L1 不改变 M0/M1 卡片检索语义；sensitive/private 不得默认召回；不写原始聊天全文，只写短摘要。
+- 未接：用户查看/删除/重算情节的 UI；提示词注入已是可选开关（默认关）。接入前先做人工确认、预算与检索评测。
+- 约束：L1 不改变 M0/M1 卡片检索语义；sensitive/private 不得默认召回；不写原始聊天全文，只写短摘要/要点 + 消息 id。
 
 ## 15. 反模式（明确避免）
 
@@ -315,9 +315,9 @@ score = 0.55*text_relevance
 - 在普通聊天主动提心理咨询内容。
 - 记忆越存越多、从不整理。
 
-## 16. 记忆主体是 AI（2026-11-17 设计定稿，P0 未实现）
+## 16. 记忆主体是 AI（P0 已实现，2026-11-17）
 
-> 用户 2026-11-17 明确：**这些记忆的主体是他（AI），不是“用户档案”**；用户可以审、改、删，但对话不是用户独白，AI 说过的话也要记。此前“记忆只记关于用户”的定位（见第 1、2 节与第 49 行）**从本节起修正**，旧文字保留作历史。实现规格见 `docs/HANDOVER.md` §0.11，决策见 DECISIONS D139。
+> 用户 2026-11-17 明确：**这些记忆的主体是他（AI），不是“用户档案”**；用户可以审、改、删，但对话不是用户独白，AI 说过的话也要记。此前“记忆只记关于用户”的定位（见第 1、2 节与第 49 行）**从本节起修正**，旧文字保留作历史。实现见 STATUS 2.122，决策见 DECISIONS D139。
 
 ### 16.1 为什么改
 
@@ -347,15 +347,17 @@ score = 0.55*text_relevance
 - 注入分组：【我记得你说过】【我们约定过】【我记得我说过】；AI 侧每轮 ≤2–3 条、不进 core（`commitment` 除外）。
 - `global/ai` 命名空间保留给 `stance`；是否重新注入待定。
 
-### 16.4 情节纪要（P0，先做）
+### 16.4 情节纪要（P0 已实现）
 
-- `POST /api/memory/extract` 在卡片之后、用同一个窗口调一次模型，产出结构化 `points[{speaker,text,refs}] + smalltalk + open`，本地校验：
+- `POST /api/memory/extract` 在卡片之后、用同一个 `extractionWindow` 窗口（≥2 条）调一次模型，产出结构化 `points[{speaker:'user'|'ai',text,refs}] + open`，本地校验：
   - 每条 user 消息必须被至少一个 point 覆盖；
-  - 每条 assistant 消息必须被覆盖或进 `smalltalk`；
-  - refs ⊆ 窗口消息 id；text 2–80 字。
-- 不达标 → 带缺失 id 重试一次 → 仍失败回退 `captureEpisodeFromMessages()`（`raw`），**不丢、不编**。
-- 存 `summary_kind`（raw/model）+ `digest_json`；`summary` 存拼好的 150–250 字文本。
+  - **他的每一条回复也必须被至少一个 point 覆盖，并有一句对应的 text**（用户 2026-11-17 15:46 拍板；寒暄也写一句，如“他应了一声”）。设计稿里的 `smalltalk` 因此取消，不再落库；
+  - refs ⊆ 窗口消息 id；text 2–80 字；坏 refs 直接判不合格。
+- 不达标 → 带缺失 id 重试一次 → 仍失败或调用异常/预算不足回退 `captureEpisodeFromMessages()`（`raw`），**不丢、不编**。
+- 存 `summary_kind`（raw/model）+ `digest_json`；`summary` 存拼好的文本（`用户：…；他：…｜没聊完：…`，正常 150–250 字，上限 800）。
+- 注入格式：model 为 `[纪要 11-16 01:22 | room] …`（600 字），raw 保持原样（220 字）。
 - 成本约 ¥0.002–0.004/次；无 Key / 预算不足自动 `raw`。
+- 实现文件：纯函数 `server/memory-episodes.ts`；路由 `server/routes/memory.ts`；落库/读取 `server/memory.ts`；测试 `tests/memory-episodes.test.mts`。
 
 ### 16.5 护栏
 
@@ -366,7 +368,7 @@ score = 0.55*text_relevance
 
 ### 16.6 未决
 
-1. AI 每条回复都要一句纪要，还是只记承诺/结论/建议。
+1. ~~AI 每条回复都要一句纪要，还是只记承诺/结论/建议。~~ **已定（2026-11-17）**：每条回复都要一句纪要，寒暄也写；`smalltalk` 取消。
 2. 是否做情节列表 UI。
 3. `global/ai` 三张卡是否恢复注入。
 

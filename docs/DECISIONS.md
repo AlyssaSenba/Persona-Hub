@@ -1115,10 +1115,12 @@
 - 决定：
   1. 定位改为“他的记忆，用户可审可改可删”；`MEMORY.md` §1/§2 的旧表述由 §16 修正；
   2. **卡片只存要点 + 消息 id**，原话留在 `chat-archive`；靠覆盖校验与原文展开保证“不漏要点”，不靠逐字复制；
-  3. **P0：情节摘要改模型纪要**——`extract` 时用同一窗口调一次 `deepseek-flash`（jsonMode），产出 `points[{speaker,text,refs}] + smalltalk + open`；本地校验“每条 user/assistant 消息都被覆盖”，不达标带缺失 id 重试一次，仍失败回退现在的本地拼接（`summary_kind='raw'`）；
+  3. **P0：情节摘要改模型纪要**——`extract` 时用同一窗口调一次 `deepseek-flash`（jsonMode），产出 `points[{speaker,text,refs}] + open`；本地校验“每条 user/assistant 消息都被覆盖”，不达标带缺失 id 重试一次，仍失败回退现在的本地拼接（`summary_kind='raw'`）；
+     - **2026-11-17 15:46 用户补答**：**他的每一条回复都要一句纪要**，寒暄也写一句（如“他应了一声”），不是只记承诺/结论/建议。因此 assistant 消息必须进 `points`（不能只放寒暄列表），设计稿里的 `smalltalk` **取消**；
+     - **已实现**（STATUS 2.122）：schema v3（`summary_kind`/`digest_json`）、`server/memory-episodes.ts` 四个纯函数、extract 路由“模型 → 校验 → 重试一次 → raw 回退”；
   4. **P1：卡片加 `speaker/claim`**（user/ai/both × fact/commitment/stance/exchange），AI 侧只在“用户采纳 / 反复追问 / 承诺或边界 / 提问且答案重要”四个信号下生成；注入分组、AI 侧每轮 ≤2–3 条、不进 core（承诺除外）；
   5. `global/ai` 保留给 `stance`，是否恢复注入待定。
 - 理由：用户提问拿到的解答就是价值本身；只记用户半句会让 AI“记得问题、忘了答案”。但不该把台词逐字归档——会爆 token、会复读、会把一次性修辞钉成永久设定。所以“要点 + 指针 + 可校验”是折中：既记得住，又不失忆、不失控。
 - 替代：把整段聊天记录塞进 prompt（贵、乱）；把 AI 原话逐字存卡（复读、自我强化）；只记用户（现状，用户明确否掉）。
-- 后果：每次整理多一次模型调用（约 ¥0.002–0.004）；`memory_episodes` 加 `summary_kind`/`digest_json` 两列（schema v3）；`npm test` 需补 ≥6 条（解析/覆盖/回退）；无 Key 或预算不足自动降级 raw，不阻塞聊天。
+- 后果：每次整理多一次模型调用（约 ¥0.002–0.004）；`memory_episodes` 加 `summary_kind`/`digest_json` 两列（schema v3）；`npm test` 242 → 248（解析/覆盖/回退/格式化/v3 迁移）；无 Key 或预算不足自动降级 raw，不阻塞聊天。真实模型实测：6 条对话 → 6 条 point（user/ai 各 3）、summary 164 字、覆盖校验通过。
 

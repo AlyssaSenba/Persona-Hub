@@ -1,36 +1,36 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-17 15:45（Asia/Shanghai）
-> 状态：2.118–2.120 已提交并装机（记忆召回 / 卡片按对话时间排序 / AI 自身卡迁出、专注卡带时间、时间来源标注）。**下一件事是 §0.11 的“记忆主体改造”（设计已定稿、代码未写）**；外语「重置复习进度」仍待用户发话。
+> 最后更新：2026-11-17 15:51（Asia/Shanghai）
+> 状态：2.118–2.122 已提交（记忆召回 / 卡片按对话时间排序 / AI 自身卡迁出 / **记忆主体改造 P0：情节改模型纪要**）。**下一件事是 P1 卡片 `speaker/claim`，或按 §0.4 的待办推进**；外语「重置复习进度」仍待用户发话。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-17 15:45 交接版）
+## 0. 新会话入口（2026-11-17 15:51 交接版）
 
 ### 0.0 先看这一条
 
-**下一件事是记忆改造（§0.11）**：用户已拍板“记忆的主体是 AI（他可审可改），不是用户档案；AI 说过的话也要记，但只存要点 + 消息 id；情节摘要改用模型生成，并且必须可校验、不漏要点”。P0 先把 `memory_episodes` 的摘要改成“模型纪要 + 覆盖校验 + 失败退回本地拼接”，**代码还没写**，全部规格在 §0.11；`docs/MEMORY.md` §16 是设计稿、DECISIONS D139 是决策、STATUS 2.121 是记录。
+**记忆改造 P0 已完成（STATUS 2.122）**：`memory_episodes` 的摘要不再是“用户原话拼接”，而是**模型纪要 + 覆盖校验 + raw 回退**。用户 15:46 拍板：**他的每一条回复都要一句纪要**（寒暄也写一句），所以 assistant 消息也必须进 `points`，设计稿的 `smalltalk` 已取消。schema v3（`summary_kind`/`digest_json`）、四个纯函数、extract 路由、真实模型实测、`npm test` 248 条均已完成。**下一步默认 P1**（卡片扩 `speaker/claim`，见 §0.11.5），但动手前先问用户要不要做；不要一口气把 P2 也铺开。
 
 ### 0.1 一句话状态
 
-外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层刚修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），正在做**记忆主体改造**（§0.11，未实现）。
+外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），并完成了**记忆主体改造 P0**（2.122：情节摘要改模型纪要，双方每条消息都要覆盖）。
 
 **没做完的产品需求：外语复习进度的「重置」**——用户 11/12 说“先用两天再重置”，之后一直推迟。别擅自执行，等他明确说“现在重置”。
 
-### 0.2 开工先跑（2026-11-17 15:45 实测）
+### 0.2 开工先跑（2026-11-17 15:51 实测）
 
 ```powershell
 git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 195 files, 0 告警
-npm test                # 期望：242 条全过（约 15s）
+npm test                # 期望：248 条全过（约 15s）
 npm run test:ui         # 期望：23 条全过（8 个文件）
 ```
 
-安装版：`%LOCALAPPDATA%\PersonaHub\app\app` 已于 **15:02** 重新安装并启动，含 2.118–2.120；`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
+安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **15:52** 资源热更新并重启（`lib.rs` 未改，exe 未变），含 2.118–2.122；迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`；真实库 schema 已升 **v3**、`memory_episodes` 两列已加、24 条旧情节仍 `raw`。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
 
 ### 0.3 这次（11/12–11/17）做了什么
 
@@ -47,10 +47,11 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | 2.119 | 记忆卡片时间 = **对话发生时间**（原来记的是整理时刻，一批卡同一分钟、顺序全乱）+ 整理窗口按 120 分钟空档切断 + 统一 `created_at desc, id desc`；旧卡用 `scripts/repair-memory-timeline.mts` 回填 119/132 | `server/memory.ts`（`isoTime`/`addCard`/`parseMemoryExtraction`/`extractionWindow`）、`server/routes/memory.ts`、`tests/memory-time.test.mts`、DECISIONS D137 |
 | 2.120 | AI 自身表态移入 `global/ai`（不进 core/普通检索）；专注卡文本带本地结束时间、`createdAt` 用事件时间；新增 `timeSource`（message/event/write），write 的卡提示词显示 `[更早消息]`、设置页标注 | `server/memory.ts`、`server/memory-worker.ts`、`MemorySettings.tsx`、`scripts/repair-memory-timeline.mts`、DECISIONS D138 |
 | 2.121 | **设计定稿、无代码**：记忆主体改为 AI；AI 的话进记忆但只存“要点 + 消息 id”，原话留 `chat-archive`；情节摘要改成**模型纪要 + 覆盖校验 + 失败退回本地拼接**（P0），卡片扩 `speaker/claim`（P1） | 见 §0.11、`docs/MEMORY.md` §16、DECISIONS D139 |
+| 2.122 | **记忆主体改造 P0**：`memory_episodes` 摘要改“模型纪要 + 覆盖校验 + raw 回退”；`summary_kind`/`digest_json`（schema v3）；用户拍板“他的每条回复都要一句纪要”，assistant 也必须进 points、`smalltalk` 取消；真实模型实测 6 条对话全覆盖 | `server/memory-episodes.ts`、`server/routes/memory.ts`、`server/memory.ts`、`tests/memory-episodes.test.mts`、`tests/schema.test.mts` |
 
 ### 0.4 下一步待办（按优先级）
 
-0. **记忆主体改造 P0（§0.11）**：`memory_episodes` 摘要改成“模型纪要 + 覆盖校验 + raw 回退”。用户已同意，等实现；**先做 P0，别一口气把 P1/P2 也铺开**。
+0. **记忆改造 P1（可选，先问用户）**：卡片加 `speaker: user|ai|both`、`claim: fact|commitment|stance|exchange`（§0.11.5）；注入分组与 AI 侧限额一起做。P0 已在 2.122 完成，别重复做；P2（情节列表 UI、重算旧纪要）等 P1 验收后再说。
 1. **外语「重置复习进度」**（未做）
    - 用户已选：**连卡片 FSRS 进度一起清**；词条、自定义词表、导入记录保留。
    - 做法：`VACUUM INTO` 备份 `memory.sqlite` → 清空 `language_reviews` → 卡片重置 `state='new'、due_at=now、reps/lapses/stability/difficulty` 归零 → 重新走“选在学 → 预算 → 权重”引导。
@@ -64,6 +65,8 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 
 ### 0.5 这次动过的关键位置
 
+- 情节纪要纯函数：`server/memory-episodes.ts`（`buildEpisodeDigestPrompt` / `parseEpisodeDigest` / `validateEpisodeDigest` / `formatEpisodeDigest` / `episodeDraftFromDigest`、`MemoryEpisode.summaryKind/digest`）
+- 情节路由与落库：`server/routes/memory.ts`（`buildModelEpisodeDraft`，extract 后“模型→校验→重试一次→raw 回退”）、`server/memory.ts`（`migrateEpisodeColumns`、v3、`insertEpisode`、`formatEpisode`）
 - 今天页 / 资料页：`src/renderer/src/components/language/TodayPanel.tsx`（`TodayPanel`、`LibraryPanel`）
 - 房间层级：`LanguageRoom.tsx`（`roomTab: today|practice|library`、课程中高亮“练习”、点击退出课程、`tabItems` 去掉“今天”、`is-no-side`）
 - 样式：`styles/language.css` 末尾 `.lang-plan-*`、`.lang-room-tabs`、`.lang-room-head`、`.lang-library`
@@ -149,9 +152,9 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 - 诊断报告是桌面产物，不要 `git add` 进仓库。
 - 新增 `tests/*.test.mts` 必须加进 `package.json` 的 `test` 脚本（0.8 第 2 条）。
 
-### 0.11 记忆主体改造（2026-11-17 设计定稿，代码未写）
+### 0.11 记忆主体改造（2026-11-17 P0 已实现；P1/P2 未做）
 
-> 这一节是下一轮的主线。用户已拍板方向，P0 规格可直接照着写；P1/P2 是规划，不要一口气铺开。
+> §0.11.4 的 P0 已在 STATUS 2.122 实现；`0.11.5`/`0.11.6` 仍是规划，不要一口气铺开。
 
 #### 0.11.1 为什么改
 
@@ -175,7 +178,9 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | `memory_episodes` | 每段对话的**双方纪要**（150–250 字） | 中期，可归档 | 用户（暂无 UI） |
 | `chat-archive` | 逐字原话 | 永久，只读 | 用户（导出/翻页） |
 
-#### 0.11.4 P0 详细规格（下一轮就做这个）
+#### 0.11.4 P0 详细规格（已实现，STATUS 2.122）
+
+> **实现差异**：用户 15:46 补答“他的每一条回复都要一句纪要”，所以 assistant 消息也必须进 `points`，`smalltalk` 取消（提示词不再要求、也不落库）。其余按下列规格完成；`formatEpisodeDigest` 上限 800 字、model 注入放宽到 600 字。
 
 目标：`memory_episodes.summary` 从“用户原话拼接”改成“双方纪要”，**可校验、不漏要点、失败可回退**。
 
@@ -246,7 +251,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 
 #### 0.11.8 待确认（下次先问用户，别自己定）
 
-1. AI 的**每条回复**都要一句纪要，还是只记“承诺/结论/建议”？（P0 默认“每条都覆盖，寒暄进 smalltalk”，实现前确认一句）
+1. ~~AI 的**每条回复**都要一句纪要，还是只记“承诺/结论/建议”？~~ **已回答（2026-11-17 15:46）：每条回复都要一句纪要**，寒暄也写；已按此实现。
 2. 要不要做情节列表 UI？
 3. `global/ai` 那 3 张卡以后是否重新注入？
 
