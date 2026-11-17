@@ -1,17 +1,17 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-17 17:52（Asia/Shanghai）
-> 状态：2.118–2.128 已提交（记忆改造 P0–P2 + **外语复习进度重置**）。**下一件事按 §0.4 挑**；外语「重置」已执行。
+> 最后更新：2026-11-18 00:25（Asia/Shanghai）
+> 状态：2.118–2.129 已提交（记忆改造 P0–P2 + 外语重置 + **全仓扫描修复 13 处**）。**下一件事按 §0.4 挑**；还剩两条审计项（提醒投递顺序、归档解析性能）。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-17 17:52 交接版）
+## 0. 新会话入口（2026-11-18 00:25 交接版）
 
 ### 0.0 先看这一条
 
-**记忆改造（P0–P2）已收尾**（2.122–2.127），**外语复习进度已重置**（2.128）：1805 张卡回到 `new`、9 条复习记录清空，词条/自定义词表/在学与权重保留；备份 `data/backups/manual-20261117T095050-before-language-reset/`。用户同时明确“**不用恢复注入**”（旧 `global/ai` 三张卡维持不注入，D141）。下一步从 §0.4 挑。
+**记忆改造（P0–P2）已收尾**（2.122–2.127），**外语复习进度已重置**（2.128）；**00:20 全仓扫描修复了 13 处 bug/性能问题**（2.129）：重复日程误删、词表重复灌入与删卡复活、陈旧专注会话、日历 12h 补发、`3点15分后` 解析、雅思草稿丢失、设置未保存被覆盖、队列 index、取消失败、空消息入库、脚本清理等。真实库：24 条 model 纪要、133 张 `user/fact` 卡、1805 张外语卡全 `new`。剩余两条审计项见 §0.4；外语「重置」已执行，别再问。
 
 ### 0.1 一句话状态
 
@@ -19,18 +19,18 @@
 
 **外语复习进度重置已执行（2.128）**：用户 17:44 说“现在重置，不用恢复注入”；1805 张卡回到 `new`、9 条复习记录清空，词条/自定义词表/在学与权重保留；备份 `data/backups/manual-20261117T095050-before-language-reset/`。没有设置页入口，脚本是 `npm run language:reset-progress`。
 
-### 0.2 开工先跑（2026-11-17 17:23 实测）
+### 0.2 开工先跑（2026-11-18 00:25 实测）
 
 ```powershell
 git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
-npm run lint            # 期望：Checked 197 files, 0 告警
-npm test                # 期望：256 条全过（约 15s）
+npm run lint            # 期望：Checked 198 files, 0 告警
+npm test                # 期望：261 条全过（约 15s）
 npm run test:ui         # 期望：24 条全过（8 个文件）
 ```
 
-安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **17:02** 资源热更新（含 2.118–2.125，exe 未变），**17:50 重启**；2.126–2.128 只改数据/脚本（重算、查重、外语重置），app 资源不需要重装。迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`，重算前备份在 `data/backups/manual-20261117T091833-before-episode-recompute/`，外语重置前 `VACUUM INTO` 备份在 `data/backups/manual-20261117T095050-before-language-reset/`；真实库 schema **v3**，`memories` 已加 `speaker/claim`（133 张旧卡均 `user/fact`），`memory_episodes` 24 条**已全部重算成 `model`**，`language_cards` 1805 张**已全部回到 `new`**（复习记录 0）。`extractCursorAt` 会在下一次整理调用时建立（指向当时最新一条，不重算历史）。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
+安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **00:20** 资源热更新并重启（含 2.118–2.129，exe 未变）。迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`，重算前备份在 `data/backups/manual-20261117T091833-before-episode-recompute/`，外语重置前 `VACUUM INTO` 备份在 `data/backups/manual-20261117T095050-before-language-reset/`；真实库 schema **v3**，`memories` 已加 `speaker/claim`（133 张旧卡均 `user/fact`），`memory_episodes` 24 条**已全部重算成 `model`**，`language_cards` 1805 张**已全部回到 `new`**（复习记录 0）。`extractCursorAt` 会在下一次整理调用时建立（指向当时最新一条，不重算历史）。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
 
 ### 0.3 这次（11/12–11/17）做了什么
 
@@ -54,6 +54,7 @@ npm run test:ui         # 期望：24 条全过（8 个文件）
 | 2.126 | **重算旧纪要**：`scripts/recompute-episodes.mts`（`npm run episodes:recompute`，默认 dry-run）；24 条 raw 全部重算成 model（0 跳过），长度 104–397 字；先备份 `memory.sqlite*` | `scripts/recompute-episodes.mts`、`server/memory.ts`（`updateEpisodeDigest`）、`package.json`、`tests/memory-episodes.test.mts` |
 | 2.127 | **P2 收尾**：只读查重脚本 `npm run cards:duplicates`（119 张卡只命中 2 组误报，无需合并）；旧 `global/ai` 3 张卡保持不注入（重归类会每轮带出自我描述） | `scripts/find-duplicate-cards.mts`、`package.json`、DECISIONS D141 |
 | 2.128 | **外语复习进度重置**（用户“现在重置”）：清 9 条 `language_reviews`，1805 张卡回 `new`（due=现在、FSRS 归零、group_no=0）；保留词条/自定义词表/输入输出记录/词表在学与权重；`VACUUM INTO` 备份 | `scripts/reset-language-progress.mts`、`package.json`、STATUS 2.128 |
+| 2.129 | **全仓扫描修复 13 处**：重复日程误删守卫、seedDeck 只灌一次（删卡不复活）、陈旧 countup 收尾、日历 12h 补发、`3点15分后` 绝对优先、草稿失败不丢、设置 form 不被覆盖、队列 index、loadQueue/cancel 错误处理、空 assistant 不入库、verify/备份/专注渲染/任务拖拽 | 见 STATUS 2.129 的 13 条 |
 
 ### 0.4 下一步待办（按优先级）
 
@@ -64,6 +65,8 @@ npm run test:ui         # 期望：24 条全过（8 个文件）
 4. **可选**：今天页加“最近 7 天”小图（`window.lab.getLanguageWeekly` 已有），填补 1080p 下半屏空白。
 5. **明确不做**（用户拍板）：Windows 计划任务/系统通知、调整提醒时间安排。
 6. **校园网失败样本（2.115 的尾巴，可选）**：`fetch failed` 且没有 `cause.code` 时只会报“网络请求失败”；下次再遇到（JXL + 早上首条）把时间点和 `data\logs\sidecar.log` 里对应行留好，再补分诊表。
+7. **提醒投递顺序（2026-11-18 审计发现，未修）**：`schedule-store.takeDueReminders` 先写 `reminded_at`、`calendar-store.takeDueReminders` 先写 `calendar_reminder_log`，`proactiveStore.append` 失败时提醒永久丢失。修法：拆成 `selectDue()` + `markReminded()`，index 在 append 成功后再标记（失败下轮重发，可能重复但不再丢）。
+8. **聊天归档解析性能（未修）**：`chat-history.archive()` 每次保存都重读当月 jsonl 全文；`pageBefore/hasEarlier` 全量读所有月份。历史越长越慢。修法：进程内维护已归档 id 集合 / 按文件倒序取够 limit 即停。
 
 ### 0.5 这次动过的关键位置
 

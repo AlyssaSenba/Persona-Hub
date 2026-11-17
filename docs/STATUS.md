@@ -1444,6 +1444,28 @@
 - **验证**：只读副本确认 `language_reviews=0`、1805 张全 `new`、学过=0；`language_decks` 状态未变；app 17:50 重启。
 - **边界**：本次按“口头确认 + 一次性执行”，没做设置页入口；以后要在设置里加“重置复习进度（两次确认）”，可直接复用这段 SQL。
 
+### 2.129 全仓扫描一轮：修复 13 处 bug / 性能问题（2026-11-18 凌晨）
+
+- **范围**：服务端 + 渲染层 + 脚本；两名只读审计 + 本人逐条复核。只改已确认、可回归的问题，大的重构（提醒投递顺序、聊天归档 O(n)）留待单项处理。
+- **数据 / 安全**
+  1. 删除重复日程 `scope=occurrence/following` 缺 `occurrenceStart` 时会静默删整个系列 → store 抛错、路由 400（测试）。
+  2. 内置词表 `seedDeck` 每次 queue/plan/state 全量 upsert（雅思 1625 张 × 3 次/请求），且**删掉的词会被重新插回** → 加 `seeded:v1:<deck>` 标记，只灌一次（测试）。
+  3. `repair-memory-timeline` 先写卡后备份 → 改为先备份再写，备份里是改前内容。
+- **专注 / 提醒 / 日历**
+  4. 重启后 12h 以上的 countup 一直 running，手动结束会把几天记成一次专注 → 启动时收敛为 abandoned（不补记，测试）。
+  5. 日历提醒只补发 10 分钟 → 与任务提醒一致放宽到 12 小时（测试）。
+  6. `3点15分后提醒我` 被当成 15 分钟后 → 带钟点先走绝对解析（没写“下午”时按字面 3:15，测试）。
+  7. `calendar_reminder_log(created_at)` 补索引，避免每 20 秒全表 DELETE。
+- **前端**
+  8. 雅思写作自动保存失败会丢掉待保存草稿 → 失败时放回 pending；保存期间有新草稿时不再误显示“已保存”。
+  9. 设置弹窗打开时 `settings` 变化会覆盖未保存的 form → 关闭弹窗后才同步。
+  10. 词库删除卡后队列 index 不修正 → 按删除位置前移并 clamp，不再跳过下一张。
+  11. `loadQueue` 无 catch → 失败提示并保留旧队列，不再静默 unhandled rejection。
+  12. `cancelChat` 不看响应状态 → 失败抛错、停止按钮保留状态可重试；停止时清理空 assistant 占位，保存聊天时过滤空 assistant。
+  13. `verify-package` 的 fail 用 `process.exit` → 改 throw，保证 finally 清理；专注页无会话时不再每秒重渲染；任务事件设为不可拖拽（不再拖了静默回弹）。
+- **验证**：`npm test` 256 → **261**、`test:ui` 24、typecheck / lint（198 文件）/ build 通过；`build:app` + `verify:package` 通过；00:20 热更新重启安装版。
+- **未修（已记入 HANDOVER 0.4）**：任务/日历提醒“先标记后投递”在 append 失败时会丢提醒（需拆 select/mark）；聊天归档每次全量解析（历史越长越慢）；`3点15分后` 不写“下午”时按字面 3:15，不推断 15:15。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
