@@ -1,21 +1,21 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-17 17:23（Asia/Shanghai）
-> 状态：2.118–2.126 已提交（记忆召回 / 卡片时间 / AI 自身卡 / **纪要 P0** / **按段整理** / **卡片 speaker/claim P1** / **情节列表 UI** / **24 条旧纪要重算**）。**下一件事按 §0.4 挑**；P2 只剩旧卡归类/同义去重。
+> 最后更新：2026-11-17 17:45（Asia/Shanghai）
+> 状态：2.118–2.127 已提交（记忆召回 / 卡片时间 / AI 自身卡 / **纪要 P0** / **按段整理** / **卡片 speaker/claim P1** / **情节列表 UI** / **24 条旧纪要重算** / **P2 收尾**）。**记忆改造结束，下一件事按 §0.4 挑**。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-17 17:23 交接版）
+## 0. 新会话入口（2026-11-17 17:45 交接版）
 
 ### 0.0 先看这一条
 
-**记忆改造已收尾到 P2 第二步**：P0 纪要（2.122）、按段整理（2.123）、卡片 `speaker/claim`（2.124）、情节列表 UI（2.125）、**24 条旧 raw 情节已重算成 model**（2.126，脚本 `npm run episodes:recompute`）。真实库现在是 24 条 model 纪要、133 张 `user/fact` 旧卡。下一步从 §0.4 挑；剩余 P2（旧 `global/ai` 归类、同义去重）**先问用户**，外语「重置复习进度」仍等用户明说。
+**记忆改造（P0–P2）已收尾**：P0 纪要（2.122）、按段整理（2.123）、卡片 `speaker/claim`（2.124）、情节列表 UI（2.125）、24 条旧情节重算（2.126）；P2 的剩余两项以“查重只读工具 + 旧 `global/ai` 3 张卡明确不注入”收尾（2.127 / D141）。真实库：24 条 model 纪要、133 张 `user/fact` 卡、119 张 active normal。下一件事从 §0.4 挑；外语「重置复习进度」仍等用户明说。
 
 ### 0.1 一句话状态
 
-外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层完成**纪要 P0**（2.122）、**按段整理**（2.123）、**卡片 speaker/claim P1**（2.124）、**情节列表 UI**（2.125）、**旧纪要重算**（2.126）。
+外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层完成**纪要 P0**（2.122）、**按段整理**（2.123）、**卡片 speaker/claim P1**（2.124）、**情节列表 UI**（2.125）、**旧纪要重算**（2.126）、**P2 收尾**（2.127）。
 
 **没做完的产品需求：外语复习进度的「重置」**——用户 11/12 说“先用两天再重置”，之后一直推迟。别擅自执行，等他明确说“现在重置”。
 
@@ -25,7 +25,7 @@
 git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
-npm run lint            # 期望：Checked 196 files, 0 告警
+npm run lint            # 期望：Checked 197 files, 0 告警
 npm test                # 期望：256 条全过（约 15s）
 npm run test:ui         # 期望：24 条全过（8 个文件）
 ```
@@ -52,10 +52,11 @@ npm run test:ui         # 期望：24 条全过（8 个文件）
 | 2.124 | **记忆 P1**：卡片加 `speaker/claim`（user/ai/both × fact/commitment/stance/exchange）；他的话按四信号生成、落 `global/ai`；注入分【我记得你说过】【我们约定过】【我记得我说过】，他的话每轮 ≤3 条、不进 core；`force` 在全新库上也能直接整理 | `server/memory.ts`、`src/shared/types.ts`、`MemorySettings.tsx`、`tests/memory-prompt.test.mts`、`tests/memory-time.test.mts` |
 | 2.125 | **记忆 P2 第一刀**：`GET /api/memory/episodes`、`/episodes/:id/messages`、`/episodes/:id/delete`；设置 → 记忆底部“情节纪要”列表，可展开原文（chat.json + 归档）、两次点击删除（只删 L1 行） | `server/routes/memory.ts`、`server/memory.ts`、`src/shared/types.ts`、`webLab.ts`、`MemorySettings.tsx`、`tests/ui/memory-settings.test.tsx`、`tests/memory-episodes.test.mts` |
 | 2.126 | **重算旧纪要**：`scripts/recompute-episodes.mts`（`npm run episodes:recompute`，默认 dry-run）；24 条 raw 全部重算成 model（0 跳过），长度 104–397 字；先备份 `memory.sqlite*` | `scripts/recompute-episodes.mts`、`server/memory.ts`（`updateEpisodeDigest`）、`package.json`、`tests/memory-episodes.test.mts` |
+| 2.127 | **P2 收尾**：只读查重脚本 `npm run cards:duplicates`（119 张卡只命中 2 组误报，无需合并）；旧 `global/ai` 3 张卡保持不注入（重归类会每轮带出自我描述） | `scripts/find-duplicate-cards.mts`、`package.json`、DECISIONS D141 |
 
 ### 0.4 下一步待办（按优先级）
 
-0. **记忆 P2 剩余（可选，先问用户）**：旧 `global/ai` 3 张卡是否重归类为 `stance`（会恢复注入，且空查询时可能每轮出现）；同 `speaker+claim` 的近义去重。情节列表与旧纪要重算已在 2.125/2.126 完成，别重复做。
+0. **记忆改造已收尾（2.122–2.127）**，别重复做。下一件从下面挑：外语「重置复习进度」（**等用户说“现在重置”**，别主动）、删练习页旧“今天的三件事”面板、今天页“顺手做一段”按计划入口、最近 7 天小图；可选 `npm run cards:duplicates` 查重（只读）。
 1. **外语「重置复习进度」**（未做）
    - 用户已选：**连卡片 FSRS 进度一起清**；词条、自定义词表、导入记录保留。
    - 做法：`VACUUM INTO` 备份 `memory.sqlite` → 清空 `language_reviews` → 卡片重置 `state='new'、due_at=now、reps/lapses/stability/difficulty` 归零 → 重新走“选在学 → 预算 → 权重”引导。
@@ -73,7 +74,7 @@ npm run test:ui         # 期望：24 条全过（8 个文件）
 - 情节路由与落库：`server/routes/memory.ts`（`buildModelEpisodeDraft`、`extractChunk`，按段循环 + `force`）、`server/memory.ts`（`migrateEpisodeColumns`、v3、`insertEpisode`、`formatEpisode`、`splitChatSegments`/`pendingChatSegments`、`get/setExtractCursorAt`）
 - 整理触发：`src/renderer/src/App.tsx`（安静 120 分钟 / 回访补整理）、`src/renderer/src/components/MemorySettings.tsx`（文案 + `force`）
 - 卡片字段与注入：`server/memory.ts`（`speakerOf`/`claimOf`/`normalizeSpeakerClaim`、`promptLines` 分组、`coreCards` 排除他的立场）、`src/shared/types.ts`（`MemorySpeaker`/`MemoryClaim`）、`MemorySettings.tsx`（卡片元信息）
-- 情节列表：`server/routes/memory.ts`（`episodeView`、列表/原文/删除路由）、`server/memory.ts`（`episodeById`/`deleteEpisode`/`updateEpisodeDigest`）、`webLab.ts`、`MemorySettings.tsx`（情节纪要一节）、`scripts/recompute-episodes.mts`（重算旧纪要）
+- 情节列表：`server/routes/memory.ts`（`episodeView`、列表/原文/删除路由）、`server/memory.ts`（`episodeById`/`deleteEpisode`/`updateEpisodeDigest`）、`webLab.ts`、`MemorySettings.tsx`（情节纪要一节）、`scripts/recompute-episodes.mts`（重算旧纪要）、`scripts/find-duplicate-cards.mts`（只读查重）
 - 今天页 / 资料页：`src/renderer/src/components/language/TodayPanel.tsx`（`TodayPanel`、`LibraryPanel`）
 - 房间层级：`LanguageRoom.tsx`（`roomTab: today|practice|library`、课程中高亮“练习”、点击退出课程、`tabItems` 去掉“今天”、`is-no-side`）
 - 样式：`styles/language.css` 末尾 `.lang-plan-*`、`.lang-room-tabs`、`.lang-room-head`、`.lang-library`

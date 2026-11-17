@@ -141,6 +141,7 @@ scripts/
   install-windows.ps1     安装到 LocalAppData + 桌面/开始菜单快捷方式
   repair-memory-timeline.mts 一次性把旧记忆卡片的 createdAt 回填成“对话发生时间”（默认 dry-run）
   recompute-episodes.mts  一次性把旧 raw 情节重算成模型纪要（默认 dry-run，--apply 先备份 memory.sqlite*）
+  find-duplicate-cards.mts 只读查重：同 speaker+claim 的 bigram 相似卡候选（不自动合并/删除）
 vite.config.mts           前端构建
 config/                    运行时（git 忽略）：web-settings.json、persona-patches/*.json
 out/                       构建产物（git 忽略）
