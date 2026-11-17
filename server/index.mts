@@ -1339,6 +1339,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         budgetError,
         completeDeepSeek,
         loadChatHistory,
+        loadArchivedMessages: () => chatHistoryStore.archivedMessages(),
       },
       req,
       res,

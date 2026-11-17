@@ -5,6 +5,7 @@ import type {
   LabSettings,
   MemoryCard,
   MemoryContextInput,
+  MemoryEpisodeView,
   MemoryExtractInput,
   MemoryUpdateInput,
 } from '../../src/shared/types.ts';
@@ -28,6 +29,7 @@ import {
   validateEpisodeDigest,
   type EpisodeInput,
   type EpisodeSensitivity,
+  type MemoryEpisode,
 } from '../memory-episodes.ts';
 
 type CompleteFn = (
@@ -51,6 +53,8 @@ export interface MemoryRouteContext {
   budgetError: () => Error;
   completeDeepSeek: CompleteFn;
   loadChatHistory: () => ChatMessage[];
+  /** 归档里的逐字原话，用于“展开原文”；开发版/发布版都由 ChatHistoryStore 提供。 */
+  loadArchivedMessages: () => ChatMessage[];
 }
 
 let extractingMemory = false;
@@ -166,6 +170,23 @@ async function extractChunk(
   return { cards, episodeId };
 }
 
+/** 情节列表用的轻量视图：不带 namespace/createdAt 这些内部字段。 */
+function episodeView(episode: MemoryEpisode): MemoryEpisodeView {
+  return {
+    id: episode.id,
+    title: episode.title,
+    summary: episode.summary,
+    summaryKind: episode.summaryKind,
+    room: episode.room,
+    startedAt: episode.startedAt,
+    endedAt: episode.endedAt,
+    tags: episode.tags,
+    sensitivity: episode.sensitivity,
+    status: episode.status,
+    sourceRefs: episode.sourceRefs,
+  };
+}
+
 /** 记忆：快照/重建/上下文/模块 demo/卡片更新/抽取（含 L1 情节摘要）。 */
 export async function handleMemoryRoute(
   ctx: MemoryRouteContext,
@@ -196,6 +217,37 @@ export async function handleMemoryRoute(
         room: input.room ? String(input.room) : undefined,
       }),
     );
+    return true;
+  }
+  if (method === 'GET' && p === '/api/memory/episodes') {
+    const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 30));
+    json(res, 200, { episodes: ctx.memoryStore.episodes(limit).map(episodeView) });
+    return true;
+  }
+  const episodeMessages = /^\/api\/memory\/episodes\/([^/]+)\/messages$/.exec(p);
+  if (method === 'GET' && episodeMessages) {
+    const id = decodeURIComponent(episodeMessages[1] ?? '');
+    const episode = ctx.memoryStore.episodeById(id);
+    if (!episode) {
+      json(res, 404, { error: '这条情节不存在。' });
+      return true;
+    }
+    const refs = new Set(episode.sourceRefs);
+    const byId = new Map<string, ChatMessage>();
+    for (const message of [...ctx.loadChatHistory(), ...ctx.loadArchivedMessages()]) {
+      if (refs.has(message.id) && !byId.has(message.id)) byId.set(message.id, message);
+    }
+    const messages = [...byId.values()]
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+      .slice(0, 120);
+    json(res, 200, { id: episode.id, messages });
+    return true;
+  }
+  const episodeDelete = /^\/api\/memory\/episodes\/([^/]+)\/delete$/.exec(p);
+  if (method === 'POST' && episodeDelete) {
+    const id = decodeURIComponent(episodeDelete[1] ?? '');
+    const ok = ctx.memoryStore.deleteEpisode(id);
+    json(res, ok ? 200 : 404, ok ? { ok: true } : { error: '这条情节不存在。' });
     return true;
   }
   if (method === 'POST' && p === '/api/memory/demo') {

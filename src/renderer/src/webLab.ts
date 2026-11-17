@@ -13,6 +13,7 @@ import type {
   ChatHistoryQuery,
   ChatHistoryResponse,
   ChatHistorySaveInput,
+  ChatMessage,
   CompareReplyInput,
   CompareReplyResult,
   CyclePeriodInput,
@@ -79,6 +80,7 @@ import type {
   LearningSnapshot,
   MemoryContextInput,
   MemoryContextPack,
+  MemoryEpisodeView,
   MemoryExtractInput,
   MemoryExtractResult,
   MemorySnapshot,
@@ -405,6 +407,19 @@ export function createWebLab(): LabApi {
       request<MemoryContextPack>('/api/memory/context', {
         method: 'POST',
         body: JSON.stringify(input),
+      }),
+    getMemoryEpisodes: (limit?: number) =>
+      request<{ episodes: MemoryEpisodeView[] }>(
+        `/api/memory/episodes${limit ? `?limit=${limit}` : ''}`,
+      ).then((data) => data.episodes),
+    getMemoryEpisodeMessages: (id: string) =>
+      request<{ id: string; messages: ChatMessage[] }>(
+        `/api/memory/episodes/${encodeURIComponent(id)}/messages`,
+      ),
+    deleteMemoryEpisode: (id: string) =>
+      request<{ ok: boolean }>(`/api/memory/episodes/${encodeURIComponent(id)}/delete`, {
+        method: 'POST',
+        body: '{}',
       }),
     getFocus: () => request<FocusSnapshot>('/api/focus'),
     startFocus: (input: FocusStartInput) =>

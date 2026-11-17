@@ -579,6 +579,21 @@ export interface MemorySnapshot {
   lastExtractAt?: string;
 }
 
+/** L1 情节纪要（设置 → 记忆里查看/删除用）。 */
+export interface MemoryEpisodeView {
+  id: string;
+  title: string;
+  summary: string;
+  summaryKind: 'raw' | 'model';
+  room: string;
+  startedAt: string;
+  endedAt: string;
+  tags: string[];
+  sensitivity: MemorySensitivity;
+  status: 'active' | 'archived';
+  sourceRefs: string[];
+}
+
 export type FocusKind = 'countup' | 'countdown';
 export type FocusSessionStatus = 'running' | 'paused' | 'completed' | 'abandoned';
 
@@ -1561,6 +1576,9 @@ export interface LabApi {
   rebuildMemory(): Promise<MemorySnapshot>;
   demoMemoryEvent(text?: string): Promise<{ eventId: string }>;
   getMemoryContext(input: MemoryContextInput): Promise<MemoryContextPack>;
+  getMemoryEpisodes(limit?: number): Promise<MemoryEpisodeView[]>;
+  getMemoryEpisodeMessages(id: string): Promise<{ id: string; messages: ChatMessage[] }>;
+  deleteMemoryEpisode(id: string): Promise<{ ok: boolean }>;
   getFocus(): Promise<FocusSnapshot>;
   startFocus(input: FocusStartInput): Promise<FocusSnapshot>;
   pauseFocus(): Promise<FocusSnapshot>;
