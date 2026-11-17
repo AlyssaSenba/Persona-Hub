@@ -103,7 +103,9 @@ test('toHistory 过滤系统/主动/错误消息、只留最近 20 条、单条�
 
   const trimmed = toHistory(history, now);
   assert.equal(trimmed.length, 20);
-  assert.match(trimmed[0]?.content ?? '', /^\[今天 \d{2}:\d{2}\] m5$/);
+  // 只给用户消息加时间标签；助手消息不加（否则模型会学着在回复里也带标签）。
+  assert.equal(trimmed[0]?.content, 'm5');
+  assert.match(trimmed[1]?.content ?? '', /^\[今天 \d{2}:\d{2}\] m6$/);
   assert.equal(trimmed[19]?.content.endsWith('m24'), true);
   assert.ok(trimmed.every((item) => item.role === 'user' || item.role === 'assistant'));
 
