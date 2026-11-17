@@ -1,36 +1,36 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-17 16:54（Asia/Shanghai）
-> 状态：2.118–2.124 已提交（记忆召回 / 卡片按对话时间排序 / AI 自身卡迁出 / **记忆纪要 P0** / **按对话段落整理** / **卡片 speaker/claim P1**）。**下一件事按 §0.4 挑**（外语「重置复习进度」仍等用户发话）；P2 情节列表 UI 未做。
+> 最后更新：2026-11-17 17:02（Asia/Shanghai）
+> 状态：2.118–2.125 已提交（记忆召回 / 卡片时间 / AI 自身卡 / **纪要 P0** / **按段整理** / **卡片 speaker/claim P1** / **情节列表 UI**）。**下一件事按 §0.4 挑**（外语「重置复习进度」仍等用户发话）；P2 只剩重算旧纪要/旧卡归类/同义去重。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-17 16:54 交接版）
+## 0. 新会话入口（2026-11-17 17:02 交接版）
 
 ### 0.0 先看这一条
 
-**记忆改造三段都已完成**：P0 纪要（2.122）让每段对话的双方每条消息都有要点；整理时机（2.123）改成“安静 2 小时后按段整理、游标接续”；P1 卡片（2.124）加上 `speaker/claim`，他的承诺/立场/重要回答也能被记，注入按【我记得你说过】【我们约定过】【我记得我说过】分组、他说过的话每轮 ≤3 条。下一步默认从 §0.4 挑（外语收尾/重置进度、P2 情节 UI）；P2 别自己开工，先问用户。
+**记忆改造四段都已完成**：P0 纪要（2.122）让每段对话的双方每条消息都有要点；整理时机（2.123）改成“安静 2 小时后按段整理、游标接续”；P1 卡片（2.124）加上 `speaker/claim`，他的承诺/立场/重要回答也能被记，注入按【我记得你说过】【我们约定过】【我记得我说过】分组、他说过的话每轮 ≤3 条；P2 第一步（2.125）在设置 → 记忆里加了“情节纪要”列表（展开原文/删除）。下一步从 §0.4 挑；P2 剩余（重算旧纪要、旧 `global/ai` 归类、同义去重）**先问用户**。
 
 ### 0.1 一句话状态
 
-外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），并完成**纪要 P0**（2.122）、**按段整理**（2.123）、**卡片 speaker/claim P1**（2.124）。
+外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），并完成**纪要 P0**（2.122）、**按段整理**（2.123）、**卡片 speaker/claim P1**（2.124）、**情节列表 UI**（2.125）。
 
 **没做完的产品需求：外语复习进度的「重置」**——用户 11/12 说“先用两天再重置”，之后一直推迟。别擅自执行，等他明确说“现在重置”。
 
-### 0.2 开工先跑（2026-11-17 16:54 实测）
+### 0.2 开工先跑（2026-11-17 17:02 实测）
 
 ```powershell
 git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 195 files, 0 告警
-npm test                # 期望：254 条全过（约 15s）
-npm run test:ui         # 期望：23 条全过（8 个文件）
+npm test                # 期望：255 条全过（约 15s）
+npm run test:ui         # 期望：24 条全过（8 个文件）
 ```
 
-安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **16:55** 资源热更新并重启（`lib.rs` 未改，exe 未变），含 2.118–2.124；迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`；真实库 schema 已升 **v3**，`memory_episodes` 两列已加、24 条旧情节仍 `raw`，`memories` 已加 `speaker/claim` 两列（133 张旧卡均 `user/fact`）；`extractCursorAt` 会在下一次整理调用时建立（指向当时最新一条，不重算历史）。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
+安装版：`%LOCALAPPDATA%\PersonaHub\app` 已于 **17:02** 资源热更新并重启（`lib.rs` 未改，exe 未变），含 2.118–2.125；迁移前 `memory.sqlite*` 备份在 `data/backups/manual-20261117-1552-before-v3/`；真实库 schema 已升 **v3**，`memory_episodes` 两列已加、24 条旧情节仍 `raw`，`memories` 已加 `speaker/claim` 两列（133 张旧卡均 `user/fact`）；`extractCursorAt` 会在下一次整理调用时建立（指向当时最新一条，不重算历史）。`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
 
 ### 0.3 这次（11/12–11/17）做了什么
 
@@ -50,10 +50,11 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | 2.122 | **记忆主体改造 P0**：`memory_episodes` 摘要改“模型纪要 + 覆盖校验 + raw 回退”；`summary_kind`/`digest_json`（schema v3）；用户拍板“他的每条回复都要一句纪要”，assistant 也必须进 points、`smalltalk` 取消；真实模型实测 6 条对话全覆盖 | `server/memory-episodes.ts`、`server/routes/memory.ts`、`server/memory.ts`、`tests/memory-episodes.test.mts`、`tests/schema.test.mts` |
 | 2.123 | **按对话段落整理**：安静 120 分钟才自动整理（回访时补上一段）；`memory_meta.extractCursorAt` 游标从上次结束处接续，按 12 条切块、块与块首尾相接（最多 3 块/次）；手动“整理记忆”用 `force`；升级只建游标不重算历史 | `server/memory.ts`、`server/routes/memory.ts`、`src/renderer/src/App.tsx`、`MemorySettings.tsx`、`src/shared/types.ts`、`tests/memory-time.test.mts` |
 | 2.124 | **记忆 P1**：卡片加 `speaker/claim`（user/ai/both × fact/commitment/stance/exchange）；他的话按四信号生成、落 `global/ai`；注入分【我记得你说过】【我们约定过】【我记得我说过】，他的话每轮 ≤3 条、不进 core；`force` 在全新库上也能直接整理 | `server/memory.ts`、`src/shared/types.ts`、`MemorySettings.tsx`、`tests/memory-prompt.test.mts`、`tests/memory-time.test.mts` |
+| 2.125 | **记忆 P2 第一刀**：`GET /api/memory/episodes`、`/episodes/:id/messages`、`/episodes/:id/delete`；设置 → 记忆底部“情节纪要”列表，可展开原文（chat.json + 归档）、两次点击删除（只删 L1 行） | `server/routes/memory.ts`、`server/memory.ts`、`src/shared/types.ts`、`webLab.ts`、`MemorySettings.tsx`、`tests/ui/memory-settings.test.tsx`、`tests/memory-episodes.test.mts` |
 
 ### 0.4 下一步待办（按优先级）
 
-0. **记忆 P2（可选，先问用户）**：情节列表 UI（现在只能开 SQLite 看）、旧 `global/ai` 3 张卡是否重归类为 `stance`、同 `speaker+claim` 的近义去重。P0/P1 已在 2.122–2.124 完成，别重复做。
+0. **记忆 P2 剩余（可选，先问用户）**：重算旧纪要（把 24 条 raw 用模型重生成，成本约 ¥0.05–0.1）、旧 `global/ai` 3 张卡是否重归类为 `stance`、同 `speaker+claim` 的近义去重。情节列表 UI 已在 2.125 完成，别重复做。
 1. **外语「重置复习进度」**（未做）
    - 用户已选：**连卡片 FSRS 进度一起清**；词条、自定义词表、导入记录保留。
    - 做法：`VACUUM INTO` 备份 `memory.sqlite` → 清空 `language_reviews` → 卡片重置 `state='new'、due_at=now、reps/lapses/stability/difficulty` 归零 → 重新走“选在学 → 预算 → 权重”引导。
@@ -71,6 +72,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 - 情节路由与落库：`server/routes/memory.ts`（`buildModelEpisodeDraft`、`extractChunk`，按段循环 + `force`）、`server/memory.ts`（`migrateEpisodeColumns`、v3、`insertEpisode`、`formatEpisode`、`splitChatSegments`/`pendingChatSegments`、`get/setExtractCursorAt`）
 - 整理触发：`src/renderer/src/App.tsx`（安静 120 分钟 / 回访补整理）、`src/renderer/src/components/MemorySettings.tsx`（文案 + `force`）
 - 卡片字段与注入：`server/memory.ts`（`speakerOf`/`claimOf`/`normalizeSpeakerClaim`、`promptLines` 分组、`coreCards` 排除他的立场）、`src/shared/types.ts`（`MemorySpeaker`/`MemoryClaim`）、`MemorySettings.tsx`（卡片元信息）
+- 情节列表：`server/routes/memory.ts`（`episodeView`、列表/原文/删除路由）、`server/memory.ts`（`episodeById`/`deleteEpisode`）、`webLab.ts`、`MemorySettings.tsx`（情节纪要一节）
 - 今天页 / 资料页：`src/renderer/src/components/language/TodayPanel.tsx`（`TodayPanel`、`LibraryPanel`）
 - 房间层级：`LanguageRoom.tsx`（`roomTab: today|practice|library`、课程中高亮“练习”、点击退出课程、`tabItems` 去掉“今天”、`is-no-side`）
 - 样式：`styles/language.css` 末尾 `.lang-plan-*`、`.lang-room-tabs`、`.lang-room-head`、`.lang-library`
@@ -244,7 +246,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 #### 0.11.6 P2（可选）
 
 - AI 侧记忆检索降权；被用户推翻时可标 `superseded`，并保留原文对照（“你之前不是这么说的” → 翻原文）。
-- 情节列表 UI（现在只能开 SQLite 看）。
+- 情节列表 UI（**已做 2.125**：设置 → 记忆底部查看/展开原文/删除）。
 - 定期重算旧纪要。
 
 #### 0.11.7 风险与护栏

@@ -45,6 +45,9 @@
 | POST | `/api/learning/compare` | `compareReply` | `CompareReplyInput` | `CompareReplyResult` |
 | POST | `/api/learning/update` | `updateExperience` | `ExperienceUpdateInput` | `LearningSnapshot` |
 | GET | `/api/memory` | `getMemory` | — | `MemorySnapshot` |
+| GET | `/api/memory/episodes` | `getMemoryEpisodes` | `?limit=30` | `{ episodes: MemoryEpisodeView[] }` |
+| GET | `/api/memory/episodes/:id/messages` | `getMemoryEpisodeMessages` | — | `{ id, messages: ChatMessage[] }` |
+| POST | `/api/memory/episodes/:id/delete` | `deleteMemoryEpisode` | — | `{ ok: true }` |
 | POST | `/api/memory/extract` | `extractMemory` | `MemoryExtractInput` | `MemoryExtractResult` |
 | POST | `/api/memory/update` | `updateMemory` | `MemoryUpdateInput` | `MemorySnapshot` |
 | POST | `/api/memory/rebuild` | `rebuildMemory` | — | `MemorySnapshot` |
@@ -309,6 +312,14 @@ interface MemoryContextInput {
   module: string;
   query: string;
   room?: string;
+}
+
+interface MemoryEpisodeView {
+  id: string; title: string; summary: string;
+  summaryKind: 'raw' | 'model';
+  room: string; startedAt: string; endedAt: string;
+  tags: string[]; sensitivity: MemorySensitivity;
+  status: 'active' | 'archived'; sourceRefs: string[];
 }
 
 interface MemoryContextPack {
@@ -584,6 +595,9 @@ interface NoteSnapshot {
 - `GET /api/memory`：返回 `MemorySnapshot`（卡片、收件箱数、生效数、上次抽取时间）。
 - `POST /api/memory/extract`：需要真实 Key；body 可带 `messages`（服务端会与 `chat.json` 按 id 合并）、`instruction`（用户明确“记住…”）或 `force`（手动整理）。**自动整理按对话段落**（2026-11-17）：一段安静满 120 分钟才处理；`memory_meta.extractCursorAt` 记已整理到的最后一条消息时间，服务端从游标之后取未整理的段、按 12 条切块、块与块首尾相接（最多 3 块/次）；第一次升级只把游标设到最新一条。`force` 只整理当前窗口最后 12 条、不推进游标。抽取 0–5 条：normal 且高置信自动 `active`；core/sensitive/r18/推断/低置信进 `candidate`。R18 关闭时不抽取性内容。每个窗口同时落一条 L1 情节：优先调 `deepseek-flash`（jsonMode、max_tokens 800）产出 `points[{speaker,text,refs}] + open`，本地校验“每条 user 与 assistant 消息都被至少一条 point 覆盖”，不达标带缺失 id 重试一次，仍失败/无 Key/预算不足/调用异常回退 `captureEpisodeFromMessages()`（只取用户原话拼接）。落库 `memory_episodes.summary_kind='model'|'raw'` + `digest_json`；返回可选 `episodeId`；L1 写入失败不影响卡片整理。
 - `POST /api/memory/update`：`approve` / `reject` / `archive` / `delete` / `edit`；`edit` 改正文，`visibility` / `sensitivity` 可一起改。
+- `GET /api/memory/episodes?limit=30`：L1 情节列表（只返回 active），字段见 `MemoryEpisodeView`（标题/摘要/`summaryKind`/房间/起止/tags/敏感/来源 id）。
+- `GET /api/memory/episodes/:id/messages`：按 `sourceRefs` 从 `chat.json` + 归档里取回原文（按时间排序，最多 120 条），用于“展开原文”；找不到的 id 静默跳过。
+- `POST /api/memory/episodes/:id/delete`：只删 `memory_episodes` 里这一行；聊天原文仍在 `chat.json`/归档。不存在返回 404。
 - `POST /api/memory/rebuild`：按 Markdown 重建 SQLite/FTS；用户手改卡片后点“重新索引”。
 - 注入：`buildSystemPrompt` 末尾追加 `【记忆（只在相关时用）】`；core 每轮精简，其他按 FTS5 + 标签取 3–6 条；`sensitive`/`r18`/`candidate`/`archived`/`hidden` 不进普通检索。
 - 自动抽取：前端每 8 条普通消息触发一次；失败静默，不打断聊天。

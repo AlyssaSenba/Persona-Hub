@@ -301,7 +301,7 @@ score = 0.55*text_relevance
 - 检索：`selectEpisodes()` 默认只看 `status='active'` + `sensitivity='normal'`；sensitive/private 需要显式 `includeSensitive`。查询词用英文词 + 中文相邻 bigram；评分 `0.6*相关性 + 0.2*标签命中 + 0.2*时间衰减(90 天)`，无命中直接 0（不让“越新越靠前”带进无关情节）。
 - contextPack：`MemoryContextPack.episodes` 返回最近 ≤3 条 normal 情节短行：model 是 `[纪要 11-16 01:22 | room] 用户：…；他：…`（600 字），raw 是 `[情节 | 起–止 | room] 标题：摘要`（220 字）；sensitive/private/archived 默认排除。**只返回、未自动注入聊天提示词**。
 - 可选注入：设置 `memoryEpisodesEnabled`（默认 false，且要求 `memoryEnabled=true`）开启后，`chat-stream` 只取最近 2 条 normal 情节传给 `buildSystemPrompt` 的【最近情节（只作背景）】段；关闭时提示词不变。
-- 未接：用户查看/删除/重算情节的 UI；提示词注入已是可选开关（默认关）。接入前先做人工确认、预算与检索评测。
+- 未接：**查看/删除 UI 已做**（设置 → 记忆底部“情节纪要（L1）”，可展开原文；STATUS 2.125）；重算旧纪要、情节归档 UI 还没做。提示词注入仍是可选开关（默认关）。接入前先做人工确认、预算与检索评测。
 - 约束：L1 不改变 M0/M1 卡片检索语义；sensitive/private 不得默认召回；不写原始聊天全文，只写短摘要/要点 + 消息 id。
 
 ## 15. 反模式（明确避免）
@@ -370,6 +370,6 @@ score = 0.55*text_relevance
 ### 16.6 未决
 
 1. ~~AI 每条回复都要一句纪要，还是只记承诺/结论/建议。~~ **已定（2026-11-17）**：每条回复都要一句纪要，寒暄也写；`smalltalk` 取消。
-2. 是否做情节列表 UI。
+2. ~~是否做情节列表 UI。~~ **已做（2026-11-17，STATUS 2.125）**：查看/展开原文/删除；重算旧纪要未做。
 3. 旧 `global/ai` 三张卡是否重归类为 `stance` 并恢复注入（当前保持不注入）。
 

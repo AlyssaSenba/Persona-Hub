@@ -1405,6 +1405,19 @@
 - **验证**：`npm test` 251 → **254**（分组/每轮上限/解析/默认值/frontmatter 重建）；typecheck、lint、build 通过；16:55 资源热更新并重启安装版（exe 未变），真实库 `memories` 两列已加、133 张旧卡均是 `user/fact`（不重算）。
 - **边界**：旧卡不自动改 speaker/claim；`global/ai` 旧卡未重归类；同 `speaker+claim` 的近义去重未做（P2）。
 
+### 2.125 记忆 P2 第一刀：情节纪要列表（查看/展开原文/删除）（2026-11-17）
+
+- **背景**：P0/P1 之后 `memory_episodes` 仍只能开 SQLite 看（HANDOVER §0.4 的 P2）。用户说“继续”后先做这一块。
+- **接口**（`server/routes/memory.ts`）：
+  - `GET /api/memory/episodes?limit=30` → `{ episodes: MemoryEpisodeView[] }`（标题/摘要/`summaryKind`/房间/起止/tags/敏感/来源 id）；
+  - `GET /api/memory/episodes/:id/messages` → 按 `sourceRefs` 从 `chat.json` + 归档取回原文（时间排序，最多 120 条），用于“展开原文”；
+  - `POST /api/memory/episodes/:id/delete` → 只删 L1 行，聊天原文仍在；
+  - `MemoryStore.episodeById()` / `deleteEpisode()`。
+- **UI**：设置 → 记忆底部新增“情节纪要（L1）”：标题、起止时间、房间、`模型纪要/原话拼接`、敏感标注、摘要；按钮“展开原文 / 收起原文”和“删除 → 确认删除”（两次点击才删）。
+- **实测**（临时库 + 4199）：GET 列表返回 1 条；GET messages 按 refs 取回 2 条原文；POST delete 后列表为空，原文不删。
+- **验证**：`npm test` 254 → **255**（按 id 取/删除/重复删除返回 false）；`npm run test:ui` 23 → **24**（列表/展开/两次删除）；typecheck、lint、build 通过；17:02 资源热更新并重启安装版（exe 未变），接口在临时库上已走通。
+- **边界**：只展示 active 情节；`sourceRefs` 既不在 `chat.json` 也不在归档里的，展开时显示“找不到原文”；重算旧纪要、旧 `global/ai` 归类、同义去重仍未做。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
