@@ -1090,6 +1090,17 @@ export class MemoryStore {
       .run('lastExtractAt', value);
   }
 
+  /** 已整理到的最后一条消息时间（ISO）；空串 = 还没建立游标。 */
+  getExtractCursorAt(): string {
+    return this.getMeta('extractCursorAt');
+  }
+
+  setExtractCursorAt(value: string): void {
+    this.db
+      .prepare('insert into memory_meta(key, value) values (?, ?) on conflict(key) do update set value=excluded.value')
+      .run('extractCursorAt', value);
+  }
+
   private getMeta(key: string): string {
     const row = this.db.prepare('select value from memory_meta where key = ?').get(key) as
       | { value?: string }
@@ -1131,6 +1142,81 @@ export function extractionWindow(
     picked.push(current);
   }
   return picked.reverse();
+}
+
+/** 一段对话结束的判定：超过 2 小时没有新消息。 */
+export const EXTRACT_SEGMENT_GAP_MINUTES = 120;
+export const EXTRACT_SEGMENT_GAP_MS = EXTRACT_SEGMENT_GAP_MINUTES * 60 * 1000;
+/** 一次整理送多少条消息：按段切块，块与块首尾相接，避免中间漏消息。 */
+export const EXTRACT_CHUNK_MESSAGES = 12;
+
+export interface ChatExtractionChunk {
+  messages: ChatMessage[];
+  /** 这一段是否已经安静超过 2 小时（可以整理）。 */
+  closed: boolean;
+}
+
+function usableChatMessages(messages: ChatMessage[]): ChatMessage[] {
+  return (Array.isArray(messages) ? messages : [])
+    .filter(
+      (message) =>
+        message &&
+        (message.role === 'user' || message.role === 'assistant') &&
+        Boolean(message.content) &&
+        !message.proactive &&
+        !message.content.startsWith('[错误]') &&
+        Number.isFinite(Date.parse(message.createdAt)),
+    )
+    .slice()
+    .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
+}
+
+/** 按“>120 分钟没说话”把聊天切成若干段；顺序按时间升序。 */
+export function splitChatSegments(
+  messages: ChatMessage[],
+  maxGapMinutes = EXTRACT_SEGMENT_GAP_MINUTES,
+): ChatMessage[][] {
+  const usable = usableChatMessages(messages);
+  const segments: ChatMessage[][] = [];
+  let current: ChatMessage[] = [];
+  let lastAt = 0;
+  for (const message of usable) {
+    const at = Date.parse(message.createdAt);
+    if (current.length && at - lastAt > maxGapMinutes * 60_000) {
+      segments.push(current);
+      current = [];
+    }
+    current.push(message);
+    lastAt = at;
+  }
+  if (current.length) segments.push(current);
+  return segments;
+}
+
+/**
+ * 游标之后、尚未整理的分段；`closed` 为 false 表示这段还在聊，先别动。
+ * 游标用“已整理的最后一条消息时间”，保证每次从上次结束处接着整理，不重叠、不跳段。
+ */
+export function pendingChatSegments(
+  messages: ChatMessage[],
+  cursorAt: string,
+  now: number = Date.now(),
+): ChatExtractionChunk[] {
+  const since = Date.parse(cursorAt);
+  const chunks: ChatExtractionChunk[] = [];
+  for (const segment of splitChatSegments(messages)) {
+    const pending = Number.isFinite(since)
+      ? segment.filter((message) => Date.parse(message.createdAt) > since)
+      : segment;
+    if (!pending.length) continue;
+    const last = pending[pending.length - 1];
+    const endedAt = Date.parse(last?.createdAt ?? '');
+    chunks.push({
+      messages: pending,
+      closed: Number.isFinite(endedAt) && now - endedAt > EXTRACT_SEGMENT_GAP_MS,
+    });
+  }
+  return chunks;
 }
 
 export function buildMemoryExtractionPrompt(input: {

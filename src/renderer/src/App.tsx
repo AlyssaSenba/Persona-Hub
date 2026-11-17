@@ -39,6 +39,9 @@ const LanguageRoom = lazy(() =>
 );
 import { applyTheme, loadTheme, type ThemeSettings } from './theme';
 
+/** 一段对话安静满 120 分钟才算结束；此时才自动整理记忆。 */
+const MEMORY_EXTRACT_IDLE_MS = 120 * 60 * 1000;
+
 type View = 'chat' | 'focus' | 'language' | 'schedule' | 'notes';
 
 /** 开发预览：?onboarding=1 / ?onboarding=preview 只强制显示，不写状态；关掉/刷新恢复。 */
@@ -165,7 +168,6 @@ export default function App() {
 
   const requestRef = useRef<string | null>(null);
   const assistantRef = useRef<string | null>(null);
-  const lastMemoryCountRef = useRef(0);
   const chatRef = useRef<HTMLElement | null>(null);
   const preserveScrollRef = useRef<number | null>(null);
   const actionRef = useRef<HTMLDivElement | null>(null);
@@ -311,7 +313,6 @@ export default function App() {
         if (cutoff) {
           // 只保留本轮（cutoff 之后）的消息；旧记录已经在 chat-archive 里，能用“加载更早”翻回来。
           setMessages((previous) => previous.filter((message) => message.createdAt > cutoff));
-          lastMemoryCountRef.current = 0;
         }
         const assistantId = assistantRef.current;
         if (assistantId) {
@@ -358,7 +359,6 @@ export default function App() {
         setHistoryHasMore(
           historyResult.status === 'fulfilled' && historyResult.value.hasMore === true,
         );
-        lastMemoryCountRef.current = history.length;
         setHistoryLoaded(true);
         if (historyResult.status === 'fulfilled') {
           setHistoryOk(true);
@@ -388,7 +388,6 @@ export default function App() {
         if (cancelled) return;
         setMessages((previous) => mergeMessages(previous, result.messages));
         setHistoryHasMore(result.hasMore === true);
-        lastMemoryCountRef.current = result.messages.length;
         setHistoryOk(true);
       } catch {
         if (!cancelled) {
@@ -444,8 +443,6 @@ export default function App() {
       }
       preserveScrollRef.current = offset;
       setMessages((previous) => mergeMessages(previous, result.messages));
-      // 往前的历史不算新消息，别触发“每 8 条整理一次记忆”的游标。
-      lastMemoryCountRef.current += result.messages.length;
       setHistoryHasMore(result.hasMore === true);
     } catch (reason) {
       setNotice(reason instanceof Error ? reason.message : String(reason));
@@ -454,26 +451,47 @@ export default function App() {
     }
   }
 
-  // 每 8 条普通消息整理一次记忆；失败静默，不打断聊天。
+  // 按“一段对话”整理记忆：这段安静满 2 小时才自动整理，不再每 8 条就往模型送一次。
+  // 隔了两小时以上才回来时，先把上一段整理掉；具体窗口和游标由服务端算。
   useEffect(() => {
     if (!ready || streaming || !settings?.memoryEnabled) return;
     const chat = messages.filter(
       (message) => !message.proactive && !message.content.startsWith('[错误]'),
     );
-    if (chat.length - lastMemoryCountRef.current < 8) return;
-    const timer = window.setTimeout(() => {
-      // 定时器真正触发后才推进游标；否则 800ms 内任何 messages 变化
-      // 都会取消定时器并让这次抽取永久跳过。
-      lastMemoryCountRef.current = chat.length;
+    const newest = chat[chat.length - 1];
+    if (!newest) return;
+    const newestAt = Date.parse(newest.createdAt);
+    if (!Number.isFinite(newestAt)) return;
+    const previous = chat[chat.length - 2];
+    const previousAt = previous ? Date.parse(previous.createdAt) : Number.NaN;
+    const gapTriggered =
+      Number.isFinite(previousAt) && newestAt - previousAt > MEMORY_EXTRACT_IDLE_MS;
+    if (gapTriggered) {
+      // 上一段已经结束：回来就补整理，不用再等 2 小时。
       void window.lab
-        .extractMemory({ messages: chat.slice(-12) })
+        .extractMemory({})
         .then((result) => {
           if (result.added > 0) setNotice(`记忆收件箱 +${result.added}，去设置 → 记忆看看。`);
         })
         .catch(() => {
           // 记忆整理失败不影响聊天；下次再试。
         });
-    }, 800);
+    }
+    const delay = Math.max(0, newestAt + MEMORY_EXTRACT_IDLE_MS - Date.now());
+    if (gapTriggered && delay === 0) return;
+    const timer = window.setTimeout(
+      () => {
+        void window.lab
+          .extractMemory({})
+          .then((result) => {
+            if (result.added > 0) setNotice(`记忆收件箱 +${result.added}，去设置 → 记忆看看。`);
+          })
+          .catch(() => {
+            // 记忆整理失败不影响聊天；下次再试。
+          });
+      },
+      Math.min(delay, 2_147_000_000),
+    );
     return () => window.clearTimeout(timer);
   }, [messages, streaming, ready, settings?.memoryEnabled]);
 
@@ -893,7 +911,6 @@ export default function App() {
           const proactive = previous.filter((message) => message.proactive);
           return mergeMessages(history.messages, proactive);
         });
-        lastMemoryCountRef.current = history.messages.length;
         setHistoryHasMore(history.hasMore === true);
         setNotice('设置已保存；聊天记录已按新上限整理。');
       } else {

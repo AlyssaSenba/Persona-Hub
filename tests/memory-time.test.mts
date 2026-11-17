@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { ChatMessage, LabSettings } from '../src/shared/types.ts';
-import { extractionWindow, MemoryStore, parseMemoryExtraction } from '../server/memory.ts';
+import { extractionWindow, MemoryStore, parseMemoryExtraction, pendingChatSegments, splitChatSegments } from '../server/memory.ts';
 
 const settings = { r18Enabled: false } as LabSettings;
 
@@ -168,5 +168,53 @@ test('listCards 按对话时间倒序，同一分钟用 id 兜底', () => {
     const earlyIndex = ids.indexOf(early.id);
     const tieIndex = ids.indexOf(tie.id);
     assert.ok(early.id > tie.id ? earlyIndex < tieIndex : tieIndex < earlyIndex);
+  });
+});
+
+test('splitChatSegments 按 120 分钟空档切段，并丢掉主动/错误消息', () => {
+  const messages = [
+    message('m3', 'user', '下午', '2026-11-16T13:00:00.000Z'),
+    message('m1', 'user', '上午', '2026-11-16T10:00:00.000Z'),
+    { ...message('mx', 'assistant', '主动', '2026-11-16T10:05:00.000Z'), proactive: true },
+    message('m2', 'assistant', '上午回复', '2026-11-16T10:01:00.000Z'),
+    { ...message('me', 'assistant', '[错误] 失败', '2026-11-16T10:02:00.000Z') },
+  ] as ChatMessage[];
+  const segments = splitChatSegments(messages);
+  assert.deepEqual(
+    segments.map((segment) => segment.map((item) => item.id)),
+    [['m1', 'm2'], ['m3']],
+  );
+});
+
+test('pendingChatSegments 从游标之后接着切；没安静满 2 小时不算结束', () => {
+  const messages = [
+    message('m1', 'user', '第一段', '2026-11-16T10:00:00.000Z'),
+    message('m2', 'assistant', '第一段回复', '2026-11-16T10:01:00.000Z'),
+    message('m3', 'user', '第二段', '2026-11-16T13:00:00.000Z'),
+    message('m4', 'assistant', '第二段回复', '2026-11-16T13:01:00.000Z'),
+  ];
+  const open = pendingChatSegments(
+    messages,
+    '2026-11-16T10:01:00.000Z',
+    Date.parse('2026-11-16T14:00:00.000Z'),
+  );
+  assert.equal(open.length, 1);
+  assert.deepEqual(open[0]?.messages.map((item) => item.id), ['m3', 'm4']);
+  assert.equal(open[0]?.closed, false);
+
+  const closed = pendingChatSegments(
+    messages,
+    '2026-11-16T10:01:00.000Z',
+    Date.parse('2026-11-16T16:00:00.000Z'),
+  );
+  assert.equal(closed[0]?.closed, true);
+  assert.equal(pendingChatSegments(messages, '2026-11-16T13:01:00.000Z').length, 0);
+});
+
+test('MemoryStore 记录整理游标（升级后从下一段开始）', () => {
+  withStore((store) => {
+    assert.equal(store.getExtractCursorAt(), '');
+    store.setExtractCursorAt('2026-11-16T13:01:00.000Z');
+    assert.equal(store.getExtractCursorAt(), '2026-11-16T13:01:00.000Z');
   });
 });
