@@ -368,6 +368,54 @@ test('buildSystemPrompt 只在传 episodeLines 时加入最近情节段', () => 
   assert.match(withEpisodes, /不要逐条复述/);
 });
 
+test('MemoryStore：重算旧纪要只改摘要/结构化纪要，坏输入拒绝', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-episode-recompute-'));
+  const store = new MemoryStore(dir);
+  try {
+    const saved = store.insertEpisode({
+      title: '一条旧 raw 情节',
+      summary: '用户原话拼接',
+      startedAt: '2026-11-07T00:00:00.000Z',
+      endedAt: '2026-11-07T00:10:00.000Z',
+      sourceRefs: ['msg-10', 'msg-11'],
+    });
+    assert.equal(saved.summaryKind, 'raw');
+
+    const digest = {
+      points: [
+        { speaker: 'user' as const, text: '用户问小说续写', refs: ['msg-10'] },
+        { speaker: 'ai' as const, text: '他建议从雨戏切入', refs: ['msg-11'] },
+      ],
+      open: '',
+    };
+    assert.equal(
+      store.updateEpisodeDigest(saved.id, {
+        summary: formatEpisodeDigest(digest),
+        digest,
+      }),
+      true,
+    );
+    const updated = store.episodeById(saved.id);
+    assert.equal(updated?.summaryKind, 'model');
+    assert.equal(updated?.summary, '用户：用户问小说续写；他：他建议从雨戏切入');
+    assert.equal(updated?.digest?.points.length, 2);
+    assert.equal(updated?.title, '一条旧 raw 情节', '标题不动');
+
+    assert.equal(
+      store.updateEpisodeDigest(saved.id, { summary: '坏摘要', digest: { points: [], open: '' } }),
+      false,
+    );
+    assert.equal(store.updateEpisodeDigest('missing', { summary: '坏摘要', digest }), false);
+  } finally {
+    try {
+      store.connection.close();
+    } catch {
+      // 已关闭时忽略。
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('MemoryStore：按 id 取情节、可删除；删的是 L1 行不是聊天原文', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-episode-delete-'));
   const store = new MemoryStore(dir);
