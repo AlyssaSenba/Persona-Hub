@@ -17,6 +17,17 @@ function minutesOf(seconds: unknown): number {
   return Math.max(1, Math.round((Number(seconds) || 0) / 60));
 }
 
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+/** 本地时间戳：11月17日 14:30（模块事件用它，和用户看到的时钟一致）。 */
+function localStamp(iso: string): string {
+  const at = new Date(iso);
+  if (!Number.isFinite(at.getTime())) return '';
+  return `${at.getMonth() + 1}月${at.getDate()}日 ${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+}
+
 export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void {
   if (event.module === demoModule.id && event.kind === 'demo.note') {
     const payload = (event.payload ?? {}) as { text?: unknown };
@@ -34,6 +45,8 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       context: '来自 demo 模块的领域事件',
       confidence: 0.9,
       sourceRefs: [event.id],
+      createdAt: event.occurredAt,
+      timeSource: 'event',
       visibility: 'visible',
       sensitivity: 'normal',
       r18: false,
@@ -48,6 +61,8 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
     // 碎片专注只保留在事件/统计里，不进收件箱。
     if (elapsedSec < FOCUS_CARD_MIN_SEC) return;
     const taskTitle = String(payload.taskTitle ?? '').trim();
+    // 同一天两次 25 分钟专注，文本必须能区分：带上这次结束的本地时间。
+    const ended = localStamp(event.occurredAt);
     store.addCard({
       namespace: focusModule.namespace,
       module: focusModule.id,
@@ -56,12 +71,14 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       origin: event.id,
       layer: 'semantic',
       kind: 'habit',
-      text: `完成一次 ${minutesOf(elapsedSec)} 分钟专注${taskTitle ? `（${taskTitle}）` : ''}。`,
+      text: `${ended} 完成一次 ${minutesOf(elapsedSec)} 分钟专注${taskTitle ? `（${taskTitle}）` : ''}。`,
       subject: 'user',
       tags: ['focus'],
       context: '来自专注模块的完成记录',
       confidence: 0.9,
       sourceRefs: [event.id],
+      createdAt: event.occurredAt,
+      timeSource: 'event',
       visibility: 'visible',
       sensitivity: 'normal',
       r18: false,
@@ -98,6 +115,8 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       context: '来自日程模块的完成记录',
       confidence: 0.9,
       sourceRefs: [event.id],
+      createdAt: event.occurredAt,
+      timeSource: 'event',
       visibility: 'visible',
       sensitivity: 'normal',
       r18: false,
@@ -124,6 +143,8 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       context: '来自日历模块的完成记录',
       confidence: 0.9,
       sourceRefs: [event.id],
+      createdAt: event.occurredAt,
+      timeSource: 'event',
       visibility: 'visible',
       sensitivity: 'normal',
       r18: false,
@@ -151,6 +172,8 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       context: '来自日历模块的重要标记',
       confidence: 0.9,
       sourceRefs: [event.id],
+      createdAt: event.occurredAt,
+      timeSource: 'event',
       visibility: 'visible',
       sensitivity: 'normal',
       r18: false,
@@ -195,6 +218,8 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       context: '来自外语模块的每周复盘',
       confidence: 0.9,
       sourceRefs: [event.id],
+      createdAt: event.occurredAt,
+      timeSource: 'event',
       visibility: 'visible',
       sensitivity: 'normal',
       r18: false,
@@ -239,6 +264,8 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       context: '来自外语词汇模块的每日复习汇总',
       confidence: 0.9,
       sourceRefs: [event.id],
+      createdAt: event.occurredAt,
+      timeSource: 'event',
       visibility: 'visible',
       sensitivity: 'normal',
       r18: false,

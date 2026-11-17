@@ -24,6 +24,7 @@ import type {
   MemorySharePolicy,
   MemorySnapshot,
   MemoryStatus,
+  MemoryTimeSource,
   MemoryVisibility,
   MemoryModuleManifest,
 } from '../src/shared/types.ts';
@@ -98,6 +99,10 @@ function statusOf(value: unknown): MemoryStatus {
 
 function visibilityOf(value: unknown): MemoryVisibility {
   return value === 'hidden' ? 'hidden' : 'visible';
+}
+
+function timeSourceOf(value: unknown): MemoryTimeSource {
+  return value === 'message' || value === 'event' ? value : 'write';
 }
 
 function sharePolicyOf(value: unknown): MemorySharePolicy {
@@ -224,6 +229,7 @@ function cardToFrontmatter(card: MemoryCard): string {
     `status: ${card.status}`,
     `sourceRefs: ${card.sourceRefs.join(', ')}`,
     `createdAt: ${card.createdAt}`,
+    `timeSource: ${card.timeSource}`,
     `updatedAt: ${card.updatedAt}`,
     `context: ${card.context}`,
     '---',
@@ -279,6 +285,8 @@ function parseCardFile(file: string, text: string): MemoryCard | null {
     r18,
     status: statusOf(meta.get('status')),
     createdAt: created,
+    // 老卡片没有这个字段：只能当成“查不到来源”，提示词里标“更早消息”。
+    timeSource: meta.has('timeSource') ? timeSourceOf(meta.get('timeSource')) : 'write',
     updatedAt: meta.get('updatedAt') || created,
   };
 }
@@ -324,6 +332,7 @@ export class MemoryStore {
         r18 integer not null,
         status text not null,
         created_at text not null,
+        time_source text not null default 'write',
         updated_at text not null
       );
       create virtual table if not exists memory_fts using fts5(
@@ -390,6 +399,7 @@ export class MemoryStore {
       ['role', 'text'],
       ['origin', 'text'],
       ['schema_version', 'integer not null default 1'],
+      ['time_source', "text not null default 'write'"],
     ];
     for (const [name, definition] of additions) {
       if (!columns.has(name)) {
@@ -521,8 +531,8 @@ export class MemoryStore {
         `insert into memories(
           id, namespace, module, room, share_policy, role, origin, schema_version,
           layer, kind, text, subject, tags, context, confidence, source_refs,
-          visibility, sensitivity, r18, status, created_at, updated_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          visibility, sensitivity, r18, status, created_at, time_source, updated_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         on conflict(id) do update set
           namespace=excluded.namespace, module=excluded.module, room=excluded.room,
           share_policy=excluded.share_policy, role=excluded.role, origin=excluded.origin,
@@ -531,6 +541,7 @@ export class MemoryStore {
           context=excluded.context, confidence=excluded.confidence,
           source_refs=excluded.source_refs, visibility=excluded.visibility,
           sensitivity=excluded.sensitivity, r18=excluded.r18, status=excluded.status,
+          created_at=excluded.created_at, time_source=excluded.time_source,
           updated_at=excluded.updated_at`,
       )
       .run(
@@ -555,6 +566,7 @@ export class MemoryStore {
         card.r18 ? 1 : 0,
         card.status,
         card.createdAt,
+        card.timeSource,
         card.updatedAt,
       );
     this.db.prepare('delete from memory_fts where id = ?').run(card.id);
@@ -684,9 +696,10 @@ export class MemoryStore {
       context: clampText(input.context, MAX_CONTEXT),
       tags: input.tags.map((tag) => clampText(tag, 20)).filter(Boolean).slice(0, 8),
       sourceRefs: input.sourceRefs.map((ref) => clampText(ref, 80)).filter(Boolean).slice(0, 10),
-      // createdAt 记“这段话发生在什么时候”（来源消息时间），排序/提示词里的日期都靠它；
+      // createdAt 记“这段话发生在什么时候”（来源消息/事件时间），排序/提示词里的日期都靠它；
       // 写入时间另存 updatedAt，方便排查“什么时候整理出来的”。
       createdAt: isoTime(input.createdAt) || now,
+      timeSource: input.timeSource ?? (isoTime(input.createdAt) ? 'message' : 'write'),
       updatedAt: now,
     };
     this.insert(card);
@@ -805,6 +818,7 @@ export class MemoryStore {
       r18,
       status: statusOf(row.status),
       createdAt: String(row.created_at),
+      timeSource: timeSourceOf(row.time_source),
       updatedAt: String(row.updated_at),
     };
   }
@@ -848,7 +862,9 @@ export class MemoryStore {
   }
 
   private formatCard(card: MemoryCard): string {
-    return `- [${card.createdAt.slice(0, 10)}] [${card.layer}] ${card.text}`;
+    // 查不到来源消息的旧卡不要假装有日期：标“更早消息”，模型才不会把它当最近发生的事。
+    const when = card.timeSource === 'write' ? '更早消息' : card.createdAt.slice(0, 10);
+    return `- [${when}] [${card.layer}] ${card.text}`;
   }
 
   private formatEpisode(episode: MemoryEpisode): string {
@@ -1157,6 +1173,11 @@ export function parseMemoryExtraction(
       .filter((message) => message.id)
       .map((message) => [message.id, isoTime(message.createdAt)] as const),
   );
+  // 模型偶尔不给 sourceRefs：退到这段窗口最早一条的时间，至少不是“整理时刻”。
+  const windowStart = messages
+    .map((message) => isoTime(message.createdAt))
+    .filter(Boolean)
+    .sort()[0];
   const seen = new Set(existing.map((card) => normalize(card.text)));
   const cards: MemoryDraft[] = [];
 
@@ -1181,10 +1202,12 @@ export function parseMemoryExtraction(
       ? record.sourceRefs.map((ref) => String(ref)).filter((ref) => validIds.has(ref)).slice(0, 5)
       : [];
     // 卡片时间取来源消息里最早的一条：同一批整理的 5 张卡不会都盖上“整理时刻”。
-    const occurredAt = sourceRefs
-      .map((ref) => messageAt.get(ref) ?? '')
-      .filter(Boolean)
-      .sort()[0];
+    // 没有 sourceRefs 时退回窗口起点，仍然算“这段话发生的时间”，不是写入时间。
+    const occurredAt =
+      sourceRefs
+        .map((ref) => messageAt.get(ref) ?? '')
+        .filter(Boolean)
+        .sort()[0] ?? windowStart ?? '';
     seen.add(key);
     const confidence = Math.min(1, Math.max(0, Number(record.confidence) || 0.6));
     const layer = layerOf(record.layer);
@@ -1210,7 +1233,7 @@ export function parseMemoryExtraction(
       sensitivity,
       r18,
       status: needsReview ? 'candidate' : 'active',
-      ...(occurredAt ? { createdAt: occurredAt } : {}),
+      ...(occurredAt ? { createdAt: occurredAt, timeSource: 'message' as const } : {}),
     });
     if (cards.length >= MAX_BATCH) break;
   }

@@ -464,6 +464,8 @@ export type MemoryKind =
 export type MemoryStatus = 'active' | 'candidate' | 'archived';
 export type MemoryVisibility = 'visible' | 'hidden';
 export type MemorySensitivity = 'normal' | 'sensitive' | 'private';
+/** 卡片时间从哪来：对话消息、模块事件，或者只能退回写入时间（旧卡查不到来源）。 */
+export type MemoryTimeSource = 'message' | 'event' | 'write';
 
 export interface MemoryCard {
   id: string;
@@ -488,11 +490,21 @@ export interface MemoryCard {
   status: MemoryStatus;
   createdAt: string;
   updatedAt: string;
+  /** createdAt 的来源；write 表示查不到来源消息，只能记写入时间。 */
+  timeSource: MemoryTimeSource;
 }
 
 export type MemoryDraft = Omit<
   MemoryCard,
-  'id' | 'createdAt' | 'updatedAt' | 'namespace' | 'module' | 'room' | 'sharePolicy' | 'schemaVersion'
+  | 'id'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'namespace'
+  | 'module'
+  | 'room'
+  | 'sharePolicy'
+  | 'schemaVersion'
+  | 'timeSource'
 > & {
   namespace?: string;
   module?: string;
@@ -501,6 +513,8 @@ export type MemoryDraft = Omit<
   schemaVersion?: number;
   /** 这张卡对应的对话发生时间（取来源消息的最早一条）；缺省时用写入时间。 */
   createdAt?: string;
+  /** 时间来源；缺省按 createdAt 是否给出来推断。 */
+  timeSource?: MemoryTimeSource;
 };
 
 export interface MemoryEvent {

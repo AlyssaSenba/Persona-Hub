@@ -5,7 +5,9 @@
  * 背景（2026-11-17）：卡片原来的 createdAt 是抽卡那一刻（`addCard` 用 `new Date()`），
  * 一次整理出的 5 张卡共享同一分钟，且整理窗口可能横跨好几天，于是列表看起来是乱的。
  * 现在 `parseMemoryExtraction` 会按 sourceRefs 取来源消息的最早时间；这个脚本负责把
- * **已经写好的旧卡片**按同样规则回填。Markdown 是真相源，只改 frontmatter 的 createdAt 行。
+ * **已经写好的旧卡片**按同样规则回填，同时补上 `timeSource`：
+ * `message`（查到了来源消息）/ `event`（模块事件卡）/ `write`（查不到，提示词里标“更早消息”）。
+ * Markdown 是真相源，只改 frontmatter 的 createdAt / timeSource 行。
  *
  * 用法（默认 dry-run，只打印不写）：
  *   node --experimental-strip-types scripts/repair-memory-timeline.mts --data <dataDir>
@@ -99,6 +101,7 @@ function collectMessageTimes(dataDir: string): Map<string, string> {
 interface CardFile {
   file: string;
   createdAt: string;
+  timeSource: string;
   sourceRefs: string[];
   head: string;
   body: string;
@@ -123,24 +126,28 @@ function parseCard(file: string): CardFile | null {
   return {
     file,
     createdAt: String(meta.createdAt ?? ''),
+    timeSource: String(meta.timeSource ?? ''),
     sourceRefs,
     head: match[1],
     body: text,
   };
 }
 
-/** 只替换 frontmatter 里的 createdAt 行，其余字节不动。 */
-function withCreatedAt(card: CardFile, createdAt: string): string {
+/** 只替换 frontmatter 里的 createdAt / timeSource 行，其余字节不动。 */
+function withTimes(card: CardFile, createdAt: string, timeSource: string): string {
   const text = card.body;
   const frontmatterEnd = text.indexOf('\n---', card.head.length);
   const head = text.slice(0, frontmatterEnd);
   const rest = text.slice(frontmatterEnd);
-  const replaced = head.replace(/^(createdAt:)[^\r\n]*(\r?)$/m, `$1 ${createdAt}$2`);
-  if (replaced === head) {
-    // 没有 createdAt 行（手写卡片）：在 frontmatter 末尾补一行。
-    return `${head}\ncreatedAt: ${createdAt}${rest}`;
-  }
-  return replaced + rest;
+  // 必须用 test 判断“行是否存在”：replace 在值没变化时返回原文，用 === 比较会误判成缺行，
+  // 结果就是每次重跑都追加一行 createdAt（2026-11-17 真踩过）。
+  const base = /^createdAt:/m.test(head)
+    ? head.replace(/^(createdAt:)[^\r\n]*(\r?)$/m, `$1 ${createdAt}$2`)
+    : `${head}\ncreatedAt: ${createdAt}`;
+  const finalHead = /^timeSource:/m.test(base)
+    ? base.replace(/^(timeSource:)[^\r\n]*(\r?)$/m, `$1 ${timeSource}$2`)
+    : `${base}\ntimeSource: ${timeSource}`;
+  return finalHead + rest;
 }
 
 function stamp(): string {
@@ -161,7 +168,7 @@ function main(): void {
     .filter((name) => name.endsWith('.md'))
     .map((name) => path.join(cardsDir, name));
 
-  const changes: Array<{ file: string; from: string; to: string }> = [];
+  const changes: Array<{ file: string; from: string; to: string; source: string }> = [];
   let unresolved = 0;
   for (const file of files) {
     const card = parseCard(file);
@@ -170,14 +177,18 @@ function main(): void {
       .map((ref) => messageTimes.get(ref) ?? '')
       .filter(Boolean)
       .sort();
-    if (!times.length) {
-      unresolved += 1;
-      continue;
-    }
-    const occurredAt = times[0]!;
-    if (occurredAt === card.createdAt) continue;
-    changes.push({ file, from: card.createdAt, to: occurredAt });
-    if (apply) fs.writeFileSync(file, withCreatedAt(card, occurredAt), 'utf8');
+    const occurredAt = times[0] ?? '';
+    // 查得到来源 → message；模块事件卡本来就是 event；其余只能标 write（提示词里显示“更早消息”）。
+    const timeSource = occurredAt
+      ? 'message'
+      : card.timeSource === 'event'
+        ? 'event'
+        : 'write';
+    const createdAt = occurredAt || card.createdAt;
+    if (!occurredAt) unresolved += 1;
+    if (createdAt === card.createdAt && timeSource === card.timeSource) continue;
+    changes.push({ file, from: card.createdAt, to: createdAt, source: timeSource });
+    if (apply) fs.writeFileSync(file, withTimes(card, createdAt, timeSource), 'utf8');
   }
 
   if (apply && changes.length) {
@@ -188,9 +199,11 @@ function main(): void {
   }
 
   console.log(`消息索引：${messageTimes.size} 条消息；卡片 ${files.length} 张`);
-  console.log(`需要改时间：${changes.length} 张；没有可用来源消息：${unresolved} 张`);
+  console.log(`需要改时间/来源：${changes.length} 张；没有可用来源消息：${unresolved} 张`);
   for (const change of changes.slice(0, 20)) {
-    console.log(`  ${path.basename(change.file)}  ${change.from} → ${change.to}`);
+    console.log(
+      `  ${path.basename(change.file)}  ${change.from} → ${change.to}  [${change.source}]`,
+    );
   }
   if (changes.length > 20) console.log(`  ……还有 ${changes.length - 20} 张`);
   console.log(
