@@ -17,7 +17,15 @@ import {
   parseMemoryExtraction,
   type MemoryStore,
 } from '../memory.ts';
-import { captureEpisodeFromMessages } from '../memory-episodes.ts';
+import {
+  buildEpisodeDigestPrompt,
+  captureEpisodeFromMessages,
+  episodeDraftFromDigest,
+  parseEpisodeDigest,
+  validateEpisodeDigest,
+  type EpisodeInput,
+  type EpisodeSensitivity,
+} from '../memory-episodes.ts';
 
 type CompleteFn = (
   key: string,
@@ -43,6 +51,46 @@ export interface MemoryRouteContext {
 }
 
 let extractingMemory = false;
+
+/**
+ * P0 模型纪要：同一个整理窗口调一次模型，产出双方要点；覆盖校验不过就带
+ * 缺失 id 重试一次，仍不过返回 null（调用方回退本地拼接）。
+ * 任何异常都只返回 null，不影响卡片整理。
+ */
+async function buildModelEpisodeDraft(
+  ctx: MemoryRouteContext,
+  key: string,
+  messages: ChatMessage[],
+  sensitivity: EpisodeSensitivity,
+): Promise<EpisodeInput | null> {
+  if (messages.length < 2) return null;
+  if (ctx.budgetBlocked()) return null;
+  const prompt = buildEpisodeDigestPrompt(messages);
+  if (!prompt) return null;
+  const callDigest = async (content: string) => {
+    const raw = await ctx.completeDeepSeek(
+      key,
+      [
+        { role: 'system', content: '你是对话纪要员，只输出 JSON。' },
+        { role: 'user', content },
+      ],
+      { jsonMode: true, maxTokens: 800, temperature: 0.2, usageKind: 'memory.episode' },
+    );
+    return parseEpisodeDigest(raw);
+  };
+  let digest = await callDigest(prompt);
+  if (!digest) return null;
+  const check = validateEpisodeDigest(digest, messages);
+  if (!check.ok) {
+    // 只给缺的 id 重试一次：模型常见的“漏掉他的一句短回复”能补回来。
+    const retried = await callDigest(
+      buildEpisodeDigestPrompt(messages, { missing: check.missing }),
+    );
+    if (!retried || !validateEpisodeDigest(retried, messages).ok) return null;
+    digest = retried;
+  }
+  return episodeDraftFromDigest(digest, messages, { sensitivity });
+}
 
 /** 记忆：快照/重建/上下文/模块 demo/卡片更新/抽取（含 L1 情节摘要）。 */
 export async function handleMemoryRoute(
@@ -176,15 +224,23 @@ export async function handleMemoryRoute(
         .filter((card) => !ctx.memoryStore.hasDuplicate(card.text))
         .map((card) => ctx.memoryStore.addCard(card));
       ctx.memoryStore.setLastExtractAt(new Date().toISOString());
-      // L1：同一批聊天顺便落一条本地情节摘要；失败不影响卡片整理。
+      // L1：同一批聊天顺便落一条情节摘要；失败不影响卡片整理。
+      // 优先用模型纪要（双方要点），失败/预算不足/没 Key 时回退本地拼接。
       let episodeId: string | undefined;
       try {
-        const draft = captureEpisodeFromMessages(safeMessages, {
-          sensitivity: safeMessages.some(
-            (message) => looksSexual(message.content) || looksIntimate(message.content),
-          )
-            ? 'sensitive'
-            : 'normal',
+        const episodeSensitivity: EpisodeSensitivity = safeMessages.some(
+          (message) => looksSexual(message.content) || looksIntimate(message.content),
+        )
+          ? 'sensitive'
+          : 'normal';
+        let draft: EpisodeInput | null = null;
+        try {
+          draft = await buildModelEpisodeDraft(ctx, key, safeMessages, episodeSensitivity);
+        } catch (error) {
+          console.error('[episode] digest failed:', error);
+        }
+        draft ??= captureEpisodeFromMessages(safeMessages, {
+          sensitivity: episodeSensitivity,
         });
         if (draft && !ctx.memoryStore.hasEpisodeOverlap(draft.sourceRefs ?? [])) {
           episodeId = ctx.memoryStore.insertEpisode(draft).id;

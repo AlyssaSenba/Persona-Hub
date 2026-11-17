@@ -16,7 +16,7 @@ test('SQLite 基础设置与版本表：busy_timeout / synchronous / schema_migr
     const sync = memory.connection.prepare('pragma synchronous').get() as Record<string, number>;
     assert.equal(Number(Object.values(sync)[0]), 1); // NORMAL
 
-    assert.equal(memory.schemaVersion(), 2);
+    assert.equal(memory.schemaVersion(), 3);
     const row = memory.connection
       .prepare('select name from schema_migrations where version = 1')
       .get() as { name?: string } | undefined;
@@ -25,6 +25,10 @@ test('SQLite 基础设置与版本表：busy_timeout / synchronous / schema_migr
       .prepare('select name from schema_migrations where version = 2')
       .get() as { name?: string } | undefined;
     assert.match(episodic?.name ?? '', /episodic/);
+    const digest = memory.connection
+      .prepare('select name from schema_migrations where version = 3')
+      .get() as { name?: string } | undefined;
+    assert.match(digest?.name ?? '', /summary_kind|digest/);
   } finally {
     try {
       memory.connection.close();
