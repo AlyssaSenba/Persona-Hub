@@ -100,7 +100,7 @@ test('没有对话时间的卡标成 write，提示词里显示“更早消息�
     assert.equal(card.timeSource, 'write');
     const lines = store.promptLines('今天吃什么', { memoryEnabled: true } as LabSettings);
     assert.ok(
-      lines.some((line) => line.startsWith('- [更早消息]') && line.includes('豆豆')),
+      lines.some((line) => line.startsWith('[更早消息]') && line.includes('豆豆')),
       `实际：${JSON.stringify(lines)}`,
     );
   });
@@ -112,8 +112,8 @@ test('有对话时间的卡保留日期，不标“更早消息”', () => {
       draft({ text: '用户昨晚在写小说。', createdAt: '2026-11-16T17:00:00.000Z' }),
     );
     const lines = store.promptLines('今天吃什么', { memoryEnabled: true } as LabSettings);
-    assert.ok(lines.some((line) => line.startsWith('- [2026-11-16]') && line.includes('小说')));
-    assert.ok(!lines.some((line) => line.startsWith('- [更早消息]')));
+    assert.ok(lines.some((line) => line.startsWith('[2026-11-16]') && line.includes('小说')));
+    assert.ok(!lines.some((line) => line.startsWith('[更早消息]')));
   });
 });
 

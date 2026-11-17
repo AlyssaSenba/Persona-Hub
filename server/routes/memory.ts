@@ -290,8 +290,9 @@ export async function handleMemoryRoute(
       json(res, 200, { added: 0, cards: [], message: '还没有足够聊天可以整理。' });
       return true;
     }
+    const force = input.force === true;
     const cursor = ctx.memoryStore.getExtractCursorAt();
-    if (!cursor) {
+    if (!cursor && !force) {
       // 首次升级：别把历史 400+ 条一次性重算；从下一段对话开始按段整理。
       const newest = all[all.length - 1];
       if (newest) ctx.memoryStore.setExtractCursorAt(newest.createdAt);
@@ -303,7 +304,6 @@ export async function handleMemoryRoute(
       return true;
     }
 
-    const force = input.force === true;
     const chunks: ChatMessage[][] = [];
     if (force) {
       // 手动整理：整段还没安静下来也先整理最后 12 条；不推进自动游标，等这段结束再补。

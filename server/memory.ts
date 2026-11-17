@@ -15,6 +15,7 @@ import type {
   ChatMessage,
   LabSettings,
   MemoryCard,
+  MemoryClaim,
   MemoryContextPack,
   MemoryDraft,
   MemoryEvent,
@@ -23,6 +24,7 @@ import type {
   MemorySensitivity,
   MemorySharePolicy,
   MemorySnapshot,
+  MemorySpeaker,
   MemoryStatus,
   MemoryTimeSource,
   MemoryVisibility,
@@ -37,6 +39,8 @@ const MAX_BATCH = 5;
 const CORE_CARD_LIMIT = 24;
 /** 除关键词命中之外，每轮再带几条“最近写下的事实”。 */
 const RECENT_MEMORY_LIMIT = 5;
+/** 他说过的话每轮最多带几条：防复读、防自恋闭环。 */
+const AI_SIDE_CARD_LIMIT = 3;
 
 function clampText(value: unknown, max: number): string {
   return String(value ?? '')
@@ -93,6 +97,27 @@ function layerOf(value: unknown): MemoryLayer {
 function kindOf(value: unknown): MemoryKind {
   const kinds: MemoryKind[] = ['relationship', 'preference', 'fact', 'habit', 'boundary', 'goal'];
   return kinds.includes(value as MemoryKind) ? (value as MemoryKind) : 'fact';
+}
+
+/** 旧卡没有 speaker 时按“用户说的”处理。 */
+function speakerOf(value: unknown): MemorySpeaker {
+  return value === 'ai' || value === 'both' ? value : 'user';
+}
+
+/** 旧卡没有 claim 时按“事实”处理。 */
+function claimOf(value: unknown): MemoryClaim {
+  const claims: MemoryClaim[] = ['fact', 'commitment', 'stance', 'exchange'];
+  return claims.includes(value as MemoryClaim) ? (value as MemoryClaim) : 'fact';
+}
+
+/** 他说的话不当成“关于用户的事实”：模型没给类别时按立场处理。 */
+function normalizeSpeakerClaim(
+  speakerValue: unknown,
+  claimValue: unknown,
+): { speaker: MemorySpeaker; claim: MemoryClaim } {
+  const speaker = speakerOf(speakerValue);
+  const claim = claimOf(claimValue);
+  return { speaker, claim: speaker === 'ai' && claim === 'fact' ? 'stance' : claim };
 }
 
 function sensitivityOf(value: unknown): MemorySensitivity {
@@ -229,6 +254,8 @@ function cardToFrontmatter(card: MemoryCard): string {
     `layer: ${card.layer}`,
     `kind: ${card.kind}`,
     `subject: ${card.subject}`,
+    `speaker: ${card.speaker}`,
+    `claim: ${card.claim}`,
     `tags: ${card.tags.join(', ')}`,
     `confidence: ${card.confidence}`,
     `visibility: ${card.visibility}`,
@@ -284,6 +311,7 @@ function parseCardFile(file: string, text: string): MemoryCard | null {
     kind: kindOf(meta.get('kind')),
     text: body.slice(0, MAX_TEXT),
     subject: subjectOf(meta.get('subject')),
+    ...normalizeSpeakerClaim(meta.get('speaker'), meta.get('claim')),
     tags: splitList(meta.get('tags') ?? ''),
     context: clampText(meta.get('context'), MAX_CONTEXT),
     confidence: Math.min(1, Math.max(0, Number(meta.get('confidence')) || 0.6)),
@@ -331,6 +359,8 @@ export class MemoryStore {
         kind text not null,
         text text not null,
         subject text not null,
+        speaker text not null default 'user',
+        claim text not null default 'fact',
         tags text not null,
         context text not null,
         confidence real not null,
@@ -411,6 +441,8 @@ export class MemoryStore {
       ['origin', 'text'],
       ['schema_version', 'integer not null default 1'],
       ['time_source', "text not null default 'write'"],
+      ['speaker', "text not null default 'user'"],
+      ['claim', "text not null default 'fact'"],
     ];
     for (const [name, definition] of additions) {
       if (!columns.has(name)) {
@@ -563,14 +595,15 @@ export class MemoryStore {
       .prepare(
         `insert into memories(
           id, namespace, module, room, share_policy, role, origin, schema_version,
-          layer, kind, text, subject, tags, context, confidence, source_refs,
+          layer, kind, text, subject, speaker, claim, tags, context, confidence, source_refs,
           visibility, sensitivity, r18, status, created_at, time_source, updated_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         on conflict(id) do update set
           namespace=excluded.namespace, module=excluded.module, room=excluded.room,
           share_policy=excluded.share_policy, role=excluded.role, origin=excluded.origin,
           schema_version=excluded.schema_version, layer=excluded.layer, kind=excluded.kind,
-          text=excluded.text, subject=excluded.subject, tags=excluded.tags,
+          text=excluded.text, subject=excluded.subject, speaker=excluded.speaker,
+          claim=excluded.claim, tags=excluded.tags,
           context=excluded.context, confidence=excluded.confidence,
           source_refs=excluded.source_refs, visibility=excluded.visibility,
           sensitivity=excluded.sensitivity, r18=excluded.r18, status=excluded.status,
@@ -590,6 +623,8 @@ export class MemoryStore {
         card.kind,
         card.text,
         card.subject,
+        card.speaker,
+        card.claim,
         card.tags.join(', '),
         card.context,
         card.confidence,
@@ -720,6 +755,7 @@ export class MemoryStore {
         : input.status;
     const card: MemoryCard = {
       ...input,
+      ...normalizeSpeakerClaim(input.speaker, input.claim),
       id: `m_${randomUUID()}`,
       namespace,
       module: input.module || defaultModuleFor(namespace),
@@ -845,6 +881,7 @@ export class MemoryStore {
       kind: kindOf(row.kind),
       text: String(row.text),
       subject: subjectOf(row.subject),
+      ...normalizeSpeakerClaim(row.speaker, row.claim),
       tags: splitList(String(row.tags ?? '')),
       context: String(row.context ?? ''),
       confidence: Number(row.confidence) || 0.6,
@@ -873,6 +910,7 @@ export class MemoryStore {
          where layer='core' and status='active' and visibility='visible'
            and sensitivity='normal' and r18=0
            and namespace = 'global/core'
+           and (speaker <> 'ai' or claim = 'commitment')
          order by created_at desc, id desc limit ?`,
       )
       .all(CORE_CARD_LIMIT) as Array<Record<string, unknown>>;
@@ -900,7 +938,8 @@ export class MemoryStore {
   private formatCard(card: MemoryCard): string {
     // 查不到来源消息的旧卡不要假装有日期：标“更早消息”，模型才不会把它当最近发生的事。
     const when = card.timeSource === 'write' ? '更早消息' : card.createdAt.slice(0, 10);
-    return `- [${when}] [${card.layer}] ${card.text}`;
+    // 行首不再带 "- "：调用方（persona.ts）统一加；分组标题也走同一套列表。
+    return `[${when}] [${card.layer}] ${card.text}`;
   }
 
   private formatEpisode(episode: MemoryEpisode): string {
@@ -986,26 +1025,43 @@ export class MemoryStore {
   }
 
   /**
-   * 聊天提示词用的记忆行，三条通道：
-   * 1. core：称呼/关系/边界，几乎每轮都用得上；
-   * 2. FTS：这句话命中的事实；
-   * 3. 最近：最近写下的几条事实。用户问“昨晚/刚才/之前”时句子里没有可检索的关键词，
-   *    只靠 FTS 会取不到任何东西，所以再补几条最新的（和 FTS 命中的去重）。
+   * 聊天提示词用的记忆行，按“谁说的/什么性质”分组：
+   * 【我记得你说过】用户的事实/偏好；【我们约定过】承诺；【我记得我说过】他的立场/问答。
+   * 他的卡片每轮最多 3 条，只走 FTS/最近，不进 core（承诺除外）。
    */
   promptLines(query: string, settings: LabSettings): string[] {
     if (!settings.memoryEnabled) return [];
-    const pack = this.contextPack({ module: 'chat', query, room: 'chat' });
-    const seen = new Set([...pack.globalCore, ...pack.globalProfile, ...pack.roomMemory]);
-    const recentLines = this.recentProfileCards()
-      .map((card) => this.formatCard(card))
-      .filter((line) => !seen.has(line));
-    return [
-      ...pack.globalCore,
-      ...pack.globalProfile,
-      ...recentLines,
-      ...pack.roomMemory,
-      ...pack.crossRoomBrief,
-    ];
+    const groups: Record<'user' | 'deal' | 'ai', string[]> = { user: [], deal: [], ai: [] };
+    const seen = new Set<string>();
+    const push = (card: MemoryCard): void => {
+      if (seen.has(card.id)) return;
+      seen.add(card.id);
+      const line = this.formatCard(card);
+      if (card.claim === 'commitment') groups.deal.push(line);
+      else if (card.speaker === 'ai') groups.ai.push(line);
+      else groups.user.push(line);
+    };
+    for (const card of this.coreCards()) push(card);
+    for (const card of this.search(query, 3, 'global/profile')) push(card);
+    for (const card of this.recentProfileCards()) push(card);
+    // 他说过的话只走 FTS（global/ai），不进 core、不占“关于用户”的名额。
+    // 旧 global/ai 卡没有 speaker（默认 user），保持 D138 的“不注入”，等确认后再重归类。
+    for (const card of this.search(query, 8, 'global/ai')
+      .filter((item) => item.speaker === 'ai')
+      .slice(0, AI_SIDE_CARD_LIMIT)) {
+      push(card);
+    }
+    const lines: string[] = [];
+    if (groups.user.length) lines.push('【我记得你说过】', ...groups.user);
+    if (groups.deal.length) lines.push('【我们约定过】', ...groups.deal);
+    if (groups.ai.length) lines.push('【我记得我说过】', ...groups.ai.slice(0, AI_SIDE_CARD_LIMIT));
+    for (const card of this.search(query, 4, 'rooms/chat')) {
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      lines.push(this.formatCard(card));
+    }
+    lines.push(...this.contextPack({ module: 'chat', query, room: 'chat' }).crossRoomBrief);
+    return lines;
   }
 
   enqueueEvent(
@@ -1251,13 +1307,15 @@ export function buildMemoryExtractionPrompt(input: {
     '只输出 JSON，不要 markdown，不要解释。',
     '',
     '【硬要求】',
+    '- 记忆的主体是他（AI）：除了用户的事，他说过的承诺、立场、重要回答也要记；但他的语气/自我评价/能力边界不要存。',
+    '- claim 四类：fact=用户的事实/偏好/习惯；commitment=双方约定或承诺；stance=他的立场/边界/建议；exchange=用户提问且答案重要（问答要点）。',
+    '- speaker：用户说的=user，他说的=ai，双方一起说定的=both。',
+    '- 他的话只在四个信号下生成卡片：用户明确采纳；同一主题被反复追问；他做出承诺或声明边界；用户提问且答案重要。',
+    '- 他的话只存要点，不逐字复述超过 20 字；一条记忆一件事；text 是一句完整、可独立理解的话，最多 80 字。',
     '- 只提取对未来有用的事实/偏好/边界/承诺；不提取一次性寒暄、天气、普通任务过程。',
-    '- 只记“关于用户”的事：用户的偏好、习惯、经历、关系、边界、承诺，以及用户和 AI 的称呼/约定。',
-    '- AI 自己的表态、语气、能力边界、设定不要存成记忆（那是人设的事，不是用户的事实）。',
-    '- 一条记忆一件事；text 是一句完整、可独立理解的话，最多 80 字。',
-    '- 用户明说 > AI 推断；推断必须 source="inference"，confidence < 0.8。',
+    '- 用户明说 > 推断；推断必须 source="inference"，confidence < 0.8。',
     '- 不存密码、身份证、银行卡、精确住址；不存第三人具体身份/联系方式/住址。',
-    '- 关系/称呼/边界变化 → layer="core", kind="relationship" 或 "boundary"。',
+    '- 关系/称呼/边界变化 → layer="core", kind="relationship" 或 "boundary"；约定/承诺 → layer="core", claim="commitment"。',
     '- 心理咨询/危机/亲密/性内容 → sensitivity="sensitive"；性内容还必须 r18=true，且只在 R18 开启时提取。',
     '- 亲吻、拥抱、腰、呼吸等非露骨亲密不算性内容；R18 关闭时仍可作为 sensitive 提取，但不要写露骨细节。',
     '- 用户说“别记/不要记”时不要提取；用户标“不被看见”的内容不要提取。',
@@ -1265,7 +1323,7 @@ export function buildMemoryExtractionPrompt(input: {
     '- 与已有记忆重复的不要输出；最多 5 条；没有就输出空数组。',
     '',
     '【输出 JSON】',
-    '{"memories":[{"text":"...","layer":"core|semantic|sensitive","kind":"relationship|preference|fact|habit|boundary|goal","subject":"user|third_party|shared","tags":["..."],"context":"...","confidence":0.9,"source":"user|inference","sourceRefs":["id1"],"sensitivity":"normal|sensitive|private","r18":false,"visibility":"visible"}]}',
+    '{"memories":[{"text":"...","speaker":"user|ai|both","claim":"fact|commitment|stance|exchange","layer":"core|semantic|sensitive","kind":"relationship|preference|fact|habit|boundary|goal","subject":"user|third_party|shared","tags":["..."],"context":"...","confidence":0.9,"source":"user|inference","sourceRefs":["id1"],"sensitivity":"normal|sensitive|private","r18":false,"visibility":"visible"}]}',
     '',
     '【已有记忆（不要重复）】',
     existingLines,
@@ -1339,10 +1397,13 @@ export function parseMemoryExtraction(
     const confidence = Math.min(1, Math.max(0, Number(record.confidence) || 0.6));
     const layer = layerOf(record.layer);
     const source = record.source === 'inference' ? 'inference' : 'user';
+    const { speaker, claim } = normalizeSpeakerClaim(record.speaker, record.claim);
     const needsReview =
       layer === 'core' || sensitivity !== 'normal' || r18 || confidence < 0.8 || source === 'inference';
     cards.push({
-      namespace: defaultNamespace(layer),
+      // 他的立场/问答放 global/ai：不带入 core、不占"关于用户"的名额，只按需召回。
+      namespace:
+        speaker === 'ai' && claim !== 'commitment' ? 'global/ai' : defaultNamespace(layer),
       module: 'chat',
       room: 'chat',
       sharePolicy: sensitivity === 'normal' && !r18 ? 'global' : 'private',
@@ -1350,6 +1411,8 @@ export function parseMemoryExtraction(
       kind: kindOf(record.kind),
       text,
       subject: subjectOf(record.subject),
+      speaker,
+      claim,
       tags: Array.isArray(record.tags)
         ? record.tags.map((tag) => clampText(tag, 20)).filter(Boolean).slice(0, 8)
         : [],
