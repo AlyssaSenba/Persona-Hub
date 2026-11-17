@@ -1,5 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { LabSettings, MemoryCard, MemorySnapshot } from '@shared/types';
+import type {
+  ChatMessage,
+  LabSettings,
+  MemoryCard,
+  MemoryEpisodeView,
+  MemorySnapshot,
+} from '@shared/types';
 
 interface Props {
   form: LabSettings;
@@ -35,6 +41,23 @@ const CLAIM_LABEL: Record<MemoryCard['claim'], string> = {
   exchange: '问答',
 };
 
+function shortTime(iso: string): string {
+  const at = new Date(iso);
+  if (!Number.isFinite(at.getTime())) return iso.slice(0, 10) || '时间未知';
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+function episodeMeta(episode: MemoryEpisodeView): string {
+  const bits = [
+    `${shortTime(episode.startedAt)}–${shortTime(episode.endedAt)}`,
+    episode.room,
+    episode.summaryKind === 'model' ? '模型纪要' : '原话拼接',
+  ];
+  if (episode.sensitivity !== 'normal') bits.push('敏感（不注入）');
+  return bits.join(' · ');
+}
+
 function meta(card: MemoryCard): string {
   const bits = [
     card.namespace,
@@ -53,22 +76,74 @@ function meta(card: MemoryCard): string {
 
 export function MemorySettings({ form, onFormChange }: Props) {
   const [snapshot, setSnapshot] = useState<MemorySnapshot | null>(null);
+  const [episodes, setEpisodes] = useState<MemoryEpisodeView[]>([]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedMessages, setExpandedMessages] = useState<ChatMessage[]>([]);
+  const [busyEpisode, setBusyEpisode] = useState('');
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
 
-  function load(): void {
+  async function load(): Promise<void> {
     setBusy('load');
     setError('');
-    window.lab
-      .getMemory()
-      .then((next) => setSnapshot(next))
-      .catch((reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : String(reason));
-      })
-      .finally(() => setBusy(''));
+    try {
+      const [next, nextEpisodes] = await Promise.all([
+        window.lab.getMemory(),
+        window.lab.getMemoryEpisodes(30),
+      ]);
+      setSnapshot(next);
+      setEpisodes(nextEpisodes);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function toggleEpisode(episode: MemoryEpisodeView): Promise<void> {
+    if (expandedId === episode.id) {
+      setExpandedId(null);
+      setExpandedMessages([]);
+      return;
+    }
+    setBusyEpisode(episode.id);
+    setError('');
+    try {
+      const data = await window.lab.getMemoryEpisodeMessages(episode.id);
+      setExpandedId(episode.id);
+      setExpandedMessages(data.messages);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusyEpisode('');
+    }
+  }
+
+  async function removeEpisode(id: string): Promise<void> {
+    if (pendingDeleteId !== id) {
+      setPendingDeleteId(id);
+      return;
+    }
+    setBusyEpisode(id);
+    setError('');
+    try {
+      await window.lab.deleteMemoryEpisode(id);
+      setEpisodes((previous) => previous.filter((episode) => episode.id !== id));
+      setPendingDeleteId(null);
+      if (expandedId === id) {
+        setExpandedId(null);
+        setExpandedMessages([]);
+      }
+      setNotice('已删除这条情节纪要；聊天原文仍在聊天记录/归档里。');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusyEpisode('');
+    }
   }
 
   useEffect(() => {
@@ -211,7 +286,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
     <section className="form-section">
       <h3>记忆</h3>
       <p className="hint">
-        记忆是“关于你的事实/偏好/边界”，和聊天记录、磨合经验分开。Markdown 是真相源，SQLite 只是索引；收件箱里收下才注入。
+        记忆是对话里值得留下的要点：关于你的事实/偏好/边界，以及他答应过、建议过、答过的东西。Markdown 是真相源，SQLite 只是索引；收件箱里收下才注入。
       </p>
 
       <label className="check-row">
@@ -375,6 +450,57 @@ export function MemorySettings({ form, onFormChange }: Props) {
         </div>
       ) : (
         <p className="hint">还没有生效的记忆。</p>
+      )}
+
+      <h4>情节纪要（L1）</h4>
+      <p className="hint">
+        每段对话一份双方纪要；可以展开原文或删除。删除只删纪要，聊天原文仍在聊天记录/归档里。
+      </p>
+      {episodes.length ? (
+        <div className="patch-list">
+          {episodes.map((episode) => (
+            <div className="patch-row" key={episode.id}>
+              <div>
+                <strong>{episode.title}</strong>
+                <p>{episodeMeta(episode)}</p>
+                <p className="hint">{episode.summary}</p>
+                {expandedId === episode.id ? (
+                  expandedMessages.length ? (
+                    <div className="hint">
+                      {expandedMessages.map((message) => (
+                        <p key={message.id}>
+                          {message.role === 'user' ? '你' : '他'}：{message.content}
+                        </p>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="hint">找不到原文消息（可能已被清理）。</p>
+                  )
+                ) : null}
+              </div>
+              <div className="inline-row">
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={busyEpisode === episode.id}
+                  onClick={() => void toggleEpisode(episode)}
+                >
+                  {expandedId === episode.id ? '收起原文' : '展开原文'}
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={busyEpisode === episode.id}
+                  onClick={() => void removeEpisode(episode.id)}
+                >
+                  {pendingDeleteId === episode.id ? '确认删除' : '删除'}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="hint">还没有情节纪要。聊完一段（安静 2 小时）会自动整理。</p>
       )}
     </section>
   );

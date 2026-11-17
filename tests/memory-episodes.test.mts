@@ -368,6 +368,31 @@ test('buildSystemPrompt 只在传 episodeLines 时加入最近情节段', () => 
   assert.match(withEpisodes, /不要逐条复述/);
 });
 
+test('MemoryStore：按 id 取情节、可删除；删的是 L1 行不是聊天原文', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-episode-delete-'));
+  const store = new MemoryStore(dir);
+  try {
+    const saved = store.insertEpisode({
+      title: '一条待删的情节',
+      summary: '用户：问小说；他：给了建议',
+      startedAt: '2026-11-06T00:00:00.000Z',
+      endedAt: '2026-11-06T00:10:00.000Z',
+      sourceRefs: ['msg-9'],
+    });
+    assert.equal(store.episodeById(saved.id)?.id, saved.id);
+    assert.equal(store.deleteEpisode(saved.id), true);
+    assert.equal(store.episodeById(saved.id), null);
+    assert.equal(store.deleteEpisode(saved.id), false);
+  } finally {
+    try {
+      store.connection.close();
+    } catch {
+      // 已关闭时忽略。
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('MemoryStore：schema v3、写入/读取/检索情节，老库自动迁移', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-episodes-'));
   // 模拟 v1 库：只有 schema_migrations=1，没有 memory_episodes。

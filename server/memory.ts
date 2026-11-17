@@ -703,6 +703,19 @@ export class MemoryStore {
     return selectEpisodes(this.episodes(200), query, options);
   }
 
+  episodeById(id: string): MemoryEpisode | null {
+    const row = this.db.prepare('select * from memory_episodes where id = ?').get(id) as
+      | Record<string, unknown>
+      | undefined;
+    return row ? episodeFromRow(row) : null;
+  }
+
+  /** 用户删除一条情节：只删 L1 行，聊天原文仍在 chat.json/归档里。 */
+  deleteEpisode(id: string): boolean {
+    const result = this.db.prepare('delete from memory_episodes where id = ?').run(id);
+    return Number(result.changes) > 0;
+  }
+
   /** 聊天提示词用：只给 normal 情节，默认 2 条；调用方需显式开关。 */
   episodePromptLines(query: string, limit = 2): string[] {
     return this.searchEpisodes(query, { limit }).map((episode) => this.formatEpisode(episode));
