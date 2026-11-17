@@ -464,6 +464,10 @@ export type MemoryKind =
 export type MemoryStatus = 'active' | 'candidate' | 'archived';
 export type MemoryVisibility = 'visible' | 'hidden';
 export type MemorySensitivity = 'normal' | 'sensitive' | 'private';
+/** 卡片归谁：用户说的、他说的，还是双方都说过。 */
+export type MemorySpeaker = 'user' | 'ai' | 'both';
+/** 卡片的性质：事实 / 约定 / 立场 / 问答要点。 */
+export type MemoryClaim = 'fact' | 'commitment' | 'stance' | 'exchange';
 /** 卡片时间从哪来：对话消息、模块事件，或者只能退回写入时间（旧卡查不到来源）。 */
 export type MemoryTimeSource = 'message' | 'event' | 'write';
 
@@ -480,6 +484,8 @@ export interface MemoryCard {
   kind: MemoryKind;
   text: string;
   subject: 'user' | 'third_party' | 'shared';
+  speaker: MemorySpeaker;
+  claim: MemoryClaim;
   tags: string[];
   context: string;
   confidence: number;
@@ -505,12 +511,17 @@ export type MemoryDraft = Omit<
   | 'sharePolicy'
   | 'schemaVersion'
   | 'timeSource'
+  | 'speaker'
+  | 'claim'
 > & {
   namespace?: string;
   module?: string;
   room?: string;
   sharePolicy?: MemorySharePolicy;
   schemaVersion?: number;
+  /** 旧卡/模块事件没有这两项时，分别默认 `user` / `fact`。 */
+  speaker?: MemorySpeaker;
+  claim?: MemoryClaim;
   /** 这张卡对应的对话发生时间（取来源消息的最早一条）；缺省时用写入时间。 */
   createdAt?: string;
   /** 时间来源；缺省按 createdAt 是否给出来推断。 */

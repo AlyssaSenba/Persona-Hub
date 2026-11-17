@@ -22,9 +22,24 @@ const KIND_LABEL: Record<MemoryCard['kind'], string> = {
   goal: '目标',
 };
 
+const SPEAKER_LABEL: Record<MemoryCard['speaker'], string> = {
+  user: '你说的',
+  ai: '他说过',
+  both: '双方',
+};
+
+const CLAIM_LABEL: Record<MemoryCard['claim'], string> = {
+  fact: '事实',
+  commitment: '约定',
+  stance: '立场',
+  exchange: '问答',
+};
+
 function meta(card: MemoryCard): string {
   const bits = [
     card.namespace,
+    SPEAKER_LABEL[card.speaker],
+    CLAIM_LABEL[card.claim],
     LAYER_LABEL[card.layer],
     KIND_LABEL[card.kind],
     `置信度 ${card.confidence.toFixed(1)}`,
