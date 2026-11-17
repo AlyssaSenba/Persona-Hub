@@ -8,11 +8,17 @@ import type { LabSettings } from '../src/shared/types.ts';
 import { MemoryStore } from '../server/memory.ts';
 import { buildSystemPrompt } from '../server/persona.ts';
 import {
+  buildEpisodeDigestPrompt,
   captureEpisodeFromMessages,
+  episodeDraftFromDigest,
   episodeQueryTerms,
+  formatEpisodeDigest,
   normalizeEpisodeInput,
+  parseEpisodeDigest,
   scoreEpisode,
   selectEpisodes,
+  validateEpisodeDigest,
+  type EpisodeMessage,
   type MemoryEpisode,
 } from '../server/memory-episodes.ts';
 
@@ -24,6 +30,8 @@ function episode(overrides: Partial<MemoryEpisode> = {}): MemoryEpisode {
     room: 'chat',
     title: '备考雅思的一周',
     summary: '用户连续三天准备雅思阅读，情绪有点紧张。',
+    summaryKind: 'raw',
+    digest: null,
     startedAt: '2026-11-01T00:00:00.000Z',
     endedAt: '2026-11-03T00:00:00.000Z',
     sourceRefs: ['msg-1'],
@@ -34,6 +42,15 @@ function episode(overrides: Partial<MemoryEpisode> = {}): MemoryEpisode {
     updatedAt: now,
     ...overrides,
   };
+}
+
+function digestMessages(): EpisodeMessage[] {
+  return [
+    { id: 'u1', role: 'user', content: '昨晚那本小说后来怎么了？', createdAt: '2026-11-16T01:20:00.000Z' },
+    { id: 'a1', role: 'assistant', content: '我按你之前提到的设定往下推了一版：主角没回去。', createdAt: '2026-11-16T01:21:00.000Z' },
+    { id: 'u2', role: 'user', content: '那你觉得结尾该怎么收？', createdAt: '2026-11-16T01:22:00.000Z' },
+    { id: 'a2', role: 'assistant', content: '我建议停在雨里那场戏，不把话说尽。', createdAt: '2026-11-16T01:23:00.000Z' },
+  ];
 }
 
 test('normalizeEpisodeInput：默认值、去空白、时间校验、敏感隔离', () => {
@@ -148,6 +165,157 @@ test('captureEpisodeFromMessages：只取用户普通消息，保留时间/来�
   );
 });
 
+test('normalizeEpisodeInput：digest 合法才落 model，否则 raw', () => {
+  const now = new Date('2026-11-10T12:00:00.000Z');
+  const summary = '用户：问结尾；他：建议停在雨里';
+  const raw = normalizeEpisodeInput(
+    { title: '小说讨论', summary, startedAt: '2026-11-01T00:00:00.000Z' },
+    now,
+  );
+  assert.equal(raw.summaryKind, 'raw');
+  assert.equal(raw.digest, null);
+
+  const digest = {
+    points: [{ speaker: 'ai' as const, text: '他建议停在雨里', refs: ['a2'] }],
+    open: '',
+  };
+  const model = normalizeEpisodeInput(
+    {
+      title: '小说讨论',
+      summary,
+      startedAt: '2026-11-01T00:00:00.000Z',
+      summaryKind: 'model',
+      digest,
+    },
+    now,
+  );
+  assert.equal(model.summaryKind, 'model');
+  assert.deepEqual(model.digest, digest);
+
+  const broken = normalizeEpisodeInput(
+    {
+      title: '小说讨论',
+      summary,
+      startedAt: '2026-11-01T00:00:00.000Z',
+      summaryKind: 'model',
+      digest: { points: [], open: '' },
+    },
+    now,
+  );
+  assert.equal(broken.summaryKind, 'raw');
+  assert.equal(broken.digest, null);
+});
+
+test('buildEpisodeDigestPrompt：带 id/角色、要求双方覆盖、重试补缺失 id', () => {
+  const messages = digestMessages();
+  const prompt = buildEpisodeDigestPrompt(messages);
+  assert.match(prompt, /\[id=u1\] 用户：/);
+  assert.match(prompt, /\[id=a1\] 他：/);
+  assert.match(prompt, /他的每一条回复也必须被至少一条 point 的 refs 覆盖/);
+  assert.doesNotMatch(prompt, /smalltalk/);
+  assert.equal(buildEpisodeDigestPrompt([]), '');
+
+  const retry = buildEpisodeDigestPrompt(messages, { missing: ['a2', '不在窗口里'] });
+  assert.match(retry, /漏掉了这些消息：a2/);
+  assert.doesNotMatch(retry, /不在窗口里/);
+});
+
+test('parseEpisodeDigest：容忍围栏和前后杂物，拒绝坏 JSON/坏形状', () => {
+  const raw =
+    '好的，这是纪要：\n```json\n{"points":[{"speaker":"ai","text":"他建议停在雨里","refs":["a2"]}],"open":"结尾还没定"}\n```';
+  const digest = parseEpisodeDigest(raw);
+  assert.ok(digest);
+  assert.equal(digest.points[0]?.speaker, 'ai');
+  assert.equal(digest.points[0]?.text, '他建议停在雨里');
+  assert.deepEqual(digest.points[0]?.refs, ['a2']);
+  assert.equal(digest.open, '结尾还没定');
+
+  assert.equal(parseEpisodeDigest(''), null);
+  assert.equal(parseEpisodeDigest('不是 JSON'), null);
+  assert.equal(parseEpisodeDigest('{"points":[]}'), null);
+  assert.equal(
+    parseEpisodeDigest('{"points":[{"speaker":"nobody","text":"某句话","refs":["u1"]}]}'),
+    null,
+  );
+  assert.equal(parseEpisodeDigest('{"points":[{"speaker":"user","text":"","refs":["u1"]}]}'), null);
+  assert.equal(parseEpisodeDigest('{"points":[{"speaker":"user","text":"太短","refs":[]}]}'), null);
+
+  const loose = parseEpisodeDigest(
+    '{"points":[{"speaker":"assistant","text":"他答了一句","refs":["a1"]}]}',
+  );
+  assert.equal(loose?.points[0]?.speaker, 'ai');
+});
+
+test('validateEpisodeDigest：user 与 assistant 每条都必须被 point 覆盖', () => {
+  const messages = digestMessages();
+  const points = [
+    { speaker: 'user' as const, text: '用户问小说后续', refs: ['u1'] },
+    { speaker: 'ai' as const, text: '他讲了主角没回去', refs: ['a1'] },
+    { speaker: 'user' as const, text: '用户问结尾', refs: ['u2'] },
+    { speaker: 'ai' as const, text: '他建议停在雨里', refs: ['a2'] },
+  ];
+  const all = validateEpisodeDigest({ points, open: '' }, messages);
+  assert.equal(all.ok, true);
+  assert.deepEqual(all.missing, []);
+
+  const missingAi = validateEpisodeDigest({ points: points.slice(0, 3), open: '' }, messages);
+  assert.equal(missingAi.ok, false);
+  assert.deepEqual(missingAi.missing, ['a2']);
+
+  const missingUser = validateEpisodeDigest(
+    { points: [points[0], points[1], points[3]], open: '' },
+    messages,
+  );
+  assert.equal(missingUser.ok, false);
+  assert.deepEqual(missingUser.missing, ['u2']);
+
+  const badRef = validateEpisodeDigest(
+    { points: [...points, { speaker: 'ai', text: '编的', refs: ['nope'] }], open: '' },
+    messages,
+  );
+  assert.equal(badRef.ok, false);
+  assert.deepEqual(badRef.missing, []);
+
+  assert.equal(validateEpisodeDigest({ points: [], open: '' }, messages).ok, false);
+});
+
+test('formatEpisodeDigest：双方要点拼成可读纪要，open 追加', () => {
+  const digest = {
+    points: [
+      { speaker: 'user' as const, text: '用户问小说后续', refs: ['u1'] },
+      { speaker: 'ai' as const, text: '他讲了主角没回去', refs: ['a1'] },
+    ],
+    open: '结尾还没定',
+  };
+  assert.equal(
+    formatEpisodeDigest(digest),
+    '用户：用户问小说后续；他：他讲了主角没回去｜没聊完：结尾还没定',
+  );
+  assert.equal(formatEpisodeDigest({ points: [], open: '' }), '');
+});
+
+test('episodeDraftFromDigest：标题取第一条、来源覆盖窗口、model 标记', () => {
+  const messages = digestMessages();
+  const digest = {
+    points: [
+      { speaker: 'user' as const, text: '用户问小说后续', refs: ['u1', 'a1'] },
+      { speaker: 'user' as const, text: '用户问结尾', refs: ['u2', 'a2'] },
+    ],
+    open: '',
+  };
+  const draft = episodeDraftFromDigest(digest, messages, { sensitivity: 'sensitive' });
+  assert.ok(draft);
+  assert.equal(draft.title, '用户问小说后续');
+  assert.equal(draft.summaryKind, 'model');
+  assert.equal(draft.sensitivity, 'sensitive');
+  assert.deepEqual(draft.sourceRefs, ['u1', 'a1', 'u2', 'a2']);
+  assert.equal(draft.startedAt, messages[0]?.createdAt);
+  assert.equal(draft.endedAt, messages[3]?.createdAt);
+  assert.equal(draft.digest?.points.length, 2);
+
+  assert.equal(episodeDraftFromDigest(digest, [], {}), null);
+});
+
 test('buildSystemPrompt 只在传 episodeLines 时加入最近情节段', () => {
   const settings = {
     aiName: '伙伴',
@@ -200,7 +368,7 @@ test('buildSystemPrompt 只在传 episodeLines 时加入最近情节段', () => 
   assert.match(withEpisodes, /不要逐条复述/);
 });
 
-test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移', () => {
+test('MemoryStore：schema v3、写入/读取/检索情节，老库自动迁移', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-episodes-'));
   // 模拟 v1 库：只有 schema_migrations=1，没有 memory_episodes。
   const raw = new DatabaseSync(path.join(dir, 'memory.sqlite'));
@@ -215,7 +383,16 @@ test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移'
 
   const store = new MemoryStore(dir);
   try {
-    assert.equal(store.schemaVersion(), 2);
+    assert.equal(store.schemaVersion(), 3);
+    const columns = new Set(
+      (
+        store.connection.prepare('pragma table_info(memory_episodes)').all() as Array<{
+          name: string;
+        }>
+      ).map((column) => column.name),
+    );
+    assert.equal(columns.has('summary_kind'), true);
+    assert.equal(columns.has('digest_json'), true);
     assert.equal(store.episodes().length, 0);
 
     const saved = store.insertEpisode({
@@ -250,6 +427,33 @@ test('MemoryStore：schema v2、写入/读取/检索情节，老库自动迁移'
     assert.equal(store.contextPack({ module: 'chat', query: '压力' }).episodes.length, 0);
     assert.equal(store.contextPack({ module: 'chat', query: '' }).episodes.length, 1);
     assert.equal(store.episodePromptLines('压力', 2).length, 0);
+
+    // v3：模型纪要落库并读回（summary_kind/digest_json）。
+    const digest = {
+      points: [
+        { speaker: 'user' as const, text: '用户问雅思怎么练', refs: ['msg-2'] },
+        { speaker: 'ai' as const, text: '他建议先做 Passage 1', refs: ['msg-3'] },
+      ],
+      open: '',
+    };
+    const modelEpisode = store.insertEpisode({
+      title: '雅思练习建议',
+      summary: formatEpisodeDigest(digest),
+      summaryKind: 'model',
+      digest,
+      startedAt: '2026-11-05T00:00:00.000Z',
+      endedAt: '2026-11-05T00:10:00.000Z',
+      sourceRefs: ['msg-2', 'msg-3'],
+    });
+    assert.equal(modelEpisode.summaryKind, 'model');
+    const stored = store.episodes()[0];
+    assert.equal(stored?.id, modelEpisode.id);
+    assert.equal(stored?.summaryKind, 'model');
+    assert.deepEqual(stored?.digest, digest);
+    const modelLine =
+      store.episodePromptLines('雅思', 5).find((line) => line.includes('[纪要 ')) ?? '';
+    assert.match(modelLine, /\[纪要 .* \| chat\]/);
+    assert.match(modelLine, /他：他建议先做 Passage 1/);
   } finally {
     try {
       store.connection.close();

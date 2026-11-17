@@ -53,6 +53,14 @@ function isoTime(value: unknown): string {
   return Number.isFinite(at.getTime()) ? at.toISOString() : '';
 }
 
+/** 情节纪要的时间头：本地 `MM-DD HH:mm`；坏时间返回空串。 */
+function localShortStamp(iso: string): string {
+  const at = new Date(String(iso ?? ''));
+  if (!Number.isFinite(at.getTime())) return '';
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
 function normalize(text: string): string {
   return text
     .replace(/[\s，。！？、；：,.!?;:'"“”‘’（）()]/g, '')
@@ -365,6 +373,8 @@ export class MemoryStore {
         room text not null default 'chat',
         title text not null,
         summary text not null,
+        summary_kind text not null default 'raw',
+        digest_json text not null default '[]',
         started_at text not null,
         ended_at text not null,
         source_refs text not null default '[]',
@@ -380,6 +390,7 @@ export class MemoryStore {
         on memory_episodes(room, ended_at desc);
     `);
     this.migrateColumns();
+    this.migrateEpisodeColumns();
     this.migrateSchema();
     this.rebuildFromFiles();
     this.normalizeSensitiveSharePolicies();
@@ -417,6 +428,26 @@ export class MemoryStore {
     `);
   }
 
+  /** v3 只给 `memory_episodes` 加两列；老库/新库都由 create table + 这里补齐。 */
+  private migrateEpisodeColumns(): void {
+    const columns = new Set(
+      (
+        this.db.prepare('pragma table_info(memory_episodes)').all() as Array<{ name: string }>
+      ).map((column) => column.name),
+    );
+    // v3：模型纪要（summary_kind/digest_json），老情节保留 raw。
+    if (!columns.has('summary_kind')) {
+      this.db.exec(
+        "alter table memory_episodes add column summary_kind text not null default 'raw'",
+      );
+    }
+    if (!columns.has('digest_json')) {
+      this.db.exec(
+        "alter table memory_episodes add column digest_json text not null default '[]'",
+      );
+    }
+  }
+
   /**
    * 版本化迁移的起点：老库/新库都记为 baseline 1，之后的破坏性变更再追加版本。
    * 只做加列/加索引类迁移，不重建表（见 D132）。
@@ -444,6 +475,8 @@ export class MemoryStore {
     if (!current) record(1, 'baseline: memory M0/M1 + rooms');
     // v2：L1 情节记忆表（只加表/索引，不改 memories 与 FTS 语义）。
     if (current < 2) record(2, 'episodic: memory_episodes');
+    // v3：情节纪要（模型 points + 覆盖校验），老情节仍是 raw。
+    if (current < 3) record(3, 'episodic: summary_kind + digest_json');
   }
 
   schemaVersion(): number {
@@ -606,9 +639,10 @@ export class MemoryStore {
     this.db
       .prepare(
         `insert into memory_episodes(
-           id, namespace, room, title, summary, started_at, ended_at,
-           source_refs, tags, sensitivity, status, created_at, updated_at
-         ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           id, namespace, room, title, summary, summary_kind, digest_json,
+           started_at, ended_at, source_refs, tags, sensitivity, status,
+           created_at, updated_at
+         ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         episode.id,
@@ -616,6 +650,8 @@ export class MemoryStore {
         episode.room,
         episode.title,
         episode.summary,
+        episode.summaryKind,
+        JSON.stringify(episode.digest ?? []),
         episode.startedAt,
         episode.endedAt,
         JSON.stringify(episode.sourceRefs),
@@ -868,6 +904,11 @@ export class MemoryStore {
   }
 
   private formatEpisode(episode: MemoryEpisode): string {
+    if (episode.summaryKind === 'model') {
+      // 模型纪要带双方要点：放宽到 600 字，别把后几条要点截掉。
+      const stamp = localShortStamp(episode.startedAt) || '时间未知';
+      return `[纪要 ${stamp} | ${episode.room}] ${clampText(episode.summary, 600)}`;
+    }
     const start = episode.startedAt.slice(0, 10);
     const end = episode.endedAt.slice(0, 10);
     const range = start && end && start !== end ? `${start}–${end}` : start || end || '时间未知';
