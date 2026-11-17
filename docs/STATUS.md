@@ -1357,6 +1357,18 @@
 - **验证**：`npm test` 238 → 242（新增：两种时间标注、窗口起点兜底、专注卡文本可区分）；typecheck / lint 通过；重启后 core 注入 15 条不含 `global/ai`，三张专注卡文本互不相同。
 - **边界**：`global/ai` 目前只是“不注入”，没有单独的浏览分组（设置页按 namespace 文字区分）；`write` 的 10 张无法再补准确时间。
 
+### 2.121 记忆主体改造：设计定稿，代码未写（2026-11-17）
+
+- **背景**：用户在 15:10 的对话里问“那当时还说了什么”，AI 只能答“我这边只有那一条，别的没存”，由此指出一个根本问题：记忆的主体是**他（AI）**，不是“用户档案”；对话不是独白，他说的、答的、答应过的也应该被记住。
+- **现状证据**：`memory_episodes` 24 条 `summary` 全部由用户消息拼接（`captureEpisodeFromMessages` 里 `filter(role === 'user')`）；`memories` 132 张卡按“关于用户”抽取；`chat.json`+`chat-archive` 已有 454 条消息可回溯。
+- **已拍板**（用户确认）：记忆主体是 AI、可审可改；卡片只存**要点 + 消息 id**，原话留 `chat-archive`（“要保证不漏要点”）；情节摘要**接受调模型**；纪要 150–250 字可接受。
+- **方案**：三层桶（cards / episodes / chat-archive）+ 卡片扩 `speaker/claim` + P0 先做“模型纪要 + 覆盖校验 + raw 回退”。
+- **本次没有代码改动**，只落地文档：
+  - `docs/HANDOVER.md` §0（0.0/0.1/0.2/0.3/0.4/0.8/0.11）：下一轮入口、逐项待办、坑；
+  - `docs/MEMORY.md` §16：设计稿（三层、字段、P0 规格、护栏、未决）；
+  - `docs/DECISIONS.md` D139：方向 + P0 accepted，P1/P2 proposed。
+- **下一步（新会话第一件事）**：照 HANDOVER §0.11.4 实现 P0；先确认“AI 每条回复都要纪要还是只记关键”这个未决点。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。

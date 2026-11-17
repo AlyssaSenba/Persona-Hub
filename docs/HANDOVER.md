@@ -1,28 +1,32 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-17 12:05（Asia/Shanghai）
-> 状态：2.118（记忆召回）+ 2.119（卡片按对话时间排序）+ 2.120（AI 自身卡迁出 / 专注卡带时间 / 时间来源标注）已提交并装机；下一轮可直接从“记忆/召回”这条线继续。
+> 最后更新：2026-11-17 15:45（Asia/Shanghai）
+> 状态：2.118–2.120 已提交并装机（记忆召回 / 卡片按对话时间排序 / AI 自身卡迁出、专注卡带时间、时间来源标注）。**下一件事是 §0.11 的“记忆主体改造”（设计已定稿、代码未写）**；外语「重置复习进度」仍待用户发话。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-17 10:40 交接版）
+## 0. 新会话入口（2026-11-17 15:45 交接版）
+
+### 0.0 先看这一条
+
+**下一件事是记忆改造（§0.11）**：用户已拍板“记忆的主体是 AI（他可审可改），不是用户档案；AI 说过的话也要记，但只存要点 + 消息 id；情节摘要改用模型生成，并且必须可校验、不漏要点”。P0 先把 `memory_episodes` 的摘要改成“模型纪要 + 覆盖校验 + 失败退回本地拼接”，**代码还没写**，全部规格在 §0.11；`docs/MEMORY.md` §16 是设计稿、DECISIONS D139 是决策、STATUS 2.121 是记录。
 
 ### 0.1 一句话状态
 
-外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。
+外语房间已从“词表驱动”改成**三层**：**今天（管家，默认）/ 练习（原来的词表界面）/ 资料（词表管理）**；今天页 = 一句话计划 + 复习/新词两个大卡 + 分表进度。提醒改为**迟到 12 小时内补发**（2.113）；聊天加了**网络重试**与**用户消息时间标签**（2.115/2.116）；外语混合队列的卡片按自身语言显示（2.114）。记忆层刚修完三批问题（2.118 召回、2.119 时间、2.120 分类/标注），正在做**记忆主体改造**（§0.11，未实现）。
 
-**唯一没做完的产品需求：外语复习进度的「重置」**——用户 11/12 说“先用两天再重置”，之后一直推迟。别擅自执行，等他明确说“现在重置”。
+**没做完的产品需求：外语复习进度的「重置」**——用户 11/12 说“先用两天再重置”，之后一直推迟。别擅自执行，等他明确说“现在重置”。
 
-### 0.2 开工先跑（2026-11-17 10:40 实测）
+### 0.2 开工先跑（2026-11-17 15:45 实测）
 
 ```powershell
 git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
-npm run lint            # 期望：Checked 192 files, 0 告警
-npm test                # 期望：242 条全过（约 24s）
+npm run lint            # 期望：Checked 195 files, 0 告警
+npm test                # 期望：242 条全过（约 15s）
 npm run test:ui         # 期望：23 条全过（8 个文件）
 ```
 
@@ -42,10 +46,12 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | 2.118 | 记忆注入补召回：core 取**最新** 24 条（原来取最老 12 条，新称呼/边界永远进不去）+ 每轮再带**最近 5 条事实**（修“记忆里有、AI 说不记得”） | `server/memory.ts`（`coreCards`/`recentProfileCards`/`promptLines`）、`tests/memory-prompt.test.mts`、DECISIONS D136 |
 | 2.119 | 记忆卡片时间 = **对话发生时间**（原来记的是整理时刻，一批卡同一分钟、顺序全乱）+ 整理窗口按 120 分钟空档切断 + 统一 `created_at desc, id desc`；旧卡用 `scripts/repair-memory-timeline.mts` 回填 119/132 | `server/memory.ts`（`isoTime`/`addCard`/`parseMemoryExtraction`/`extractionWindow`）、`server/routes/memory.ts`、`tests/memory-time.test.mts`、DECISIONS D137 |
 | 2.120 | AI 自身表态移入 `global/ai`（不进 core/普通检索）；专注卡文本带本地结束时间、`createdAt` 用事件时间；新增 `timeSource`（message/event/write），write 的卡提示词显示 `[更早消息]`、设置页标注 | `server/memory.ts`、`server/memory-worker.ts`、`MemorySettings.tsx`、`scripts/repair-memory-timeline.mts`、DECISIONS D138 |
+| 2.121 | **设计定稿、无代码**：记忆主体改为 AI；AI 的话进记忆但只存“要点 + 消息 id”，原话留 `chat-archive`；情节摘要改成**模型纪要 + 覆盖校验 + 失败退回本地拼接**（P0），卡片扩 `speaker/claim`（P1） | 见 §0.11、`docs/MEMORY.md` §16、DECISIONS D139 |
 
 ### 0.4 下一步待办（按优先级）
 
-1. **外语「重置复习进度」**（唯一明确的产品需求，未做）
+0. **记忆主体改造 P0（§0.11）**：`memory_episodes` 摘要改成“模型纪要 + 覆盖校验 + raw 回退”。用户已同意，等实现；**先做 P0，别一口气把 P1/P2 也铺开**。
+1. **外语「重置复习进度」**（未做）
    - 用户已选：**连卡片 FSRS 进度一起清**；词条、自定义词表、导入记录保留。
    - 做法：`VACUUM INTO` 备份 `memory.sqlite` → 清空 `language_reviews` → 卡片重置 `state='new'、due_at=now、reps/lapses/stability/difficulty` 归零 → 重新走“选在学 → 预算 → 权重”引导。
    - 交互：设置里一个入口 + 两次确认；或用户当场口头确认后 Agent 一次性执行（要有备份路径）。
@@ -87,12 +93,18 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 
 ### 0.8 坑（这次踩到的，务必避免）
 
-1. **别用 PowerShell 改中文文件**：`Set-Content`/`Add-Content` 会把 UTF-8 写成 GBK 或**写空**（本次 `docs/STATUS.md` 被写空过一次，`git checkout HEAD~1 -- docs/STATUS.md` 才恢复）；双引号 here-string 里 `` `r `` 会被当回车（`roomTab` 变成 CR + `oomTab`）。改文档/源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`。
+1. **别用 PowerShell 改中文文件**：`Set-Content`/`Add-Content` 会把 UTF-8 写成 GBK 或**写空**（本次 `docs/STATUS.md` 被写空过一次，`git checkout HEAD~1 -- docs/STATUS.md` 才恢复；11/17 下午又用 `Set-Content` 改 `scripts/repair-memory-timeline.mts`，整份中文注释变成乱码，只能 `write` 重写）。改文档/源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`。
 2. **新测试文件必须加进 `package.json` 的 `test` 脚本**，否则 `npm test` 不跑（`tests/reminder.test.mts` 已加）。
 3. **中文 commit message 写文件 + `git commit -F`**；`-m` 带中文偶尔报 `pathspec ... did not match`。
 4. **应用运行时别直接写 `memory.sqlite`**（WAL + 锁）：查看用只读连接，修改先退出应用。
 5. `Get-Content`/`Select-String` 控制台显示乱码是显示问题，文件本身没事，以 `read` 工具为准。
 6. 不 push（除非用户明确授权）、不 force push、不加 co-author、不打印 `.env`/Key。
+7. **`$env:TEMP` 每条命令都可能不同**：`pwsh` 每次调用是新的临时目录，脚本路径要用绝对路径，别跨命令依赖 `$env:TEMP\xxx`。
+8. **读运行中的 sqlite 会报 sharing violation**：`[System.IO.File]::ReadAllBytes` 会失败；用 `[System.IO.File]::Open($path,'Open','Read','ReadWrite')` 复制 `memory.sqlite` + `-wal` + `-shm` 三件套再用只读连接查。
+9. **`scripts/install-windows.ps1` 需要 release exe**：找 `src-tauri\target\release\persona-hub.exe` 或 `%LOCALAPPDATA%\PersonaHub\build\release\persona-hub.exe`；只改 server/renderer 时 exe 不变，脚本会复用旧的（hash 一致就是对的）。安装会先强杀 `persona-hub`，sidecar 2 秒后自停。
+10. **`git` 写 `.git/index.lock` 曾被沙箱拒绝**：当时需要一次 `danger-full-access` 升级；现在会话已是 full access，直接 `git add/commit` 即可。
+11. **`repair-memory-timeline.mts` 的去重判断**：判断“有没有某行”必须用 `/^createdAt:/m.test(head)`，不能比较 replace 前后字符串——值没变化时 replace 返回原文，会被误判成缺行并**重复追加**（11/17 全库 132 张都中过，已清理）。
+12. **PowerShell 没有 heredoc**：`node - <<'EOF'` 不工作；临时脚本先 `write` 到绝对路径再 `node <path>`。
 
 ### 0.9 用户偏好（继续遵守）
 
@@ -136,6 +148,107 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 - 不要对既有大文件跑 `biome format`：11/17 对 `server/index.mts` 跑了一次，重排 100+ 行无关代码，已整体回滚重做；只格式化新建文件。
 - 诊断报告是桌面产物，不要 `git add` 进仓库。
 - 新增 `tests/*.test.mts` 必须加进 `package.json` 的 `test` 脚本（0.8 第 2 条）。
+
+### 0.11 记忆主体改造（2026-11-17 设计定稿，代码未写）
+
+> 这一节是下一轮的主线。用户已拍板方向，P0 规格可直接照着写；P1/P2 是规划，不要一口气铺开。
+
+#### 0.11.1 为什么改
+
+- 用户指出：**记忆的主体是 AI 本身**（他可以审、可以改、可以删），不是“用户档案”。现在的实现只记“关于用户”的半句。
+- 现场症状（用户截图，15:10）：用户问“那当时还说了什么”，他答“我这边只有那一条，别的没存……不给你编”。因为 `memory_episodes` 的摘要**只拼用户消息**，他自己答了什么一个字都没留。
+- 用户明确：对话不是独白，他的输出占比不低；有时用户提问、他的解答正是想要的，转头就忘。
+- 实测现状（2026-11-17 15:14）：`chat.json`+`chat-archive` 共 454 条消息；`memory_episodes` 24 条，`summary` 全部是用户消息用「；」拼接（`captureEpisodeFromMessages` 里 `filter(role === 'user')`）；`memories` 132 张卡，抽取规则只认“关于用户”。
+
+#### 0.11.2 已拍板的决定（用户原话确认）
+
+1. **记忆主体是 AI**；用户可审/可改/可删。
+2. 卡片**只存要点 + 消息 id**，原话留在 `chat-archive`（不逐字进卡）；同时要求**“要保证不漏要点”** → 靠 0.11.4 的机械校验 + 原文可展开。
+3. **情节摘要接受调模型**（多花几分钱/次）。
+4. 接受纪要变长到 **150–250 字**。
+
+#### 0.11.3 三层结构（“添加到哪”）
+
+| 桶 | 放什么 | 寿命 | 谁看 |
+|---|---|---|---|
+| `memory/cards` | 事实、约定、他的立场/答复要点 | 长期，可编辑 | 用户（设置→记忆） |
+| `memory_episodes` | 每段对话的**双方纪要**（150–250 字） | 中期，可归档 | 用户（暂无 UI） |
+| `chat-archive` | 逐字原话 | 永久，只读 | 用户（导出/翻页） |
+
+#### 0.11.4 P0 详细规格（下一轮就做这个）
+
+目标：`memory_episodes.summary` 从“用户原话拼接”改成“双方纪要”，**可校验、不漏要点、失败可回退**。
+
+1. **schema v3**（只加列，参照 D132）：`memory_episodes` 加
+   - `summary_kind text not null default 'raw'`（`raw` | `model`）
+   - `digest_json text not null default '[]'`（结构化要点，原样存）
+   位置：`MemoryStore` 建表 SQL + `migrateSchema()` 记 v3。
+2. **纯函数放 `server/memory-episodes.ts`**（便于单测）：
+   - `buildEpisodeDigestPrompt(messages)` → 给模型的 prompt
+   - `parseEpisodeDigest(raw)` → JSON 解析 + 形状校验
+   - `validateEpisodeDigest(digest, messages)` → 覆盖校验，返回 `{ ok, missing: string[] }`
+   - `formatEpisodeDigest(digest)` → 拼成 150–250 字的人类可读 `summary`
+3. **路由**（`server/routes/memory.ts` 的 `/api/memory/extract`，卡片抽取之后）：
+   - 用**同一个 `messages` 窗口**（已过 `extractionWindow()` 的 120 分钟空档切分）；窗口太短（<2 条）跳过。
+   - 没 Key、`settings.demoMode`、`ctx.budgetBlocked()` → 直接 `raw`（`captureEpisodeFromMessages`）。
+   - 否则 `ctx.completeDeepSeek(key, [...], { jsonMode: true, maxTokens: 800, temperature: 0.2, usageKind: 'memory.episode' })`。
+   - `parse` + `validate`；`missing` 非空 → 把缺的 id 塞回提示词**重试一次**；仍失败 → `raw` 回退（**宁可丑，不丢、不编**）。
+   - 写入：`insertEpisode(draft)` 带 `summaryKind` / `digest`；`hasEpisodeOverlap` 去重逻辑不变。
+4. **提示词草稿**（可直接用）：
+   ```
+   你是“他”的对话纪要员。下面是连续的一段对话，每行是 [id=…] 角色：内容。
+   只输出 JSON，不要 markdown：
+   {"points":[{"speaker":"user|ai","text":"≤40 字一句","refs":["id1","id2"]}],
+    "smalltalk":["id9"],
+    "open":"没聊完/待定的事，没有就空串"}
+   硬要求：
+   - 用户每条消息都必须被至少一条 point 的 refs 覆盖；
+   - AI 每条回复也必须被覆盖，纯寒暄/语气词可以只放进 smalltalk；
+   - 只写对话里说过的内容，不补充、不推断；refs 必须来自上面出现的 id；
+   - 不逐字复述超过 20 字。
+   ```
+5. **校验规则**（`validateEpisodeDigest`）：
+   - `points` 非空；`refs` ⊆ 窗口消息 id；`text` 2–80 字；
+   - 每条 **user** 消息至少出现在一个 point 的 refs 里；
+   - 每条 **assistant** 消息要么在 refs，要么在 `smalltalk`；
+   - 不满足 → 收集 `missing`（给重试用）。
+6. **注入**：`MemoryStore.episodePromptLines` 用 `summary`（model 时用 digest 拼），格式 `[纪要 11-16 01:22 | chat] …`；开关仍是 `memoryEpisodesEnabled`（默认关）。
+7. **成本/延迟**：约 ¥0.002–0.004/次（输入 2–3k tokens、输出 ≤250 字），整理时多 1–3 秒，不影响聊天；预算不足自动降级。
+8. **验收**：
+   - `npm test` 全过（新增 ≥6 条：digest 解析、覆盖通过、缺 user、缺 ai、坏 refs、format）；
+   - 拿一段真实对话（如 11-16 小说讨论）跑一次，输出 ≤250 字且 user/ai 都有要点；
+   - 断 Key / 预算 0 时仍落 `raw` 摘要、不报错；
+   - 重启后 `summary_kind` 分布正确（model/raw）。
+   - 跑完 `npm run typecheck` / `npm run lint` / `npm run build` + `build:app` + 安装重启（用户要能立刻用）。
+
+#### 0.11.5 P1（P0 验收后再做）
+
+- 卡片加 `speaker: user|ai|both`、`claim: fact|commitment|stance|exchange`（frontmatter + `memories` 列 + 类型）。
+- 抽取提示词允许四类；**AI 侧只在这四个信号下生成**：用户明确采纳 / 反复追问同一主题 / 承诺或边界声明 / 用户提问且答案重要。
+- 注入分段：【我记得你说过】【我们约定过】【我记得我说过】；AI 侧每轮 ≤2–3 条，只走 FTS/最近，**不进 core**（承诺除外）。
+- `global/ai` 的 3 张卡重归类为 `stance`；是否恢复注入要重新跟用户确认。
+- 去重：同 `speaker+claim` 且近义 → 合并或标 superseded。
+- 验收：AI 侧卡（如“我建议先从写作入手”）能在相关提问时被召回，且不挤 core 名额。
+
+#### 0.11.6 P2（可选）
+
+- AI 侧记忆检索降权；被用户推翻时可标 `superseded`，并保留原文对照（“你之前不是这么说的” → 翻原文）。
+- 情节列表 UI（现在只能开 SQLite 看）。
+- 定期重算旧纪要。
+
+#### 0.11.7 风险与护栏
+
+- **自我强化**：AI 的话只作“我记得我说过”，不当事实；与当前判断冲突以当前推理为准。
+- **成本**：每次整理多一次调用；预算/无 Key 自动 `raw`。
+- **复读**：AI 侧每轮限额。
+- **用户主权**：卡片/纪要可审可删；原文永远能展开。
+- **别越界**：P0 只动 `memory_episodes` + 抽取路由，不动卡片语义、不动 `promptLines` 的 core/最近通道（那是 P1）。
+
+#### 0.11.8 待确认（下次先问用户，别自己定）
+
+1. AI 的**每条回复**都要一句纪要，还是只记“承诺/结论/建议”？（P0 默认“每条都覆盖，寒暄进 smalltalk”，实现前确认一句）
+2. 要不要做情节列表 UI？
+3. `global/ai` 那 3 张卡以后是否重新注入？
 
 ---
 
