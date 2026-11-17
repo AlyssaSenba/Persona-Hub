@@ -1330,6 +1330,21 @@
 - **验证**：`npm test` 231 通过（新增 `tests/memory-prompt.test.mts` 5 条：core 超过 12 条取最新 / 无关键词命中仍带最近事实 / 与 FTS 命中不重复 / 敏感不进最近通道 / 关闭记忆返回空）；typecheck、lint 通过；同一份临时副本重跑，`promptLines` 从 15 行变 26 行，含“凌晨两点多才睡”“小说设定讨论告一段落”“千羽”。**尚未装机**（安装版仍跑旧代码）。
 - **边界**：“最近 5 条”是最近发生的**事实**，不是对话摘要；真要回答“昨晚聊了什么”，还得打开 `memoryEpisodesEnabled`（情节摘要，默认关、摘要为用户原话拼接）或调大聊天窗口。
 
+### 2.119 记忆卡片按对话时间排序，修 createdAt 记成“整理时刻”（2026-11-17）
+
+- **现象**：用户在 SQLite Viewer 里看 132 张卡片，顺序是乱的（第 1 条来自 17:22、第 2 条 16:38、第 4 条却来自 11-12），同一秒生成的一批卡还混着不同对话的内容。
+- **根因**：`addCard` 把 `createdAt` 写成抽卡那一刻（`new Date()`），一次整理出的最多 5 张卡共享同一分钟；整理窗口又是客户端直接给的最近 12 条，可能横跨好几天（实测 11-10 08:48 那批里混着一条 11-06 12:41 的消息）。于是“对话时间”完全丢失，排序只能按整理批次，批次内再按文件名/rowid，看起来就是乱的。
+- **改动**：
+  1. `parseMemoryExtraction` 用 sourceRefs 对应消息的**最早**时间写 `createdAt`（`updatedAt` 仍是写入时间）；
+  2. `addCard` 接受草稿里的 `createdAt`（`isoTime()` 校验，坏值退回 now）；
+  3. `listCards` / `coreCards` / `recentProfileCards` / `search` 兜底统一 `order by created_at desc, id desc`，同一分钟不再随机；
+  4. 新增 `extractionWindow()`：从最后一条往前取，遇到 >120 分钟的空档就停，不再把两段对话混进同一次整理；
+  5. 新增 `scripts/repair-memory-timeline.mts`：按同样规则回填旧卡片（默认 dry-run；`--apply` 先把 `memory/cards` 备份到 `backups/memory-timeline-*`）。
+- **执行**：对 `%LOCALAPPDATA%\PersonaHub\data` 跑了一次 `--apply`：132 张里 **119 张**改到对话时间，**13 张**没有可用来源消息（10-30/11-05/11-06 的旧卡，归档里找不到对应消息）保留写入时间。真实数据现在从 2026-11-17 01:55 一路排到 2026-10-30 08:40。
+- **附带修**：整理提示词补了两条硬要求——只记“关于用户”的事，AI 自己的表态/语气/能力边界不入记忆（此前 core 里躺着“AI 表示自己没有恨和记仇的机制”这类卡，白占每轮的 core 名额）。
+- **验证**：`npm test` 231 → 238（新增 `tests/memory-time.test.mts` 7 条：来源时间、坏时间回退、草稿时间、窗口切分、过滤主动/错误消息、同分钟兜底）；typecheck / lint 通过；重启后索引从 Markdown 重建，最近 14 条按对话时间倒序且内容正确。
+- **边界**：同一分钟内的多张卡仍按 id 兜底（同一段对话本来就分不出先后）；13 张无来源卡保留写入时间，不会被误改。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
