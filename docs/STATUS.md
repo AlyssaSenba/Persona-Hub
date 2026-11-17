@@ -1435,6 +1435,15 @@
 - **验证**：脚本只读、不调模型；typecheck、lint（197 文件）通过；`npm test` 256 / `test:ui` 24 不变。
 - **结论**：P2 的“查重/旧卡归类”以“工具 + 明确不动作”收尾；记忆改造（P0–P2）到此结束，后续只在真实使用中按需调整。
 
+### 2.128 外语复习进度重置（2026-11-17，用户“现在重置”）
+
+- **授权**：用户明确说“现在重置，不用恢复注入”；`global/ai` 三张卡维持不注入（D141 补一句确认）。
+- **范围**（按 HANDOVER §0.4）：清 `language_reviews`；`language_cards` 的 `state→new`、`due_at→现在`、`stability/difficulty/reps/lapses→0`、`last_review_at→null`、`group_no→0`。**保留**词条（1805 张）、自定义词表、输入/输出/练习记录、`language_decks`（在学/暂停/归档 + 权重，ielts 仍 active/3）。
+- **脚本**：`scripts/reset-language-progress.mts`（`npm run language:reset-progress`，默认 dry-run；`--apply` 先 `VACUUM INTO` 备份）。
+- **执行**：停 app → dry-run（学过 9 张 / 复习记录 9 条）→ `--apply`：清空 9 条记录、重置 1805 张卡 → 重启 app。备份 `data/backups/manual-20261117T095050-before-language-reset/memory.sqlite`。
+- **验证**：只读副本确认 `language_reviews=0`、1805 张全 `new`、学过=0；`language_decks` 状态未变；app 17:50 重启。
+- **边界**：本次按“口头确认 + 一次性执行”，没做设置页入口；以后要在设置里加“重置复习进度（两次确认）”，可直接复用这段 SQL。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。

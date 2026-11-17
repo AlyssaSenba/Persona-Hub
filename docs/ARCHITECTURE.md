@@ -142,6 +142,7 @@ scripts/
   repair-memory-timeline.mts 一次性把旧记忆卡片的 createdAt 回填成“对话发生时间”（默认 dry-run）
   recompute-episodes.mts  一次性把旧 raw 情节重算成模型纪要（默认 dry-run，--apply 先备份 memory.sqlite*）
   find-duplicate-cards.mts 只读查重：同 speaker+claim 的 bigram 相似卡候选（不自动合并/删除）
+  reset-language-progress.mts 重置外语 FSRS 进度（清 language_reviews、卡片回 new；VACUUM INTO 备份；默认 dry-run）
 vite.config.mts           前端构建
 config/                    运行时（git 忽略）：web-settings.json、persona-patches/*.json
 out/                       构建产物（git 忽略）
