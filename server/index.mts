@@ -92,6 +92,7 @@ import {
   normalizeOnboardingVersion,
 } from './onboarding.ts';
 import { UsageStore } from './usage-store.ts';
+import { describeUpstreamError, fetchWithRetry } from './upstream.ts';
 import { budgetState, estimateUsage, normalizeUsage } from './usage.ts';
 import { buildBudgetWarning } from './budget-alert.ts';
 import { cycleReminders, cycleState, isDateKey } from './cycle.ts';
@@ -799,19 +800,29 @@ async function completeDeepSeek(
     usageKind?: string;
   } = {},
 ): Promise<string> {
-  const response = await fetch('https://api.deepseek.com/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'deepseek-flash',
-      messages,
-      stream: false,
-      max_tokens: options.maxTokens ?? 800,
-      temperature: options.temperature ?? 0.5,
-      thinking: { type: 'disabled' },
-      ...(options.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetchWithRetry(
+      'https://api.deepseek.com/chat/completions',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'deepseek-flash',
+          messages,
+          stream: false,
+          max_tokens: options.maxTokens ?? 800,
+          temperature: options.temperature ?? 0.5,
+          thinking: { type: 'disabled' },
+          ...(options.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        }),
+      },
+      { retries: 1, delayMs: 1500 },
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error;
+    throw new Error(describeUpstreamError(error));
+  }
   if (!response.ok) {
     const text = await response.text();
     throw new Error(response.status === 401 ? 'API Key 无效。' : `DeepSeek 请求失败（${response.status}）：${text.slice(0, 300)}`);

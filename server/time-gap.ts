@@ -45,6 +45,24 @@ export function lastSeenText(last: Date, now: Date): string {
   return `${last.getMonth() + 1} 月 ${last.getDate()} 日 ${clock}`;
 }
 
+/**
+ * 每条历史消息前面的时间标签：今天 08:54 / 昨天 21:03 / 11 月 15 日 21:03 / 2025 年 12 月 31 日 21:03。
+ * 只给本地时间，不带时区；时间坏掉或没有 createdAt 时返回空串（不加标签）。
+ */
+export function messageTimeLabel(createdAt: string | null | undefined, now: Date): string {
+  if (!createdAt) return '';
+  const at = new Date(createdAt);
+  if (!Number.isFinite(at.getTime())) return '';
+  const clock = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  if (sameDay(at, now)) return `今天 ${clock}`;
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (sameDay(at, yesterday)) return `昨天 ${clock}`;
+  if (at.getFullYear() === now.getFullYear()) {
+    return `${at.getMonth() + 1} 月 ${at.getDate()} 日 ${clock}`;
+  }
+  return `${at.getFullYear()} 年 ${at.getMonth() + 1} 月 ${at.getDate()} 日 ${clock}`;
+}
+
 /** 35 分钟 / 3 小时 12 分钟 / 2 天 4 小时。 */
 export function durationText(minutes: number): string {
   const total = Math.max(0, Math.floor(minutes));

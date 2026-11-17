@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { durationText, gapSince, lastChatAt, lastSeenText } from '../server/time-gap.ts';
+import { durationText, gapSince, lastChatAt, lastSeenText, messageTimeLabel } from '../server/time-gap.ts';
 
 function at(hour: number, minute = 0): Date {
   return new Date(2026, 10, 10, hour, minute, 0, 0);
@@ -71,4 +71,21 @@ test('lastChatAt：跳过主动消息和坏时间，取最后一条普通消息'
   assert.equal(lastChatAt(history), '2026-11-10T01:01:00.000Z');
   assert.equal(lastChatAt([]), null);
   assert.equal(lastChatAt(undefined), null);
+});
+
+test('消息时间标签：今天 / 昨天 / 今年 / 往年，坏时间不加', () => {
+  const now = new Date(2026, 10, 17, 10, 0);
+  assert.equal(messageTimeLabel(new Date(2026, 10, 17, 8, 54).toISOString(), now), '今天 08:54');
+  assert.equal(messageTimeLabel(new Date(2026, 10, 16, 21, 31).toISOString(), now), '昨天 21:31');
+  assert.equal(
+    messageTimeLabel(new Date(2026, 10, 15, 9, 5).toISOString(), now),
+    '11 月 15 日 09:05',
+  );
+  assert.equal(
+    messageTimeLabel(new Date(2025, 11, 31, 21, 0).toISOString(), now),
+    '2025 年 12 月 31 日 21:00',
+  );
+  assert.equal(messageTimeLabel('', now), '');
+  assert.equal(messageTimeLabel(undefined, now), '');
+  assert.equal(messageTimeLabel('not-a-date', now), '');
 });
