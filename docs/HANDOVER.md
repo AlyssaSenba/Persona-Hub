@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-17 10:45（Asia/Shanghai）
-> 状态：最近一轮（外语卡片 / 上游网络重试 / 消息时间标签）已提交并装机；校园网排查暂停，等下一次失败样本。
+> 最后更新：2026-11-17 12:05（Asia/Shanghai）
+> 状态：最近一轮（外语卡片 / 上游网络重试 / 消息时间标签 / 记忆注入补召回）已提交；记忆修复（2.118）**尚未装机**，需 rebuild + 重装才在安装版生效。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
@@ -22,11 +22,11 @@ git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 192 files, 0 告警
-npm test                # 期望：226 条全过（约 20s）
+npm test                # 期望：231 条全过（约 24s）
 npm run test:ui         # 期望：23 条全过（8 个文件）
 ```
 
-安装版：`%LOCALAPPDATA%\PersonaHub\app\app` 于 **10:10:37** 构建，应用 10:10:45 启动，已含 2.116。
+安装版：`%LOCALAPPDATA%\PersonaHub\app\app` 于 **10:10:37** 构建，应用 10:10:45 启动，已含 2.116；**2.118（记忆召回）只在仓库里，要重新 `build` + `build:app` + 安装才在 app 里生效**。
 
 ### 0.3 这次（11/12–11/17）做了什么
 
@@ -39,6 +39,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | 2.114 | 混合队列卡片按**卡片自身语言**显示，并标来源词表 | `LanguageRoom.tsx`、`tests/ui/language-room.test.tsx` |
 | 2.115 | 上游网络失败重试 1 次 + 按 `cause.code` 分诊报错 | `server/upstream.ts`、`tests/upstream.test.mts` |
 | 2.116 | 历史消息给**用户消息**加 `[今天 08:54]` 标签，修“把今早当昨晚” | `server/time-gap.ts`（`messageTimeLabel`）、`server/chat-stream.ts`（`toHistory`）、`server/persona.ts` |
+| 2.118 | 记忆注入补召回：core 取**最新** 24 条（原来取最老 12 条，新称呼/边界永远进不去）+ 每轮再带**最近 5 条事实**（修“记忆里有、AI 说不记得”） | `server/memory.ts`（`coreCards`/`recentProfileCards`/`promptLines`）、`tests/memory-prompt.test.mts`、DECISIONS D136 |
 
 ### 0.4 下一步待办（按优先级）
 

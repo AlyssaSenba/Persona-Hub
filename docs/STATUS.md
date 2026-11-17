@@ -1319,6 +1319,17 @@
 - **改动**：重写 §0——会话入口：当前状态、5 分钟开工命令与期望数字（226 / 23 / 192）、11/12–11/17 完成表（2.105–2.116）、未完成清单（**外语重置复习进度**为唯一明确需求、删除旧“今天的三件事”、顺手做入口、最近 7 天可选）、这次动过的关键文件与函数、用户拍板的产品规格（今天 > 练习/资料、复习与新词独立、权重语义、课程模式页签常驻）、环境（仓库路径会漂、数据/安装位置）、这次踩到的坑（PowerShell 改中文文件、测试文件要加进 package.json、中文 commit 用 -F、运行时别写 SQLite）以及用户偏好（先方案后代码、单列通栏、别把词表放回导航）。
 - **验证**：文档人工核对；`npm test` 226 / `test:ui` 23 / lint 192 文件 0 告警 / typecheck 通过。
 
+### 2.118 记忆注入补“最近事实”通道，core 改取最新（2026-11-17）
+
+- **现象**：用户看 `memory.sqlite` 里 132 条记忆都在（`memories` 132 / `memory_fts` 132），但 app 里 Owl 说“昨晚具体聊了什么，我这边没有记录…记录到‘你给 Owl 起名’那段”。
+- **排查**：把 `%LOCALAPPDATA%\PersonaHub\data` 的 `memory.sqlite*` 和 `memory/cards` 复制到临时目录，用真 `MemoryStore` 跑 `promptLines`：注入本身没断（`还记得昨晚我们说了什么吗` 返回 15 行 = core 12 + FTS 3），但有两处缺陷：
+  - **缺陷 1**：`coreCards()` 是 `order by created_at asc limit 12`，18 条 active core 只进最老的 12 条，“AI 给用户起的称呼是千羽”“用户接受 AI 偶尔叫自己千羽”等 6 条新事实永远进不去；18 条全文只有 504 字，12 条上限纯属浪费。
+  - **缺陷 2**：profile 卡片只靠 FTS，而查询就是用户这句“还记得昨晚我们说了什么吗”，bigram 命中不到刚写进库的小说设定/熬夜卡片，返回的三条是 11-12 的旧事实；11-17 02:00 刚写的卡片一条都没进。
+  - 另确认：安装版 `server/*.ts` 与仓库逐文件 SHA256 一致，不是旧包问题；`chat.json` 按设计只给模型最近 20 条，昨晚对话早已出窗，所以“昨晚聊了什么”只能靠记忆。
+- **改动**：`server/memory.ts`——`coreCards()` 改 `order by created_at desc`、上限 12 → 24（`CORE_CARD_LIMIT`）；新增 `recentProfileCards()`（最近 5 条 normal、排除 core/房间卡/敏感/R18）；`promptLines()` 把“最近事实”作为第三通道接在 FTS 之后，按整行去重。
+- **验证**：`npm test` 231 通过（新增 `tests/memory-prompt.test.mts` 5 条：core 超过 12 条取最新 / 无关键词命中仍带最近事实 / 与 FTS 命中不重复 / 敏感不进最近通道 / 关闭记忆返回空）；typecheck、lint 通过；同一份临时副本重跑，`promptLines` 从 15 行变 26 行，含“凌晨两点多才睡”“小说设定讨论告一段落”“千羽”。**尚未装机**（安装版仍跑旧代码）。
+- **边界**：“最近 5 条”是最近发生的**事实**，不是对话摘要；真要回答“昨晚聊了什么”，还得打开 `memoryEpisodesEnabled`（情节摘要，默认关、摘要为用户原话拼接）或调大聊天窗口。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
