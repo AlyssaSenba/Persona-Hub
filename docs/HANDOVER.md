@@ -38,7 +38,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | 2.113 | 提醒：静默窗口 30 分钟 → **12 小时**，迟到照发“已经过点了”，每次最多 3 条 | `server/schedule-store.ts`、`tests/reminder.test.mts` |
 | 2.114 | 混合队列卡片按**卡片自身语言**显示，并标来源词表 | `LanguageRoom.tsx`、`tests/ui/language-room.test.tsx` |
 | 2.115 | 上游网络失败重试 1 次 + 按 `cause.code` 分诊报错 | `server/upstream.ts`、`tests/upstream.test.mts` |
-| 2.116 | 历史消息给**用户消息**加 `[今天 08:54]` 标签，修“把今早当昨晚” | `server/time-gap.ts`、`server/chat-history.ts`、`server/persona.ts` |
+| 2.116 | 历史消息给**用户消息**加 `[今天 08:54]` 标签，修“把今早当昨晚” | `server/time-gap.ts`（`messageTimeLabel`）、`server/chat-stream.ts`（`toHistory`）、`server/persona.ts` |
 
 ### 0.4 下一步待办（按优先级）
 
@@ -98,6 +98,41 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 - 视觉：**单列通栏**、大屏不要切两栏（两栏两版都被否）；别过度留白。
 - 说明文字放页签下面，不要重复房间名（顶部已有“外语练习”）。
 - 回答先给结论/原因，再给方案；不要用“已完成 X 项”的机械清单凑数。
+
+### 0.10 补充：网络重试 / 时间标签 / 校园网（2026-11-17 收尾）
+
+**2.115 网络重试（`server/upstream.ts`）**
+
+- `fetchWithRetry(url, init, { retries: 1, delayMs: 1500 })`：只在 `fetch` 抛网络错误、**还没拿到响应**时重试一次；用户取消立即抛 `AbortError`；401/429 等响应不重试；已出字后的流中断不重试（避免重复输出）。
+- `describeUpstreamError`：按 `error.cause.code` 分 DNS（`ENOTFOUND`/`EAI_AGAIN`）、拒绝（`ECONNREFUSED`）、重置（`ECONNRESET`/`EPIPE`）、超时（`ETIMEDOUT`/`UND_ERR_*_TIMEOUT`）、证书（`CERT_*`/`UNABLE_TO_VERIFY_LEAF_SIGNATURE`）、不可达（`ENETUNREACH`/`EHOSTUNREACH`）；**未知码只报“网络请求失败（码）”，不要概括成“被拦截”**（用户 11/17 明确要求）。
+- 接入：`chat-stream.ts` 的 `streamDeepSeek`（SSE 错误经 `chatErrorText` 翻译）与 `index.mts` 的 `completeDeepSeek`。
+- 测试：`tests/upstream.test.mts` 7 条（文案分诊 / 未知码不甩锅 / 重试成功 / 两次失败标记 / 取消不重试）。
+
+**2.116 时间标签（只给用户消息）**
+
+- `messageTimeLabel(createdAt, now)`：今天 08:54 / 昨天 21:30 / 11 月 15 日 21:03 / 2025 年…；坏时间返回空串。
+- `toHistory(history, now)`：最近 20 条里的**用户消息**加 `[标签] ` 前缀；当前用户消息也加。
+- **助手消息不加**：实测（补了“回复里不要带标签”的指令后仍然）模型会照抄格式，在回答开头写 `[今天 10:09]`；只给 user 加之后就干净了。
+- 提示词：`persona.ts` 的【当前时间】写明“以用户消息前的标签判断昨晚/今早，不要按顺序猜；回复里不要带标签”。
+- 测试：`tests/time-gap.test.mts`（标签用例）、`tests/chat-stream.test.mts`（用户带、助手不带、4000 字截断）。
+- 成本：约 100 字符/轮（60–80 token），无额外请求。
+- 真实效果：合成“昨晚 21:31 下棋 + 今早 08:54/08:56/09:02”历史实调 `deepseek-flash`，回答把 08:54 归“今早”、21:31 归“昨晚”，且没复述标签。
+
+**校园网排查（暂停，等下次样本）**
+
+- 现象（JXL，AP `04:e7:95:b2:f6:39`，内网 `172.22.25.170`）：09:53/09:54 四个 IP 全通、API 200；10:04 四个 IP 全 `Connection refused`（80 也拒）；10:24 三通一拒（`116.196.150.245` 拒）；10:31 又全拒。同期百度/QQ/知乎正常，github 超时。
+- 结论：出口到 DeepSeek CDN（腾讯 EdgeOne）的 TCP 被按目的地 RST，时开时关；不是 DNS、不是断网、不是 App（curl 同样失败）。可能是校园行为管理/ACL 的临时拒绝，或校园 NAT 出口 IP 被服务端风控；两种都在学校侧。
+- 数据：校园 DNS → `119.188.175.46 / 116.196.150.245`；公共 DNS → `211.97.84.77 / 221.11.190.218`；10:24 公网出口 `121.11.202.38`（海南联通），热点 `220.200.107.170`；`tracert 223.5.5.5` 正常到联通出口，`tracert` DeepSeek 过 `40.40.40.2` 后全超时；`8.8.8.8` DNS 超时属校园常态。
+- 工具：源文件 `scripts/diag-deepseek.ps1`；运行副本 `%LOCALAPPDATA%\PersonaHub\diag-deepseek.ps1`；桌面 `DS网络诊断.cmd` 调副本；报告写桌面 `deepseek-netdiag-*.txt`（**不进仓库**）。改脚本后记得重新复制到运行路径。
+- 下次失败：跑脚本直到 `== done ==`，对比 `public ip` 是否变化、github 是否也挂；**不要**因此改 App 网络栈。若出现“诊断 401 但 App 仍报错”，才在客户端做“换解析地址重试”。
+- 用户侧：热点 / 学校 VPN / 找网络中心报目标 IP 与 RST 现场。
+- 候选未做（需用户点头）：App 加“上游 HTTP 代理”设置。
+
+**踩坑**
+
+- 不要对既有大文件跑 `biome format`：11/17 对 `server/index.mts` 跑了一次，重排 100+ 行无关代码，已整体回滚重做；只格式化新建文件。
+- 诊断报告是桌面产物，不要 `git add` 进仓库。
+- 新增 `tests/*.test.mts` 必须加进 `package.json` 的 `test` 脚本（0.8 第 2 条）。
 
 ---
 
