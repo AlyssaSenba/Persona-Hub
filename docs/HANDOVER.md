@@ -63,7 +63,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 - 类型：`src/shared/types.ts` 的 `LanguagePlan.decks`、`LanguageDeck.state/weight`、`LanguagePlanSession.kind`
 - 提醒：`server/schedule-store.ts` `REMIND_SILENT_AFTER_MS = 12h`
 - 网络：`server/upstream.ts`（`fetchWithRetry` / `describeUpstreamError`）
-- 时间标签：`server/time-gap.ts`（`messageTimeLabel`）、`server/chat-history.ts`（`toHistory`）
+- 时间标签：`server/time-gap.ts`（`messageTimeLabel`）、`server/chat-stream.ts`（`toHistory`）
 
 ### 0.6 产品规格（用户拍板的层级，别改回去）
 
