@@ -65,7 +65,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
     setError('');
     setNotice('');
     try {
-      const result = await window.lab.extractMemory({});
+      const result = await window.lab.extractMemory({ force: true });
       setNotice(result.message);
       setSnapshot(await window.lab.getMemory());
     } catch (reason) {
@@ -205,7 +205,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
           checked={form.memoryEnabled}
           onChange={(event) => onFormChange({ memoryEnabled: event.target.checked })}
         />
-        <span>启用记忆（每 8 条普通消息自动整理）</span>
+        <span>启用记忆（聊完一段、安静 2 小时后自动整理）</span>
       </label>
       <label className="check-row">
         <input
@@ -318,7 +318,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
           )}
         </div>
       ) : (
-        <p className="hint">还没有候选。聊几句，点“整理记忆”；每 8 条普通消息也会自动整理一次。</p>
+        <p className="hint">还没有候选。聊完一段（安静 2 小时）会自动整理；也可以点“整理记忆”先看当前这段。</p>
       )}
 
       <h4>已生效</h4>

@@ -1482,6 +1482,8 @@ export interface TaskUpdateInput {
 export interface MemoryExtractInput {
   messages?: ChatMessage[];
   instruction?: string;
+  /** 手动“整理记忆”：整段还没安静下来也先整理最后 12 条（不推进自动游标）。 */
+  force?: boolean;
 }
 
 export interface MemoryExtractResult {
