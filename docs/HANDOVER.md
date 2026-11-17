@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
 > 最后更新：2026-11-17 12:05（Asia/Shanghai）
-> 状态：2.118（记忆召回）+ 2.119（记忆卡片按对话时间排序）已提交并装机；下一轮可直接从“记忆/召回”这条线继续。
+> 状态：2.118（记忆召回）+ 2.119（卡片按对话时间排序）+ 2.120（AI 自身卡迁出 / 专注卡带时间 / 时间来源标注）已提交并装机；下一轮可直接从“记忆/召回”这条线继续。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md` 为准。
 
@@ -22,11 +22,11 @@ git status --short      # 期望：空
 git log --oneline -8
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 192 files, 0 告警
-npm test                # 期望：238 条全过（约 24s）
+npm test                # 期望：242 条全过（约 24s）
 npm run test:ui         # 期望：23 条全过（8 个文件）
 ```
 
-安装版：`%LOCALAPPDATA%\PersonaHub\app\app` 已于 **12:15** 重新安装并启动，含 2.118 + 2.119；卡片时间回填脚本 `scripts/repair-memory-timeline.mts` 已对 `data/` 跑过 `--apply`（119/132 张，备份在 `data/backups/memory-timeline-*`）。
+安装版：`%LOCALAPPDATA%\PersonaHub\app\app` 已于 **15:02** 重新安装并启动，含 2.118–2.120；`scripts/repair-memory-timeline.mts` 已对 `data/` 跑过（时间 + `timeSource`），备份在 `data/backups/memory-timeline-*`。注意：脚本在“值没变化”时会重复追加行，已修（用 `^createdAt:` 的 `test` 判断）。
 
 ### 0.3 这次（11/12–11/17）做了什么
 
@@ -41,6 +41,7 @@ npm run test:ui         # 期望：23 条全过（8 个文件）
 | 2.116 | 历史消息给**用户消息**加 `[今天 08:54]` 标签，修“把今早当昨晚” | `server/time-gap.ts`（`messageTimeLabel`）、`server/chat-stream.ts`（`toHistory`）、`server/persona.ts` |
 | 2.118 | 记忆注入补召回：core 取**最新** 24 条（原来取最老 12 条，新称呼/边界永远进不去）+ 每轮再带**最近 5 条事实**（修“记忆里有、AI 说不记得”） | `server/memory.ts`（`coreCards`/`recentProfileCards`/`promptLines`）、`tests/memory-prompt.test.mts`、DECISIONS D136 |
 | 2.119 | 记忆卡片时间 = **对话发生时间**（原来记的是整理时刻，一批卡同一分钟、顺序全乱）+ 整理窗口按 120 分钟空档切断 + 统一 `created_at desc, id desc`；旧卡用 `scripts/repair-memory-timeline.mts` 回填 119/132 | `server/memory.ts`（`isoTime`/`addCard`/`parseMemoryExtraction`/`extractionWindow`）、`server/routes/memory.ts`、`tests/memory-time.test.mts`、DECISIONS D137 |
+| 2.120 | AI 自身表态移入 `global/ai`（不进 core/普通检索）；专注卡文本带本地结束时间、`createdAt` 用事件时间；新增 `timeSource`（message/event/write），write 的卡提示词显示 `[更早消息]`、设置页标注 | `server/memory.ts`、`server/memory-worker.ts`、`MemorySettings.tsx`、`scripts/repair-memory-timeline.mts`、DECISIONS D138 |
 
 ### 0.4 下一步待办（按优先级）
 

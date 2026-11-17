@@ -1345,6 +1345,18 @@
 - **验证**：`npm test` 231 → 238（新增 `tests/memory-time.test.mts` 7 条：来源时间、坏时间回退、草稿时间、窗口切分、过滤主动/错误消息、同分钟兜底）；typecheck / lint 通过；重启后索引从 Markdown 重建，最近 14 条按对话时间倒序且内容正确。
 - **边界**：同一分钟内的多张卡仍按 id 兜底（同一段对话本来就分不出先后）；13 张无来源卡保留写入时间，不会被误改。
 
+### 2.120 记忆卡片三处收尾：AI 自身卡迁出、专注卡带时间、时间来源标注（2026-11-17）
+
+- **背景**：2.119 之后用户提了三条：① 6 张“AI 自我介绍”卡不该占用户记忆名额；② 两次一样长的专注存成同一句话，分不出是哪次；③ 13 张查不到来源的卡要标“更早消息”。
+- **改动**：
+  1. **`global/ai` 命名空间**：3 张纯 AI 自述卡（“AI 喜欢看用户想明白的过程”“AI 对用户说用户很重要”“AI 表示自己没有恨和记仇的机制”）移入；`coreCards`/`recentProfileCards`/FTS 都不会取到，设置页靠 meta 里的 namespace 仍能看见。另外 3 张（称呼“千羽”、拒绝辱骂的边界、建议从写作入手）属于关系/边界/已发生事件，留在原层。
+  2. **专注卡带结束时间**：文本改成 `11月5日 17:30 完成一次 25 分钟专注。`，`createdAt` 用事件发生时间、`timeSource: event`；已回填 3 张旧卡（两张 25 分钟现在能区分）。
+  3. **`timeSource` 字段**：`message | event | write`。写成 frontmatter + `memories.time_source` 列；`write` 的卡在提示词里显示 `[更早消息]`，设置页标“更早消息（查不到来源时间）”。整理时模型没给 sourceRefs 就退回窗口起点时间，不再落到“整理时刻”。
+- **踩坑**：`repair-memory-timeline.mts` 原来用 `replace 后 === 原文` 判断“有没有 createdAt 行”，值没变时被误判成缺行，于是每次重跑都追加一行 `createdAt`/`timeSource`（132 个文件全中）。已改成 `^createdAt:` 的 `test` 判断，并清理重复行、规范化正文空行；重跑显示 0 变更。
+- **数据**：132 张 → `message` 119 / `event` 3 / `write` 10；namespace 分布 `global/profile` 98、`global/core` 20、`global/ai` 3、`global/sensitive` 4、`rooms/focus` 3、`rooms/language` 2、`rooms/calendar` 2。
+- **验证**：`npm test` 238 → 242（新增：两种时间标注、窗口起点兜底、专注卡文本可区分）；typecheck / lint 通过；重启后 core 注入 15 条不含 `global/ai`，三张专注卡文本互不相同。
+- **边界**：`global/ai` 目前只是“不注入”，没有单独的浏览分组（设置页按 namespace 文字区分）；`write` 的 10 张无法再补准确时间。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
