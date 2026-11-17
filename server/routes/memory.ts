@@ -11,6 +11,7 @@ import { json } from '../http.ts';
 import type { MemoryClient } from '../memory-client.ts';
 import {
   buildMemoryExtractionPrompt,
+  extractionWindow,
   looksIntimate,
   looksSexual,
   parseMemoryExtraction,
@@ -125,15 +126,9 @@ export async function handleMemoryRoute(
       return true;
     }
     const supplied = Array.isArray(input.messages) ? input.messages : [];
-    const messages = (
-      supplied.length ? supplied : ctx.loadChatHistory().slice(-12)
-    ).filter(
-      (message) =>
-        message &&
-        (message.role === 'user' || message.role === 'assistant') &&
-        Boolean(message.content) &&
-        !message.proactive &&
-        !message.content.startsWith('[错误]'),
+    // 客户端会带最近 12 条，但可能横跨两次聊天：按空档切开，别把两段对话混成一次整理。
+    const messages = extractionWindow(
+      (supplied.length ? supplied : ctx.loadChatHistory()) as ChatMessage[],
     );
     const safeMessages = settings.r18Enabled
       ? messages
