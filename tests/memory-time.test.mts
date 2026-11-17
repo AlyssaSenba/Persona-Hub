@@ -209,6 +209,18 @@ test('pendingChatSegments 从游标之后接着切；没安静满 2 小时不算
   );
   assert.equal(closed[0]?.closed, true);
   assert.equal(pendingChatSegments(messages, '2026-11-16T13:01:00.000Z').length, 0);
+
+  // 全新库没有游标：所有段都应参与候选（第一段对话不能永远不落）。
+  const noCursor = pendingChatSegments(messages, '', Date.parse('2026-11-16T16:00:00.000Z'));
+  assert.equal(noCursor.length, 2);
+
+  // 正好 120 分钟也算结束：客户端定时器卡边界时不会永远不整理。
+  const boundary = pendingChatSegments(
+    messages,
+    '2026-11-16T10:01:00.000Z',
+    Date.parse('2026-11-16T15:01:00.000Z'),
+  );
+  assert.equal(boundary[0]?.closed, true);
 });
 
 test('MemoryStore 记录整理游标（升级后从下一段开始）', () => {

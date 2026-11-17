@@ -321,31 +321,37 @@ export function LanguageRoom({ onNotice }: Props) {
   }
 
   const loadQueue = useCallback(
-    async (mode: LanguageQueueMode = 'due', notify = false, group?: LanguageGroup) => {      const result = await window.lab.getLanguageQueue(mode, group?.number);
-      setQueue(result.cards);
-      setQueueMode(mode);
-      setActiveGroup(group ?? null);
-      setGroupsOpen(false);
-      setIndex(0);
-      setRevealed(false);
-      requeuedRef.current = 0;
-      queryClient.setQueryData<LanguageState>(['language-state'], (previous) =>
-        previous ? { ...previous, stats: result.stats } : previous,
-      );
-      if (notify && !result.cards.length) {
-        onNotice(
-          group
-            ? `${group.label}里没有可复习的词。`
-            : mode === 'weak'
-              ? '还没有卡点词；先学一组新词，或做几次输出。'
-              : mode === 'review'
-                ? '还没有背过的词；先学一组新词。'
-                : mode === 'extra'
-                  ? result.stats.newCount > 0
-                    ? '新词都在往期分组里；去“复习往期”继续。'
-                    : '词表里的新词都学完了；可以换词表或导入更多。'
-                  : '暂时没有要复习的词。',
+    async (mode: LanguageQueueMode = 'due', notify = false, group?: LanguageGroup) => {
+      try {
+        const result = await window.lab.getLanguageQueue(mode, group?.number);
+        setQueue(result.cards);
+        setQueueMode(mode);
+        setActiveGroup(group ?? null);
+        setGroupsOpen(false);
+        setIndex(0);
+        setRevealed(false);
+        requeuedRef.current = 0;
+        queryClient.setQueryData<LanguageState>(['language-state'], (previous) =>
+          previous ? { ...previous, stats: result.stats } : previous,
         );
+        if (notify && !result.cards.length) {
+          onNotice(
+            group
+              ? `${group.label}里没有可复习的词。`
+              : mode === 'weak'
+                ? '还没有卡点词；先学一组新词，或做几次输出。'
+                : mode === 'review'
+                  ? '还没有背过的词；先学一组新词。'
+                  : mode === 'extra'
+                    ? result.stats.newCount > 0
+                      ? '新词都在往期分组里；去“复习往期”继续。'
+                      : '词表里的新词都学完了；可以换词表或导入更多。'
+                    : '暂时没有要复习的词。',
+          );
+        }
+      } catch (reason) {
+        // 取队列失败时保留旧队列，并明确提示，而不是静默 unhandled rejection。
+        onNotice(errorText(reason));
       }
     },
     [onNotice, queryClient],
@@ -727,9 +733,14 @@ export function LanguageRoom({ onNotice }: Props) {
     try {
       const next = await window.lab.deleteLanguageCard(card.id);
       applySnapshot(next);
+      const removedAt = queue.findIndex((item) => item.id === card.id);
       const remaining = queue.filter((item) => item.id !== card.id);
       setQueue(remaining);
-      setIndex((currentIndex) => Math.min(currentIndex, remaining.length));
+      // 删的是当前/前面的卡时 index 要跟着挪，否则会跳过下一张或直接显示“完成”。
+      setIndex((currentIndex) => {
+        const shifted = removedAt >= 0 && currentIndex > removedAt ? currentIndex - 1 : currentIndex;
+        return Math.max(0, Math.min(shifted, remaining.length - 1));
+      });
       setRevealed(false);
       await refreshCards();
       onNotice('词卡已删除。');

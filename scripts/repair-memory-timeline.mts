@@ -168,7 +168,8 @@ function main(): void {
     .filter((name) => name.endsWith('.md'))
     .map((name) => path.join(cardsDir, name));
 
-  const changes: Array<{ file: string; from: string; to: string; source: string }> = [];
+  const changes: Array<{ file: string; from: string; to: string; source: string; card: CardFile }> =
+    [];
   let unresolved = 0;
   for (const file of files) {
     const card = parseCard(file);
@@ -187,8 +188,7 @@ function main(): void {
     const createdAt = occurredAt || card.createdAt;
     if (!occurredAt) unresolved += 1;
     if (createdAt === card.createdAt && timeSource === card.timeSource) continue;
-    changes.push({ file, from: card.createdAt, to: createdAt, source: timeSource });
-    if (apply) fs.writeFileSync(file, withTimes(card, createdAt, timeSource), 'utf8');
+    changes.push({ file, from: card.createdAt, to: createdAt, source: timeSource, card });
   }
 
   if (apply && changes.length) {
@@ -196,6 +196,10 @@ function main(): void {
     fs.mkdirSync(backup, { recursive: true });
     fs.cpSync(cardsDir, path.join(backup, 'cards'), { recursive: true });
     console.log(`卡片已备份到：${backup}`);
+    // 备份完再写，保证备份里是改前的内容（之前是先写后备份，无法回滚）。
+    for (const change of changes) {
+      fs.writeFileSync(change.file, withTimes(change.card, change.to, change.source), 'utf8');
+    }
   }
 
   console.log(`消息索引：${messageTimes.size} 条消息；卡片 ${files.length} 张`);

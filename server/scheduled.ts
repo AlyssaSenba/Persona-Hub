@@ -322,8 +322,12 @@ function extractContent(text: string, matched: string): string {
 
 export function parseSchedule(text: string, now = new Date()): ParsedSchedule | null {
   const normalized = normalize(text);
-  const relative = parseRelative(normalized, now);
-  const parsed = relative ?? parseAbsolute(normalized, now);
+  // “3点15分后提醒我”是绝对时间（15:15 之后），不能被相对规则当成“15 分钟后”。
+  // 带钟点/冒号的先走绝对解析，其余仍先走相对。
+  const preferAbsolute = /[点:：]/.test(normalized);
+  const parsed = preferAbsolute
+    ? (parseAbsolute(normalized, now) ?? parseRelative(normalized, now))
+    : (parseRelative(normalized, now) ?? parseAbsolute(normalized, now));
   if (!parsed) return null;
   return { ...parsed, content: extractContent(normalized, parsed.matched) };
 }

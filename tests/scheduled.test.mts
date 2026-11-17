@@ -23,6 +23,15 @@ test('1 小时 30 分钟后 -> 11:30（整体计算，不只截到 30 分钟）'
   assert.equal(parsed.dueAt.getMinutes(), 30);
 });
 
+test('“3点15分后”按绝对时间 3:15，而不是 15 分钟后', () => {
+  const parsed = parseSchedule('3点15分后提醒我开会', now);
+  assert.ok(parsed);
+  // 没写“下午”就按字面 3:15（已过则顺延到明天）；关键是不要算成 15 分钟后。
+  assert.equal(parsed.dueAt.getHours(), 3);
+  assert.equal(parsed.dueAt.getMinutes(), 15);
+  assert.match(parsed.content, /开会/);
+});
+
 test('明天早上 8 点 -> 11-05 08:00', () => {
   const value = due('明天早上8点提醒我开会');
   assert.ok(value);

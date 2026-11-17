@@ -12,7 +12,8 @@ const serverPath = path.join(appDir, 'server', 'index.mts');
 
 function fail(message) {
   console.error(`[verify-package] ${message}`);
-  process.exit(1);
+  // 不要 process.exit：否则 finally 里的 child.kill()/临时目录清理会被跳过。
+  throw new Error(message);
 }
 
 if (!fs.existsSync(nodePath) || !fs.existsSync(serverPath)) {

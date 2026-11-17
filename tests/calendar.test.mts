@@ -241,6 +241,59 @@ test('此后所有删除 / 全部删除 / 有未来例外时拒绝拆分', () =>
   }
 });
 
+test('删除重复日程缺 occurrenceStart 时拒绝，不静默删整条系列', () => {
+  const f = fixture();
+  try {
+    const master = f.store.create(event({ title: '每周复盘', recurrence: 'weekly' }));
+    assert.throws(() => f.store.remove({ id: master.id, scope: 'occurrence' }), /说明范围/);
+    assert.throws(() => f.store.remove({ id: master.id, scope: 'following' }), /说明范围/);
+    assert.ok(
+      list(f.store, new Date(2026, 0, 1), new Date(2026, 3, 1)).events.length > 0,
+      '拒绝后原系列还在',
+    );
+  } finally {
+    f.close();
+  }
+});
+
+test('日历提醒 12 小时内迟到会补发，超过 12 小时才静默', () => {
+  const late = fixture();
+  try {
+    const now = new Date('2026-11-06T10:00:00');
+    late.store.create(
+      event({
+        title: '两小时前',
+        allDay: false,
+        remindStart: true,
+        remindBefore: 0,
+        startAt: new Date(now.getTime() - 2 * 3_600_000).toISOString(),
+        endAt: new Date(now.getTime() - 3_600_000).toISOString(),
+      }),
+    );
+    assert.equal(late.store.takeDueReminders(now).length, 1);
+  } finally {
+    late.close();
+  }
+
+  const stale = fixture();
+  try {
+    const now = new Date('2026-11-06T10:00:00');
+    stale.store.create(
+      event({
+        title: '十三小时前',
+        allDay: false,
+        remindStart: true,
+        remindBefore: 0,
+        startAt: new Date(now.getTime() - 13 * 3_600_000).toISOString(),
+        endAt: new Date(now.getTime() - 12 * 3_600_000).toISOString(),
+      }),
+    );
+    assert.equal(stale.store.takeDueReminders(now).length, 0);
+  } finally {
+    stale.close();
+  }
+});
+
 test('提前 5 天的提醒也会触发（扫描窗口覆盖最大 remindBefore）', () => {
   const f = fixture();
   try {
