@@ -166,7 +166,9 @@ export function toHistory(
     )
     .slice(-20)
     .map((message) => {
-      const label = messageTimeLabel(message.createdAt, now);
+      // 只给用户消息加时间：如果连自己的历史回复也带 [今天 10:01]，模型会照着
+      // 学会在回复开头写同样的标签（实测会），界面上就多出一截元数据。
+      const label = message.role === 'user' ? messageTimeLabel(message.createdAt, now) : '';
       const content = message.content.slice(0, 4000);
       return { role: message.role, content: label ? `[${label}] ${content}` : content };
     });
