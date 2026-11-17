@@ -106,10 +106,13 @@ export function FocusRoom({ onNotice }: Props) {
     );
   }, [focusQuery.error, onNotice]);
 
+  const activeStatus = snapshot?.active?.status ?? null;
   useEffect(() => {
+    // 没有进行中的会话就不用每秒重渲染整页；运行中才走秒表。
+    if (!activeStatus) return;
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [activeStatus]);
 
   const active = snapshot?.active ?? null;
   const baseNow = snapshot ? Date.parse(snapshot.serverNow) : Date.now();

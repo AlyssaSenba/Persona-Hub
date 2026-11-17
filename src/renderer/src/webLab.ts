@@ -281,11 +281,14 @@ export function createWebLab(): LabApi {
       }),
 
     cancelChat: async (requestId: string) => {
-      await fetch('/api/cancel', {
+      const response = await fetch('/api/cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ requestId }),
       });
+      if (!response.ok) {
+        throw new Error(`停止失败（${response.status}）；可以再点一次。`);
+      }
       return { cancelled: true };
     },
 

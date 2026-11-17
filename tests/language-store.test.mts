@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -256,6 +256,28 @@ test('导入：去重（忽略大小写）、缺字段跳过、手动加词重�
     const found = f.store.listCards('世界');
     assert.equal(found.length, 1);
     assert.equal(found[0].lemma, 'world');
+  } finally {
+    f.close();
+  }
+});
+
+test('删掉内置词卡后，queue 不会把它复活', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(configured({ dailyNew: 1 }));
+    const card = f.store.queue()[0];
+    assert.ok(card);
+    const before = f.store.listCards('', 'cet4').length;
+    f.store.removeCard(card.id);
+    assert.equal(f.store.listCards('', 'cet4').length, before - 1);
+    f.store.queue();
+    const after = f.store.listCards('', 'cet4');
+    assert.equal(after.length, before - 1);
+    assert.equal(
+      after.some((item) => item.lemma === card.lemma),
+      false,
+      '删掉的词不应被 seedDeck 重新插回来',
+    );
   } finally {
     f.close();
   }

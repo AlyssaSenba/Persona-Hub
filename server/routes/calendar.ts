@@ -70,12 +70,16 @@ export async function handleCalendarRoute(
       json(res, 400, { error: '缺少日程 id。' });
       return true;
     }
-    ctx.calendarStore.remove({
-      id,
-      scope: input.scope,
-      occurrenceStart: input.occurrenceStart,
-    });
-    json(res, 200, { ok: true });
+    try {
+      ctx.calendarStore.remove({
+        id,
+        scope: input.scope,
+        occurrenceStart: input.occurrenceStart,
+      });
+      json(res, 200, { ok: true });
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return true;
   }
 

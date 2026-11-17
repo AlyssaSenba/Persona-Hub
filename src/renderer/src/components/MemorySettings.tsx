@@ -90,18 +90,22 @@ export function MemorySettings({ form, onFormChange }: Props) {
   async function load(): Promise<void> {
     setBusy('load');
     setError('');
-    try {
-      const [next, nextEpisodes] = await Promise.all([
-        window.lab.getMemory(),
-        window.lab.getMemoryEpisodes(30),
-      ]);
-      setSnapshot(next);
-      setEpisodes(nextEpisodes);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy('');
+    const [memoryResult, episodesResult] = await Promise.allSettled([
+      window.lab.getMemory(),
+      window.lab.getMemoryEpisodes(30),
+    ]);
+    if (memoryResult.status === 'fulfilled') {
+      setSnapshot(memoryResult.value);
+    } else {
+      setError(
+        memoryResult.reason instanceof Error
+          ? memoryResult.reason.message
+          : String(memoryResult.reason),
+      );
     }
+    // 情节列表读失败不拖垮整页记忆：卡片还能看，只是列表为空。
+    setEpisodes(episodesResult.status === 'fulfilled' ? episodesResult.value : []);
+    setBusy('');
   }
 
   async function toggleEpisode(episode: MemoryEpisodeView): Promise<void> {
@@ -469,7 +473,10 @@ export function MemorySettings({ form, onFormChange }: Props) {
                     <div className="hint">
                       {expandedMessages.map((message) => (
                         <p key={message.id}>
-                          {message.role === 'user' ? '你' : '他'}：{message.content}
+                          {message.role === 'user' ? '你' : '他'}：
+                          {message.content.length > 300
+                            ? `${message.content.slice(0, 300)}…`
+                            : message.content}
                         </p>
                       ))}
                     </div>

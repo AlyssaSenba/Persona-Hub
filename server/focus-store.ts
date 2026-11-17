@@ -114,6 +114,28 @@ export class FocusStore {
       create index if not exists focus_sessions_status
         on focus_sessions(status, started_at);
     `);
+    this.reconcileStaleCountup();
+  }
+
+  /**
+   * 上次进程退出时还在跑的正计时会一直挂着（tick 不处理 countup）。
+   * 超过 12 小时还没收尾的，启动时标成 abandoned：宁可少记，也不要把几天时间
+   * 记成一次专注。倒计时由 tick 的到点逻辑处理，这里只动 countup。
+   */
+  private reconcileStaleCountup(): void {
+    const row = this.activeRow();
+    if (!row) return;
+    if (row.kind !== 'countup' || row.status !== 'running' || !row.running_since) return;
+    const since = Date.parse(row.running_since);
+    if (!Number.isFinite(since)) return;
+    if (Date.now() - since <= 12 * 60 * 60 * 1000) return;
+    this.memory.connection
+      .prepare(
+        `update focus_sessions
+         set status='abandoned', running_since=null, ended_at=?, updated_at=?
+         where id=? and status='running'`,
+      )
+      .run(nowIso(), nowIso(), row.id);
   }
 
   private rowToSession(row: FocusRow, now = Date.now()): FocusSession {

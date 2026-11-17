@@ -850,6 +850,13 @@ export class LanguageStore {
   seedDeck(deckId: LanguageDeckId): number {
     const deck = languageDeck(deckId);
     if (!deck) return 0;
+    // 只灌一次：否则用户删掉的词会在下次 queue/plan 时被重新插回来；
+    // 内置词表真有新增词时，把 v1 升成 v2 即可补灌（已有词仍 insert or ignore）。
+    const marker = `seeded:v1:${deck.id}`;
+    const seeded = this.memory.connection
+      .prepare('select value from language_meta where key = ?')
+      .get(marker);
+    if (seeded) return 0;
     const now = new Date().toISOString();
     const insert = this.memory.connection.prepare(
       `insert or ignore into language_cards(
@@ -878,6 +885,9 @@ export class LanguageStore {
         added += Number(result.changes) || 0;
       }
     });
+    this.memory.connection
+      .prepare('insert or replace into language_meta(key, value) values (?, ?)')
+      .run(marker, now);
     return added;
   }
 

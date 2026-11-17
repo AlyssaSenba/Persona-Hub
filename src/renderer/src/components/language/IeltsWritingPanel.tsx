@@ -155,11 +155,16 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     setSaveState('saving');
     try {
       await window.lab.saveIeltsWritingDraft(pending);
-      setSaveState('saved');
-      setSavedAt(
-        new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-      );
+      // 保存期间又打了新草稿时保持“保存中”，别把旧请求显示成已保存。
+      if (!pendingRef.current) {
+        setSaveState('saved');
+        setSavedAt(
+          new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+        );
+      }
     } catch (reason) {
+      // 失败时把待保存草稿放回去（如果期间没有更新的草稿），下次编辑/切换会再试。
+      pendingRef.current ??= pending;
       setSaveState('error');
       setError(errorText(reason));
     }

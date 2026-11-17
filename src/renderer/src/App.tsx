@@ -259,8 +259,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (settings) setForm({ ...settings });
-  }, [settings]);
+    // 设置弹窗开着时不要用服务端值覆盖 form：停用 patch / 清 Key 等操作会 setSettings，
+    // 会把用户还没保存的输入（名字、备注等）静默冲掉。关闭弹窗后再同步。
+    if (settings && !settingsOpen) setForm({ ...settings });
+  }, [settings, settingsOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -408,7 +410,10 @@ export default function App() {
   useEffect(() => {
     if (!ready || !historyLoaded || !historyOk || streaming) return;
     const history = messages.filter(
-      (message) => !message.proactive && !message.content.startsWith('[错误]'),
+      (message) =>
+        !message.proactive &&
+        !message.content.startsWith('[错误]') &&
+        !(message.role === 'assistant' && !message.content.trim()),
     );
     const timer = window.setTimeout(() => {
       void window.lab.saveChatHistory({ messages: history }).catch(() => {
@@ -490,7 +495,8 @@ export default function App() {
             // 记忆整理失败不影响聊天；下次再试。
           });
       },
-      Math.min(delay, 2_147_000_000),
+      // +1s 缓冲：避免正好卡在 120 分钟边界时服务端判成“还没结束”。
+      Math.min(delay + 1000, 2_147_000_000),
     );
     return () => window.clearTimeout(timer);
   }, [messages, streaming, ready, settings?.memoryEnabled]);
@@ -652,7 +658,22 @@ export default function App() {
 
   async function stop(): Promise<void> {
     const requestId = requestRef.current;
-    if (requestId) await window.lab.cancelChat(requestId);
+    const assistantId = assistantRef.current;
+    if (requestId) {
+      try {
+        await window.lab.cancelChat(requestId);
+      } catch (reason) {
+        // 取消失败就别假装已停止：保留 requestRef，用户可以再点一次。
+        setNotice(reason instanceof Error ? reason.message : String(reason));
+        return;
+      }
+    }
+    // 停止后同一请求的 done 不会再回来，空占位要在这里清掉，否则会被写进聊天记录。
+    if (assistantId) {
+      setMessages((previous) =>
+        previous.filter((message) => !(message.id === assistantId && !message.content.trim())),
+      );
+    }
     setStreaming(false);
     requestRef.current = null;
     assistantRef.current = null;

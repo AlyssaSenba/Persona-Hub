@@ -43,6 +43,37 @@ test('专注任务标签：压平空白、去掉控制字符、最多 40 字', (
   assert.equal(normalizeFocusTaskTitle(undefined), undefined);
 });
 
+test('重启时把超过 12 小时还在跑的正计时收成 abandoned', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-focus-stale-'));
+  const memory = new MemoryStore(dir);
+  const client = new MemoryClient(memory, focusModule, () => true);
+  try {
+    const store = new FocusStore(memory, client);
+    store.start({ kind: 'countup' }, '学习');
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    memory.connection
+      .prepare('update focus_sessions set running_since = ?, started_at = ?, accumulated_sec = 0')
+      .run(twoDaysAgo, twoDaysAgo);
+
+    // 模拟重启：新 store 构造时应把陈旧的 countup 收尾，而不是继续占着“进行中”。
+    const restarted = new FocusStore(memory, client);
+    assert.equal(restarted.state().active, null);
+    const row = memory.connection
+      .prepare('select status, running_since, accumulated_sec from focus_sessions')
+      .get() as { status: string; running_since: string | null; accumulated_sec: number };
+    assert.equal(row.status, 'abandoned');
+    assert.equal(row.running_since, null);
+    assert.equal(row.accumulated_sec, 0, '宁可少记，也不把两天算成一次专注');
+  } finally {
+    try {
+      memory.connection.close();
+    } catch {
+      // 已关闭时忽略。
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('专注常用任务：没有日程待办也能绑定标签并写进最近记录', () => {
   const f = fixture();
   try {

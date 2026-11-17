@@ -200,6 +200,8 @@ export class CalendarStore {
         created_at text not null,
         primary key(event_id, occurrence_start, kind)
       );
+      create index if not exists calendar_reminder_log_time
+        on calendar_reminder_log(created_at);
       create table if not exists calendar_event_exceptions(
         id text primary key,
         master_id text not null,
@@ -915,6 +917,10 @@ export class CalendarStore {
     const scope: CalendarEditScope = input.scope ?? 'all';
     const recurrence = normalizeRecurrence(row.recurrence);
     const occurrenceStart = String(input.occurrenceStart ?? '').trim();
+    // 重复日程删“这一次/此后所有”必须带原始 occurrence；否则下面的兜底会删掉整个系列。
+    if (recurrence !== 'none' && scope !== 'all' && !occurrenceStart) {
+      throw new Error('删除重复日程必须说明范围（仅这一次 / 此后所有 / 整个系列）。');
+    }
     if (scope === 'occurrence' && recurrence !== 'none' && occurrenceStart) {
       this.upsertException(row, occurrenceStart, 'cancel');
       return;
@@ -959,7 +965,9 @@ export class CalendarStore {
   }
 
   takeDueReminders(now = new Date()): Array<{ event: CalendarEvent; kind: 'start' | 'before' }> {
-    const rangeStart = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+    // 与任务提醒一致：12 小时内的迟到提醒照常补发（合盖/关机错过不再永久丢失）。
+    const lateWindowMs = 12 * 60 * 60 * 1000;
+    const rangeStart = new Date(now.getTime() - lateWindowMs);
     // 提前提醒最多可设 7 天；扫描窗口必须覆盖 max(remindBefore)，否则
     // “提前 3–7 天”的提醒永远不会被看到（旧实现只往后扫 2 天）。
     const lookaheadMs = Math.max(
@@ -983,7 +991,7 @@ export class CalendarStore {
       ];
       for (const check of checks) {
         if (!check.enabled) continue;
-        if (check.at > now.getTime() || check.at < now.getTime() - 10 * 60 * 1000) continue;
+        if (check.at > now.getTime() || check.at < now.getTime() - lateWindowMs) continue;
         const result = insert.run(
           event.masterId,
           event.occurrenceStart,
