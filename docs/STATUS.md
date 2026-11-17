@@ -1418,6 +1418,15 @@
 - **验证**：`npm test` 254 → **255**（按 id 取/删除/重复删除返回 false）；`npm run test:ui` 23 → **24**（列表/展开/两次删除）；typecheck、lint、build 通过；17:02 资源热更新并重启安装版（exe 未变），接口在临时库上已走通。
 - **边界**：只展示 active 情节；`sourceRefs` 既不在 `chat.json` 也不在归档里的，展开时显示“找不到原文”；重算旧纪要、旧 `global/ai` 归类、同义去重仍未做。
 
+### 2.126 重算旧纪要：24 条 raw → model（2026-11-17）
+
+- **用户继续 P2 剩余项**：把 `memory_episodes` 里 24 条旧“用户原话拼接”重算成模型纪要。
+- **脚本**：`scripts/recompute-episodes.mts`（`npm run episodes:recompute`）：默认 dry-run 只列目标；`--apply` 先备份 `memory.sqlite*` 到 `backups/manual-<时间>-before-episode-recompute/`；按 `sourceRefs` 从 `chat.json` + 归档取原文（<2 条跳过），用与 extract 相同的提示词/覆盖校验/重试一次，成功后 `MemoryStore.updateEpisodeDigest()`（只改摘要/`summary_kind`/`digest_json`，标题/来源/时间不动）。
+- **执行**：停 app → dry-run（24/24 原文齐全）→ `--apply`：**24 条全部成功、0 跳过** → 重启 app。备份 `data/backups/manual-20261117T091833-before-episode-recompute/`。
+- **结果**：`memory_episodes` 24 条全部 `model`；长度 min/median/max = 104/254/397 字；最新一条含“他说之前没刷新…让用户把多的部分说给他”，双方要点都在。
+- **验证**：`npm test` 255 → **256**（`updateEpisodeDigest` 合法/坏输入/不存在 id）；`test:ui` 24 条；typecheck、lint、build 通过。
+- **边界**：脚本直连 DeepSeek，**不写 `usage_log`**（不扣每日预算，估算约 ¥0.03–0.05）；原文不全的旧情节会跳过（本次没有）；重算后仍可在设置里单条删除。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
