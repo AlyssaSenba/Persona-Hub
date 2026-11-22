@@ -12,6 +12,8 @@ export function WritingRoom({ onNotice }: Props) {
   const projectsQuery = useQuery({
     queryKey: ['writing-projects'],
     queryFn: () => window.lab.getWritingProjects(),
+    // 书架字数/最近编辑要在每次回到书架时重算，避免写完立刻返回还显示旧值。
+    staleTime: 0,
   });
 
   if (activeProjectId) {
