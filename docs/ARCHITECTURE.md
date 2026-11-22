@@ -626,6 +626,7 @@ out/                       构建产物（git 忽略）
 - 入口：`App.tsx` 房间栏新增「写作」；`WritingRoom` 懒加载，书架和单作品工作区二选一；工作区一次只载入一本，左树/搜索/导出/AI 都只认当前 `project_id`。
 - 数据：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats` 在 `memory.sqlite`；`server/writing-store.ts` 负责建表/CRUD/排序/导出，`server/routes/writing.ts` 暴露 `/api/writing/*`；所有子表带 `project_id`，删除卷/章有“还有子项”守卫。
 - 编辑器：CodeMirror 6（`@codemirror/state` / `view` / `commands`）；Markdown 正文存 `writing_scenes.content_md`，900ms 防抖保存，`scene/save` 只回当前场景，避免每次输入重拉整棵树。
+- 查询：作品详情不留在内存（`staleTime: 0` + `gcTime: 0`），书架列表每次回架重拉（`staleTime: 0`）；避免重新打开作品时先显示旧快照、正文回填不触发（2.135）。
 - 字数：`src/shared/writing.ts` 的 `countWritingWords()`，中文按汉字、英文按词，Markdown 标记剥离；场景保存时重算，章/作品按 SUM 展示。
 - 导出：`exportProject()` 写 `data/exports/writing/<作品名>-<时间>/`；目录版含 `index.md` + 逐场景 `.md`，单文件版按卷/章/场景拼 Markdown，TXT 去标记；不复制到仓库。
 - 词典：`writingGlossary.ts` 静态词条 + `WritingGlossaryPanel` 抽屉；主界面中文，Scrivener/Novelcrafter 术语只在这里解释。

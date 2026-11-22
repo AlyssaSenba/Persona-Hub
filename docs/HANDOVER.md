@@ -1,29 +1,29 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-23 01:20（Asia/Shanghai）
-> 状态：2.131–2.134；工作区干净、`main` 本地领先未 push；**写作 Phase 1 已实现但安装版尚未热更新**。下一步：先更新安装版验收写作，再做写作 Phase 2（Codex/情节/阅读/目标）或按用户点名的旧待办。
+> 最后更新：2026-11-23 01:45（Asia/Shanghai）
+> 状态：2.131–2.135；工作区干净、`main` 本地领先未 push；**写作 Phase 1 已热更新到安装版并验收通过**（含切作品正文回显修复）。下一步：写作 Phase 2（Codex/情节/阅读/目标）或按用户点名的旧待办。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-23 01:20 交接版）
+## 0. 新会话入口（2026-11-23 01:45 交接版）
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：工作区干净，`main` 本地领先未 push；写作代码提交 `3b1203d`、写作文档 `b11a2d8`，本次交接提交见 `git log -1`。`npm test` 267、`test:ui` 24、typecheck/lint/build 全过。
+**当前没有半成品代码**：工作区干净，`main` 本地领先未 push；写作代码提交 `3b1203d`、写作文档 `b11a2d8`、验收修复与本次交接见 `git log` 最近几条。`npm test` 267、`test:ui` 24、typecheck/lint/build 全过；安装版已热更新并用 CDP 验收写作 Phase 1。
 
-最近三轮：
+最近四轮：
 1. **2.131 大管家视角**（`6a456c3`）：聊天提示词能看到其他房间的 active 记忆（`rooms/*`，排除 chat/demo）和最近 8 条主动消息；private/sensitive/R18 仍不注入。
 2. **2.132 写作模块设计稿**（`8cd7239`）：书架 + 单作品工作区、项目→卷/章/场景、Codex 分两期、AI 只做评论/头脑风暴。
-3. **2.133 写作 Phase 1**（`3b1203d` + `b11a2d8`）：书架、结构树、CodeMirror、自动保存、节拍、规划状态、字数、Markdown/TXT 导出、写作词典；**安装版还没更新**。
+3. **2.133 写作 Phase 1**（`3b1203d` + `b11a2d8`）：书架、结构树、CodeMirror、自动保存、节拍、规划状态、字数、Markdown/TXT 导出、写作词典。
+4. **2.135 安装版验收 + 切作品回显修复**：热更新 `%LOCALAPPDATA%\PersonaHub\app`，三本隔离/自动保存/导出/重启持久化全部实测；修掉“切作品回来正文空白”的 query 缓存问题。
 
 **下一步（按顺序）**：
-1. 先决定是否热更新安装版（见 §0.7）；不更新的话，打开 App 看不到「写作」房间。
-2. 安装版验收：新建一本 → 写正文 → 切场景/切作品 → 自动保存 → 导出 Markdown → 三本不串。
-3. 写作 Phase 2：完整 Codex（人物/地点/物品/势力/概念 + 关系/外貌/动机/自定义字段 + 场景关联）、简单情节线、阅读输入页、每日目标/连续天数；按用户 2026-11-22 的选择。
-4. 写作 Phase 3：AI 侧栏（评论/编辑 + 头脑风暴）、`rooms/writing` 摘要记忆、大管家按作品读取。
-5. 旧待办（外语三个收尾、提醒投递顺序、归档解析性能）仍在 §0.4，但用户当前优先级是写作。
+1. 写作 Phase 2：完整 Codex（人物/地点/物品/势力/概念 + 关系/外貌/动机/自定义字段 + 场景关联）、简单情节线、阅读输入页、每日目标/连续天数；按用户 2026-11-22 的选择。
+2. 写作 Phase 3：AI 侧栏（评论/编辑 + 头脑风暴）、`rooms/writing` 摘要记忆、大管家按作品读取。
+3. 写作 Phase 1 打磨（不阻塞 Phase 2）：`window.prompt` 换正式对话框、跨章拖拽、导出进度、作品简介编辑等（详见 §0.4）。
+4. 旧待办（外语三个收尾、提醒投递顺序、归档解析性能）仍在 §0.4，但用户当前优先级是写作。
 
 几条别再问/别重复：
 - 校园网排查按用户 2026-11-19 指示**暂停**（§0.10 保留现场）。
@@ -40,14 +40,14 @@
 - **技术**：本地 Node 服务（`server/index.mts` + `routes/`）+ React 渲染层；安装版是 Tauri 2 + 内置 Node sidecar；数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - **记忆**：M0/M1 卡片 + L1 情节（schema v3）；每轮注入有硬上限（core 24 + FTS 3 + 最近 5 + 他说过 3 + 房间 4 + 大管家其他房间 10 + 主动消息 8）；情节注入开关默认关。
 - **写作**：`writing_*` 表在 `memory.sqlite`；书架一次只开一本；CodeMirror 900ms 自动保存；导出到 `data/exports/writing/`；不做修订/插件。
-- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 本次交接刷新。
-- **基线（2026-11-23 01:20 实测）**：`npm test` 267 条、`test:ui` 24 条、lint 210 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
+- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复。
+- **基线（2026-11-23 01:45 实测）**：`npm test` 267 条、`test:ui` 24 条、lint 210 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
 
-### 0.2 开工先跑（2026-11-23 01:20 实测）
+### 0.2 开工先跑（2026-11-23 01:45 实测）
 
 ```powershell
 git status --short      # 期望：空
-git log --oneline -8    # 期望：最新为 “文档: 刷新交接（写作 Phase 1）”
+git log --oneline -8    # 期望：最新为本次交接文档提交
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 210 files, 0 告警
 npm test                # 期望：267 条全过（约 11s）
@@ -63,11 +63,11 @@ npm run build           # 期望：WritingRoom chunk 约 305KB（CodeMirror）
 | `chat-archive` | 2026-11.jsonl 约 115KB；模型读不到，只给“加载更早/展开原文” |
 | `memories` | 约 167 张卡片；具体分布用只读副本查 |
 | `memory_episodes` | 现有 model 纪要；具体条数以只读副本为准 |
-| `writing_*` | **真实数据里还没有写作作品**；Phase 1 只在测试/临时目录验证过 |
+| `writing_*` | **真实数据里仍没有写作作品**；安装版验收用「验收甲/乙/丙」跑过，验收后已连同导出目录一起删除 |
 | 关键设置 | `memoryEnabled=true`、`memoryEpisodesEnabled=false`、`chatRetention=200`、`demoMode=false`（真实 Key） |
 | schema | v3（`memories.speaker/claim`、`memory_episodes.summary_kind/digest_json`） |
 
-**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，进程 11-18 00:20 启动至今；资源含 2.118–2.131，**不含 2.133 写作**。exe 未变（`lib.rs` 没改）；只改 server/renderer 时按 §0.7 热更新。
+**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-23 01:35 已热更新**，资源含写作 Phase 1 + 2.135 修复；进程正常启动、`GET /` 200。exe 未变（`lib.rs` 没改）；只改 server/renderer 时按 §0.7 热更新。
 
 **关键备份**
 
@@ -85,24 +85,26 @@ npm run build           # 期望：WritingRoom chunk 约 305KB（CodeMirror）
 | 2.131 | **大管家视角**：`MemoryStore.householdLines()` 取其他房间 active/normal 卡（每房间最新 2 条 + 当前句子 FTS 命中，最多 10 条）；`ProactiveStore.promptLines()` 取最近 8 条主动消息；`buildSystemPrompt` 新增两段；private/sensitive/R18 仍排除 | `server/memory.ts`、`server/proactive.ts`、`server/persona.ts`、`server/chat-stream.ts`、`tests/memory-prompt.test.mts`、`tests/memory-episodes.test.mts` |
 | 2.132 | **写作模块设计稿**：书架 + 单作品工作区；项目→卷/章/场景；场景节拍 + Fixed/Flexible/Undefined；SQLite 主 + Markdown 导出；CodeMirror；完整 Codex 分两期；阅读放“输入”页；AI 只做评论/头脑风暴、只侧栏；不做修订/插件/云同步 | `docs/WRITING_MODULE.md` |
 | 2.133 | **写作 Phase 1**：书架（新建/打开/归档/删除）、项目树（拖拽/改名/删除）、CodeMirror + 900ms 自动保存、场景标题/梗概/规划状态/节拍、字数、Markdown 目录/单文件/TXT 导出、写作词典、专注模式；所有 `writing_*` 带 `project_id` | `server/writing-store.ts`、`server/routes/writing.ts`、`src/renderer/src/components/Writing*.tsx`、`src/shared/types.ts`、`src/shared/writing.ts`、`src/renderer/src/styles/writing.css`、`tests/writing.test.mts` |
-| 2.134 | **本次交接刷新（无代码）**：把写作 Phase 1、安装版未更新、Phase 2/3 待办、用户已定边界、新坑写进 HANDOVER §0；新会话只读这一节即可接手 | `docs/HANDOVER.md`、`docs/STATUS.md` |
+| 2.134 | **交接刷新（无代码）**：把写作 Phase 1、安装版未更新、Phase 2/3 待办、用户已定边界、新坑写进 HANDOVER §0 | `docs/HANDOVER.md`、`docs/STATUS.md` |
+| 2.135 | **安装版验收 + 切作品回显修复**：热更新 `%LOCALAPPDATA%\PersonaHub\app`；三本隔离/自动保存/导出/重启持久化实测通过；作品详情 query 改 `staleTime:0 + gcTime:0`，书架 query 改 `staleTime:0`，修掉“切作品回来正文空白、字数归 0” | `src/renderer/src/components/WritingWorkspace.tsx`、`WritingRoom.tsx`、`docs/STATUS.md`、`docs/HANDOVER.md` |
 
 > 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表只保留 11/22–11/23 最近三轮，避免新会话入口过长。
 
 
 ### 0.4 下一步待办（按优先级）
 
-> 用户 2026-11-22 明确：先做写作；2026-11-23 已实现 Phase 1。下面 1–4 是写作线，5 以后是旧待办/闲置项。
+> 用户 2026-11-22 明确：先做写作；2026-11-23 已完成 Phase 1 并热更新安装版验收。下面 1–4 是写作线，5 以后是旧待办/闲置项。
 
-1. **热更新安装版并验收写作 Phase 1**：当前安装版仍是 11-18 资源，没有「写作」。按 §0.7 热更新后，新建一本 → 写正文 → 切场景/切作品 → 自动保存 → 导出 Markdown → 三本不串。验收通过再继续 Phase 2。
-2. **写作 Phase 2a：完整 Codex（目标范围）**：五类（人物/地点/物品/势力/概念）+ 基本信息 + 外貌/性格/动机/背景/人物弧线 + 关系（A→B，类型/描述）+ 自定义字段（JSON）+ 场景手动关联（POV/mentioned）；右栏「设定」页签接真数据，替换占位。建议先做人物/地点，再补物品/势力/概念。
-3. **写作 Phase 2b：简单情节线 + 阅读输入 + 每日目标**：情节线（主线/支线、状态、颜色、简介）+ 事件挂场景；阅读输入（在读/摘抄/为什么抄/读完感受）；每日目标/连续天数/会话统计；可选大纲板/本作品搜索。
-4. **写作 Phase 3：AI 侧栏 + 大管家写作摘要**：只做“评论/编辑”和“头脑风暴”，只侧栏；上下文 = 当前场景 + 节拍 + 关联人物/地点 + 前情摘要；不读其他作品；写作正文默认不进全局聊天/记忆，摘要事件进 `rooms/writing`；R18 单独开关。用户已同意“大管家可读正文，但按作品隔离”。
-5. **写作 Phase 1 打磨（不阻塞 Phase 2）**：`window.prompt` 换成正式对话框（新建/改名/作品设置）；跨章拖拽场景；作品简介编辑；导出进度/失败提示；编辑器 placeholder/activeLine 视觉再调；书架卡片删除入口（现在在作品“更多”里）。
-6. **外语三个小收尾（旧待办）**：删练习页旧“今天的三件事”；今天页“顺手做一段”按 `plan.decks` 给入口；最近 7 天小图。
-7. **审计遗留**：提醒投递顺序（`takeDueReminders` 先标记后 append，失败会丢）；聊天归档解析性能（每次全量读 jsonl）。修法见旧版 HANDOVER/STATUS。
-8. **明确不做 / 暂停**：校园网排查（用户 11-19 暂停）、Windows 计划任务/系统通知、app updater（用户说做好再打）、push（除非明确授权）、写作第三方插件系统、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
-9. **记忆 P2 剩余（可选，先问用户）**：情节归档 UI、查重“合并/归档候选”UI。旧 `global/ai` 重归类**不做**（D141）。
+1. **写作 Phase 2a：完整 Codex（目标范围）**：五类（人物/地点/物品/势力/概念）+ 基本信息 + 外貌/性格/动机/背景/人物弧线 + 关系（A→B，类型/描述）+ 自定义字段（JSON）+ 场景手动关联（POV/mentioned）；右栏「设定」页签接真数据，替换占位。建议先做人物/地点，再补物品/势力/概念。
+2. **写作 Phase 2b：简单情节线 + 阅读输入 + 每日目标**：情节线（主线/支线、状态、颜色、简介）+ 事件挂场景；阅读输入（在读/摘抄/为什么抄/读完感受）；每日目标/连续天数/会话统计；可选大纲板/本作品搜索。
+3. **写作 Phase 3：AI 侧栏 + 大管家写作摘要**：只做“评论/编辑”和“头脑风暴”，只侧栏；上下文 = 当前场景 + 节拍 + 关联人物/地点 + 前情摘要；不读其他作品；写作正文默认不进全局聊天/记忆，摘要事件进 `rooms/writing`；R18 单独开关。用户已同意“大管家可读正文，但按作品隔离”。
+4. **写作 Phase 1 打磨（不阻塞 Phase 2）**：`window.prompt` 换成正式对话框（新建/改名/作品设置）；跨章拖拽场景；作品简介编辑；导出进度/失败提示；编辑器 placeholder/activeLine 视觉再调；书架卡片删除入口（现在在作品“更多”里）。
+5. **外语三个小收尾（旧待办）**：删练习页旧“今天的三件事”；今天页“顺手做一段”按 `plan.decks` 给入口；最近 7 天小图。
+6. **审计遗留**：提醒投递顺序（`takeDueReminders` 先标记后 append，失败会丢）；聊天归档解析性能（每次全量读 jsonl）。修法见旧版 HANDOVER/STATUS。
+7. **明确不做 / 暂停**：校园网排查（用户 11-19 暂停）、Windows 计划任务/系统通知、app updater（用户说做好再打）、push（除非明确授权）、写作第三方插件系统、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
+8. **记忆 P2 剩余（可选，先问用户）**：情节归档 UI、查重“合并/归档候选”UI。旧 `global/ai` 重归类**不做**（D141）。
+
+> 已完成（2026-11-23 01:45）：安装版热更新 + 写作 Phase 1 验收（新建三本、切场景/切作品、自动保存、Markdown 导出、重启后正文仍在、三本不串）；验收用数据已删。详见 STATUS 2.135。
 
 
 ### 0.5 这次动过的关键位置（按主题查）
@@ -138,7 +140,7 @@ npm run build           # 期望：WritingRoom chunk 约 305KB（CodeMirror）
 - **仓库**：`C:\Users\6fish\Desktop\AI伙伴`（2026-11-23 确认仍在这里、`main` 干净；写作代码提交 `3b1203d`、文档 `b11a2d8`；本次交接见 `git log -1`）。
 - **路径会漂**：11/12 华为“文件搬家”把桌面移到 `D:\HuaweiMoveData\Users\6fish\Desktop\AI伙伴`，11/17 又回 C:。新会话先 `Test-Path <候选>\.git` + `git log -1` 确认；DSH 的 cwd 可能是空壳目录，别在里面改东西。
 - **数据**：`%LOCALAPPDATA%\PersonaHub\data`：`memory.sqlite`、`memory\cards\*.md`、`chat.json`、`chat-archive\*.jsonl`、`config\web-settings.json`、`backups\`；写作表 `writing_projects/parts/chapters/scenes/beats` 也在 `memory.sqlite`；写作导出在 `data\exports\writing\<作品名>-<时间>\`（仓库根 `exports/` 已 gitignore）。当前快照见 §0.2。
-- **运行安装版**：桌面 `Persona Hub` 快捷方式，或 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；关闭主窗口只是隐藏，托盘“退出”才结束。当前进程 11-18 00:20 启动，资源含 2.118–2.131，**不含 2.133 写作**。
+- **运行安装版**：桌面 `Persona Hub` 快捷方式，或 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；关闭主窗口只是隐藏，托盘“退出”才结束。当前资源已含 2.133 写作 + 2.135 修复（2026-11-23 01:35 热更新），App 正常启动。
 - **更新安装版（只改 server/renderer，`lib.rs` 未改时走资源热更新）**：
 
   ```powershell
@@ -181,7 +183,7 @@ npm run build           # 期望：WritingRoom chunk 约 305KB（CodeMirror）
 20. **不要对既有大文件跑 `biome format`**：会重排大量无关代码（11/17 `server/index.mts` 踩过，已回滚）；只格式化新建文件。
 21. **写作文件名不要只靠大小写区分**：Windows 大小写不敏感，`WritingGlossary.tsx` 和 `writingGlossary.ts` 会互相顶掉（本次 typecheck 报 TS1149）。当前是组件 `WritingGlossaryPanel.tsx` + 数据 `writingGlossary.ts`；新增文件别只改大小写。
 22. **写作表在真实 `memory.sqlite` 里**：`WritingStore` 构造会建表；测试/脚本一律用 `%TEMP%` 数据目录，别对运行中的真实库 `new MemoryStore`/`new WritingStore`。导出写 `data/exports/writing/`，仓库根 `exports/` 已 gitignore。
-23. **安装版没有写作**：源码/构建产物有，但 `%LOCALAPPDATA%\PersonaHub\app` 是 11-18 资源；不按 §0.7 热更新，打开 App 看不到「写作」。热更新顺序：`build` → `build:app` → 停 app → 替换 `app` 资源 → 启动；反过来会半覆盖/文件占用。
+23. **安装版已含写作（2026-11-23）**：`%LOCALAPPDATA%\PersonaHub\app` 已热更新到 2.133 + 2.135；以后只改 server/renderer 时仍按 §0.7 顺序：`build` → `build:app` → 停 app → 替换 `app` 资源 → 启动；反过来会半覆盖/文件占用。改 `lib.rs` 才需要重编译 exe。
 24. **`window.prompt` 是 Phase 1 临时方案**：新建作品/新建卷章场景/改名/作品设置都用它；headless Edge 能正常弹。后续换成正式对话框时，别把创建逻辑改成同步写库。
 25. **字数口径**：`countWritingWords()` 中文按汉字、英文按词，Markdown 标记剥离；不要改成“空白分词”（中文会变成 0）。场景保存时服务端重算，前端只做即时显示。
 26. **写作隔离是 `project_id` 硬约束**：新增 Codex/情节/阅读/目标表也必须带 `project_id`，查询必须带当前作品；不要做“全局作品”默认查询，否则三本会串。三本不是同一世界观，不做共享 Codex。
@@ -352,11 +354,11 @@ npm run build           # 期望：WritingRoom chunk 约 305KB（CodeMirror）
 - 验证：`tests/memory-prompt.test.mts` 新增大管家过滤 + 主动消息 2 条；`npm test` 261→263（后来写作到 267）。
 - 写作 Phase 3 接 `rooms/writing` 时，沿用同一原则：只写摘要事件，正文不进 `memory_fts`。
 
-### 0.12 写作模块 Phase 1（2026-11-23，已实现）
+### 0.12 写作模块 Phase 1（2026-11-23，已实现并热更新验收）
 
-> 这是当前新功能的核心交接；详细设计见 `docs/WRITING_MODULE.md`，接口见 `docs/API.md` A11.7，进度见 STATUS 2.133。
+> 这是当前新功能的核心交接；详细设计见 `docs/WRITING_MODULE.md`，接口见 `docs/API.md` A11.7，进度见 STATUS 2.133 + 2.135。
 
-**状态**：代码/测试/构建完成，已本地提交；**安装版未热更新**，真实 `data` 里还没有写作作品。三本小说是用户自己的内容，不要在测试里写真实库。
+**状态**：代码/测试/构建完成并已本地提交；安装版已按 §0.7 热更新，2026-11-23 01:35–01:40 用 headless CDP 验收通过（三本隔离/自动保存/切场景/切作品/导出/重启持久化）。真实 `data` 里仍没有写作作品，验收用的三本和导出目录已删除。三本小说是用户自己的内容，不要在测试里写真实库。
 
 **用户拍板（2026-11-22，不要改回去）**：
 - 定位：长篇小说/文学；新房间「写作」；书架 + 单作品工作区。
@@ -379,6 +381,7 @@ npm run build           # 期望：WritingRoom chunk 约 305KB（CodeMirror）
 - 写作词典：`? 写作词典`，Scrivener/Codex/Beat/Canon/POV/Arc 等大白话解释；书架一次性新手提示。
 - 专注模式；作品设置（标题/目标字数）；删除作品。
 - 隔离：所有表带 `project_id`；书架/树/搜索/导出都只认当前作品。
+- 查询策略（2.135）：作品详情 `staleTime:0 + gcTime:0`，离开工作区即丢快照；书架 `staleTime:0`。不要改回长缓存，否则会再次出现“切作品回来正文空白”。
 
 **数据模型**（`memory.sqlite`）：
 - `writing_projects(id,title,kind,status,target_words,color,summary,archived_at,created_at,updated_at)`
@@ -400,13 +403,14 @@ npm run build           # 期望：WritingRoom chunk 约 305KB（CodeMirror）
 - `src/renderer/src/webLab.ts`（17 个 API 方法）
 - `tests/writing.test.mts`（4 条：项目隔离/自动建章/字数/节拍/删除守卫/导出）
 
-**验证（2026-11-23 01:20）**：
+**验证（2026-11-23 01:45）**：
 - `npm test` 267、`test:ui` 24、typecheck、lint（210 文件）、build 全过。
-- headless Edge + CDP 冒烟：进入写作 → 新建《测试小说》→ 输入“测试正文。Second paragraph.” → 900ms 后自动保存 → 项目/场景字数 6；截图确认三栏/树/CodeMirror 正常。
+- 安装版 CDP 验收：新建验收甲/乙/丙 → 分别写正文（甲 6+8=14 字，乙/丙各 5 字）→ 900ms 自动保存落库 → 切场景/切作品正文不丢 → 三本树和详情互不串 → 导出 Markdown 目录（`index.md` + 2 个场景文件，内容正确且不含乙/丙）→ 关闭 App 重开，甲仍 14 字/2 场/正文完整。
+- 验收用作品与 `data/exports/writing/验收甲-*` 已删除；真实 `writing_projects/scenes/beats` 为 0。
 - 未跑真实模型；写作 AI 还没接。
 
 **已知缺口/风险**：
-- 安装版没更新，打开 App 看不到写作；要按 §0.7 热更新。
+- 写作 UI 仍没有自动化组件测试；每次改编辑器/查询策略要靠 CDP 或手测回归（验收脚本思路见 STATUS 2.135）。
 - 新建/改名/作品设置用 `window.prompt`，后续换正式对话框。
 - 拖拽只支持同一父级；跨章移动场景没做。
 - 章字数在 `WritingChapter.wordCount` 里可能滞后（`saveScene` 只回当前场景）；树里已改为按 scenes 求和，但 API 数据本身要等刷新；Phase 2 可在 `flushSave` 里同步。
@@ -415,7 +419,7 @@ npm run build           # 期望：WritingRoom chunk 约 305KB（CodeMirror）
 - 写作数据在 `memory.sqlite`；正文变大后备份/查询会变慢，后续可评估拆 `writing.sqlite`。
 - 不要给 `WritingStore` 加“默认作品/全局查询”，否则三本会串。
 
-**下一步**：见 §0.4 的 1–5；先热更新验收，再做 Codex/情节/阅读/目标，最后 AI。
+**下一步**：见 §0.4 的 1–4；先做 Codex/情节/阅读/目标，最后 AI。
 
 ### 0.13 新会话检查清单（照这个顺序接手）
 
