@@ -366,6 +366,26 @@ test('buildSystemPrompt 只在传 episodeLines 时加入最近情节段', () => 
   assert.match(withEpisodes, /【最近情节（只作背景）】/);
   assert.match(withEpisodes, /雅思备考的一周/);
   assert.match(withEpisodes, /不要逐条复述/);
+
+  const withSteward = buildSystemPrompt(
+    '人设正文',
+    settings,
+    [],
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    ['[专注 | 2026-11-22] 下午完成了 50 分钟。'],
+    ['[今天 12:00] 提醒：12 分钟后提醒你洗脸。'],
+  );
+  assert.match(withSteward, /【其他房间的记忆（只作背景）】/);
+  assert.match(withSteward, /下午完成了 50 分钟/);
+  assert.match(withSteward, /【你之前主动发过的消息（应用代发）】/);
+  assert.match(withSteward, /12 分钟后提醒你洗脸/);
 });
 
 test('MemoryStore：重算旧纪要只改摘要/结构化纪要，坏输入拒绝', () => {

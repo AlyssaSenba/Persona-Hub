@@ -176,6 +176,8 @@ export function buildSystemPrompt(
   noteLines?: string[],
   actionLines?: string[],
   episodeLines?: string[],
+  householdLines?: string[],
+  proactiveLines?: string[],
 ): string {
   const persona = fillPersona(stripMetaSections(personaText), settings);
   const relationship = relationshipLabel(settings);
@@ -256,6 +258,16 @@ export function buildSystemPrompt(
           ...memoryLines.map((line) => `- ${line}`),
         ]
       : []),
+    ...(householdLines?.length
+      ? [
+          '',
+          '【其他房间的记忆（只作背景）】',
+          '- 下面是从专注/日程/日历/外语等房间整理出的记忆，不是用户此刻说的话；只在相关时自然使用，不要逐条播报。',
+          '- 房间标签只说明来源；不要把不同房间的内容混成用户刚说的，也不要把它们当成今天的待办清单。',
+          '- 标了敏感/私密的记忆不会出现在这里；没写在这里的，不要猜。',
+          ...householdLines.map((line) => `- ${line}`),
+        ]
+      : []),
     ...(episodeLines?.length
       ? [
           '',
@@ -296,6 +308,15 @@ export function buildSystemPrompt(
           '- 删除不可撤销：只在用户明确要删时提议，确认卡会要求用户再点一次“确定删除”；确认前不要说你已经删了，也不要替用户判断“这条没用了吧”。',
           '- 下面只列最近已确认的行动；不在列表里的，不要声称自己做过。',
           ...actionLines.map((line) => `- ${line}`),
+        ]
+      : []),
+    ...(proactiveLines?.length
+      ? [
+          '',
+          '【你之前主动发过的消息（应用代发）】',
+          '- 下面是应用按设置代发过的消息（天气/饭点/提醒/网络等）；你可以承认“我之前提醒过你”，但不要声称你能自己定时醒来、主动发消息或操作电脑。',
+          '- 这些消息是应用代发的，不是用户说的话；不要把它们当成用户刚说的内容，也不要把每条都复述一遍。',
+          ...proactiveLines.map((line) => `- ${line}`),
         ]
       : []),
     ...(experienceLines?.length

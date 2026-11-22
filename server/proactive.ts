@@ -2,8 +2,18 @@ import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import type { ProactiveMessage } from '../src/shared/types.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
+import { messageTimeLabel } from './time-gap.ts';
 
 type Kind = ProactiveMessage['kind'];
+
+const KIND_LABELS: Record<Kind, string> = {
+  weather: '天气',
+  meal: '饭点',
+  network: '网络',
+  reminder: '提醒',
+  system: '系统',
+  cycle: '经期',
+};
 
 export class ProactiveStore {
   private messages: ProactiveMessage[] = [];
@@ -51,6 +61,20 @@ export class ProactiveStore {
 
   list(limit = 20): ProactiveMessage[] {
     return this.messages.slice(-limit);
+  }
+
+  /**
+   * 给聊天提示词用：最近几条主动消息，带本地时间和类型。
+   * 这些是应用按设置代发的，不是模型自己定时发的；提示词里会写明。
+   */
+  promptLines(limit = 8, now = new Date()): string[] {
+    const cap = Math.max(1, Math.min(20, Math.round(limit)));
+    return this.messages.slice(-cap).map((message) => {
+      const when = messageTimeLabel(message.createdAt, now);
+      const text =
+        message.text.length > 160 ? `${message.text.slice(0, 160)}…` : message.text;
+      return `[${when}] ${KIND_LABELS[message.kind] ?? message.kind}：${text}`;
+    });
   }
 
   subscribe(response: ServerResponse): () => void {

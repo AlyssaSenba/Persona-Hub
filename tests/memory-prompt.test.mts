@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type { ChatMessage, LabSettings } from '../src/shared/types.ts';
 import { MemoryStore, parseMemoryExtraction } from '../server/memory.ts';
+import { ProactiveStore } from '../server/proactive.ts';
 
 const settings = { memoryEnabled: true } as LabSettings;
 
@@ -232,6 +233,84 @@ test('speaker/claim 写进 frontmatter，重建后还在', () => {
     assert.equal(found?.claim, 'commitment');
   } finally {
     reopened.connection.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('大管家视角：其他房间的 active 记忆进提示词，聊天/私密/敏感/候选不进', () => {
+  withStore((store) => {
+    addActive(store, {
+      text: '专注：下午完成了 50 分钟。',
+      namespace: 'rooms/focus',
+      room: 'focus',
+      module: 'focus',
+    });
+    addActive(store, {
+      text: '日程：周五要交报告。',
+      namespace: 'rooms/schedule',
+      room: 'schedule',
+      module: 'schedule',
+    });
+    addActive(store, {
+      text: '聊天房间的专属碎碎念。',
+      namespace: 'rooms/chat',
+      room: 'chat',
+    });
+    addActive(store, {
+      text: '咨询里的家庭压力。',
+      namespace: 'private/counseling',
+      room: 'counseling',
+    });
+    addActive(store, {
+      text: '敏感专注记录。',
+      namespace: 'rooms/focus',
+      room: 'focus',
+      layer: 'sensitive',
+      sensitivity: 'sensitive',
+    });
+    store.addCard({
+      text: '还没收下的候选专注。',
+      layer: 'semantic',
+      kind: 'fact',
+      subject: 'user',
+      tags: [],
+      context: '',
+      confidence: 0.9,
+      sourceRefs: [],
+      visibility: 'visible',
+      sensitivity: 'normal',
+      r18: false,
+      status: 'candidate',
+      namespace: 'rooms/focus',
+      room: 'focus',
+      module: 'focus',
+    } as never);
+
+    const lines = store.householdLines('专注');
+    assert.ok(
+      lines.some((line) => line.includes('下午完成了 50 分钟')),
+      `实际：${JSON.stringify(lines)}`,
+    );
+    assert.ok(lines.some((line) => line.includes('周五要交报告')), '每个房间至少露一条');
+    assert.ok(lines.some((line) => line.startsWith('[专注 |')), '带房间标签');
+    assert.ok(!lines.some((line) => line.includes('聊天房间的专属碎碎念')));
+    assert.ok(!lines.some((line) => line.includes('咨询里的家庭压力')));
+    assert.ok(!lines.some((line) => line.includes('敏感专注记录')));
+    assert.ok(!lines.some((line) => line.includes('还没收下的候选专注')));
+  });
+});
+
+test('主动消息按类型和时间进入提示词', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-proactive-prompt-'));
+  try {
+    const store = new ProactiveStore(path.join(dir, 'proactive.json'));
+    store.append('meal', '午饭时间到了。');
+    store.append('reminder', '12 分钟后提醒你洗脸。');
+    const lines = store.promptLines(2);
+    assert.equal(lines.length, 2);
+    assert.match(lines[0] ?? '', /饭点.*午饭时间到了/);
+    assert.match(lines[1] ?? '', /提醒.*洗脸/);
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
