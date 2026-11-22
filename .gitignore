@@ -15,6 +15,7 @@ memory/
 learning/
 config/
 backups/
+exports/
 logs/
 tmp/
 # dev sidecar writes this into the repo root

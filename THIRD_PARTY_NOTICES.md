@@ -2,6 +2,12 @@
 
 本项目包含以下第三方内容。应用代码本身未选择开源许可证；下列内容保留各自许可与署名。
 
+## CodeMirror（写作编辑器）
+
+- 用途：写作模块的 Markdown/纯文本编辑器（`@codemirror/state`、`@codemirror/view`、`@codemirror/commands`）
+- 许可：MIT License，Copyright (c) by Marijn Haverbeke and others
+- 说明：作为 npm 依赖引入，前端 bundle 内含其代码；完整许可见 `node_modules/@codemirror/*/LICENSE`。
+
 ## 雅思词汇（`server/decks/ielts.json`）
 
 - 来源：[hefengxian/ielts-vocabulary](https://github.com/hefengxian/ielts-vocabulary) 的 `vocabulary.txt`

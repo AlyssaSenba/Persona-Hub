@@ -51,6 +51,7 @@ import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
 import { NoteStore } from './note-store.ts';
+import { WritingStore } from './writing-store.ts';
 import { LanguageStore } from './language-store.ts';
 import { IeltsLibrary } from './ielts-library.ts';
 import { IeltsWrongStore } from './ielts-wrong.ts';
@@ -71,6 +72,7 @@ import { handleIeltsRoute } from './routes/ielts.ts';
 import { handleLearningRoute } from './routes/learning.ts';
 import { handleMemoryRoute } from './routes/memory.ts';
 import { handleNotesRoute } from './routes/notes.ts';
+import { handleWritingRoute } from './routes/writing.ts';
 import { handleProactiveRoute } from './routes/proactive.ts';
 import { handleScheduleRoute } from './routes/schedule.ts';
 import { handleCycleRoute } from './routes/cycle.ts';
@@ -169,6 +171,7 @@ const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const cycleStore = new CycleStore(memoryStore);
 const noteStore = new NoteStore(memoryStore);
+const writingStore = new WritingStore(memoryStore, DATA_DIR);
 const languageStore = new LanguageStore(memoryStore, CONFIG_DIR, (summary) => {
   try {
     languageMemoryClient.ingest({
@@ -1395,6 +1398,9 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       url,
     )
   ) {
+    return;
+  }
+  if (await handleWritingRoute({ readBody, writingStore }, req, res, url)) {
     return;
   }
   if (await handleLanguageStoreRoute({ languageStore, readBody }, req, res, url)) {
