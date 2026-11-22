@@ -26,6 +26,7 @@ import type { LearningStore } from './learning.ts';
 import type { MemoryStore } from './memory.ts';
 import type { NoteStore } from './note-store.ts';
 import { notePromptLines } from './notes.ts';
+import type { ProactiveStore } from './proactive.ts';
 import { buildSystemPrompt } from './persona.ts';
 import { handleSchedulingMessage, type ScheduledStore } from './scheduled.ts';
 import type { ScheduleStore } from './schedule-store.ts';
@@ -65,6 +66,8 @@ export interface ChatStreamStores {
   cycle: CycleStore;
   note: NoteStore;
   action: ActionStore;
+  /** 主动消息（天气/饭点/提醒等）也进聊天提示词，让“大管家”知道自己代发过什么。 */
+  proactive: ProactiveStore;
   /** 24 小时没聊就换新的一段：只清当前窗口并归档，不碰记忆。 */
   chatHistory: ChatHistoryStore;
 }
@@ -395,6 +398,12 @@ export async function handleChatStream(
       const memoryLines = settings.memoryEnabled
         ? stores.memory.promptLines(input.text, settings)
         : [];
+      // 大管家视角：其他房间的 active 记忆（rooms/focus、schedule、calendar、language 等）。
+      const householdLines = settings.memoryEnabled
+        ? stores.memory.householdLines(input.text)
+        : [];
+      // 主动消息不进 chat.json（避免重复），所以单独给模型补一段“你代发过什么”。
+      const proactiveLines = stores.proactive.promptLines(8, now);
       const moduleLines = [
         ...stores.calendar.summaryLines(),
         ...stores.schedule.summaryLines(),
@@ -427,6 +436,8 @@ export async function handleChatStream(
           noteLines,
           actionLines,
           episodeLines,
+          householdLines,
+          proactiveLines,
         ),
         ...(correctionLines.length ? ['', ...correctionLines] : []),
         ...(gap.lines.length ? ['', '【时间间隔】', ...gap.lines] : []),

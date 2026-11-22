@@ -184,6 +184,21 @@ function defaultModuleFor(namespace: string): string {
   return 'chat';
 }
 
+/** 提示词里的房间标签；未知房间原样显示，避免把新模块写成“房间”。 */
+const ROOM_LABELS: Record<string, string> = {
+  chat: '聊天',
+  focus: '专注',
+  schedule: '日程',
+  calendar: '日历',
+  language: '外语',
+  demo: '演示',
+};
+
+function roomLabel(room: string): string {
+  const key = room.split(':')[0] ?? room;
+  return ROOM_LABELS[key] ?? room;
+}
+
 /** sensitive/private 一律 private；private 命名空间强制 private；房间命名空间默认 room。 */
 function effectiveSharePolicy(input: {
   namespace: string;
@@ -1061,6 +1076,68 @@ export class MemoryStore {
          on conflict(id) do update set manifest_json=excluded.manifest_json, updated_at=excluded.updated_at`,
       )
       .run(manifest.id, JSON.stringify(manifest), new Date().toISOString());
+  }
+
+  /**
+   * 大管家视角：其他房间（rooms/*，不含 chat/demo）的 active 记忆。
+   *
+   * 不直接把所有卡倒进提示词：先每个房间取最新 2 条保证“每个房间都被看见”，
+   * 再用当前句子的 FTS 命中补更早的相关卡，总数封顶。candidate/sensitive/
+   * private/r18/archived/hidden 都不进这里。
+   */
+  householdLines(query: string, limit = 10): string[] {
+    const cap = Math.max(1, Math.min(20, Math.round(limit)));
+    const rows = this.db
+      .prepare(
+        `select * from memories
+         where status='active' and visibility='visible' and sensitivity='normal' and r18=0
+           and namespace like 'rooms/%'
+           and namespace not like 'rooms/chat%'
+           and namespace not like 'rooms/demo%'
+         order by created_at desc, id desc
+         limit 120`,
+      )
+      .all() as Array<Record<string, unknown>>;
+    const cards = rows.map((row) => this.rowToCard(row));
+    const picked: MemoryCard[] = [];
+    const seen = new Set<string>();
+    const perRoom = new Map<string, number>();
+    const roomOf = (card: MemoryCard): string =>
+      card.room || card.namespace.split('/')[1] || '房间';
+
+    // 第一遍：每个房间最多 2 条，保证房间里的事都露个面。
+    for (const card of cards) {
+      if (picked.length >= cap) break;
+      const room = roomOf(card);
+      const count = perRoom.get(room) ?? 0;
+      if (count >= 2) continue;
+      perRoom.set(room, count + 1);
+      seen.add(card.id);
+      picked.push(card);
+    }
+    // 第二遍：用剩下的名额装最新卡，避免只有两个房间时只给 4 条。
+    for (const card of cards) {
+      if (picked.length >= cap) break;
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      picked.push(card);
+    }
+    // 当前句子指向更早的房间记忆时（“上周专注做了什么”），用 FTS 补进来。
+    for (const card of this.search(query, 4, 'rooms/')) {
+      if (picked.length >= cap) break;
+      if (card.namespace.startsWith('rooms/chat') || card.namespace.startsWith('rooms/demo')) {
+        continue;
+      }
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      picked.push(card);
+    }
+
+    picked.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    return picked.map((card) => {
+      const text = card.text.length > 140 ? `${card.text.slice(0, 140)}…` : card.text;
+      return `[${roomLabel(roomOf(card))} | ${card.createdAt.slice(0, 10)}] ${text}`;
+    });
   }
 
   /**
