@@ -33,6 +33,11 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const detailQuery = useQuery({
     queryKey: ['writing-project', projectId],
     queryFn: () => window.lab.getWritingProject(projectId),
+    // 详情不在内存里留快照：离开工作区再打开时，若先命中缓存，
+    // 页面会拿旧正文（新建后刚打开时甚至是空的）；而 activeSceneId
+    // 还在时不会重填编辑器，表现就是“切作品回来正文没了”。
+    staleTime: 0,
+    gcTime: 0,
   });
   const [detail, setDetail] = useState<WritingProjectDetail | null>(null);
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
