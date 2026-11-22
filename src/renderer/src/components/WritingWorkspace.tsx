@@ -165,6 +165,48 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
+  async function updateChapterMeta(
+    id: string,
+    patch: { title: string; synopsis: string },
+  ): Promise<boolean> {
+    setBusy('meta');
+    setError('');
+    try {
+      await flushSave();
+      setDetail(await window.lab.updateWritingChapter({ id, ...patch }));
+      return true;
+    } catch (reason) {
+      setError(errorText(reason));
+      return false;
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function updateSceneMeta(
+    id: string,
+    patch: { title: string; synopsis: string },
+  ): Promise<boolean> {
+    setBusy('meta');
+    setError('');
+    try {
+      await flushSave();
+      const next = await window.lab.updateWritingScene({ id, ...patch });
+      setDetail(next);
+      const scene = next.scenes.find((item) => item.id === id);
+      if (scene && id === activeSceneId) {
+        setSceneTitle(scene.title);
+        setSynopsis(scene.synopsis);
+      }
+      return true;
+    } catch (reason) {
+      setError(errorText(reason));
+      return false;
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function createPart(): Promise<void> {
     const title = window.prompt('卷名', '新的一卷');
     if (title === null) return;
@@ -473,6 +515,8 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
             onRename={(entity, id, current) => void rename(entity, id, current)}
             onDelete={(entity, id, title) => void remove(entity, id, title)}
             onReorder={(entity, ids) => void reorder(entity, ids)}
+            onUpdateChapter={(id, patch) => updateChapterMeta(id, patch)}
+            onUpdateScene={(id, patch) => updateSceneMeta(id, patch)}
           />
         ) : null}
 
@@ -633,7 +677,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                   </p>
                   <p>{detail.project.summary || '还没有作品简介。'}</p>
                   <p className="hint">
-                    书架里三本作品各自独立；这里只显示当前作品，搜索/导出/AI 也只认这一本。
+                    书架里多本作品各自独立；这里只显示当前作品，搜索/导出/AI 也只认这一本。
                   </p>
                 </section>
               ) : (

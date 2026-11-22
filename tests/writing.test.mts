@@ -64,6 +64,28 @@ test('写作：场景字数、规划状态、节拍、改名和排序', () => {
     });
     assert.equal(updated.scenes[0]?.title, '开场');
     assert.equal(updated.scenes[0]?.planningState, 'fixed');
+    assert.equal(updated.scenes[0]?.id, scene.id);
+    assert.equal(updated.scenes[0]?.chapterId, detail.chapters[0]?.id);
+    assert.equal(updated.project.wordCount, 5);
+
+    const chapter = detail.chapters[0];
+    assert.ok(chapter);
+    const renamedChapter = writing.updateChapter({
+      id: chapter.id,
+      title: '改名后的章',
+      synopsis: '这一章只改标题和备注。',
+    });
+    const chapterAfter = renamedChapter.chapters.find((item) => item.id === chapter.id);
+    assert.ok(chapterAfter);
+    assert.equal(chapterAfter.title, '改名后的章');
+    assert.equal(chapterAfter.synopsis, '这一章只改标题和备注。');
+    assert.equal(chapterAfter.partId, chapter.partId);
+    assert.equal(renamedChapter.project.id, detail.project.id);
+    assert.equal(renamedChapter.project.wordCount, 5);
+    const sceneAfter = renamedChapter.scenes.find((item) => item.id === scene.id);
+    assert.ok(sceneAfter);
+    assert.equal(sceneAfter.chapterId, chapter.id);
+    assert.equal(sceneAfter.contentMd.includes('第一段'), true);
 
     const withBeat = writing.createBeat({ projectId: detail.project.id, sceneId: scene.id, text: '门没锁' });
     assert.equal(withBeat.beats[0]?.text, '门没锁');

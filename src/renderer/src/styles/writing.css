@@ -416,7 +416,10 @@
 }
 
 .writing-tree-icon {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   width: 20px;
   height: 20px;
   padding: 0;
@@ -424,7 +427,7 @@
   border-radius: 5px;
   background: transparent;
   color: var(--faint);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1;
 }
 
@@ -433,8 +436,66 @@
   color: var(--text);
 }
 
+.writing-tree-icon.danger {
+  /* 树里的删除键是 20×20 图标，不能吃全局 button.danger 的胶囊内边距/底色。 */
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--faint);
+}
+
 .writing-tree-icon.danger:hover {
   color: #d76a6a;
+}
+
+.writing-tree-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 4px 7px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+}
+
+.writing-tree-meta input,
+.writing-tree-meta textarea {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.writing-tree-meta textarea {
+  min-height: 42px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.writing-tree-meta-actions {
+  display: flex;
+  gap: 5px;
+  justify-content: flex-end;
+}
+
+.writing-tree-meta-error {
+  margin: 0;
+  color: #d76a6a;
+  font-size: 10px;
+}
+
+.writing-tree-note-preview {
+  margin: 0 4px 5px 12px;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .writing-tree-scenes,
@@ -450,14 +511,17 @@
 }
 
 .writing-tree-scene {
-  display: flex;
-  align-items: center;
-  gap: 2px;
   margin: 1px 0 1px 4px;
   border-radius: 6px;
 }
 
-.writing-tree-scene > button:first-child {
+.writing-tree-scene-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.writing-tree-scene-row > button:first-child {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
@@ -472,25 +536,25 @@
   text-align: left;
 }
 
-.writing-tree-scene > button:first-child span:nth-child(2) {
+.writing-tree-scene-row > button:first-child span:nth-child(2) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.writing-tree-scene > button:first-child small {
+.writing-tree-scene-row > button:first-child small {
   margin-left: auto;
   color: var(--faint);
   font-size: 9px;
   white-space: nowrap;
 }
 
-.writing-tree-scene.active > button:first-child {
+.writing-tree-scene.active > .writing-tree-scene-row > button:first-child {
   background: var(--amber-soft);
   color: var(--accent-text);
 }
 
-.writing-tree-scene:hover > button:first-child {
+.writing-tree-scene:hover > .writing-tree-scene-row > button:first-child {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 

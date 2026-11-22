@@ -3,6 +3,14 @@ import type { WritingChapter, WritingPart, WritingProjectDetail, WritingScene } 
 import { WRITING_PLANNING_LABELS } from '@shared/writing';
 
 type Entity = 'part' | 'chapter' | 'scene';
+type MetaEntity = 'chapter' | 'scene';
+
+interface MetaTarget {
+  entity: MetaEntity;
+  id: string;
+  title: string;
+  note: string;
+}
 
 interface Props {
   detail: WritingProjectDetail;
@@ -14,6 +22,8 @@ interface Props {
   onRename: (entity: Entity, id: string, current: string) => void;
   onDelete: (entity: Entity, id: string, title: string) => void;
   onReorder: (entity: Entity, ids: string[]) => void;
+  onUpdateChapter: (id: string, patch: { title: string; synopsis: string }) => Promise<boolean>;
+  onUpdateScene: (id: string, patch: { title: string; synopsis: string }) => Promise<boolean>;
 }
 
 function chapterWords(scenes: WritingScene[], chapterId: string): number {
@@ -36,10 +46,15 @@ export function WritingTree({
   onRename,
   onDelete,
   onReorder,
+  onUpdateChapter,
+  onUpdateScene,
 }: Props) {
   const [drag, setDrag] = useState<{ entity: Entity; id: string; parentId: string | null } | null>(
     null,
   );
+  const [meta, setMeta] = useState<MetaTarget | null>(null);
+  const [savingMeta, setSavingMeta] = useState(false);
+  const [metaError, setMetaError] = useState('');
   const chaptersByPart = new Map<string | null, WritingChapter[]>();
   for (const chapter of detail.chapters) {
     const list = chaptersByPart.get(chapter.partId) ?? [];
@@ -51,6 +66,82 @@ export function WritingTree({
     const list = scenesByChapter.get(scene.chapterId) ?? [];
     list.push(scene);
     scenesByChapter.set(scene.chapterId, list);
+  }
+
+  function openMeta(entity: MetaEntity, id: string, title: string, note: string): void {
+    setMeta({ entity, id, title, note });
+    setMetaError('');
+  }
+
+  function closeMeta(): void {
+    if (savingMeta) return;
+    setMeta(null);
+    setMetaError('');
+  }
+
+  async function saveMeta(): Promise<void> {
+    if (!meta || savingMeta) return;
+    const title = meta.title.trim();
+    if (!title) {
+      setMetaError('标题不能为空。');
+      return;
+    }
+    setSavingMeta(true);
+    setMetaError('');
+    const ok =
+      meta.entity === 'chapter'
+        ? await onUpdateChapter(meta.id, { title, synopsis: meta.note.trim() })
+        : await onUpdateScene(meta.id, { title, synopsis: meta.note.trim() });
+    setSavingMeta(false);
+    if (ok) setMeta(null);
+    else setMetaError('保存失败，请看右侧错误提示。');
+  }
+
+  function renderMeta(entry: MetaTarget) {
+    return (
+      <div className="writing-tree-meta">
+        <input
+          value={entry.title}
+          onChange={(event) => setMeta({ ...entry, title: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void saveMeta();
+            } else if (event.key === 'Escape') {
+              closeMeta();
+            }
+          }}
+          maxLength={120}
+          aria-label="标题"
+          placeholder="标题"
+        />
+        <textarea
+          value={entry.note}
+          onChange={(event) => setMeta({ ...entry, note: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') closeMeta();
+          }}
+          rows={2}
+          maxLength={500}
+          aria-label="备注"
+          placeholder="备注：给这一章/场记一句提示，不会进正文"
+        />
+        {metaError ? <p className="writing-tree-meta-error">{metaError}</p> : null}
+        <div className="writing-tree-meta-actions">
+          <button
+            type="button"
+            className="primary small"
+            onClick={() => void saveMeta()}
+            disabled={savingMeta || !entry.title.trim()}
+          >
+            {savingMeta ? '保存中…' : '保存'}
+          </button>
+          <button type="button" className="ghost small" onClick={closeMeta} disabled={savingMeta}>
+            取消
+          </button>
+        </div>
+      </div>
+    );
   }
 
   function dropScene(chapterId: string, targetId: string): void {
@@ -88,11 +179,12 @@ export function WritingTree({
 
   function renderChapter(chapter: WritingChapter, parentId: string | null) {
     const scenes = scenesByChapter.get(chapter.id) ?? [];
+    const editing = meta?.entity === 'chapter' && meta.id === chapter.id;
     return (
       <li
         key={chapter.id}
         className="writing-tree-chapter"
-        draggable
+        draggable={!editing}
         onDragStart={() => setDrag({ entity: 'chapter', id: chapter.id, parentId })}
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
@@ -101,12 +193,11 @@ export function WritingTree({
         }}
       >
         <div className="writing-tree-row">
-          <span className="writing-tree-caret">章</span>
           <button
             type="button"
             className="writing-tree-label"
-            onClick={() => onRename('chapter', chapter.id, chapter.title)}
-            title="点一下改章名"
+            onClick={() => openMeta('chapter', chapter.id, chapter.title, chapter.synopsis)}
+            title="点一下改章名、写备注"
           >
             {chapter.title || '未命名章节'}
           </button>
@@ -128,34 +219,65 @@ export function WritingTree({
             ×
           </button>
         </div>
+        {chapter.synopsis.trim() && !editing ? (
+          <p className="writing-tree-note-preview" title={chapter.synopsis}>
+            {chapter.synopsis}
+          </p>
+        ) : null}
+        {editing && meta ? renderMeta(meta) : null}
         <ul className="writing-tree-scenes">
-          {scenes.map((scene) => (
-            <li
-              key={scene.id}
-              draggable
-              onDragStart={() => setDrag({ entity: 'scene', id: scene.id, parentId: chapter.id })}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.stopPropagation();
-                dropScene(chapter.id, scene.id);
-              }}
-              className={`writing-tree-scene ${activeSceneId === scene.id ? 'active' : ''}`}
-            >
-              <button type="button" onClick={() => onSelectScene(scene.id)}>
-                <span className={`writing-planning-dot ${scene.planningState}`} title={WRITING_PLANNING_LABELS[scene.planningState]} />
-                <span>{sceneTitle(scene)}</span>
-                <small>{scene.wordCount} 字</small>
-              </button>
-              <button
-                type="button"
-                className="writing-tree-icon danger"
-                title="删除这个场景"
-                onClick={() => onDelete('scene', scene.id, scene.title)}
+          {scenes.map((scene) => {
+            const sceneEditing = meta?.entity === 'scene' && meta.id === scene.id;
+            return (
+              <li
+                key={scene.id}
+                className={`writing-tree-scene ${activeSceneId === scene.id ? 'active' : ''}`}
+                draggable={!sceneEditing}
+                onDragStart={() => setDrag({ entity: 'scene', id: scene.id, parentId: chapter.id })}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.stopPropagation();
+                  dropScene(chapter.id, scene.id);
+                }}
               >
-                ×
-              </button>
-            </li>
-          ))}
+                <div className="writing-tree-scene-row">
+                  <button type="button" onClick={() => onSelectScene(scene.id)}>
+                    <span
+                      className={`writing-planning-dot ${scene.planningState}`}
+                      title={WRITING_PLANNING_LABELS[scene.planningState]}
+                    />
+                    <span>{sceneTitle(scene)}</span>
+                    <small>{scene.wordCount} 字</small>
+                  </button>
+                  <button
+                    type="button"
+                    className="writing-tree-icon"
+                    title="编辑场景名和备注"
+                    onClick={() => {
+                      onSelectScene(scene.id);
+                      openMeta('scene', scene.id, scene.title, scene.synopsis);
+                    }}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    className="writing-tree-icon danger"
+                    title="删除这个场景"
+                    onClick={() => onDelete('scene', scene.id, scene.title)}
+                  >
+                    ×
+                  </button>
+                </div>
+                {scene.synopsis.trim() && !sceneEditing ? (
+                  <p className="writing-tree-note-preview" title={scene.synopsis}>
+                    {scene.synopsis}
+                  </p>
+                ) : null}
+                {sceneEditing && meta ? renderMeta(meta) : null}
+              </li>
+            );
+          })}
           {!scenes.length ? (
             <li className="writing-tree-empty">
               <button type="button" className="ghost small" onClick={() => onAddScene(chapter.id)}>
@@ -195,7 +317,7 @@ export function WritingTree({
               role="treeitem"
               aria-label={part.title}
               tabIndex={0}
-              draggable
+              draggable={!meta}
               onDragStart={() => setDrag({ entity: 'part', id: part.id, parentId: null })}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
@@ -213,7 +335,12 @@ export function WritingTree({
                 >
                   {part.title}
                 </button>
-                <button type="button" className="writing-tree-icon" title="这一卷加一章" onClick={() => onAddChapter(part.id)}>
+                <button
+                  type="button"
+                  className="writing-tree-icon"
+                  title="这一卷加一章"
+                  onClick={() => onAddChapter(part.id)}
+                >
                   ＋
                 </button>
                 <button
