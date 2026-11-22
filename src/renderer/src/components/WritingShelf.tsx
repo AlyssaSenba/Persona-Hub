@@ -188,7 +188,7 @@ export function WritingShelf({
       {!loading && !active.length ? (
         <section className="writing-empty-card">
           <h3>书架还是空的</h3>
-          <p>新建一本小说，先写第一段。三本作品会各自独立，不会混在一起。</p>
+          <p>新建一本小说，先写第一段。多本作品会各自独立，不会混在一起。</p>
           <button type="button" className="primary" onClick={() => setCreating(true)}>
             ＋ 新建第一本
           </button>
