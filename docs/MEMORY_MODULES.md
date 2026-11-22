@@ -170,3 +170,11 @@ interface MemoryContextPack {
 - R18 关闭时，整理接口先剔除含露骨性内容的消息，`looksSexual()` 再兜底丢弃漏网性卡片；非露骨亲密用 `looksIntimate()` 标 `sensitive`，不标 R18。`sensitive/private/r18` 一律 `sharePolicy=private`。
 - `contextPack.moduleState` 通过 `MemoryStore.registerModuleState` 注入当天日程/专注/待办摘要；这是模块状态，不是记忆卡片，不受 `memoryEnabled` 影响。
 - 不回溯旧聊天/旧模块数据；新模块从安装后的新事件开始。
+
+## 14. 聊天层的大管家视角（2026-11-22）
+
+- `contextPack` 是“模块读自己房间”的接口；聊天层另外有 `MemoryStore.householdLines()`，让聊天 AI 看到其他房间的长期记忆，不需要模块主动推送。
+- `householdLines` 只读 `rooms/*`（排除 `rooms/chat`、`rooms/demo`）的 active/normal/visible/r18=0 卡；每房间最新 2 条 + 当前句子相关命中的更早卡，最多 10 条。
+- 主动消息不属于任何模块，由 `ProactiveStore.promptLines()` 直接给聊天提示词最近 8 条；它们不进 `chat.json`，所以不会被当成普通历史。
+- 这两段只影响聊天提示词，不改变 `contextPack` 的房间隔离；模块仍然只能读 global core/profile + 自己的房间。
+- 私密/敏感/R18 仍不进入聊天层；需要放开时必须先做显式开关和 UI 警告。

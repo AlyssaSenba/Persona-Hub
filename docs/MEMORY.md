@@ -373,3 +373,13 @@ score = 0.55*text_relevance
 2. ~~是否做情节列表 UI。~~ **已做（2026-11-17，STATUS 2.125）**：查看/展开原文/删除；重算旧纪要未做。
 3. 旧 `global/ai` 三张卡：**已查，保持不注入**（D141）；重归类会让空查询也带出它们，价值低。
 
+## 17. 大管家视角：其他房间 + 主动消息（2026-11-22）
+
+> 用户要求：AI 不只是聊天房间的 AI，而是“大管家”，要知道其他房间发生了什么、自己代发过哪些主动消息。
+
+- **其他房间的记忆**：`MemoryStore.householdLines()` 从 `rooms/*` 取 `status=active`、`visibility=visible`、`sensitivity=normal`、`r18=0` 的卡；排除 `rooms/chat`（聊天已有专门检索）和 `rooms/demo`（测试模块）。先每个房间最新 2 条保证覆盖，再用当前句子的 FTS 命中补更早的相关卡，最多 10 条；每条带 `[房间 | 日期]` 标签，单条截断 140 字。
+- **主动消息**：`ProactiveStore.promptLines()` 取最近 8 条 `proactive.json`，带本地时间与类型（天气/饭点/提醒/网络/系统/经期）；提示词里明确“应用代发”，不承诺模型能自己定时醒来。
+- **模块状态**：原有 `calendar/schedule/focus/language/cycle` 的 `summaryLines()` 继续保留，给“今天的状态”；`householdLines` 补的是房间里的长期记忆，不是当天状态。
+- **注入位置**：`buildSystemPrompt` 新增两段【其他房间的记忆（只作背景）】【你之前主动发过的消息（应用代发）】；`chat-stream` 在真实模型分支传入，演示模式不拼提示词。
+- **边界**：`candidate/archived/hidden/sensitive/r18/private/*` 仍不进普通聊天；`rooms/chat` 的卡仍走原有 `promptLines`，不重复塞进“其他房间”。需要让私密内容也进聊天时，必须另做显式开关，不能默认放开。
+- **为什么不是全量**：上下文预算是硬的。每个房间至少 2 条 + 相关命中，能覆盖“每个房间都被看见”，又不会让一次聊天被几十张卡挤爆；需要更全时可以调 `householdLines(query, limit)` 的上限。

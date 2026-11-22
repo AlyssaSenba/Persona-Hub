@@ -1475,6 +1475,17 @@
 - **验证**：2026-11-19 14:02 复跑 `typecheck` / `lint`（198 文件）/ `npm test`（261）/ `test:ui`（24）全过；`git status` 干净。
 - **下一步**：按 HANDOVER §0.4 从“删练习页旧‘今天的三件事’面板”开始。
 
+### 2.131 大管家视角：其他房间记忆 + 主动消息进聊天提示词（2026-11-22）
+
+- **背景**：用户要求 AI 像“大管家”一样知道全部记忆，包括其他房间的情况和自己代发过的主动消息；此前聊天只注入 `rooms/chat` + global，主动消息也不在 `chat.json` 里。
+- **改动**：
+  - `MemoryStore.householdLines(query, limit=10)`：只读 `rooms/*`（排除 `rooms/chat`、`rooms/demo`）的 active/normal/visible/r18=0 卡；每房间最新 2 条 + 当前句子 FTS 命中的更早卡，最多 10 条，带房间/日期标签，单条 140 字。
+  - `ProactiveStore.promptLines(limit=8)`：最近 8 条主动消息，带本地时间与类型（天气/饭点/提醒/网络/系统/经期）。
+  - `buildSystemPrompt` 新增【其他房间的记忆（只作背景）】【你之前主动发过的消息（应用代发）】两段；`chat-stream` 真实模型分支传入；`ChatStreamStores` 增加 `proactive`。
+  - 私密/敏感/R18/candidate/archived/hidden 仍不进普通聊天；`rooms/chat` 仍走原有 `promptLines`，不重复。
+- **验证**：`npm test` **261 → 263**（新增大管家过滤、主动消息提示词）、`test:ui` 24、typecheck、lint（198 文件）通过；未跑真实模型（避免花钱）。
+- **注意**：安装版要重新 `npm run build` + 重装/打包才吃到这段提示词；只改 `persona.md` 不会生效。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
