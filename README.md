@@ -275,6 +275,7 @@ DeepSeek Flash 很便宜；按正常使用（每天 20–50 轮），约 **¥0.2
 | [`docs/API.md`](docs/API.md) | 当前本地 HTTP 接口；规划中的工具契约、错误码 |
 | [`docs/MEMORY.md`](docs/MEMORY.md) | 记忆分层、写入、召回、冲突、删除、评测 |
 | [`docs/MEMORY_MODULES.md`](docs/MEMORY_MODULES.md) | 新模块接入记忆层：namespace、manifest、outbox、contextPack、隐私 |
+| [`docs/WRITING_MODULE.md`](docs/WRITING_MODULE.md) | 写作模块设计：书架、项目→卷/章/场景、Codex、阅读输入、AI 边界、分期 |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | 威胁模型、权限、prompt injection、密钥、隐私 |
 | [`docs/CONTENT_POLICY.md`](docs/CONTENT_POLICY.md) | AI 身份、亲密边界、危机协议、依赖防护 |
 | [`docs/COST.md`](docs/COST.md) | 价格、场景估算、预算、降级策略 |

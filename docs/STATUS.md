@@ -1486,6 +1486,14 @@
 - **验证**：`npm test` **261 → 263**（新增大管家过滤、主动消息提示词）、`test:ui` 24、typecheck、lint（198 文件）通过；未跑真实模型（避免花钱）。
 - **注意**：安装版要重新 `npm run build` + 重装/打包才吃到这段提示词；只改 `persona.md` 不会生效。
 
+### 2.132 写作模块设计稿（2026-11-22，无代码）
+
+- **背景**：用户与 AI 讨论“新建日常写作模块（写小说/文学）”，要求先调研社区实践、再一次性问清所有不确定项。已用 23 个选择题 + 4 个补充确认收敛。
+- **决定**：新房间「写作」；书架 + 单作品工作区；项目→卷/幕→章→场景；场景节拍 + Fixed/Flexible/Undefined；SQLite 主 + Markdown 导出；CodeMirror；完整 Codex 分两期；简单情节线；阅读放「输入」页；AI 只做评论/头脑风暴、只侧栏；不做修订 UI、不做第三方插件、不做云同步。
+- **多作品**：三本不是同一世界观，全部按 `project_id` 隔离；不做共享 Codex；AI 只读当前作品，全局聊天只读摘要 + 当前作品正文（若开启）。
+- **文档**：新增 [`docs/WRITING_MODULE.md`](WRITING_MODULE.md)（信息架构、术语词典、数据模型、AI/记忆边界、分期、验收、风险）；README 文档导航补链接。
+- **未做**：任何代码/UI/表结构；Phase 1 从书架 + 项目树 + CodeMirror + 自动保存 + Markdown 导出开始。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
