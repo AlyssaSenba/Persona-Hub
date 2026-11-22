@@ -621,6 +621,16 @@ out/                       构建产物（git 忽略）
 - 环境备注：华为「文件搬家」把桌面移到 `D:\HuaweiMoveData\Users\6fish\Desktop`，仓库随之移动；本会话的 `C:\Users\6fish\Desktop\AI伙伴` 已是空目录。
 - 验证：`tests/language-store.test.mts` 新增 1 条（雅思:日语:日常 = 3:1:1 时 8 个新词分成 6/2、分段不交错、暂停的词表不进计划）；`npm test` 216 → **217 条**；打包后的服务端实测 `/api/language/plan` 返回“今天没有到期的卡。新词 8 个（雅思 6、日语 N5 2）。”，`test:ui` 22 条通过。
 
+## A41 写作模块 Phase 1（2026-11-23）
+
+- 入口：`App.tsx` 房间栏新增「写作」；`WritingRoom` 懒加载，书架和单作品工作区二选一；工作区一次只载入一本，左树/搜索/导出/AI 都只认当前 `project_id`。
+- 数据：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats` 在 `memory.sqlite`；`server/writing-store.ts` 负责建表/CRUD/排序/导出，`server/routes/writing.ts` 暴露 `/api/writing/*`；所有子表带 `project_id`，删除卷/章有“还有子项”守卫。
+- 编辑器：CodeMirror 6（`@codemirror/state` / `view` / `commands`）；Markdown 正文存 `writing_scenes.content_md`，900ms 防抖保存，`scene/save` 只回当前场景，避免每次输入重拉整棵树。
+- 字数：`src/shared/writing.ts` 的 `countWritingWords()`，中文按汉字、英文按词，Markdown 标记剥离；场景保存时重算，章/作品按 SUM 展示。
+- 导出：`exportProject()` 写 `data/exports/writing/<作品名>-<时间>/`；目录版含 `index.md` + 逐场景 `.md`，单文件版按卷/章/场景拼 Markdown，TXT 去标记；不复制到仓库。
+- 词典：`writingGlossary.ts` 静态词条 + `WritingGlossaryPanel` 抽屉；主界面中文，Scrivener/Novelcrafter 术语只在这里解释。
+- 未接：Codex/情节/阅读/目标/AI/记忆摘要（Phase 2/3）；不做修订 UI。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

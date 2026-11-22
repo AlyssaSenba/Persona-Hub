@@ -1494,6 +1494,16 @@
 - **文档**：新增 [`docs/WRITING_MODULE.md`](WRITING_MODULE.md)（信息架构、术语词典、数据模型、AI/记忆边界、分期、验收、风险）；README 文档导航补链接。
 - **未做**：任何代码/UI/表结构；Phase 1 从书架 + 项目树 + CodeMirror + 自动保存 + Markdown 导出开始。
 
+### 2.133 写作模块 Phase 1 落地（2026-11-23）
+
+- **范围**：新房间「写作」；书架（新建/打开/归档/删除）→ 单作品工作区；项目→卷/幕→章→场景树；CodeMirror Markdown 编辑器 + 900ms 自动保存；场景节拍、Fixed/Flexible/Undefined；字数；Markdown 目录版/单文件/TXT 导出；写作词典 + 首次/按需解释。
+- **数据**：`writing_projects/parts/chapters/scenes/beats` 在 `memory.sqlite`；所有子表带 `project_id`，查询/导出按作品隔离；不做修订表，不做 Codex/情节/阅读（Phase 2）。
+- **服务**：`server/writing-store.ts`、`server/routes/writing.ts`；`index.mts` 挂载；`/api/writing/*` 见 API A11.7。
+- **前端**：`WritingRoom/Shelf/Workspace/Tree/Editor/GlossaryPanel` + `writingGlossary.ts` + `styles/writing.css`；`App.tsx` 房间栏加「写作」。
+- **验证**：`npm test` **263 → 267**（新增 `tests/writing.test.mts` 4 条：项目隔离/自动建章/字数/节拍/删除守卫/导出）；`test:ui` 24；`typecheck`、`lint`（210 文件）、`build` 通过；临时数据目录 HTTP 实测创建/保存/读取/Markdown 导出。
+- **未做**：Codex（人物/地点/物品/势力/概念 + 关系/自定义字段）、简单情节线、阅读输入、每日目标/连续天数、AI 侧栏、大管家写作摘要；Phase 2/3。
+- **注意**：导出写在 `data/exports/writing/`；不做修订 UI；`window.prompt` 目前用于新建/改名，后续可换成正式对话框。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。

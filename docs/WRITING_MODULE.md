@@ -1,6 +1,6 @@
 # WRITING_MODULE — 写作模块设计（v0.1）
 
-> 状态：**设计稿，未实现**。日期：2026-11-22。
+> 状态：**Phase 1 已实现（2026-11-23）；Phase 2/3 待做**。日期：2026-11-22。
 > 依据：用户 2026-11-22 的 23 个选择 + 4 个补充确认。
 > 关联：[PRD](PRD.md)、[ARCHITECTURE](ARCHITECTURE.md)、[MEMORY](MEMORY.md)、[MEMORY_MODULES](MEMORY_MODULES.md)、[STATUS](STATUS.md)。
 
@@ -545,7 +545,7 @@ writing_sessions(
 
 ## 16. 实施分期
 
-### Phase 1 — 能写（优先）
+### Phase 1 — 能写（优先）**已完成（2026-11-23）**
 
 - 书架：项目卡、新建/打开/归档/删除（二次确认）。
 - 工作区：项目→卷/章/场景树、拖拽排序、添加/重命名/删除。
@@ -555,6 +555,16 @@ writing_sessions(
 - 导出：Markdown/TXT（目录版 + 单文件）。
 - 词典：静态词条 + `?` 抽屉 + 首次引导。
 - 隔离：所有查询/导出带 `project_id`；测试三本不串。
+
+实现文件：
+- `src/shared/writing.ts`（字数/标签/纯文本工具）
+- `src/shared/types.ts`（`Writing*` 类型 + `LabApi`）
+- `server/writing-store.ts`（表/CRUD/排序/导出）
+- `server/routes/writing.ts`（HTTP）
+- `server/index.mts`（挂载）
+- `src/renderer/src/components/WritingRoom.tsx` / `WritingShelf.tsx` / `WritingWorkspace.tsx` / `WritingTree.tsx` / `WritingEditor.tsx` / `WritingGlossaryPanel.tsx` / `writingGlossary.ts`
+- `src/renderer/src/styles/writing.css`
+- `tests/writing.test.mts`
 
 ### Phase 2 — 设定/情节/输入/目标
 
