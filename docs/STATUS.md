@@ -1527,6 +1527,22 @@
 - **验证**：`npm test` 267、`test:ui` 24、`typecheck`、`lint`（210 文件）、`build` 全过；安装版用 headless CDP 实测，不是只跑源码。
 - **未做**：没有新增自动化测试（写作 UI 仍无组件测试）；`window.prompt`、跨章拖拽等 Phase 1 打磨项仍在 HANDOVER §0.4。
 
+### 2.136 写作树 UX：标题/备注、图标居中、多本文案（2026-11-23）
+
+- **背景**：用户在安装版里看到写作树后提了四点：章名前多出的「章」、× 不居中、文案写死“三本作品”、章节/场景标题不能方便地改名和写备注。
+- **树结构**：
+  - 删掉章节行前的「章」前缀；卷仍保留「卷 / 未分卷」标识。
+  - `.writing-tree-icon.danger` 重置全局 `button.danger` 的胶囊内边距/红底，树里删除键固定 20×20，`inline-flex` 居中；× 不再偏下。
+- **文案**：书架空状态和工作区检查器由“三本作品”改为“多本作品”；隔离仍按 `project_id`。
+- **标题/备注**：
+  - 章节：点章节名或标题旁的编辑入口，打开内联表单，可改标题、写备注（存 `writing_chapters.synopsis`）。
+  - 场景：场景行新增 ✎，选中场景后可改标题、写备注（存 `writing_scenes.synopsis`）；编辑器顶部的场景名同步更新。
+  - 保存按 `id` 调 `updateChapter/updateScene`，标题/备注变更不改 id、父子关系、正文和字数；备注只显示在树里，不进正文、不进 Markdown 导出。
+  - 有备注的章节/场景在树里显示一行省略预览；打开编辑表单时隐藏预览。
+  - 文本编辑时禁用该节点的拖拽，避免选字变成拖拽排序。
+- **测试**：`tests/writing.test.mts` 增加断言——改名后 scene id / chapterId / project id / 正文 / 字数不变，章备注写入 `synopsis`。
+- **验证**：`npm test` 267、`test:ui` 24、`typecheck`、`lint`（210 文件）、`build`（WritingRoom 307.63KB）全过；安装版 CDP 验收：章/场改名+备注、重开仍在、正文和 11 字不变、图标 20×20 居中。验收项目已删；用户自己的「无名之诗」「灿烂千阳」未改动。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
