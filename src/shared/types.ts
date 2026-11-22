@@ -1528,6 +1528,186 @@ export interface MemoryUpdateInput {
   sensitivity?: MemorySensitivity;
 }
 
+export type WritingKind = 'novel' | 'short' | 'essay';
+export type WritingProjectStatus = 'drafting' | 'revising' | 'done';
+export type WritingPlanningState = 'fixed' | 'flexible' | 'undefined';
+export type WritingExportFormat = 'markdown-dir' | 'markdown-single' | 'txt';
+
+export interface WritingProject {
+  id: string;
+  title: string;
+  kind: WritingKind;
+  status: WritingProjectStatus;
+  targetWords: number;
+  color: string;
+  summary: string;
+  wordCount: number;
+  sceneCount: number;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingPart {
+  id: string;
+  projectId: string;
+  title: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingChapter {
+  id: string;
+  projectId: string;
+  partId: string | null;
+  title: string;
+  synopsis: string;
+  wordCount: number;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingScene {
+  id: string;
+  projectId: string;
+  chapterId: string;
+  title: string;
+  contentMd: string;
+  synopsis: string;
+  planningState: WritingPlanningState;
+  status: 'draft' | 'revised' | 'done';
+  wordCount: number;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingBeat {
+  id: string;
+  projectId: string;
+  sceneId: string;
+  text: string;
+  done: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingProjectDetail {
+  project: WritingProject;
+  parts: WritingPart[];
+  chapters: WritingChapter[];
+  scenes: WritingScene[];
+  beats: WritingBeat[];
+  serverNow: string;
+}
+
+export interface WritingSnapshot {
+  projects: WritingProject[];
+  serverNow: string;
+}
+
+export interface WritingProjectCreateInput {
+  title: string;
+  kind?: WritingKind;
+  targetWords?: number;
+  color?: string;
+  summary?: string;
+}
+
+export interface WritingProjectUpdateInput {
+  id: string;
+  title?: string;
+  kind?: WritingKind;
+  status?: WritingProjectStatus;
+  targetWords?: number;
+  color?: string;
+  summary?: string;
+}
+
+export interface WritingProjectArchiveInput {
+  id: string;
+  archived: boolean;
+}
+
+export interface WritingIdInput {
+  id: string;
+}
+
+export interface WritingPartCreateInput {
+  projectId: string;
+  title: string;
+}
+
+export interface WritingPartUpdateInput {
+  id: string;
+  title?: string;
+}
+
+export interface WritingChapterCreateInput {
+  projectId: string;
+  partId?: string | null;
+  title?: string;
+}
+
+export interface WritingChapterUpdateInput {
+  id: string;
+  partId?: string | null;
+  title?: string;
+  synopsis?: string;
+}
+
+export interface WritingSceneCreateInput {
+  projectId: string;
+  chapterId: string;
+  title?: string;
+}
+
+export interface WritingSceneUpdateInput {
+  id: string;
+  title?: string;
+  synopsis?: string;
+  planningState?: WritingPlanningState;
+  status?: WritingScene['status'];
+}
+
+export interface WritingSceneSaveInput {
+  id: string;
+  contentMd: string;
+}
+
+export interface WritingBeatCreateInput {
+  projectId: string;
+  sceneId: string;
+  text: string;
+}
+
+export interface WritingBeatUpdateInput {
+  id: string;
+  text?: string;
+  done?: boolean;
+}
+
+export interface WritingReorderInput {
+  projectId: string;
+  entity: 'part' | 'chapter' | 'scene' | 'beat';
+  /** 同一父级下的完整顺序；服务端按顺序重写 sort_order。 */
+  ids: string[];
+}
+
+export interface WritingExportInput {
+  projectId: string;
+  format: WritingExportFormat;
+}
+
+export interface WritingExportResult {
+  path: string;
+  files: string[];
+  format: WritingExportFormat;
+}
+
 export interface LabApi {
   getSettings(): Promise<PublicSettings>;
   saveSettings(input: SettingsSaveInput): Promise<PublicSettings>;
@@ -1742,6 +1922,27 @@ export interface LabApi {
   createNote(input: NoteCreateInput): Promise<NoteSnapshot>;
   updateNote(input: NoteUpdateInput): Promise<NoteSnapshot>;
   deleteNote(id: string): Promise<NoteSnapshot>;
+  getWritingProjects(): Promise<WritingSnapshot>;
+  getWritingProject(id: string): Promise<WritingProjectDetail>;
+  createWritingProject(input: WritingProjectCreateInput): Promise<WritingProjectDetail>;
+  updateWritingProject(input: WritingProjectUpdateInput): Promise<WritingProjectDetail>;
+  archiveWritingProject(input: WritingProjectArchiveInput): Promise<WritingSnapshot>;
+  deleteWritingProject(id: string): Promise<WritingSnapshot>;
+  createWritingPart(input: WritingPartCreateInput): Promise<WritingProjectDetail>;
+  updateWritingPart(input: WritingPartUpdateInput): Promise<WritingProjectDetail>;
+  deleteWritingPart(input: WritingIdInput): Promise<WritingProjectDetail>;
+  createWritingChapter(input: WritingChapterCreateInput): Promise<WritingProjectDetail>;
+  updateWritingChapter(input: WritingChapterUpdateInput): Promise<WritingProjectDetail>;
+  deleteWritingChapter(input: WritingIdInput): Promise<WritingProjectDetail>;
+  createWritingScene(input: WritingSceneCreateInput): Promise<WritingProjectDetail>;
+  updateWritingScene(input: WritingSceneUpdateInput): Promise<WritingProjectDetail>;
+  saveWritingScene(input: WritingSceneSaveInput): Promise<WritingScene>;
+  deleteWritingScene(input: WritingIdInput): Promise<WritingProjectDetail>;
+  createWritingBeat(input: WritingBeatCreateInput): Promise<WritingProjectDetail>;
+  updateWritingBeat(input: WritingBeatUpdateInput): Promise<WritingProjectDetail>;
+  deleteWritingBeat(input: WritingIdInput): Promise<WritingProjectDetail>;
+  reorderWriting(input: WritingReorderInput): Promise<WritingProjectDetail>;
+  exportWritingProject(input: WritingExportInput): Promise<WritingExportResult>;
   resetOnboarding(): Promise<PublicSettings>;
   getActions(limit?: number): Promise<ActionSnapshot>;
   confirmAction(id: string): Promise<ActionConfirmResult>;

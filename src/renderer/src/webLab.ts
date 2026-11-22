@@ -88,6 +88,25 @@ import type {
   NoteCreateInput,
   NoteSnapshot,
   NoteUpdateInput,
+  WritingBeatCreateInput,
+  WritingBeatUpdateInput,
+  WritingChapterCreateInput,
+  WritingChapterUpdateInput,
+  WritingExportInput,
+  WritingExportResult,
+  WritingIdInput,
+  WritingPartCreateInput,
+  WritingPartUpdateInput,
+  WritingProjectArchiveInput,
+  WritingProjectCreateInput,
+  WritingProjectDetail,
+  WritingProjectUpdateInput,
+  WritingReorderInput,
+  WritingScene,
+  WritingSceneCreateInput,
+  WritingSceneSaveInput,
+  WritingSceneUpdateInput,
+  WritingSnapshot,
   PersonaPatch,
   PersonaPatchProposal,
   PreviewResult,
@@ -775,6 +794,104 @@ export function createWebLab(): LabApi {
       request<NoteSnapshot>('/api/notes/delete', {
         method: 'POST',
         body: JSON.stringify({ id }),
+      }),
+    getWritingProjects: () => request<WritingSnapshot>('/api/writing'),
+    getWritingProject: (id: string) =>
+      request<WritingProjectDetail>(`/api/writing/project?id=${encodeURIComponent(id)}`),
+    createWritingProject: (input: WritingProjectCreateInput) =>
+      request<WritingProjectDetail>('/api/writing/project/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingProject: (input: WritingProjectUpdateInput) =>
+      request<WritingProjectDetail>('/api/writing/project/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    archiveWritingProject: (input: WritingProjectArchiveInput) =>
+      request<WritingSnapshot>('/api/writing/project/archive', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingProject: (id: string) =>
+      request<WritingSnapshot>('/api/writing/project/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    createWritingPart: (input: WritingPartCreateInput) =>
+      request<WritingProjectDetail>('/api/writing/part/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingPart: (input: WritingPartUpdateInput) =>
+      request<WritingProjectDetail>('/api/writing/part/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingPart: (input: WritingIdInput) =>
+      request<WritingProjectDetail>('/api/writing/part/delete', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    createWritingChapter: (input: WritingChapterCreateInput) =>
+      request<WritingProjectDetail>('/api/writing/chapter/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingChapter: (input: WritingChapterUpdateInput) =>
+      request<WritingProjectDetail>('/api/writing/chapter/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingChapter: (input: WritingIdInput) =>
+      request<WritingProjectDetail>('/api/writing/chapter/delete', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    createWritingScene: (input: WritingSceneCreateInput) =>
+      request<WritingProjectDetail>('/api/writing/scene/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingScene: (input: WritingSceneUpdateInput) =>
+      request<WritingProjectDetail>('/api/writing/scene/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    saveWritingScene: (input: WritingSceneSaveInput) =>
+      request<WritingScene>('/api/writing/scene/save', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingScene: (input: WritingIdInput) =>
+      request<WritingProjectDetail>('/api/writing/scene/delete', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    createWritingBeat: (input: WritingBeatCreateInput) =>
+      request<WritingProjectDetail>('/api/writing/beat/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingBeat: (input: WritingBeatUpdateInput) =>
+      request<WritingProjectDetail>('/api/writing/beat/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingBeat: (input: WritingIdInput) =>
+      request<WritingProjectDetail>('/api/writing/beat/delete', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    reorderWriting: (input: WritingReorderInput) =>
+      request<WritingProjectDetail>('/api/writing/reorder', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    exportWritingProject: (input: WritingExportInput) =>
+      request<WritingExportResult>('/api/writing/export', {
+        method: 'POST',
+        body: JSON.stringify(input),
       }),
     resetOnboarding: () =>
       request<PublicSettings>('/api/onboarding/reset', {

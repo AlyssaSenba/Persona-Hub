@@ -1,0 +1,837 @@
+/* ---- writing room ---- */
+.writing-shelf,
+.writing-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px 20px 18px;
+}
+
+.writing-shelf {
+  overflow-y: auto;
+}
+
+.writing-shelf-head,
+.writing-topbar,
+.writing-editor-head,
+.writing-tree-head,
+.writing-tree-actions,
+.writing-editor-foot,
+.writing-inspector-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.writing-shelf-head h2,
+.writing-topbar h2,
+.writing-editor-empty h3,
+.writing-inspector h3 {
+  margin: 0;
+  font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+  font-weight: 600;
+}
+
+.writing-shelf-head p,
+.writing-topbar p {
+  margin: 4px 0 0;
+}
+
+.writing-create-card,
+.writing-empty-card,
+.writing-intro,
+.writing-project-card,
+.writing-tree,
+.writing-editor-pane,
+.writing-inspector {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+}
+
+.writing-intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.writing-intro p {
+  flex: 1 1 auto;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.writing-intro strong {
+  color: var(--text);
+}
+
+.writing-create-card,
+.writing-empty-card {
+  padding: 16px;
+  margin: 14px 0;
+}
+
+.writing-create-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(110px, 1fr) minmax(110px, 1fr);
+  gap: 12px;
+}
+
+.writing-create-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.writing-create-row input,
+.writing-create-row select,
+.writing-glossary-search,
+.writing-beat-add input,
+.writing-editor-foot textarea,
+.writing-scene-title,
+.writing-editor-meta select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.writing-create-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.writing-project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.writing-project-card {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px;
+}
+
+.writing-project-open {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.writing-project-open:hover {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.writing-project-color {
+  flex: 0 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.writing-project-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.writing-project-main strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-project-main .muted {
+  font-size: 11px;
+}
+
+.writing-project-scenes {
+  align-self: center;
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.writing-progress {
+  width: 100%;
+  height: 4px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.writing-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.writing-archived {
+  margin-top: 18px;
+}
+
+.writing-archived ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.writing-archived li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.writing-archived li span:first-child {
+  flex: 1 1 auto;
+}
+
+.writing-empty,
+.writing-empty-card,
+.writing-empty-card p {
+  color: var(--muted);
+}
+
+.writing-empty-card {
+  text-align: center;
+}
+
+.writing-empty-card h3 {
+  margin: 0 0 6px;
+  color: var(--text);
+}
+
+.writing-error {
+  margin: 8px 0;
+  color: #d76a6a;
+  font-size: 12px;
+}
+
+.writing-room-error {
+  padding: 0 4px;
+}
+
+/* workspace */
+.writing-workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.writing-topbar {
+  align-items: flex-start;
+  flex: 0 0 auto;
+  padding: 2px 2px 0;
+}
+
+.writing-topbar-left,
+.writing-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.writing-topbar h2 {
+  overflow: hidden;
+  max-width: 52vw;
+  font-size: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-save-state {
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.writing-save-state.dirty {
+  color: #c99a4a;
+}
+
+.writing-save-state.error {
+  color: #d76a6a;
+}
+
+.writing-more {
+  position: relative;
+}
+
+.writing-more summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.writing-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.writing-more-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18);
+}
+
+.writing-more-menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.writing-more-menu button:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.writing-more-menu button.danger {
+  color: #d76a6a;
+}
+
+.writing-main {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(210px, 270px) minmax(0, 1fr) minmax(210px, 290px);
+  gap: 10px;
+  min-height: 0;
+}
+
+.writing-workspace.is-focus .writing-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.writing-tree,
+.writing-editor-pane,
+.writing-inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.writing-tree-head {
+  padding: 12px 14px 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.writing-tree-actions {
+  justify-content: flex-start;
+  padding: 4px 12px 8px;
+}
+
+.writing-tree-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 12px;
+}
+
+.writing-tree-part {
+  margin-top: 5px;
+}
+
+.writing-tree-part-head,
+.writing-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 29px;
+}
+
+.writing-tree-part-head {
+  padding: 3px 4px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.writing-tree-caret {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.writing-tree-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-tree-label:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.writing-tree-words {
+  color: var(--faint);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.writing-tree-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.writing-tree-icon:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text);
+}
+
+.writing-tree-icon.danger:hover {
+  color: #d76a6a;
+}
+
+.writing-tree-scenes,
+.writing-tree-chapters {
+  margin: 0;
+  padding: 0 0 0 8px;
+  list-style: none;
+}
+
+.writing-tree-chapter {
+  margin: 1px 0;
+  border-left: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.writing-tree-scene {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 1px 0 1px 4px;
+  border-radius: 6px;
+}
+
+.writing-tree-scene > button:first-child {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+
+.writing-tree-scene > button:first-child span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-tree-scene > button:first-child small {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.writing-tree-scene.active > button:first-child {
+  background: var(--amber-soft);
+  color: var(--accent-text);
+}
+
+.writing-tree-scene:hover > button:first-child {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.writing-planning-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.writing-planning-dot.fixed {
+  background: #6fb98e;
+}
+
+.writing-planning-dot.flexible {
+  background: #c99a4a;
+}
+
+.writing-planning-dot.undefined {
+  background: var(--faint);
+}
+
+.writing-tree-empty,
+.writing-tree-empty-card {
+  padding: 6px 4px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.writing-tree-empty-card {
+  padding: 18px 8px;
+  text-align: center;
+}
+
+/* editor */
+.writing-editor-pane {
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.writing-editor-head {
+  align-items: flex-start;
+  flex: 0 0 auto;
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.writing-scene-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.writing-scene-title:focus {
+  outline: none;
+}
+
+.writing-editor-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.writing-editor-meta label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.writing-editor-meta select {
+  width: auto;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+.writing-beats {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.writing-beats summary {
+  cursor: pointer;
+}
+
+.writing-beats ul {
+  max-height: 150px;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.writing-beats li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+
+.writing-beats li label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.writing-beats li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-beats li.done span {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+
+.writing-beat-add {
+  display: flex;
+  gap: 6px;
+}
+
+.writing-beat-add input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.writing-editor-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.writing-editor-host .cm-editor {
+  height: 100%;
+}
+
+.writing-editor-foot {
+  flex: 0 0 auto;
+  align-items: flex-start;
+  padding: 7px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.writing-editor-foot details {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.writing-editor-foot textarea {
+  margin-top: 5px;
+  resize: vertical;
+  font-size: 12px;
+}
+
+.writing-editor-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+}
+
+.writing-editor-empty h3 {
+  margin: 0;
+}
+
+.writing-editor-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* inspector */
+.writing-inspector {
+  background: color-mix(in srgb, var(--panel) 76%, transparent);
+}
+
+.writing-inspector-tabs {
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 8px 8px 0;
+  overflow-x: auto;
+}
+
+.writing-inspector-tabs button {
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 7px 7px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.writing-inspector-tabs button.active {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-text);
+}
+
+.writing-inspector-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.writing-inspector-body h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.writing-inspector-body p {
+  margin: 0 0 9px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.writing-inspector-placeholder {
+  padding-top: 6px;
+}
+
+/* glossary */
+.writing-help-button {
+  white-space: nowrap;
+}
+
+.writing-glossary {
+  position: absolute;
+  z-index: 40;
+  top: 64px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  width: min(390px, calc(100vw - 40px));
+  max-height: min(640px, calc(100vh - 110px));
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
+}
+
+.writing-glossary-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.writing-glossary-head h3 {
+  margin: 0;
+}
+
+.writing-glossary-head p {
+  margin: 4px 0 0;
+}
+
+.writing-glossary-search {
+  margin: 10px 0;
+}
+
+.writing-glossary-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.writing-glossary-entry {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.writing-glossary-entry h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.writing-glossary-entry h4 small {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.writing-glossary-entry p {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.writing-glossary-entry .writing-glossary-here {
+  color: var(--text);
+}
+
+@media (max-width: 1180px) {
+  .writing-main {
+    grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
+  }
+
+  .writing-inspector {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .writing-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .writing-tree {
+    display: none;
+  }
+
+  .writing-create-row {
+    grid-template-columns: 1fr;
+  }
+
+  .writing-topbar {
+    flex-wrap: wrap;
+  }
+
+  .writing-topbar h2 {
+    max-width: 70vw;
+  }
+}

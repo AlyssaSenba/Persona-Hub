@@ -1,0 +1,655 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  WritingProjectDetail,
+  WritingPlanningState,
+  WritingScene,
+} from '@shared/types';
+import {
+  countWritingWords,
+  WRITING_KIND_LABELS,
+  WRITING_PLANNING_LABELS,
+  WRITING_STATUS_LABELS,
+} from '@shared/writing';
+import { WritingEditor } from './WritingEditor';
+import { WritingGlossary } from './WritingGlossaryPanel';
+import { WritingTree } from './WritingTree';
+
+type InspectorTab = 'project' | 'codex' | 'plot' | 'input' | 'notes';
+type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
+
+interface Props {
+  projectId: string;
+  onBack: () => void;
+  onNotice: (text: string) => void;
+}
+
+function errorText(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
+  const queryClient = useQueryClient();
+  const detailQuery = useQuery({
+    queryKey: ['writing-project', projectId],
+    queryFn: () => window.lab.getWritingProject(projectId),
+  });
+  const [detail, setDetail] = useState<WritingProjectDetail | null>(null);
+  const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
+  const [content, setContent] = useState('');
+  const [sceneTitle, setSceneTitle] = useState('');
+  const [synopsis, setSynopsis] = useState('');
+  const [planningState, setPlanningState] = useState<WritingPlanningState>('flexible');
+  const [saveState, setSaveState] = useState<SaveState>('saved');
+  const [focus, setFocus] = useState(false);
+  const [inspector, setInspector] = useState<InspectorTab>('project');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [beatText, setBeatText] = useState('');
+  const saveTimer = useRef<number | null>(null);
+  const pending = useRef<{ id: string; contentMd: string } | null>(null);
+
+  useEffect(() => {
+    if (!detailQuery.data) return;
+    setDetail(detailQuery.data);
+  }, [detailQuery.data]);
+
+  useEffect(() => {
+    if (!detail) return;
+    const exists = activeSceneId && detail.scenes.some((scene) => scene.id === activeSceneId);
+    if (!exists) {
+      const first = detail.scenes[0];
+      setActiveSceneId(first?.id ?? null);
+      setContent(first?.contentMd ?? '');
+      setSceneTitle(first?.title ?? '');
+      setSynopsis(first?.synopsis ?? '');
+      setPlanningState(first?.planningState ?? 'flexible');
+      setSaveState('saved');
+    }
+  }, [detail, activeSceneId]);
+
+  const activeScene = detail?.scenes.find((scene) => scene.id === activeSceneId) ?? null;
+  const beats = detail?.beats.filter((beat) => beat.sceneId === activeSceneId) ?? [];
+  const sceneWords = countWritingWords(content);
+  const projectWords =
+    (detail?.project.wordCount ?? 0) - (activeScene?.wordCount ?? 0) + sceneWords;
+
+  async function flushSave(): Promise<void> {
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const item = pending.current;
+    if (!item) return;
+    pending.current = null;
+    setSaveState('saving');
+    try {
+      const saved = await window.lab.saveWritingScene(item);
+      setDetail((current) => {
+        if (!current) return current;
+        const scenes = current.scenes.map((scene) => (scene.id === saved.id ? saved : scene));
+        return {
+          ...current,
+          project: {
+            ...current.project,
+            wordCount: scenes.reduce((sum, scene) => sum + scene.wordCount, 0),
+          },
+          scenes,
+        };
+      });
+      if (!pending.current) setSaveState('saved');
+    } catch (reason) {
+      pending.current = item;
+      setSaveState('error');
+      setError(errorText(reason));
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      void flushSave();
+    };
+    // 只在离开工作区/换作品时兜底一次。
+  }, [projectId]);
+
+  function changeContent(value: string): void {
+    setContent(value);
+    if (!activeSceneId) return;
+    setSaveState('dirty');
+    pending.current = { id: activeSceneId, contentMd: value };
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      saveTimer.current = null;
+      void flushSave();
+    }, 900);
+  }
+
+  function selectScene(scene: WritingScene): void {
+    if (scene.id === activeSceneId) return;
+    void flushSave();
+    setActiveSceneId(scene.id);
+    setContent(scene.contentMd);
+    setSceneTitle(scene.title);
+    setSynopsis(scene.synopsis);
+    setPlanningState(scene.planningState);
+    setSaveState('saved');
+    setError('');
+  }
+
+  async function updateMeta(patch: {
+    title?: string;
+    synopsis?: string;
+    planningState?: WritingPlanningState;
+  }): Promise<void> {
+    if (!activeSceneId) return;
+    setBusy('meta');
+    setError('');
+    try {
+      const next = await window.lab.updateWritingScene({ id: activeSceneId, ...patch });
+      setDetail(next);
+      const scene = next.scenes.find((item) => item.id === activeSceneId);
+      if (scene) {
+        setSceneTitle(scene.title);
+        setSynopsis(scene.synopsis);
+        setPlanningState(scene.planningState);
+      }
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function createPart(): Promise<void> {
+    const title = window.prompt('卷名', '新的一卷');
+    if (title === null) return;
+    setBusy('part');
+    try {
+      const next = await window.lab.createWritingPart({ projectId, title: title.trim() || '新的一卷' });
+      setDetail(next);
+      onNotice('已新建一卷。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function createChapter(partId: string | null): Promise<void> {
+    const title = window.prompt('章名', '新的一章');
+    if (title === null) return;
+    setBusy('chapter');
+    try {
+      const next = await window.lab.createWritingChapter({
+        projectId,
+        partId,
+        title: title.trim() || '新的一章',
+      });
+      setDetail(next);
+      onNotice('已新建一章。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function createScene(chapterId: string): Promise<void> {
+    const title = window.prompt('场景名', '新的场景');
+    if (title === null) return;
+    setBusy('scene');
+    try {
+      const next = await window.lab.createWritingScene({
+        projectId,
+        chapterId,
+        title: title.trim() || '新的场景',
+      });
+      setDetail(next);
+      const scenes = next.scenes.filter((scene) => scene.chapterId === chapterId);
+      const created = scenes.at(-1);
+      if (created) {
+        setActiveSceneId(created.id);
+        setContent(created.contentMd);
+        setSceneTitle(created.title);
+        setSynopsis(created.synopsis);
+        setPlanningState(created.planningState);
+      }
+      onNotice('已新建一个场景。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function rename(entity: 'part' | 'chapter' | 'scene', id: string, current: string): Promise<void> {
+    const title = window.prompt('改名', current);
+    if (title === null || !title.trim() || title.trim() === current) return;
+    setBusy('rename');
+    try {
+      if (entity === 'part') setDetail(await window.lab.updateWritingPart({ id, title: title.trim() }));
+      else if (entity === 'chapter') {
+        setDetail(await window.lab.updateWritingChapter({ id, title: title.trim() }));
+      } else {
+        setDetail(await window.lab.updateWritingScene({ id, title: title.trim() }));
+        if (id === activeSceneId) setSceneTitle(title.trim());
+      }
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function remove(
+    entity: 'part' | 'chapter' | 'scene',
+    id: string,
+    title: string,
+  ): Promise<void> {
+    if (!window.confirm(`删除「${title}」？删除后不能撤销。`)) return;
+    setBusy('delete');
+    try {
+      let next: WritingProjectDetail;
+      if (entity === 'part') next = await window.lab.deleteWritingPart({ id });
+      else if (entity === 'chapter') next = await window.lab.deleteWritingChapter({ id });
+      else next = await window.lab.deleteWritingScene({ id });
+      setDetail(next);
+      if (id === activeSceneId) {
+        const first = next.scenes[0];
+        setActiveSceneId(first?.id ?? null);
+        setContent(first?.contentMd ?? '');
+        setSceneTitle(first?.title ?? '');
+        setSynopsis(first?.synopsis ?? '');
+        setPlanningState(first?.planningState ?? 'flexible');
+      }
+      onNotice('已删除。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function reorder(
+    entity: 'part' | 'chapter' | 'scene',
+    ids: string[],
+  ): Promise<void> {
+    setBusy('reorder');
+    try {
+      setDetail(await window.lab.reorderWriting({ projectId, entity, ids }));
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function addBeat(): Promise<void> {
+    if (!activeSceneId || !beatText.trim()) return;
+    setBusy('beat');
+    try {
+      setDetail(
+        await window.lab.createWritingBeat({
+          projectId,
+          sceneId: activeSceneId,
+          text: beatText.trim(),
+        }),
+      );
+      setBeatText('');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function toggleBeat(id: string, done: boolean): Promise<void> {
+    try {
+      setDetail(await window.lab.updateWritingBeat({ id, done }));
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+  }
+
+  async function deleteBeat(id: string): Promise<void> {
+    try {
+      setDetail(await window.lab.deleteWritingBeat({ id }));
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+  }
+
+  async function exportProject(format: 'markdown-dir' | 'markdown-single' | 'txt'): Promise<void> {
+    setBusy('export');
+    try {
+      const result = await window.lab.exportWritingProject({ projectId, format });
+      onNotice(`已导出到 ${result.path}`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function editProject(): Promise<void> {
+    if (!detail) return;
+    const title = window.prompt('作品名', detail.project.title);
+    if (title === null) return;
+    const target = window.prompt('目标字数', String(detail.project.targetWords || 0));
+    if (target === null) return;
+    setBusy('project');
+    try {
+      setDetail(
+        await window.lab.updateWritingProject({
+          id: detail.project.id,
+          title: title.trim() || detail.project.title,
+          targetWords: Math.max(0, Number(target) || 0),
+        }),
+      );
+      onNotice('作品设置已保存。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function deleteProject(): Promise<void> {
+    if (!detail) return;
+    if (
+      !window.confirm(
+        `删除《${detail.project.title}》？正文、章节、节拍都会一起删掉，不能撤销。`,
+      )
+    ) {
+      return;
+    }
+    setBusy('delete-project');
+    try {
+      await flushSave();
+      pending.current = null;
+      if (saveTimer.current !== null) {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      const snapshot = await window.lab.deleteWritingProject(detail.project.id);
+      queryClient.setQueryData(['writing-projects'], snapshot);
+      onNotice(`已删除《${detail.project.title}》。`);
+      onBack();
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  if (detailQuery.isPending && !detail) {
+    return <p className="writing-empty">正在打开作品…</p>;
+  }
+  if (detailQuery.error && !detail) {
+    return <p className="writing-error">{errorText(detailQuery.error)}</p>;
+  }
+  if (!detail) return <p className="writing-empty">没有找到这本作品。</p>;
+
+  const saveLabel =
+    saveState === 'saved'
+      ? '已保存'
+      : saveState === 'dirty'
+        ? '未保存'
+        : saveState === 'saving'
+          ? '保存中…'
+          : '保存失败';
+
+  return (
+    <div className={`writing-workspace ${focus ? 'is-focus' : ''}`}>
+      <header className="writing-topbar">
+        <div className="writing-topbar-left">
+          <button type="button" className="ghost small" onClick={onBack}>
+            ← 书架
+          </button>
+          <div>
+            <h2>{detail.project.title}</h2>
+            <p className="muted">
+              {WRITING_KIND_LABELS[detail.project.kind]} · {WRITING_STATUS_LABELS[detail.project.status]} ·{' '}
+              {projectWords.toLocaleString('zh-CN')} 字
+              {detail.project.targetWords
+                ? ` / ${detail.project.targetWords.toLocaleString('zh-CN')}`
+                : ''}
+            </p>
+          </div>
+        </div>
+        <div className="writing-topbar-right">
+          <span className={`writing-save-state ${saveState}`}>{saveLabel}</span>
+          <button type="button" className="ghost small" onClick={() => setFocus((value) => !value)}>
+            {focus ? '退出专注' : '专注'}
+          </button>
+          <WritingGlossary />
+          <details className="writing-more">
+            <summary className="ghost small">更多</summary>
+            <div className="writing-more-menu">
+              <button type="button" onClick={() => void editProject()} disabled={busy === 'project'}>
+                作品设置
+              </button>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => void deleteProject()}
+                disabled={busy === 'delete-project'}
+              >
+                删除作品
+              </button>
+              <button type="button" onClick={() => void exportProject('markdown-dir')} disabled={busy === 'export'}>
+                导出 Markdown 目录
+              </button>
+              <button type="button" onClick={() => void exportProject('markdown-single')} disabled={busy === 'export'}>
+                导出单文件 Markdown
+              </button>
+              <button type="button" onClick={() => void exportProject('txt')} disabled={busy === 'export'}>
+                导出 TXT
+              </button>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      {error ? <p className="writing-error writing-room-error">{error}</p> : null}
+
+      <div className="writing-main">
+        {!focus ? (
+          <WritingTree
+            detail={detail}
+            activeSceneId={activeSceneId}
+            onSelectScene={(id) => {
+              const scene = detail.scenes.find((item) => item.id === id);
+              if (scene) selectScene(scene);
+            }}
+            onAddPart={() => void createPart()}
+            onAddChapter={(partId) => void createChapter(partId)}
+            onAddScene={(chapterId) => void createScene(chapterId)}
+            onRename={(entity, id, current) => void rename(entity, id, current)}
+            onDelete={(entity, id, title) => void remove(entity, id, title)}
+            onReorder={(entity, ids) => void reorder(entity, ids)}
+          />
+        ) : null}
+
+        <section className="writing-editor-pane" aria-label="正文">
+          {activeScene ? (
+            <>
+              <div className="writing-editor-head">
+                <input
+                  className="writing-scene-title"
+                  value={sceneTitle}
+                  onChange={(event) => setSceneTitle(event.target.value)}
+                  onBlur={() => {
+                    if (sceneTitle.trim() && sceneTitle.trim() !== activeScene.title) {
+                      void updateMeta({ title: sceneTitle.trim() });
+                    }
+                  }}
+                  maxLength={120}
+                  aria-label="场景名"
+                />
+                <div className="writing-editor-meta">
+                  <label>
+                    规划
+                    <select
+                      value={planningState}
+                      onChange={(event) => {
+                        const value = event.target.value as WritingPlanningState;
+                        setPlanningState(value);
+                        void updateMeta({ planningState: value });
+                      }}
+                    >
+                      <option value="fixed">已定</option>
+                      <option value="flexible">弹性</option>
+                      <option value="undefined">未定</option>
+                    </select>
+                  </label>
+                  <span>{sceneWords} 字</span>
+                </div>
+              </div>
+
+              <details className="writing-beats">
+                <summary>
+                  节拍 {beats.length ? `(${beats.filter((beat) => !beat.done).length}/${beats.length})` : ''}
+                </summary>
+                <ul>
+                  {beats.map((beat) => (
+                    <li key={beat.id} className={beat.done ? 'done' : ''}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={beat.done}
+                          onChange={(event) => void toggleBeat(beat.id, event.target.checked)}
+                        />
+                        <span>{beat.text}</span>
+                      </label>
+                      <button type="button" className="writing-tree-icon danger" onClick={() => void deleteBeat(beat.id)}>
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="writing-beat-add">
+                  <input
+                    value={beatText}
+                    onChange={(event) => setBeatText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        void addBeat();
+                      }
+                    }}
+                    placeholder="这一场要发生什么？按 Enter 添加"
+                    maxLength={500}
+                  />
+                  <button type="button" className="ghost small" onClick={() => void addBeat()} disabled={!beatText.trim()}>
+                    添加
+                  </button>
+                </div>
+              </details>
+
+              <WritingEditor
+                key={activeScene.id}
+                sceneId={activeScene.id}
+                initialValue={content}
+                onChange={changeContent}
+                onSaveShortcut={() => {
+                  pending.current = { id: activeScene.id, contentMd: content };
+                  void flushSave();
+                }}
+              />
+
+              <div className="writing-editor-foot">
+                <details>
+                  <summary className="ghost small">场景梗概</summary>
+                  <textarea
+                    value={synopsis}
+                    onChange={(event) => setSynopsis(event.target.value)}
+                    onBlur={() => {
+                      if (synopsis !== activeScene.synopsis) void updateMeta({ synopsis });
+                    }}
+                    rows={3}
+                    placeholder="一段话：这一场发生了什么（不会导出进正文）"
+                  />
+                </details>
+                <span className="muted">
+                  {WRITING_PLANNING_LABELS[planningState]} · {saveLabel} · Ctrl+S 立即保存
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="writing-editor-empty">
+              <h3>还没有场景</h3>
+              <p>先建一章，再建一个场景，就能开始写。</p>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  const chapter = detail.chapters[0];
+                  if (chapter) void createScene(chapter.id);
+                  else void createChapter(null);
+                }}
+              >
+                ＋ 新建场景
+              </button>
+            </div>
+          )}
+        </section>
+
+        {!focus ? (
+          <aside className="writing-inspector" aria-label="写作检查器">
+            <div className="writing-inspector-tabs" role="tablist">
+              {(
+                [
+                  ['project', '作品'],
+                  ['codex', '设定'],
+                  ['plot', '情节'],
+                  ['input', '输入'],
+                  ['notes', '笔记'],
+                ] as Array<[InspectorTab, string]>
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={inspector === id}
+                  className={inspector === id ? 'active' : ''}
+                  onClick={() => setInspector(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="writing-inspector-body">
+              {inspector === 'project' ? (
+                <section>
+                  <h3>这本作品</h3>
+                  <p className="muted">
+                    {detail.project.sceneCount} 个场景 · {detail.parts.length} 卷 · {detail.chapters.length} 章
+                  </p>
+                  <p>{detail.project.summary || '还没有作品简介。'}</p>
+                  <p className="hint">
+                    书架里三本作品各自独立；这里只显示当前作品，搜索/导出/AI 也只认这一本。
+                  </p>
+                </section>
+              ) : (
+                <section className="writing-inspector-placeholder">
+                  <h3>
+                    {inspector === 'codex'
+                      ? '设定'
+                      : inspector === 'plot'
+                        ? '情节'
+                        : inspector === 'input'
+                          ? '输入'
+                          : '笔记'}
+                  </h3>
+                  <p>这个页签在 Phase 2/3 接入：{inspector === 'codex' ? '人物、地点、物品、势力、概念。' : inspector === 'plot' ? '主线/支线和事件。' : inspector === 'input' ? '在读、摘抄、读完感受。' : '作品内随记。'}</p>
+                  <p className="hint">Phase 1 先把“能写、能存、能导出”跑通；这些页签先占位，避免以后改布局。</p>
+                </section>
+              )}
+            </div>
+          </aside>
+        ) : null}
+      </div>
+    </div>
+  );
+}
