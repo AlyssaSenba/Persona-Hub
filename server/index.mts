@@ -1144,6 +1144,7 @@ const chatStreamContext: ChatStreamContext = {
     action: actionStore,
     proactive: proactiveStore,
     chatHistory: chatHistoryStore,
+    writing: writingStore,
   },
   budgetBlocked,
   budgetError,

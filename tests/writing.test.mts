@@ -43,6 +43,11 @@ test('写作：新作品自动建第一章/第一场，两个作品互不串', (
     assert.equal(freshA.project.wordCount, 6);
     assert.equal(freshB.project.wordCount, 0);
 
+    const summary = writing.summaryLines().join('\n');
+    assert.match(summary, /长夜之后/);
+    assert.match(summary, /另一本/);
+    assert.doesNotMatch(summary, /你好 world/);
+
     assert.equal(writing.snapshot().projects.length, 2);
   });
 });

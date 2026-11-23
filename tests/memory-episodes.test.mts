@@ -349,6 +349,22 @@ test('buildSystemPrompt 只在传 episodeLines 时加入最近情节段', () => 
 
   const without = buildSystemPrompt('人设正文', settings, []);
   assert.doesNotMatch(without, /【最近情节/);
+  assert.match(without, /写作房间/);
+  assert.match(without, /不要说自己看不到写作模块/);
+
+  const withWriting = buildSystemPrompt(
+    '人设正文',
+    settings,
+    [],
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    ['写作房间：《测试》3 字 / 1 场。'],
+  );
+  assert.match(withWriting, /【今天的状态（只作背景）】/);
+  assert.match(withWriting, /写作房间：《测试》3 字 \/ 1 场/);
+  assert.match(withWriting, /不要声称看过正文/);
 
   const withEpisodes = buildSystemPrompt(
     '人设正文',

@@ -30,6 +30,7 @@ import type { ProactiveStore } from './proactive.ts';
 import { buildSystemPrompt } from './persona.ts';
 import { handleSchedulingMessage, type ScheduledStore } from './scheduled.ts';
 import type { ScheduleStore } from './schedule-store.ts';
+import type { WritingStore } from './writing-store.ts';
 import { gapSince, lastChatAt, messageTimeLabel } from './time-gap.ts';
 import { randomTopicHint, wantsTopic } from './topics.ts';
 import { describeUpstreamError, fetchWithRetry, isNetworkError } from './upstream.ts';
@@ -70,6 +71,8 @@ export interface ChatStreamStores {
   proactive: ProactiveStore;
   /** 24 小时没聊就换新的一段：只清当前窗口并归档，不碰记忆。 */
   chatHistory: ChatHistoryStore;
+  /** 写作房间：只取书架元信息（作品名/字数/场景数），不取正文。 */
+  writing: WritingStore;
 }
 
 export interface ChatStreamContext {
@@ -409,6 +412,7 @@ export async function handleChatStream(
         ...stores.schedule.summaryLines(),
         ...stores.focus.summaryLines(),
         ...stores.language.summaryLines(),
+        ...stores.writing.summaryLines(),
         ...cyclePromptLines(settings, stores.cycle.list()),
       ];
       // 只从 visible() 里挑；隐藏随记连候选都不参与；R18 关闭时露骨内容一律不注入。
