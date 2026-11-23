@@ -1,25 +1,26 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-23 21:36（Asia/Shanghai）
-> 状态：2.131–2.137；工作区干净、`main` 本地领先未 push；**写作 Phase 1 已热更新到安装版并验收通过**（含切作品回显、树标题/备注、聊天顺序修复）。下一步：写作 Phase 2（Codex/情节/阅读/目标）或按用户点名的旧待办。
+> 最后更新：2026-11-24 02:28（Asia/Shanghai）
+> 状态：2.131–2.138；工作区干净、`main` 本地领先未 push；**写作 Phase 1 已热更新到安装版并验收通过**（含切作品回显、树标题/备注、聊天顺序修复、聊天可看到写作元信息）。下一步：写作 Phase 2（Codex/情节/阅读/目标）或按用户点名的旧待办。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-23 21:36 交接版）
+## 0. 新会话入口（2026-11-24 02:28 交接版）
 
 ### 0.0 先看这一条
 
 **当前没有半成品代码**：工作区干净，`main` 本地领先未 push；写作代码提交 `3b1203d`、写作文档 `b11a2d8`、验收修复与本次交接见 `git log` 最近几条。`npm test` 268、`test:ui` 24、typecheck/lint/build 全过；安装版已热更新并用 CDP 验收写作 Phase 1。
 
-最近六轮：
+最近七轮：
 1. **2.131 大管家视角**（`6a456c3`）：聊天提示词能看到其他房间的 active 记忆（`rooms/*`，排除 chat/demo）和最近 8 条主动消息；private/sensitive/R18 仍不注入。
 2. **2.132 写作模块设计稿**（`8cd7239`）：书架 + 单作品工作区、项目→卷/章/场景、Codex 分两期、AI 只做评论/头脑风暴。
 3. **2.133 写作 Phase 1**（`3b1203d` + `b11a2d8`）：书架、结构树、CodeMirror、自动保存、节拍、规划状态、字数、Markdown/TXT 导出、写作词典。
 4. **2.135 安装版验收 + 切作品回显修复**：热更新 `%LOCALAPPDATA%\PersonaHub\app`，多本隔离/自动保存/导出/重启持久化全部实测；修掉“切作品回来正文空白”的 query 缓存问题。
 5. **2.136 写作树 UX**：去掉章名前「章」、× 改成 20×20 居中、文案改“多本作品”、章节/场景标题+备注内联编辑（按 id，备注不进正文）。
 6. **2.137 聊天顺序修复**：同一毫秒的 user/assistant 重启后会被 id 排反；改为用户先、AI 后，旧 chat.json 自动修复。
+7. **2.138 聊天能看到写作元信息**：能力边界补写作房间；聊天提示词注入作品名/字数/场景数（不注入正文），修掉 AI 说“写作模块还没接进来”。
 
 **下一步（按顺序）**：
 1. 写作 Phase 2：完整 Codex（人物/地点/物品/势力/概念 + 关系/外貌/动机/自定义字段 + 场景关联）、简单情节线、阅读输入页、每日目标/连续天数；按用户 2026-11-22 的选择。
@@ -41,11 +42,11 @@
 - **产品**：聊天 + 记忆 + 专注 + 日程/日历 + 外语（今天/练习/资料）+ **写作 Phase 1** 可用；心理咨询、技能学习、小游戏未做；外语口语/逐句时间戳未做；写作 Codex/情节/阅读/目标/AI 未做。
 - **技术**：本地 Node 服务（`server/index.mts` + `routes/`）+ React 渲染层；安装版是 Tauri 2 + 内置 Node sidecar；数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - **记忆**：M0/M1 卡片 + L1 情节（schema v3）；每轮注入有硬上限（core 24 + FTS 3 + 最近 5 + 他说过 3 + 房间 4 + 大管家其他房间 10 + 主动消息 8）；情节注入开关默认关。
-- **写作**：`writing_*` 表在 `memory.sqlite`；书架一次只开一本；CodeMirror 900ms 自动保存；导出到 `data/exports/writing/`；不做修订/插件。
-- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复。
-- **基线（2026-11-23 21:36 实测）**：`npm test` 268 条、`test:ui` 24 条、lint 211 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
+- **写作**：`writing_*` 表在 `memory.sqlite`；书架一次只开一本；CodeMirror 900ms 自动保存；导出到 `data/exports/writing/`；不做修订/插件。全局聊天能看到**作品名/字数/场景数**，看不到正文/设定/备注（2.138）。
+- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息。
+- **基线（2026-11-24 02:28 实测）**：`npm test` 268 条、`test:ui` 24 条、lint 211 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
 
-### 0.2 开工先跑（2026-11-23 21:36 实测）
+### 0.2 开工先跑（2026-11-24 02:28 实测）
 
 ```powershell
 git status --short      # 期望：空
@@ -91,6 +92,7 @@ npm run build           # 期望：WritingRoom chunk 约 307KB（CodeMirror）
 | 2.135 | **安装版验收 + 切作品回显修复**：热更新 `%LOCALAPPDATA%\PersonaHub\app`；三本隔离/自动保存/导出/重启持久化实测通过；作品详情 query 改 `staleTime:0 + gcTime:0`，书架 query 改 `staleTime:0`，修掉“切作品回来正文空白、字数归 0” | `src/renderer/src/components/WritingWorkspace.tsx`、`WritingRoom.tsx`、`docs/STATUS.md`、`docs/HANDOVER.md` |
 | 2.136 | **写作树 UX**：删章名前「章」、`.writing-tree-icon.danger` 重置全局 danger 胶囊并 20×20 居中、文案“多本作品”、章节/场景标题+备注内联编辑（`synopsis`，按 id 更新，不进正文）；测试补改名稳定性断言 | `WritingTree.tsx`、`WritingWorkspace.tsx`、`WritingShelf.tsx`、`writing.css`、`tests/writing.test.mts`、`docs/STATUS.md` |
 | 2.137 | **聊天顺序修复**：同一毫秒的 user/assistant 在重启后按随机 id 排反；新消息用 `nextChatTimes` 递增时间，加载/归档/保存用“用户先、AI 后 +1ms”稳定排序，旧 `chat.json` 自动修复 | `src/shared/chat-order.ts`、`server/chat-history.ts`、`src/renderer/src/App.tsx`、`tests/chat-history.test.mts`、`docs/STATUS.md` |
+| 2.138 | **聊天知道写作房间**：能力边界补写作；`WritingStore.summaryLines()` 只注入作品名/字数/场景数，`chat-stream` 并入模块状态；正文/设定/备注仍不进聊天 | `server/writing-store.ts`、`server/chat-stream.ts`、`server/persona.ts`、`server/index.mts`、`tests/writing.test.mts`、`tests/memory-episodes.test.mts`、`docs/STATUS.md` |
 
 > 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表只保留 11/22–11/23 最近三轮，避免新会话入口过长。
 
@@ -115,6 +117,7 @@ npm run build           # 期望：WritingRoom chunk 约 307KB（CodeMirror）
 
 - **写作 Phase 1（2.133）**：`server/writing-store.ts`（`writing_projects/parts/chapters/scenes/beats` 表、CRUD、排序、字数、Markdown/TXT 导出）；`server/routes/writing.ts`（`/api/writing/*`）；`server/index.mts`（`new WritingStore(memoryStore, DATA_DIR)` + 路由挂载）；`src/shared/types.ts`（`Writing*` 类型 + `LabApi`）；`src/shared/writing.ts`（`countWritingWords`/`stripMarkdown`/标签）；`src/renderer/src/components/WritingRoom.tsx`（书架/工作区切换）、`WritingShelf.tsx`（书架/新建/归档/首次提示）、`WritingWorkspace.tsx`（工作区/自动保存/节拍/导出/删除）、`WritingTree.tsx`（卷/章/场景树 + 拖拽）、`WritingEditor.tsx`（CodeMirror 6）、`WritingGlossaryPanel.tsx` + `writingGlossary.ts`（写作词典）；`src/renderer/src/styles/writing.css`；`src/renderer/src/App.tsx`（房间栏 + 懒加载）；`src/renderer/src/webLab.ts`（API）；`tests/writing.test.mts`；`docs/WRITING_MODULE.md`。
 - **聊天顺序（2.137）**：`src/shared/chat-order.ts`（`compareChatMessages` / `stabilizeChatOrder` / `nextChatTimes`）、`server/chat-history.ts`（加载/归档/保存同序并修 +1ms）、`src/renderer/src/App.tsx`（`mergeMessages`、`startRequest`、天气快捷回复）、`tests/chat-history.test.mts`。
+- **聊天看写作（2.138）**：`server/writing-store.ts`（`summaryLines`，只作品名/字数/场景数）、`server/chat-stream.ts`（`stores.writing` 并入 `moduleLines`）、`server/persona.ts`（能力边界 + 模块段“不看正文”）、`server/index.mts`（接线）、`tests/writing.test.mts`/`tests/memory-episodes.test.mts`。
 - **大管家视角（2.131）**：`server/memory.ts`（`householdLines`）、`server/proactive.ts`（`promptLines`）、`server/persona.ts`（两段提示词）、`server/chat-stream.ts`（接线）、`tests/memory-prompt.test.mts`/`tests/memory-episodes.test.mts`。
 - **记忆纪要**：`server/memory-episodes.ts`（`buildEpisodeDigestPrompt` / `parseEpisodeDigest` / `validateEpisodeDigest` / `formatEpisodeDigest` / `episodeDraftFromDigest`、`summaryKind/digest`）；`server/routes/memory.ts`（`buildModelEpisodeDraft`、`extractChunk`、按段循环 + `force`、情节列表/原文/删除路由）；`server/memory.ts`（`migrateEpisodeColumns` v3、`insertEpisode`、`formatEpisode`、`splitChatSegments`/`pendingChatSegments`、`get/setExtractCursorAt`、`updateEpisodeDigest`、`episodeById`/`deleteEpisode`）。
 - **卡片与注入**：`server/memory.ts`（`speakerOf`/`claimOf`/`normalizeSpeakerClaim`、`promptLines` 三组、`coreCards` 排除他的立场、`crossRoomBriefLines`）；`src/shared/types.ts`（`MemorySpeaker`/`MemoryClaim`/`MemoryEpisodeView`）；`MemorySettings.tsx`（卡片元信息 + 情节纪要一节）。
@@ -145,7 +148,7 @@ npm run build           # 期望：WritingRoom chunk 约 307KB（CodeMirror）
 - **仓库**：`C:\Users\6fish\Desktop\AI伙伴`（2026-11-23 确认仍在这里、`main` 干净；写作代码提交 `3b1203d`、文档 `b11a2d8`；本次交接见 `git log -1`）。
 - **路径会漂**：11/12 华为“文件搬家”把桌面移到 `D:\HuaweiMoveData\Users\6fish\Desktop\AI伙伴`，11/17 又回 C:。新会话先 `Test-Path <候选>\.git` + `git log -1` 确认；DSH 的 cwd 可能是空壳目录，别在里面改东西。
 - **数据**：`%LOCALAPPDATA%\PersonaHub\data`：`memory.sqlite`、`memory\cards\*.md`、`chat.json`、`chat-archive\*.jsonl`、`config\web-settings.json`、`backups\`；写作表 `writing_projects/parts/chapters/scenes/beats` 也在 `memory.sqlite`；写作导出在 `data\exports\writing\<作品名>-<时间>\`（仓库根 `exports/` 已 gitignore）。当前快照见 §0.2。
-- **运行安装版**：桌面 `Persona Hub` 快捷方式，或 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；关闭主窗口只是隐藏，托盘“退出”才结束。当前资源已含 2.133 写作 + 2.135/2.136/2.137 修复（2026-11-23 21:35 热更新），App 正常启动。
+- **运行安装版**：桌面 `Persona Hub` 快捷方式，或 `%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe`；关闭主窗口只是隐藏，托盘“退出”才结束。当前资源已含 2.133 写作 + 2.135–2.138 修复（2026-11-24 02:25 热更新），App 正常启动。
 - **更新安装版（只改 server/renderer，`lib.rs` 未改时走资源热更新）**：
 
   ```powershell
@@ -188,7 +191,7 @@ npm run build           # 期望：WritingRoom chunk 约 307KB（CodeMirror）
 20. **不要对既有大文件跑 `biome format`**：会重排大量无关代码（11/17 `server/index.mts` 踩过，已回滚）；只格式化新建文件。
 21. **写作文件名不要只靠大小写区分**：Windows 大小写不敏感，`WritingGlossary.tsx` 和 `writingGlossary.ts` 会互相顶掉（本次 typecheck 报 TS1149）。当前是组件 `WritingGlossaryPanel.tsx` + 数据 `writingGlossary.ts`；新增文件别只改大小写。
 22. **写作表在真实 `memory.sqlite` 里**：`WritingStore` 构造会建表；测试/脚本一律用 `%TEMP%` 数据目录，别对运行中的真实库 `new MemoryStore`/`new WritingStore`。导出写 `data/exports/writing/`，仓库根 `exports/` 已 gitignore。
-23. **安装版已含写作（2026-11-23）**：`%LOCALAPPDATA%\PersonaHub\app` 已热更新到 2.133 + 2.135 + 2.136 + 2.137；以后只改 server/renderer 时仍按 §0.7 顺序：`build` → `build:app` → 停 app → 替换 `app` 资源 → 启动；反过来会半覆盖/文件占用。改 `lib.rs` 才需要重编译 exe。
+23. **安装版已含写作（2026-11-24）**：`%LOCALAPPDATA%\PersonaHub\app` 已热更新到 2.133 + 2.135–2.138；以后只改 server/renderer 时仍按 §0.7 顺序：`build` → `build:app` → 停 app → 替换 `app` 资源 → 启动；反过来会半覆盖/文件占用。改 `lib.rs` 才需要重编译 exe。
 24. **`window.prompt` 是 Phase 1 临时方案**：新建作品/新建卷章场景/改名/作品设置都用它；headless Edge 能正常弹。后续换成正式对话框时，别把创建逻辑改成同步写库。
 25. **字数口径**：`countWritingWords()` 中文按汉字、英文按词，Markdown 标记剥离；不要改成“空白分词”（中文会变成 0）。场景保存时服务端重算，前端只做即时显示。
 26. **写作隔离是 `project_id` 硬约束**：新增 Codex/情节/阅读/目标表也必须带 `project_id`，查询必须带当前作品；不要做“全局作品”默认查询，否则多本会串。三本不是同一世界观，不做共享 Codex。
@@ -410,12 +413,13 @@ npm run build           # 期望：WritingRoom chunk 约 307KB（CodeMirror）
 - `src/renderer/src/webLab.ts`（17 个 API 方法）
 - `tests/writing.test.mts`（4 条：项目隔离/自动建章/字数/节拍/删除守卫/导出）
 
-**验证（2026-11-23 01:55）**：
+**验证（2026-11-24 02:28）**：
 - `npm test` 268、`test:ui` 24、typecheck、lint（211 文件）、build（WritingRoom 307.63KB）全过。
 - 安装版 CDP（2.135）：新建验收甲/乙/丙 → 分别写正文（甲 6+8=14 字，乙/丙各 5 字）→ 900ms 自动保存落库 → 切场景/切作品正文不丢 → 多本树和详情互不串 → 导出 Markdown 目录（`index.md` + 2 个场景文件，内容正确且不含乙/丙）→ 关闭 App 重开，甲仍 14 字/2 场/正文完整。
 - 安装版 CDP（2.136）：章名前无「章」、删除键 20×20 flex 居中；章/场标题改名 + 备注保存后重开仍在，正文和 11 字不变，id/父子关系不变；截图见 STATUS 2.136。
+- 提示词（2.138）：真实数据摘要为 `写作房间：《无名之诗》0 字 / 1 场；《灿烂千阳》0 字 / 1 场。`；能力边界含写作房间，模块段明确“只有元信息、不能声称看过正文”。
 - 验收用作品与导出目录已删除；用户自己的「无名之诗」「灿烂千阳」保留，未被测试改动。
-- 未跑真实模型；写作 AI 还没接。
+- 未跑真实模型；写作侧栏 AI 仍是 Phase 3（全局聊天只看到元信息）。
 
 **已知缺口/风险**：
 - 写作 UI 仍没有自动化组件测试；每次改编辑器/查询策略要靠 CDP 或手测回归（验收脚本思路见 STATUS 2.135/2.136）。

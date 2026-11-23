@@ -779,6 +779,7 @@ interface NoteSnapshot {
 - 排序：`POST /api/writing/reorder`，`{ projectId, entity: 'part'|'chapter'|'scene'|'beat', ids }`；`ids` 是同一父级下的完整顺序，服务端重写 `sort_order`。
 - 导出：`POST /api/writing/export`，`{ projectId, format: 'markdown-dir'|'markdown-single'|'txt' }`，写到 `data/exports/writing/<作品名>-<时间>/`，返回 `{ path, files, format }`；目录版含 `index.md` 和逐场景文件，单文件版按卷/章/场景拼 Markdown，TXT 去 Markdown 标记。
 - 事件/记忆：Phase 1 不写 `memory_events`/`rooms/writing`，避免把正文带进聊天；Phase 3 再接摘要事件。
+- 聊天提示词（2.138）：只把 `WritingStore.summaryLines()` 的作品名/字数/场景数并入模块状态，不读正文/设定/备注。
 
 ---
 

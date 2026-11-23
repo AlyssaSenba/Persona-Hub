@@ -629,6 +629,7 @@ out/                       构建产物（git 忽略）
 - 查询：作品详情不留在内存（`staleTime: 0` + `gcTime: 0`），书架列表每次回架重拉（`staleTime: 0`）；避免重新打开作品时先显示旧快照、正文回填不触发（2.135）。
 - 字数：`src/shared/writing.ts` 的 `countWritingWords()`，中文按汉字、英文按词，Markdown 标记剥离；场景保存时重算，章/作品按 SUM 展示。
 - 标题/备注：章节和场景的标题、`synopsis` 在树内联编辑（2.136），保存按 `id` 调 `updateChapter/updateScene`；备注只显示在树里，不进正文与导出。
+- 聊天可见性（2.138）：全局聊天只通过 `WritingStore.summaryLines()` 注入作品名/字数/场景数；正文、设定、备注不进聊天提示词，写作侧栏 AI 仍是 Phase 3。
 - 导出：`exportProject()` 写 `data/exports/writing/<作品名>-<时间>/`；目录版含 `index.md` + 逐场景 `.md`，单文件版按卷/章/场景拼 Markdown，TXT 去标记；不复制到仓库。
 - 词典：`writingGlossary.ts` 静态词条 + `WritingGlossaryPanel` 抽屉；主界面中文，Scrivener/Novelcrafter 术语只在这里解释。
 - 未接：Codex/情节/阅读/目标/AI/记忆摘要（Phase 2/3）；不做修订 UI。
