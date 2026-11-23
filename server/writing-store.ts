@@ -392,6 +392,21 @@ export class WritingStore {
     return { projects: rows.map((row) => this.toProject(row)), serverNow: nowIso() };
   }
 
+  /**
+   * 给聊天提示词用的轻量书架状态：只有作品名/字数/场景数，不包含正文、简介、备注。
+   * Phase 1 的正文不进全局聊天；用户要讨论内容得自己贴过来。
+   */
+  summaryLines(limit = 5): string[] {
+    const projects = this.snapshot().projects.filter((project) => !project.archivedAt);
+    if (!projects.length) return ['写作房间还没有作品。'];
+    const shown = projects.slice(0, limit);
+    const lines = shown.map(
+      (project) => `《${project.title}》${project.wordCount} 字 / ${project.sceneCount} 场`,
+    );
+    if (projects.length > shown.length) lines.push(`还有 ${projects.length - shown.length} 本未列出`);
+    return [`写作房间：${lines.join('；')}。`];
+  }
+
   getProject(id: string): WritingProjectDetail {
     return this.detail(id);
   }
