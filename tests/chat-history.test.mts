@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { ChatHistoryStore, normalizeChatRetention } from '../server/chat-history.ts';
+import { nextChatTimes } from '../src/shared/chat-order.ts';
 import type { ChatMessage } from '../src/shared/types.ts';
 
 function makeMessages(count: number, start = Date.parse('2026-01-01T00:00:00.000Z')): ChatMessage[] {
@@ -186,6 +187,44 @@ test('聊天归档：过滤错误/主动/空内容，时间统一成 ISO，保�
     assert.equal(normalizeChatRetention(300), 200);
     assert.equal(normalizeChatRetention('100'), 100);
     assert.equal(normalizeChatRetention('abc'), 200);
+  } finally {
+    f.close();
+  }
+});
+
+test('聊天排序：同一毫秒的用户提问与回复，重启后仍用户在前', () => {
+  const f = fixture(100);
+  try {
+    const at = '2026-11-23T12:50:23.987Z';
+    const assistant: ChatMessage = { id: 'a-reply', role: 'assistant', content: '回复', createdAt: at };
+    const user: ChatMessage = { id: 'z-question', role: 'user', content: '提问', createdAt: at };
+    // 模拟旧文件：AI 回复在前、用户提问在后，两者同一毫秒。
+    fs.writeFileSync(
+      path.join(f.dir, 'chat.json'),
+      JSON.stringify({ messages: [assistant, user] }),
+      'utf8',
+    );
+
+    const loaded = f.store.load();
+    assert.deepEqual(loaded.map((message) => message.role), ['user', 'assistant']);
+    assert.equal(loaded[0]?.id, 'z-question');
+    assert.equal(loaded[1]?.id, 'a-reply');
+    assert.deepEqual(
+      loaded.map((message) => message.createdAt),
+      ['2026-11-23T12:50:23.987Z', '2026-11-23T12:50:23.988Z'],
+    );
+
+    // 客户端把旧顺序原样提交，也按用户在前保存；再次加载保持稳定。
+    f.store.save([assistant, user]);
+    const saved = f.store.load();
+    assert.deepEqual(saved.map((message) => message.role), ['user', 'assistant']);
+    assert.equal(saved[1]?.createdAt, '2026-11-23T12:50:23.988Z');
+    assert.equal(f.store.load()[1]?.createdAt, '2026-11-23T12:50:23.988Z');
+
+    // 新消息也必须是两个递增时间。
+    const [userAt, assistantAt] = nextChatTimes([{ createdAt: at }]);
+    assert.equal(Date.parse(assistantAt) - Date.parse(userAt), 1);
+    assert.equal(Date.parse(userAt) > Date.parse(at), true);
   } finally {
     f.close();
   }

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ChatHistoryResponse, ChatMessage, ChatRetention } from '../src/shared/types.ts';
 import { CHAT_RETENTION_OPTIONS } from '../src/shared/types.ts';
+import { stabilizeChatOrder } from '../src/shared/chat-order.ts';
 import { readJsonFile, writeJsonAtomic } from './json-file.ts';
 
 export const DEFAULT_CHAT_RETENTION: ChatRetention = 200;
@@ -43,9 +44,7 @@ function normalizeMessages(input: unknown): ChatMessage[] {
       createdAt,
     });
   }
-  return [...map.values()].sort(
-    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-  );
+  return stabilizeChatOrder([...map.values()]);
 }
 
 function readMessagesFile(file: string): ChatMessage[] {
@@ -136,11 +135,9 @@ export class ChatHistoryStore {
   /** 导出用：归档里、且没有被“清空聊天”挡住的全部消息，按时间升序。 */
   archivedMessages(): ChatMessage[] {
     const clearedAt = this.clearedAt();
-    return this.readAllArchive()
-      .filter((message) => !clearedAt || message.createdAt > clearedAt)
-      .sort(
-        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-      );
+    return stabilizeChatOrder(
+      this.readAllArchive().filter((message) => !clearedAt || message.createdAt > clearedAt),
+    );
   }
 
   clear(): void {
@@ -187,9 +184,7 @@ export class ChatHistoryStore {
   private merge(existing: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
     const map = new Map<string, ChatMessage>();
     for (const message of [...existing, ...incoming]) map.set(message.id, message);
-    return [...map.values()].sort(
-      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-    );
+    return stabilizeChatOrder([...map.values()]);
   }
 
   private write(messages: ChatMessage[]): void {

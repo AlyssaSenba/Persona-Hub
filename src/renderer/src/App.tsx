@@ -18,6 +18,7 @@ import type {
   PublicSettings,
   WeatherReport,
 } from '@shared/types';
+import { compareChatMessages, nextChatTimes } from '@shared/chat-order';
 import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { DebugModal } from './components/DebugModal';
 import { CompareModal } from './components/CompareModal';
@@ -98,7 +99,7 @@ function timeLabel(iso: string): string {
 function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
   const map = new Map<string, ChatMessage>();
   for (const message of [...current, ...incoming]) map.set(message.id, message);
-  return [...map.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return [...map.values()].sort(compareChatMessages);
 }
 
 function mergeActions(current: ActionRecord[], incoming: ActionRecord[]): ActionRecord[] {
@@ -566,13 +567,14 @@ export default function App() {
   async function startRequest(text: string, history: ChatMessage[]): Promise<void> {
     const requestId = uid();
     const assistantId = uid();
-    const now = new Date().toISOString();
-    const userMessage: ChatMessage = { id: uid(), role: 'user', content: text, createdAt: now };
+    // 用户消息和回复必须是两个递增时间；同一毫秒会在重启排序时被 id 打乱。
+    const [userAt, assistantAt] = nextChatTimes(history);
+    const userMessage: ChatMessage = { id: uid(), role: 'user', content: text, createdAt: userAt };
     const assistantMessage: ChatMessage = {
       id: assistantId,
       role: 'assistant',
       content: '',
-      createdAt: now,
+      createdAt: assistantAt,
     };
     // 只把最近一段发给服务端：模型侧本来也只取最近 20 条（toHistory），
     // 整段可见历史（上限 200/500）会在长会话里撞上接口的条数上限并整条消息失败。
@@ -624,8 +626,6 @@ export default function App() {
 
     if (text !== '天气') return false;
 
-    const now = new Date().toISOString();
-    const userMessage: ChatMessage = { id: uid(), role: 'user', content: text, createdAt: now };
     let reply = '天气还没取到：先去设置里的“天气与提醒”手动选一个城市。';
     try {
       const report = await window.lab.getWeather();
@@ -633,11 +633,14 @@ export default function App() {
     } catch {
       reply = '天气没取到，稍后再试。';
     }
-    setMessages((previous) => [
-      ...previous,
-      userMessage,
-      { id: uid(), role: 'assistant', content: reply, createdAt: now },
-    ]);
+    setMessages((previous) => {
+      const [userAt, assistantAt] = nextChatTimes(previous);
+      return [
+        ...previous,
+        { id: uid(), role: 'user', content: text, createdAt: userAt },
+        { id: uid(), role: 'assistant', content: reply, createdAt: assistantAt },
+      ];
+    });
     return true;
   }
 
