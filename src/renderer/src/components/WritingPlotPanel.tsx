@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   WritingPlotEvent,
   WritingPlotSnapshot,
@@ -48,6 +48,7 @@ export function WritingPlotPanel({ projectId, activeSceneId, onSelectScene, onNo
   const [eventStatus, setEventStatus] = useState<WritingPlotEvent['status']>('planned');
   const [lineTitle, setLineTitle] = useState('');
   const [lineSummary, setLineSummary] = useState('');
+  const summaryRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,6 +84,13 @@ export function WritingPlotPanel({ projectId, activeSceneId, onSelectScene, onNo
     setLineTitle(selected?.title ?? '');
     setLineSummary(selected?.summary ?? '');
   }, [selected?.id, selected?.title, selected?.summary]);
+
+  useEffect(() => {
+    const element = summaryRef.current;
+    if (!element) return;
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(180, Math.max(42, element.scrollHeight))}px`;
+  }, [lineSummary, selectedId]);
 
   function apply(next: WritingPlotSnapshot): void {
     setSnapshot(next);
@@ -234,7 +242,7 @@ export function WritingPlotPanel({ projectId, activeSceneId, onSelectScene, onNo
               className={line.id === selectedId ? 'active' : ''}
               onClick={() => setSelectedId(line.id)}
             >
-              <span className={`writing-plot-dot ${line.kind}`} />
+              <span className={`writing-plot-dot ${line.kind === 'main' ? 'is-main' : 'is-sub'}`} />
               <span>{line.title}</span>
               <small>{LINE_STATUS.find((item) => item.value === line.status)?.label}</small>
             </button>
@@ -285,6 +293,7 @@ export function WritingPlotPanel({ projectId, activeSceneId, onSelectScene, onNo
           <label>
             简介
             <textarea
+              ref={summaryRef}
               value={lineSummary}
               onChange={(event) => setLineSummary(event.target.value)}
               rows={2}
