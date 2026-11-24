@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   WritingChapterUpdateInput,
@@ -14,6 +14,7 @@ import {
   WRITING_PLANNING_LABELS,
   WRITING_STATUS_LABELS,
 } from '@shared/writing';
+import { searchWritingDetail, type WritingSearchHit } from '@shared/writingSearch';
 import { WritingEditor, type WritingEditorHandle } from './WritingEditor';
 import { WritingCodexPanel } from './WritingCodexPanel';
 import { WritingGlossary } from './WritingGlossaryPanel';
@@ -56,6 +57,9 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const [focus, setFocus] = useState(false);
   const [inspector, setInspector] = useState<InspectorTab>('project');
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -67,6 +71,33 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [focus]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const frame = window.requestAnimationFrame(() => searchInputRef.current?.focus());
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setSearchOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [searchOpen]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent): void {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [beatText, setBeatText] = useState('');
   const saveTimer = useRef<number | null>(null);
   const editorRef = useRef<WritingEditorHandle>(null);
@@ -99,6 +130,33 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const sceneWords = countWritingWords(content);
   const projectWords =
     (detail?.project.wordCount ?? 0) - (activeScene?.wordCount ?? 0) + sceneWords;
+  const searchHits = useMemo(
+    () => (detail ? searchWritingDetail(detail, searchQuery) : []),
+    [detail, searchQuery],
+  );
+
+  function openSearchHit(hit: WritingSearchHit): void {
+    const scene = detail?.scenes.find((item) => item.id === hit.sceneId);
+    if (!scene) return;
+    selectScene(scene);
+    setSearchOpen(false);
+    window.setTimeout(() => {
+      if (hit.where === 'body') editorRef.current?.revealText(searchQuery);
+    }, 90);
+  }
+
+  function renderSearchSnippet(hit: WritingSearchHit): ReactNode {
+    const query = searchQuery.trim();
+    const index = hit.snippet.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
+    if (index < 0) return hit.snippet;
+    return (
+      <>
+        {hit.snippet.slice(0, index)}
+        <mark>{hit.snippet.slice(index, index + query.length)}</mark>
+        {hit.snippet.slice(index + query.length)}
+      </>
+    );
+  }
 
   async function flushSave(): Promise<void> {
     if (saveTimer.current !== null) {
@@ -479,6 +537,62 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           退出专注 <span>Esc</span>
         </button>
       ) : null}
+      {searchOpen ? (
+        <div
+          className="writing-search-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="搜索本作品"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSearchOpen(false);
+          }}
+        >
+          <section className="writing-search-panel">
+            <div className="writing-search-head">
+              <input
+                ref={searchInputRef}
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="搜索章节、场景、梗概、正文（Ctrl+F）"
+                aria-label="搜索关键词"
+              />
+              <button type="button" className="ghost small" onClick={() => setSearchOpen(false)}>
+                关闭
+              </button>
+            </div>
+            <div className="writing-search-results">
+              {!searchQuery.trim() ? (
+                <p className="writing-search-empty">输入关键词，只搜《{detail.project.title}》。</p>
+              ) : searchHits.length ? (
+                searchHits.map((hit) => (
+                  <button
+                    key={`${hit.chapterId}-${hit.sceneId}-${hit.where}`}
+                    type="button"
+                    className="writing-search-hit"
+                    onClick={() => openSearchHit(hit)}
+                  >
+                    <span className="writing-search-where">
+                      {hit.where === 'body'
+                        ? '正文'
+                        : hit.where === 'title'
+                          ? '场景'
+                          : hit.where === 'synopsis'
+                            ? '梗概'
+                            : '章节'}
+                    </span>
+                    <span className="writing-search-place">
+                      {hit.chapterTitle} / {hit.sceneTitle}
+                    </span>
+                    <span className="writing-search-snippet">{renderSearchSnippet(hit)}</span>
+                  </button>
+                ))
+              ) : (
+                <p className="writing-search-empty">没有找到「{searchQuery.trim()}」。</p>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : null}
       <header className="writing-topbar">
         <div className="writing-topbar-left">
           <button type="button" className="ghost small" onClick={onBack}>
@@ -506,6 +620,9 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
             onClick={() => setInspectorOpen((value) => !value)}
           >
             {inspectorOpen ? '收起规划' : '规划'}
+          </button>
+          <button type="button" className="ghost small" onClick={() => setSearchOpen(true)}>
+            搜索
           </button>
           <WritingGlossary />
           <details className="writing-more">

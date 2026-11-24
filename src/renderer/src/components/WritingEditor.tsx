@@ -14,6 +14,8 @@ import type { WritingFontRange } from '@shared/types';
 export interface WritingEditorHandle {
   /** 有选区时只改选区；没有选区时返回 global，由调用方改全局字号。 */
   applyFontSize(size: number): 'selection' | 'global';
+  /** 搜索命中后滚到第一处并选中；标题/梗概命中时返回 false。 */
+  revealText(query: string): boolean;
 }
 
 interface Props {
@@ -213,7 +215,23 @@ export const WritingEditor = forwardRef<WritingEditorHandle, Props>(function Wri
     return 'selection';
   }
 
-  useImperativeHandle(ref, () => ({ applyFontSize }));
+  useImperativeHandle(ref, () => ({ applyFontSize, revealText }));
+
+  function revealText(query: string): boolean {
+    const view = viewRef.current;
+    const needle = query.trim();
+    if (!view || !needle) return false;
+    const index = view.state.doc.toString().toLocaleLowerCase().indexOf(needle.toLocaleLowerCase());
+    if (index < 0) return false;
+    const from = index;
+    const to = index + needle.length;
+    view.dispatch({
+      selection: { anchor: from, head: to },
+      effects: EditorView.scrollIntoView(from, { y: 'center' }),
+    });
+    view.focus();
+    return true;
+  }
 
   const sizes = FONT_SIZES.includes(selectionSize ?? baseFontSize)
     ? FONT_SIZES
