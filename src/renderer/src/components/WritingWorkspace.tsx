@@ -53,6 +53,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [focus, setFocus] = useState(false);
   const [inspector, setInspector] = useState<InspectorTab>('project');
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [beatText, setBeatText] = useState('');
@@ -453,7 +454,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           : '保存失败';
 
   return (
-    <div className={`writing-workspace ${focus ? 'is-focus' : ''}`}>
+    <div className={`writing-workspace ${focus ? 'is-focus' : ''} ${inspectorOpen ? 'is-inspector-open' : ''}`}>
       <header className="writing-topbar">
         <div className="writing-topbar-left">
           <button type="button" className="ghost small" onClick={onBack}>
@@ -475,6 +476,13 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           <button type="button" className="ghost small" onClick={() => setFocus((value) => !value)}>
             {focus ? '退出专注' : '专注'}
           </button>
+          <button
+            type="button"
+            className="ghost small writing-plan-toggle"
+            onClick={() => setInspectorOpen((value) => !value)}
+          >
+            {inspectorOpen ? '收起规划' : '规划'}
+          </button>
           <WritingGlossary />
           <details className="writing-more">
             <summary className="ghost small">更多</summary>
@@ -486,7 +494,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                 type="button"
                 className="danger"
                 onClick={() => void deleteProject()}
-                disabled={busy === 'delete-project'}
+                disabled={busy === 'delete-project' }
               >
                 删除作品
               </button>
