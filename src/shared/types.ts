@@ -1572,6 +1572,12 @@ export interface WritingChapter {
   updatedAt: string;
 }
 
+export interface WritingFontRange {
+  from: number;
+  to: number;
+  size: number;
+}
+
 export interface WritingScene {
   id: string;
   projectId: string;
@@ -1583,6 +1589,7 @@ export interface WritingScene {
   planningState: WritingPlanningState;
   status: 'draft' | 'revised' | 'done';
   tags: string[];
+  fontRanges: WritingFontRange[];
   wordCount: number;
   sortOrder: number;
   createdAt: string;
@@ -1686,6 +1693,7 @@ export interface WritingSceneUpdateInput {
 export interface WritingSceneSaveInput {
   id: string;
   contentMd: string;
+  fontRanges?: WritingFontRange[];
 }
 
 export interface WritingBeatCreateInput {

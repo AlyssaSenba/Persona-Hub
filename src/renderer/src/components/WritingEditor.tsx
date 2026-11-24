@@ -1,20 +1,84 @@
-import { useEffect, useRef } from 'react';
-import { EditorState } from '@codemirror/state';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import {
+  Decoration,
   EditorView,
   drawSelection,
   highlightActiveLine,
   keymap,
   placeholder,
 } from '@codemirror/view';
+import type { WritingFontRange } from '@shared/types';
+
+export interface WritingEditorHandle {
+  /** 有选区时只改选区；没有选区时返回 global，由调用方改全局字号。 */
+  applyFontSize(size: number): 'selection' | 'global';
+}
 
 interface Props {
   /** 换场景时用 key 重建编辑器；同一个场景内部不要重置 doc。 */
   sceneId: string;
   initialValue: string;
-  onChange: (value: string) => void;
+  fontRanges: WritingFontRange[];
+  onChange: (value: string, fontRanges: WritingFontRange[]) => void;
   onSaveShortcut: () => void;
+}
+
+const FONT_SIZES = [14, 16, 18, 20, 22, 24, 28, 32];
+
+const setFontRanges = StateEffect.define<WritingFontRange[]>();
+
+/** 区间字号只存在 scene.fontRanges，不往 Markdown 正文里塞 HTML。 */
+const fontRangesField = StateField.define<WritingFontRange[]>({
+  create: () => [],
+  update(value, transaction) {
+    let next = value;
+    for (const effect of transaction.effects) {
+      if (effect.is(setFontRanges)) next = effect.value;
+    }
+    if (transaction.docChanged) {
+      next = next
+        .map((range) => ({
+          ...range,
+          from: transaction.changes.mapPos(range.from, 1),
+          to: transaction.changes.mapPos(range.to, -1),
+        }))
+        .filter((range) => range.to > range.from);
+    }
+    return next;
+  },
+});
+
+const fontDecorations = EditorView.decorations.from(fontRangesField, (ranges) =>
+  Decoration.set(
+    ranges.map((range) =>
+      Decoration.mark({ attributes: { style: `font-size:${range.size}px` } }).range(
+        range.from,
+        range.to,
+      ),
+    ),
+  ),
+);
+
+function sizeAtSelection(view: EditorView): number | null {
+  const selection = view.state.selection.main;
+  if (selection.empty) return null;
+  const ranges = view.state.field(fontRangesField);
+  const hit = ranges.find(
+    (range) => range.from <= selection.from && range.to >= selection.to,
+  );
+  return hit?.size ?? null;
+}
+
+function mergeRange(
+  ranges: WritingFontRange[],
+  next: WritingFontRange,
+): WritingFontRange[] {
+  return [
+    ...ranges.filter((range) => range.to <= next.from || range.from >= next.to),
+    next,
+  ].sort((a, b) => a.from - b.from);
 }
 
 const writingTheme = EditorView.theme({
@@ -22,7 +86,7 @@ const writingTheme = EditorView.theme({
     height: '100%',
     color: 'var(--text)',
     backgroundColor: 'transparent',
-    fontSize: '16px',
+    fontSize: 'var(--writing-editor-font-size, 16px)',
   },
   '.cm-scroller': {
     fontFamily: '"Songti SC", "Noto Serif SC", Georgia, serif',
@@ -39,24 +103,43 @@ const writingTheme = EditorView.theme({
   '.cm-activeLine': { backgroundColor: 'transparent' },
   '.cm-cursor': { borderLeftColor: 'var(--accent)' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-selectionBackground, ::selection': {
-    backgroundColor: 'rgba(var(--accent-rgb), 0.2)',
-  },
+  '.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground':
+    {
+      backgroundColor: 'color-mix(in srgb, var(--accent) 34%, #000 66%) !important',
+      color: 'var(--text)',
+    },
   '.cm-placeholder': { color: 'var(--faint)' },
-});
+}, { dark: true });
 
-export function WritingEditor({
-  sceneId,
-  initialValue,
-  onChange,
-  onSaveShortcut,
-}: Props) {
+export const WritingEditor = forwardRef<WritingEditorHandle, Props>(function WritingEditor(
+  { sceneId, initialValue, fontRanges, onChange, onSaveShortcut },
+  ref,
+) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const changeRef = useRef(onChange);
   const saveRef = useRef(onSaveShortcut);
+  const [baseFontSize, setBaseFontSize] = useState(() => {
+    try {
+      const stored = Number(window.localStorage.getItem('writing-font-size'));
+      return FONT_SIZES.includes(stored) ? stored : 16;
+    } catch {
+      return 16;
+    }
+  });
+  const [selectionSize, setSelectionSize] = useState<number | null>(null);
+  const [hasSelection, setHasSelection] = useState(false);
   changeRef.current = onChange;
   saveRef.current = onSaveShortcut;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('writing-font-size', String(baseFontSize));
+    } catch {
+      // localStorage 不可用时只影响本次会话。
+    }
+    hostRef.current?.style.setProperty('--writing-editor-font-size', `${baseFontSize}px`);
+  }, [baseFontSize]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -70,6 +153,8 @@ export function WritingEditor({
         EditorView.lineWrapping,
         EditorState.tabSize.of(2),
         placeholder('从这里开始写……'),
+        fontRangesField.init(() => fontRanges),
+        fontDecorations,
         keymap.of([
           {
             key: 'Mod-s',
@@ -83,7 +168,16 @@ export function WritingEditor({
           ...historyKeymap,
         ]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) changeRef.current(update.state.doc.toString());
+          if (update.docChanged) {
+            changeRef.current(
+              update.state.doc.toString(),
+              update.state.field(fontRangesField),
+            );
+          }
+          if (update.selectionSet || update.docChanged) {
+            setSelectionSize(sizeAtSelection(update.view));
+            setHasSelection(!update.state.selection.main.empty);
+          }
         }),
         EditorView.contentAttributes.of({ 'aria-label': '写作正文' }),
         writingTheme,
@@ -91,6 +185,7 @@ export function WritingEditor({
     });
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
+    host.style.setProperty('--writing-editor-font-size', `${baseFontSize}px`);
     return () => {
       view.destroy();
       viewRef.current = null;
@@ -98,5 +193,57 @@ export function WritingEditor({
     // 只在换场景时重建；initialValue 是进入场景时的快照，后续由编辑器自己维护。
   }, [sceneId]);
 
-  return <div className="writing-editor-host" ref={hostRef} />;
-}
+  function applyFontSize(size: number): 'selection' | 'global' {
+    const view = viewRef.current;
+    if (!view) return 'global';
+    const selection = view.state.selection.main;
+    if (selection.empty) {
+      setBaseFontSize(size);
+      setSelectionSize(null);
+      return 'global';
+    }
+    const next = mergeRange(view.state.field(fontRangesField), {
+      from: selection.from,
+      to: selection.to,
+      size,
+    });
+    view.dispatch({ effects: setFontRanges.of(next) });
+    setSelectionSize(size);
+    changeRef.current(view.state.doc.toString(), next);
+    return 'selection';
+  }
+
+  useImperativeHandle(ref, () => ({ applyFontSize }));
+
+  const sizes = FONT_SIZES.includes(selectionSize ?? baseFontSize)
+    ? FONT_SIZES
+    : [...FONT_SIZES, selectionSize ?? baseFontSize].sort((a, b) => a - b);
+
+  return (
+    <div className="writing-editor-stack">
+      <div className="writing-font-bar">
+        <span className="writing-font-hint">
+          {hasSelection ? '已选中：只改这一段' : '未选中：全局 + 后续输入'}
+        </span>
+        <label>
+          字号
+          <select
+            value={selectionSize ?? baseFontSize}
+            onChange={(event) => {
+              const size = Number(event.target.value);
+              const mode = applyFontSize(size);
+              if (mode === 'global') setBaseFontSize(size);
+            }}
+          >
+            {sizes.map((size) => (
+              <option key={size} value={size}>
+                {size}px
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="writing-editor-host" ref={hostRef} />
+    </div>
+  );
+});

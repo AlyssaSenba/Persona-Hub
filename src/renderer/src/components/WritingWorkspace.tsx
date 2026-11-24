@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   WritingChapterUpdateInput,
   WritingProjectDetail,
+  WritingFontRange,
   WritingPlanningState,
   WritingScene,
   WritingSceneUpdateInput,
@@ -13,7 +14,7 @@ import {
   WRITING_PLANNING_LABELS,
   WRITING_STATUS_LABELS,
 } from '@shared/writing';
-import { WritingEditor } from './WritingEditor';
+import { WritingEditor, type WritingEditorHandle } from './WritingEditor';
 import { WritingCodexPanel } from './WritingCodexPanel';
 import { WritingGlossary } from './WritingGlossaryPanel';
 import { WritingOutlinePanel } from './WritingOutlinePanel';
@@ -47,6 +48,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const [detail, setDetail] = useState<WritingProjectDetail | null>(null);
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
   const [content, setContent] = useState('');
+  const [fontRanges, setFontRanges] = useState<WritingFontRange[]>([]);
   const [sceneTitle, setSceneTitle] = useState('');
   const [synopsis, setSynopsis] = useState('');
   const [planningState, setPlanningState] = useState<WritingPlanningState>('flexible');
@@ -56,9 +58,21 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!focus) return;
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') setFocus(false);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focus]);
   const [beatText, setBeatText] = useState('');
   const saveTimer = useRef<number | null>(null);
-  const pending = useRef<{ id: string; contentMd: string } | null>(null);
+  const editorRef = useRef<WritingEditorHandle>(null);
+  const pending = useRef<{ id: string; contentMd: string; fontRanges?: WritingFontRange[] } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!detailQuery.data) return;
@@ -72,6 +86,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
       const first = detail.scenes[0];
       setActiveSceneId(first?.id ?? null);
       setContent(first?.contentMd ?? '');
+      setFontRanges(first?.fontRanges ?? []);
       setSceneTitle(first?.title ?? '');
       setSynopsis(first?.synopsis ?? '');
       setPlanningState(first?.planningState ?? 'flexible');
@@ -123,11 +138,12 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     // 只在离开工作区/换作品时兜底一次。
   }, [projectId]);
 
-  function changeContent(value: string): void {
+  function changeContent(value: string, ranges: WritingFontRange[]): void {
     setContent(value);
+    setFontRanges(ranges);
     if (!activeSceneId) return;
     setSaveState('dirty');
-    pending.current = { id: activeSceneId, contentMd: value };
+    pending.current = { id: activeSceneId, contentMd: value, fontRanges: ranges };
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = null;
@@ -140,6 +156,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     void flushSave();
     setActiveSceneId(scene.id);
     setContent(scene.contentMd);
+    setFontRanges(scene.fontRanges);
     setSceneTitle(scene.title);
     setSynopsis(scene.synopsis);
     setPlanningState(scene.planningState);
@@ -264,6 +281,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
       if (created) {
         setActiveSceneId(created.id);
         setContent(created.contentMd);
+        setFontRanges(created.fontRanges);
         setSceneTitle(created.title);
         setSynopsis(created.synopsis);
         setPlanningState(created.planningState);
@@ -312,6 +330,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
         const first = next.scenes[0];
         setActiveSceneId(first?.id ?? null);
         setContent(first?.contentMd ?? '');
+        setFontRanges(first?.fontRanges ?? []);
         setSceneTitle(first?.title ?? '');
         setSynopsis(first?.synopsis ?? '');
         setPlanningState(first?.planningState ?? 'flexible');
@@ -455,6 +474,11 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
 
   return (
     <div className={`writing-workspace ${focus ? 'is-focus' : ''} ${inspectorOpen ? 'is-inspector-open' : ''}`}>
+      {focus ? (
+        <button type="button" className="writing-focus-exit" onClick={() => setFocus(false)}>
+          退出专注 <span>Esc</span>
+        </button>
+      ) : null}
       <header className="writing-topbar">
         <div className="writing-topbar-left">
           <button type="button" className="ghost small" onClick={onBack}>
@@ -612,11 +636,17 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
 
               <WritingEditor
                 key={activeScene.id}
+                ref={editorRef}
                 sceneId={activeScene.id}
                 initialValue={content}
+                fontRanges={fontRanges}
                 onChange={changeContent}
                 onSaveShortcut={() => {
-                  pending.current = { id: activeScene.id, contentMd: content };
+                  pending.current = {
+                    id: activeScene.id,
+                    contentMd: content,
+                    fontRanges,
+                  };
                   void flushSave();
                 }}
               />

@@ -43,6 +43,22 @@ test('写作：新作品自动建第一章/第一场，两个作品互不串', (
     assert.equal(freshA.project.wordCount, 6);
     assert.equal(freshB.project.wordCount, 0);
 
+    writing.saveScene({
+      id: sceneA.id,
+      contentMd: '你好 world\n\n第二段',
+      fontRanges: [
+        { from: 0, to: 2, size: 20 },
+        { from: 3, to: 8, size: 24 },
+      ],
+    });
+    const ranged = writing.getProject(a.project.id).scenes[0];
+    assert.deepEqual(ranged?.fontRanges, [
+      { from: 0, to: 2, size: 20 },
+      { from: 3, to: 8, size: 24 },
+    ]);
+    writing.saveScene({ id: sceneA.id, contentMd: '你好 world\n\n第二段' });
+    assert.equal(writing.getProject(a.project.id).scenes[0]?.fontRanges.length, 2);
+
     const summary = writing.summaryLines().join('\n');
     assert.match(summary, /长夜之后/);
     assert.match(summary, /另一本/);

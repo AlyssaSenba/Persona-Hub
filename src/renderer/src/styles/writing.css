@@ -346,6 +346,64 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* 真·专注：连房间顶栏、书顶栏、场景头、节拍一起收起，只留正文和退出按钮。 */
+.writing-workspace.is-focus {
+  gap: 0;
+  padding: 0;
+}
+
+.app:has(.writing-workspace.is-focus) .topbar,
+.app:has(.writing-workspace.is-focus) .sidebar {
+  display: none;
+}
+
+.writing-workspace.is-focus .writing-topbar,
+.writing-workspace.is-focus .writing-editor-head,
+.writing-workspace.is-focus .writing-beats {
+  display: none;
+}
+
+.writing-workspace.is-focus .writing-main {
+  gap: 0;
+}
+
+.writing-workspace.is-focus .writing-editor-pane {
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--panel) 52%, transparent);
+}
+
+.writing-focus-exit {
+  position: fixed;
+  z-index: 120;
+  top: 10px;
+  left: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22);
+  opacity: 0.72;
+}
+
+.writing-focus-exit:hover {
+  opacity: 1;
+  color: var(--text);
+}
+
+.writing-focus-exit span {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--faint);
+  font-size: 9px;
+}
+
 /* 专注模式按 Word 的版心比例放宽：屏幕越宽，正文列越宽，但保留页边距。 */
 .writing-workspace.is-focus .writing-editor-host {
   --writing-editor-max-width: min(1200px, 88vw);
@@ -713,6 +771,46 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+
+.writing-editor-stack {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.writing-font-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 5px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.writing-font-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.writing-font-bar select {
+  width: auto;
+  padding: 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 10px;
+}
+
+.writing-font-hint {
+  opacity: 0.75;
 }
 
 .writing-editor-host .cm-editor {
