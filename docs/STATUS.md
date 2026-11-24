@@ -1606,6 +1606,7 @@
   - `data/backups/manual-2026-11-24T02-48-55-before-guqinghe-rename/`
   - `data/imports/2026-11-24T02-15-55/merge-branches.json`、`rename-guqinghe.json`
 - **验证**：灿烂 21 场、0 个 `· A/B：` 场景；正文含全部原 A/B 文本；旧名残留 0；未命名/无名不受影响。
+- **书架归档按钮**：加 `white-space:nowrap` + `flex:0 0 auto`，卡片宽窄不同也不会把“归档”竖排；hover 提示“收起不删除，可在归档区移回”。
 
 ## 3. 注意与备注
 
