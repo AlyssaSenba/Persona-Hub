@@ -26,6 +26,7 @@ rooms/focus                专注
 rooms/schedule             日程
 rooms/language/en          英语
 rooms/language/ja          日语
+rooms/writing              写作
 rooms/skills               技能
 rooms/game/<role>          游戏角色/设定
 private/counseling         咨询（锁定）
@@ -109,6 +110,7 @@ interface MemoryContextPack {
 | 日程 | 任务、截止、重复 | “难任务放上午；周五容易拖” | room |
 | 日历 | 事件、分类、提醒、重复 | “完成/重要/纪念日事件”摘要 | room |
 | 外语 | 单词卡、FSRS、复习、输入/听力、阅读/写作记录 | 每日汇总（复习 N/新学 M/连续 Z）+ 周复盘（输入/输出/修改/卡点）；“听力学情/易混词”进记忆待做（当前只统计读/听段数） | room |
+| 写作 | 章节/场景/字数/状态 | 每日汇总（今天写 N 字、当前总字数、连续 Z 天、最近写到哪场）；**不写正文/句子/设定详情** | room |
 | 咨询 | 原文、情绪日志、安全计划 | “触发点/应对/边界”摘要 | private |
 | 技能 | 计划、练习、里程碑 | “先看例子再练；每周 3 次” | room |
 | 游戏 | 局面、角色状态 | “游戏内设定/角色关系” | game |
@@ -147,8 +149,8 @@ interface MemoryContextPack {
 
 ## 11. 当前 M1 范围
 
-- 已做：namespace 字段、M0 迁移、`memory_events` outbox、worker、manifest、`MemoryClient`、demo 模块、`contextPack`、设置页“验证模块接入”；专注/日程/日历/外语四个真实模块（`focus.completed`/`task.completed`/`calendar.event.*`/`language.reviewed`/`language.weekly` + `contextPack.moduleState`）。外语只写每日/每周汇总候选卡，不写单词、句子或释义。
-- 已验证：demo 事件 → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；global/core、global/profile、rooms/focus、private/counseling 不串房；M0 SQLite 自动补 7 列；安装版已重装且已有卡片保留；专注/任务/日历完成或重要 → candidate；calendar contextPack 可见、chat 不可见；外语复习 → `rooms/language` 同日同词表只更新一张汇总卡（英语/日语前缀不同）；周复盘 → 同周一张候选卡（含输入/输出/修改/卡点）。
+- 已做：namespace 字段、M0 迁移、`memory_events` outbox、worker、manifest、`MemoryClient`、demo 模块、`contextPack`、设置页“验证模块接入”；专注/日程/日历/外语四个真实模块（`focus.completed`/`task.completed`/`calendar.event.*`/`language.reviewed`/`language.weekly` + `contextPack.moduleState`）；写作每日汇总（2.147：`writing.daily`，`rooms/writing`，同作品同日只更新一张候选卡，不写正文）。外语只写每日/每周汇总候选卡，不写单词、句子或释义。
+- 已验证：demo 事件 → 2 秒内 `rooms/demo` candidate；approve 后 demo contextPack 可见、chat 不可见；global/core、global/profile、rooms/focus、private/counseling 不串房；M0 SQLite 自动补 7 列；安装版已重装且已有卡片保留；专注/任务/日历完成或重要 → candidate；calendar contextPack 可见、chat 不可见；外语复习 → `rooms/language` 同日同词表只更新一张汇总卡（英语/日语前缀不同）；周复盘 → 同周一张候选卡（含输入/输出/修改/卡点）；写作每日保存 → `rooms/writing` 同作品同日只更新一张候选卡（只含字数/连续/场名，不含正文）。
 - 未做：咨询/技能/游戏模块、咨询私密锁、游戏 role UI、跨房间提案 UI、模块探针、卸载清理、模型升级重嵌入；`memory/cards/` 仍平铺；日程导入/条件任务仍待做。外语汇总卡仍是 candidate，需要在设置 → 记忆里批准。
 
 ## 12. 接下来（按优先级）
