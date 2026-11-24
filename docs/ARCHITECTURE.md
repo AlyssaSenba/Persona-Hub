@@ -624,8 +624,9 @@ out/                       构建产物（git 忽略）
 ## A41 写作模块（Phase 1 + Codex/情节线/大纲，2026-11-24）
 
 - 入口：`App.tsx` 房间栏新增「写作」；`WritingRoom` 懒加载，书架和单作品工作区二选一；工作区一次只载入一本，左树/搜索/导出/AI 都只认当前 `project_id`。
-- 数据：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats`，以及 2.139 的 `writing_codex_entries` / `writing_codex_relations` / `writing_codex_scene_links` / `writing_plotlines` / `writing_plot_events` 都在 `memory.sqlite`；章/场新增 `status`、`tags`，场景和章节都有独立 `notes`。`server/writing-store.ts` 负责建表/CRUD/排序/导出，`server/routes/writing.ts` 暴露 `/api/writing/*`；所有子表带 `project_id`。
-- 编辑器：CodeMirror 6（`@codemirror/state` / `view` / `commands`）；Markdown 正文存 `writing_scenes.content_md`，900ms 防抖保存，`scene/save` 只回当前场景，避免每次输入重拉整棵树。
+- 数据：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats`，以及 2.139 的 `writing_codex_entries` / `writing_codex_relations` / `writing_codex_scene_links` / `writing_plotlines` / `writing_plot_events` 都在 `memory.sqlite`；章/场新增 `status`、`tags`，场景和章节都有独立 `notes`，场景新增 `font_ranges` JSON。`server/writing-store.ts` 负责建表/CRUD/排序/导出，`server/routes/writing.ts` 暴露 `/api/writing/*`；所有子表带 `project_id`。
+- 编辑器：CodeMirror 6（`@codemirror/state` / `view` / `commands`）；Markdown 正文存 `writing_scenes.content_md`，900ms 防抖保存，`scene/save` 只回当前场景，避免每次输入重拉整棵树。字号分两层：未选中改全局 `localStorage['writing-font-size']`；选中文字写入 `writing_scenes.font_ranges` JSON（from/to/size），用 StateField + Decoration 渲染并随编辑 mapPos，正文仍是纯 Markdown。
+- 专注：`.is-focus` 隐藏房间顶栏、书顶栏、场景头、节拍和左右栏，只留正文 + 左上浮动退出（Esc）；`drawSelection` 的浅色默认用 dark theme + 高特异性选择器压成深色。
 - 查询：作品详情不留在内存（`staleTime: 0` + `gcTime: 0`），书架列表每次回架重拉（`staleTime: 0`）；避免重新打开作品时先显示旧快照、正文回填不触发（2.135）。`detail.scenes` 按章顺序再按场内顺序，避免默认打开第八章（2.139）。
 - 字数：`src/shared/writing.ts` 的 `countWritingWords()`，中文按汉字、英文按词，Markdown 标记剥离；场景保存时重算，章/作品按 SUM 展示。
 - 标题/梗概/备注：章节和场景的 `title` / `synopsis` / `notes` 在树内联编辑（2.136/2.139），保存按 `id` 调 `updateChapter/updateScene`；梗概和备注不进正文与导出。

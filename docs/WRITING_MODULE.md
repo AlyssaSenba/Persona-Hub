@@ -250,6 +250,7 @@ writing_scenes(
   planning_state text not null default 'flexible', -- fixed | flexible | undefined
   status text not null default 'draft',
   tags text not null default '[]',
+  font_ranges text not null default '[]', -- JSON [{from,to,size}]，区间字号，不进正文
   word_count integer not null default 0,
   sort_order real not null,
   created_at text not null,
@@ -577,6 +578,8 @@ writing_sessions(
 - 情节线：主线/支线、状态、颜色、简介；事件挂章节/场景；右栏「情节」。
 - 大纲：章/场状态、标签、字数；右栏「大纲」按章列出场景。
 - 窄屏：≤1180px 右栏改成顶部「规划」360px 抽屉，不挤编辑器；宽屏常驻右栏。
+- 专注：隐藏房间/书/场景/节拍顶栏与左右栏，左上浮动退出；字号条保留。
+- 字号：未选中改全局（localStorage，默认 16，14–32）；选中文字改 `font_ranges` 区间（正文不改）。
 - 导入：三本作品已进真实库，逐场 SHA256 报告 0 mismatch；`data/imports/2026-11-24T02-15-55/`。视觉小说的单句选择支已并回父场景正文（`——— A/B ———` 分隔），不再单独占场。
 
 ### Phase 2b — 目标/阅读/搜索（下一轮）

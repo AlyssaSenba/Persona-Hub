@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-24 11:05（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 269、test:ui 24、lint 214 文件 0 告警；安装版已含 2.131–2.141）
+> 更新时间：2026-11-24 11:25（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 269、test:ui 24、lint 214 文件 0 告警；安装版已含 2.131–2.142）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1614,6 +1614,22 @@
 - **修复**：编辑器宽度改为 CSS 变量 `--writing-editor-max-width`；普通模式仍 860px，专注模式 `min(1200px, 88vw)`。
 - **效果**：1536px 视口下正文 1200px、编辑窗格 1224px，文字/页面约 78%，接近 Word 1 英寸页边距的版心比例；1100 窗口仍随窗格自适应，不溢出。
 - 改动：`WritingEditor.tsx`、`writing.css`；typecheck/lint/build 通过。
+
+### 2.142 真专注 + 选区对比度 + 字号（2026-11-24）
+
+- **真专注**：专注模式此前只隐藏左右栏，房间顶栏、书顶栏、场景头、节拍仍占上半屏。现在：
+  - 隐藏 `.topbar`、左侧房间栏、`.writing-topbar`、`.writing-editor-head`、`.writing-beats`；
+  - 编辑区铺满窗口，左上角浮动「退出专注 Esc」，底部保留场景梗概/保存状态；
+  - `Esc` 退出专注；专注下字号条保留。
+- **选区太亮**：CodeMirror `drawSelection` 默认浅色 `#d7d4f0` 覆盖了主题；给 writingTheme 加 `{ dark: true }`，并用 `.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground` 的同等特异性 + `!important` 改成深紫 `color-mix(accent 34%, #000 66%)`；全站 `::selection` 同步变暗，白字可读。
+- **字号**：
+  - 未选中：字号条改**全局字号 + 之后输入**，存 `localStorage['writing-font-size']`（默认 16，14–32）；
+  - 选中文字：只改选区，范围存在 `writing_scenes.font_ranges` JSON（`{from,to,size}`），不往 Markdown 正文塞 HTML；
+  - 编辑时范围随 `changes.mapPos` 平移；保存走 `scene/save` 的 `fontRanges`，重开仍生效；
+  - 导出/字数不受影响；正文保持纯 Markdown。
+- **数据**：`writing_scenes` 新增 `font_ranges text not null default '[]'`（`ensureColumn` 迁移）；`WritingScene.fontRanges`、`WritingSceneSaveInput.fontRanges`。
+- **验证**：选中全文改 24px 后 19 个 mark、API 范围 `{from:0,to:1544,size:24}`；重载后 18 个 mark 仍为 24px；未选中改 20px 后 `.cm-content` 20px 且 localStorage=20；清理回 16px/[]。截图 `24-selection-dark.png`、`25-font-persisted.png`。
+- `npm test` 269、`test:ui` 24、typecheck、lint（214 文件）、build（WritingRoom 327.43KB）通过。
 
 ## 3. 注意与备注
 
