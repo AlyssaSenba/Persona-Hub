@@ -221,7 +221,8 @@ export function WritingShelf({
             </button>
             <button
               type="button"
-              className="ghost small"
+              className="ghost small writing-project-archive"
+              title="归档：从书架收起，不删除；之后可在下方「归档」区移回"
               onClick={() => {
                 if (window.confirm(`归档《${project.title}》？数据还在，可以再移出来。`)) {
                   archiveMutation.mutate(project);
