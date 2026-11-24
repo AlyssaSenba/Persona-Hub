@@ -16,6 +16,7 @@ import {
 } from '@shared/writing';
 import { searchWritingDetail, type WritingSearchHit } from '@shared/writingSearch';
 import { WritingEditor, type WritingEditorHandle } from './WritingEditor';
+import { WritingAiPanel } from './WritingAiPanel';
 import { WritingCodexPanel } from './WritingCodexPanel';
 import { WritingGlossary } from './WritingGlossaryPanel';
 import { WritingOutlinePanel } from './WritingOutlinePanel';
@@ -23,7 +24,7 @@ import { WritingPlotPanel } from './WritingPlotPanel';
 import { WritingReadingPanel } from './WritingReadingPanel';
 import { WritingTree } from './WritingTree';
 
-type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'notes';
+type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'ai' | 'notes';
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
 interface Props {
@@ -860,6 +861,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                   ['plot', '情节'],
                   ['outline', '大纲'],
                   ['input', '阅读'],
+                  ['ai', 'AI'],
                   ['notes', '笔记'],
                 ] as Array<[InspectorTab, string]>
               ).map(([id, label]) => (
@@ -923,6 +925,8 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                 />
               ) : inspector === 'input' ? (
                 <WritingReadingPanel projectId={projectId} onNotice={onNotice} />
+              ) : inspector === 'ai' ? (
+                <WritingAiPanel projectId={projectId} sceneId={activeSceneId} onNotice={onNotice} />
               ) : (
                 <section className="writing-inspector-placeholder">
                   <h3>笔记</h3>

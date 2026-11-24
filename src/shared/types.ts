@@ -1678,6 +1678,21 @@ export interface WritingReadingUpdateInput {
   reflection?: string;
 }
 
+export type WritingAiMode = 'review' | 'brainstorm';
+
+export interface WritingAiInput {
+  projectId: string;
+  sceneId: string;
+  mode: WritingAiMode;
+  prompt?: string;
+}
+
+export interface WritingAiResult {
+  text: string;
+  model: string;
+  mode: WritingAiMode;
+}
+
 export interface WritingProjectCreateInput {
   title: string;
   kind?: WritingKind;
@@ -2183,6 +2198,7 @@ export interface LabApi {
   createWritingReading(input: WritingReadingCreateInput): Promise<WritingReadingSnapshot>;
   updateWritingReading(input: WritingReadingUpdateInput): Promise<WritingReadingSnapshot>;
   deleteWritingReading(id: string): Promise<WritingReadingSnapshot>;
+  writeWithWritingAi(input: WritingAiInput): Promise<WritingAiResult>;
   getWritingCodex(projectId: string): Promise<WritingCodexSnapshot>;
   createWritingCodexEntry(input: WritingCodexEntryCreateInput): Promise<WritingCodexSnapshot>;
   updateWritingCodexEntry(input: WritingCodexEntryUpdateInput): Promise<WritingCodexSnapshot>;

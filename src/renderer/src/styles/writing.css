@@ -1588,3 +1588,95 @@
 .writing-reading-form textarea {
   resize: vertical;
 }
+
+.writing-ai-panel h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.writing-ai-modes {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.writing-ai-modes button {
+  flex: 1 1 0;
+  padding: 5px 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.writing-ai-modes button.active {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-text);
+}
+
+.writing-ai-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 6px;
+}
+
+.writing-ai-quick button {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--line) 28%, transparent);
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.writing-ai-quick button:hover {
+  color: var(--text);
+}
+
+.writing-ai-input {
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  resize: vertical;
+}
+
+.writing-ai-loading,
+.writing-ai-hint {
+  margin: 8px 0 0;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.writing-ai-result {
+  margin-top: 9px;
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 42%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.writing-ai-result p {
+  margin: 0 0 8px;
+}
+
+.writing-ai-result p:last-child {
+  margin-bottom: 0;
+}
+
+.writing-ai-result strong {
+  color: var(--accent-text);
+}
