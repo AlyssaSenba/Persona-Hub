@@ -100,6 +100,7 @@ import type {
   WritingCodexSnapshot,
   WritingExportInput,
   WritingExportResult,
+  WritingGoalStats,
   WritingIdInput,
   WritingPartCreateInput,
   WritingPartUpdateInput,
@@ -112,6 +113,9 @@ import type {
   WritingProjectCreateInput,
   WritingProjectDetail,
   WritingProjectUpdateInput,
+  WritingReadingCreateInput,
+  WritingReadingSnapshot,
+  WritingReadingUpdateInput,
   WritingReorderInput,
   WritingScene,
   WritingSceneCreateInput,
@@ -903,6 +907,27 @@ export function createWebLab(): LabApi {
       request<WritingExportResult>('/api/writing/export', {
         method: 'POST',
         body: JSON.stringify(input),
+      }),
+    getWritingStats: (projectId: string) =>
+      request<WritingGoalStats>(`/api/writing/stats?projectId=${encodeURIComponent(projectId)}`),
+    getWritingReadings: (projectId: string) =>
+      request<WritingReadingSnapshot>(
+        `/api/writing/readings?projectId=${encodeURIComponent(projectId)}`,
+      ),
+    createWritingReading: (input: WritingReadingCreateInput) =>
+      request<WritingReadingSnapshot>('/api/writing/reading/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingReading: (input: WritingReadingUpdateInput) =>
+      request<WritingReadingSnapshot>('/api/writing/reading/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingReading: (id: string) =>
+      request<WritingReadingSnapshot>('/api/writing/reading/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
       }),
     getWritingCodex: (projectId: string) =>
       request<WritingCodexSnapshot>(`/api/writing/codex?projectId=${encodeURIComponent(projectId)}`),

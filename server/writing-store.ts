@@ -18,10 +18,12 @@ import type {
   WritingCodexRelationUpdateInput,
   WritingCodexSceneLink,
   WritingCodexSnapshot,
+  WritingDailyStat,
   WritingExportFormat,
   WritingExportInput,
   WritingExportResult,
   WritingFontRange,
+  WritingGoalStats,
   WritingKind,
   WritingPart,
   WritingPartCreateInput,
@@ -42,6 +44,11 @@ import type {
   WritingProjectDetail,
   WritingProjectStatus,
   WritingProjectUpdateInput,
+  WritingReading,
+  WritingReadingCreateInput,
+  WritingReadingSnapshot,
+  WritingReadingStatus,
+  WritingReadingUpdateInput,
   WritingReorderInput,
   WritingScene,
   WritingSceneCreateInput,
@@ -58,6 +65,18 @@ const MAX_SUMMARY = 4000;
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+function localDayKey(value: Date = new Date()): string {
+  const pad = (part: number): string => String(part).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
+
+function shiftDay(day: string, offset: number): string {
+  const [year, month, date] = day.split('-').map(Number);
+  const cursor = new Date(year, (month ?? 1) - 1, date ?? 1, 12, 0, 0, 0);
+  cursor.setDate(cursor.getDate() + offset);
+  return localDayKey(cursor);
 }
 
 function text(value: unknown, max: number, fallback = ''): string {
@@ -90,6 +109,10 @@ function sceneStatusOf(value: unknown): WritingScene['status'] {
 
 function chapterStatusOf(value: unknown): WritingChapter['status'] {
   return value === 'revised' || value === 'done' ? value : 'draft';
+}
+
+function readingStatusOf(value: unknown): WritingReadingStatus {
+  return value === 'done' || value === 'paused' ? value : 'reading';
 }
 
 function codexKindOf(value: unknown): WritingCodexKind {
@@ -201,6 +224,7 @@ interface ProjectRow {
   kind: string;
   status: string;
   target_words: number;
+  daily_goal: number;
   color: string;
   summary: string;
   archived_at: string | null;
@@ -256,6 +280,19 @@ interface BeatRow {
   text: string;
   done: number;
   sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ReadingRow {
+  id: string;
+  project_id: string;
+  title: string;
+  author: string;
+  status: string;
+  excerpt: string;
+  why: string;
+  reflection: string;
   created_at: string;
   updated_at: string;
 }
@@ -343,6 +380,7 @@ export class WritingStore {
         kind text not null default 'novel',
         status text not null default 'drafting',
         target_words integer not null default 0,
+        daily_goal integer not null default 0,
         color text not null default '',
         summary text not null default '',
         archived_at text,
@@ -350,6 +388,14 @@ export class WritingStore {
         updated_at text not null
       );
       create index if not exists writing_projects_updated on writing_projects(updated_at desc);
+
+      create table if not exists writing_daily_stats(
+        project_id text not null,
+        day text not null,
+        words integer not null default 0,
+        updated_at text not null,
+        primary key(project_id, day)
+      );
 
       create table if not exists writing_parts(
         id text primary key,
@@ -402,6 +448,20 @@ export class WritingStore {
         created_at text not null,
         updated_at text not null
       );
+
+      create table if not exists writing_readings(
+        id text primary key,
+        project_id text not null,
+        title text not null,
+        author text not null default '',
+        status text not null default 'reading',
+        excerpt text not null default '',
+        why text not null default '',
+        reflection text not null default '',
+        created_at text not null,
+        updated_at text not null
+      );
+      create index if not exists writing_readings_project on writing_readings(project_id, updated_at desc);
       create index if not exists writing_beats_scene on writing_beats(scene_id, sort_order);
 
       create table if not exists writing_codex_entries(
@@ -478,6 +538,7 @@ export class WritingStore {
     this.ensureColumn('writing_scenes', 'tags', "text not null default '[]'");
     this.ensureColumn('writing_scenes', 'notes', "text not null default ''");
     this.ensureColumn('writing_scenes', 'font_ranges', "text not null default '[]'");
+    this.ensureColumn('writing_projects', 'daily_goal', 'integer not null default 0');
   }
 
   private ensureColumn(table: string, column: string, definition: string): void {
@@ -599,6 +660,7 @@ export class WritingStore {
       kind: kindOf(row.kind),
       status: statusOf(row.status),
       targetWords: Number(row.target_words) || 0,
+      dailyGoal: Number(row.daily_goal) || 0,
       color: row.color,
       summary: row.summary,
       wordCount: this.projectWords(row.id),
@@ -810,12 +872,131 @@ export class WritingStore {
     return { projects: rows.map((row) => this.toProject(row)), serverNow: nowIso() };
   }
 
+  stats(projectId: string, days = 30): WritingGoalStats {
+    const project = this.toProject(this.projectRow(projectId));
+    const rows = this.db
+      .prepare('select day, words from writing_daily_stats where project_id = ? order by day')
+      .all(projectId) as unknown as Array<{ day: string; words: number }>;
+    const byDay = new Map(rows.map((row) => [row.day, Number(row.words) || 0]));
+    const goal = project.dailyGoal;
+    const met = (words: number): boolean => (goal > 0 ? words >= goal : words > 0);
+    const today = localDayKey();
+    const todayWords = byDay.get(today) ?? 0;
+    let cursor = met(todayWords) ? today : shiftDay(today, -1);
+    let streak = 0;
+    while (met(byDay.get(cursor) ?? 0)) {
+      streak += 1;
+      cursor = shiftDay(cursor, -1);
+    }
+    const limit = Math.max(7, Math.min(365, Math.round(days)));
+    const series: WritingDailyStat[] = [];
+    for (let offset = limit - 1; offset >= 0; offset -= 1) {
+      const day = shiftDay(today, -offset);
+      const words = byDay.get(day) ?? 0;
+      series.push({ day, words, goalMet: met(words) });
+    }
+    return {
+      projectId,
+      dailyGoal: goal,
+      today,
+      todayWords,
+      todayGoalMet: met(todayWords),
+      streak,
+      days: series,
+    };
+  }
+
+  readingSnapshot(projectId: string): WritingReadingSnapshot {
+    this.projectRow(projectId);
+    const rows = this.db
+      .prepare('select * from writing_readings where project_id = ? order by updated_at desc, id')
+      .all(projectId) as unknown as ReadingRow[];
+    return { readings: rows.map((row) => this.toReading(row)), serverNow: nowIso() };
+  }
+
+  createReading(input: WritingReadingCreateInput): WritingReadingSnapshot {
+    this.projectRow(input.projectId);
+    const title = text(input.title, MAX_TITLE);
+    if (!title) throw new Error('书名不能是空的。');
+    const now = nowIso();
+    this.db
+      .prepare(
+        `insert into writing_readings(
+          id, project_id, title, author, status, excerpt, why, reflection, created_at, updated_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        randomUUID(),
+        input.projectId,
+        title,
+        text(input.author, MAX_TITLE),
+        readingStatusOf(input.status),
+        text(input.excerpt, MAX_TEXT),
+        text(input.why, MAX_TEXT),
+        text(input.reflection, MAX_TEXT),
+        now,
+        now,
+      );
+    return this.readingSnapshot(input.projectId);
+  }
+
+  updateReading(input: WritingReadingUpdateInput): WritingReadingSnapshot {
+    const row = this.readingRow(input.id);
+    const title = input.title === undefined ? row.title : text(input.title, MAX_TITLE);
+    if (!title) throw new Error('书名不能是空的。');
+    this.db
+      .prepare(
+        `update writing_readings set
+          title = ?, author = ?, status = ?, excerpt = ?, why = ?, reflection = ?, updated_at = ?
+         where id = ?`,
+      )
+      .run(
+        title,
+        input.author === undefined ? row.author : text(input.author, MAX_TITLE),
+        input.status === undefined ? readingStatusOf(row.status) : readingStatusOf(input.status),
+        input.excerpt === undefined ? row.excerpt : text(input.excerpt, MAX_TEXT),
+        input.why === undefined ? row.why : text(input.why, MAX_TEXT),
+        input.reflection === undefined ? row.reflection : text(input.reflection, MAX_TEXT),
+        nowIso(),
+        input.id,
+      );
+    return this.readingSnapshot(row.project_id);
+  }
+
+  deleteReading(id: string): WritingReadingSnapshot {
+    const row = this.readingRow(id);
+    this.db.prepare('delete from writing_readings where id = ?').run(id);
+    return this.readingSnapshot(row.project_id);
+  }
+
+  private readingRow(id: string): ReadingRow {
+    const row = this.db.prepare('select * from writing_readings where id = ?').get(id) as unknown as
+      | ReadingRow
+      | undefined;
+    if (!row) throw new Error('没有找到这条阅读记录。');
+    return row;
+  }
+
+  private toReading(row: ReadingRow): WritingReading {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      title: row.title,
+      author: row.author,
+      status: readingStatusOf(row.status),
+      excerpt: row.excerpt,
+      why: row.why,
+      reflection: row.reflection,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
   /**
    * 给聊天提示词用的轻量书架状态：只有作品名/字数/场景数，不包含正文、简介、备注。
    * Phase 1 的正文不进全局聊天；用户要讨论内容得自己贴过来。
    */
-  summaryLines(limit = 5): string[] {
-    const projects = this.snapshot().projects.filter((project) => !project.archivedAt);
+  summaryLines(limit = 5): string[] {    const projects = this.snapshot().projects.filter((project) => !project.archivedAt);
     if (!projects.length) return ['写作房间还没有作品。'];
     const shown = projects.slice(0, limit);
     const lines = shown.map(
@@ -839,6 +1020,7 @@ export class WritingStore {
       kind: kindOf(input.kind),
       status: 'drafting',
       target_words: Math.max(0, Math.round(Number(input.targetWords) || 0)),
+      daily_goal: Math.max(0, Math.round(Number(input.dailyGoal) || 0)),
       color: text(input.color, 20),
       summary: text(input.summary, MAX_SUMMARY),
       archived_at: null,
@@ -848,8 +1030,8 @@ export class WritingStore {
     this.db
       .prepare(
         `insert into writing_projects(
-          id, title, kind, status, target_words, color, summary, archived_at, created_at, updated_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, title, kind, status, target_words, daily_goal, color, summary, archived_at, created_at, updated_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         project.id,
@@ -857,6 +1039,7 @@ export class WritingStore {
         project.kind,
         project.status,
         project.target_words,
+        project.daily_goal,
         project.color,
         project.summary,
         project.archived_at,
@@ -891,7 +1074,7 @@ export class WritingStore {
     this.db
       .prepare(
         `update writing_projects set
-          title = ?, kind = ?, status = ?, target_words = ?, color = ?, summary = ?, updated_at = ?
+          title = ?, kind = ?, status = ?, target_words = ?, daily_goal = ?, color = ?, summary = ?, updated_at = ?
          where id = ?`,
       )
       .run(
@@ -901,6 +1084,9 @@ export class WritingStore {
         input.targetWords === undefined
           ? Number(current.target_words) || 0
           : Math.max(0, Math.round(Number(input.targetWords) || 0)),
+        input.dailyGoal === undefined
+          ? Number(current.daily_goal) || 0
+          : Math.max(0, Math.round(Number(input.dailyGoal) || 0)),
         input.color === undefined ? current.color : text(input.color, 20),
         input.summary === undefined ? current.summary : text(input.summary, MAX_SUMMARY),
         now,
@@ -927,6 +1113,8 @@ export class WritingStore {
       this.db.prepare('delete from writing_plot_events where project_id = ?').run(id);
       this.db.prepare('delete from writing_plotlines where project_id = ?').run(id);
       this.db.prepare('delete from writing_beats where project_id = ?').run(id);
+      this.db.prepare('delete from writing_readings where project_id = ?').run(id);
+      this.db.prepare('delete from writing_daily_stats where project_id = ?').run(id);
       this.db.prepare('delete from writing_scenes where project_id = ?').run(id);
       this.db.prepare('delete from writing_chapters where project_id = ?').run(id);
       this.db.prepare('delete from writing_parts where project_id = ?').run(id);
@@ -1119,7 +1307,23 @@ export class WritingStore {
     this.db
       .prepare('update writing_projects set updated_at = ? where id = ?')
       .run(now, current.project_id);
+    const delta = wordCount - (Number(current.word_count) || 0);
+    if (delta > 0) this.addDailyWords(current.project_id, delta);
     return this.toScene(this.sceneRow(input.id));
+  }
+
+  private addDailyWords(projectId: string, words: number): void {
+    if (words <= 0) return;
+    const day = localDayKey();
+    this.db
+      .prepare(
+        `insert into writing_daily_stats(project_id, day, words, updated_at)
+         values (?, ?, ?, ?)
+         on conflict(project_id, day) do update set
+           words = writing_daily_stats.words + excluded.words,
+           updated_at = excluded.updated_at`,
+      )
+      .run(projectId, day, Math.round(words), nowIso());
   }
 
   deleteScene(id: string): WritingProjectDetail {

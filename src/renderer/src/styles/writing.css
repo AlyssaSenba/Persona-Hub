@@ -1519,3 +1519,72 @@
   font-size: 12px;
   text-align: center;
 }
+
+.writing-goal-chip {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.writing-goal-chip.is-met {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-text);
+}
+
+.writing-reading-panel h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.writing-reading-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 8px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.writing-reading-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.writing-reading-list button:hover,
+.writing-reading-list button.active {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.writing-reading-list button span {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-reading-list button small {
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.writing-reading-list > li.muted {
+  padding: 8px 4px;
+  font-size: 11px;
+}
+
+.writing-reading-form textarea {
+  resize: vertical;
+}

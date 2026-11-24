@@ -17,6 +17,8 @@ import type {
   WritingPlotEventUpdateInput,
   WritingPlotlineCreateInput,
   WritingPlotlineUpdateInput,
+  WritingReadingCreateInput,
+  WritingReadingUpdateInput,
   WritingProjectArchiveInput,
   WritingProjectCreateInput,
   WritingProjectUpdateInput,
@@ -149,6 +151,30 @@ export async function handleWritingRoute(
     }
     if (method === 'POST' && p === '/api/writing/export') {
       json(res, 200, ctx.writingStore.exportProject(body as WritingExportInput));
+      return true;
+    }
+    if (method === 'GET' && p === '/api/writing/stats') {
+      const projectId = url.searchParams.get('projectId')?.trim() ?? '';
+      if (!projectId) return error(res, '缺少作品 id。');
+      json(res, 200, ctx.writingStore.stats(projectId));
+      return true;
+    }
+    if (method === 'GET' && p === '/api/writing/readings') {
+      const projectId = url.searchParams.get('projectId')?.trim() ?? '';
+      if (!projectId) return error(res, '缺少作品 id。');
+      json(res, 200, ctx.writingStore.readingSnapshot(projectId));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/reading/create') {
+      json(res, 200, ctx.writingStore.createReading(body as WritingReadingCreateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/reading/update') {
+      json(res, 200, ctx.writingStore.updateReading(body as WritingReadingUpdateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/reading/delete') {
+      json(res, 200, ctx.writingStore.deleteReading(idOf(body)));
       return true;
     }
 
