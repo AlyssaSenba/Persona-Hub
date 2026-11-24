@@ -1,13 +1,13 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-24 10:50（Asia/Shanghai）
-> 状态：2.131–2.140；工作区干净、`main` 本地领先未 push；**写作 Phase 1 + Codex/情节线/大纲已热更新到安装版并验收**，三本作品已导入真实库。下一步：目标/阅读/搜索、写作侧栏 AI，或按用户点名的旧待办。
+> 最后更新：2026-11-24 11:05（Asia/Shanghai）
+> 状态：2.131–2.141；工作区干净、`main` 本地领先未 push；**写作 Phase 1 + Codex/情节线/大纲已热更新到安装版并验收**，三本作品已导入真实库。下一步：目标/阅读/搜索、写作侧栏 AI，或按用户点名的旧待办。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-24 10:50 交接版）
+## 0. 新会话入口（2026-11-24 11:05 交接版）
 
 ### 0.0 先看这一条
 
@@ -23,6 +23,7 @@
 7. **2.138 聊天能看到写作元信息**：能力边界补写作房间；聊天提示词注入作品名/字数/场景数（不注入正文），修掉 AI 说“写作模块还没接进来”。
 8. **2.139 导入三本 + 规划层**：未命名/灿烂千阳/无名之诗进真实库；Codex、情节线、章/场状态标签、大纲板上线；正文哈希校验 0 mismatch。
 9. **2.140 选择支合并 + 顾清和**：6 个一句话分支并回 3 个父场景（灿烂 21 场/11,109 字）；正文/备注统一 `孙闻卿→顾清和`；情节圆点全屏 bug 修复。
+10. **2.141 专注模式版心**：编辑器宽度改 CSS 变量，专注 `min(1200px, 88vw)`，接近 Word 版心比例；普通模式仍 860px。
 
 **下一步（按顺序）**：
 1. 写作 Phase 2b：每日目标/连续天数、阅读输入（在读/摘抄）、本作品搜索；用户 2026-11-24 已确认下一轮做。
@@ -46,7 +47,7 @@
 - **技术**：本地 Node 服务（`server/index.mts` + `routes/`）+ React 渲染层；安装版是 Tauri 2 + 内置 Node sidecar；数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - **记忆**：M0/M1 卡片 + L1 情节（schema v3）；每轮注入有硬上限（core 24 + FTS 3 + 最近 5 + 他说过 3 + 房间 4 + 大管家其他房间 10 + 主动消息 8）；情节注入开关默认关。
 - **写作**：三本已导入——未命名 13 章/37 场/26,809 字、灿烂千阳 6 章/**21 场**/11,109 字、无名之诗 3 章/6 场/3,508 字；Codex 21/35/20 条；每本一条主线情节线。`writing_*` 表在 `memory.sqlite`，全部带 `project_id`；不做修订/插件。全局聊天只看作品名/字数/场景数。
-- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和。
+- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心。
 - **基线（2026-11-24 10:25 实测）**：`npm test` 269 条、`test:ui` 24 条、lint 214 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
 
 ### 0.2 开工先跑（2026-11-24 10:25 实测）
@@ -98,6 +99,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 | 2.138 | **聊天知道写作房间**：能力边界补写作；`WritingStore.summaryLines()` 只注入作品名/字数/场景数，`chat-stream` 并入模块状态；正文/设定/备注仍不进聊天 | `server/writing-store.ts`、`server/chat-stream.ts`、`server/persona.ts`、`server/index.mts`、`tests/writing.test.mts`、`tests/memory-episodes.test.mts`、`docs/STATUS.md` |
 | 2.139 | **三本导入 + Codex/情节线/大纲**：真实库写入未命名 13 章/37 场、灿烂千阳 6 章/27 场、无名之诗 3 章/6 场；Codex 21/35/20 条；新增 codex/plot 表、章/场 status/tags、独立 notes；右栏设定/情节/大纲接真数据；正文哈希 0 mismatch | `server/writing-store.ts`、`server/routes/writing.ts`、`src/shared/types.ts`、`src/renderer/src/components/WritingCodexPanel.tsx`、`WritingPlotPanel.tsx`、`WritingOutlinePanel.tsx`、`src/renderer/src/components/WritingWorkspace.tsx`、`tests/writing.test.mts`、`docs/STATUS.md` |
 | 2.140 | **选择支合并 + 顾清和**：删除 6 个单句 A/B 场景，并回 3 个父场景正文（分隔标签+notes）；灿烂 21 场/11,109 字；正文/备注 `孙闻卿→顾清和`；备份/报告在 imports 目录 | 数据变更（无代码表结构）；`docs/STATUS.md`、`docs/HANDOVER.md` |
+| 2.141 | **专注模式版心**：编辑器 max-width 改 CSS 变量；专注 `min(1200px, 88vw)`，普通 860px；1536 视口正文 1200 / 窗格 1224 | `src/renderer/src/components/WritingEditor.tsx`、`src/renderer/src/styles/writing.css`、`docs/STATUS.md` |
 
 > 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表只保留 11/22–11/23 最近三轮，避免新会话入口过长。
 
@@ -209,6 +211,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 32. **`detail.scenes` 必须按 chapter 顺序再按场内顺序**：只按 `sort_order` 会把不同章的第 1 场混在一起，默认打开的可能是第八章。
 33. **窄屏规划面板是抽屉**：≤1180px 右栏 `display:none`，顶部「规划」切换 `.is-inspector-open`，右栏 absolute 360px overlay；不要改回常驻第三列，默认 1100 窗口会把编辑器挤到 270px。
 34. **不要把业务类名写成 `main`**：全局 `.main { display:flex; flex:1 1 auto; height:100% }` 会把任何 `<span class="main">` 拉成横条（2.139 的情节线圆点全屏 bug）。用 `is-main/is-sub` 这类前缀。
+35. **专注版心由 CSS 变量控制**：`WritingEditor.tsx` 的 `maxWidth` 是 `var(--writing-editor-max-width, 860px)`；普通模式 860，专注模式在 `.writing-workspace.is-focus` 设 `min(1200px, 88vw)`。不要再写死 860。
 28. **聊天消息不能共用同一个 `createdAt`**：同一毫秒重启后会被随机 id 排反。新消息用 `nextChatTimes` 给 user/assistant 两个递增时间；加载/归档/保存用 `stabilizeChatOrder`（用户先、AI 后，后一条 +1ms）。不要再按 id 给同毫秒兜底。
 
 ### 0.9 用户偏好（继续遵守）
