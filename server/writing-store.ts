@@ -358,13 +358,32 @@ interface PlotEventRow {
   updated_at: string;
 }
 
+export interface WritingSaveSummary {
+  projectId: string;
+  projectTitle: string;
+  day: string;
+  todayWords: number;
+  totalWords: number;
+  streak: number;
+  dailyGoal: number;
+  sceneTitle: string;
+  chapterTitle: string;
+}
+
 export class WritingStore {
   private readonly memory: MemoryStore;
   private readonly dataDir: string;
+  private readonly onSaved?: (summary: WritingSaveSummary) => void;
+  private readonly lastNotify = new Map<string, number>();
 
-  constructor(memory: MemoryStore, dataDir: string) {
+  constructor(
+    memory: MemoryStore,
+    dataDir: string,
+    onSaved?: (summary: WritingSaveSummary) => void,
+  ) {
     this.memory = memory;
     this.dataDir = dataDir;
+    this.onSaved = onSaved;
     this.ensureSchema();
   }
 
@@ -996,14 +1015,25 @@ export class WritingStore {
    * 给聊天提示词用的轻量书架状态：只有作品名/字数/场景数，不包含正文、简介、备注。
    * Phase 1 的正文不进全局聊天；用户要讨论内容得自己贴过来。
    */
-  summaryLines(limit = 5): string[] {    const projects = this.snapshot().projects.filter((project) => !project.archivedAt);
+  summaryLines(limit = 5): string[] {
+    const projects = this.snapshot().projects.filter((project) => !project.archivedAt);
     if (!projects.length) return ['写作房间还没有作品。'];
     const shown = projects.slice(0, limit);
     const lines = shown.map(
       (project) => `《${project.title}》${project.wordCount} 字 / ${project.sceneCount} 场`,
     );
     if (projects.length > shown.length) lines.push(`还有 ${projects.length - shown.length} 本未列出`);
-    return [`写作房间：${lines.join('；')}。`];
+    const active = shown[0];
+    let daily = '';
+    if (active) {
+      const stats = this.stats(active.id);
+      if (stats.todayWords) {
+        daily = `今日写《${active.title}》${stats.todayWords} 字${
+          stats.dailyGoal ? ` / 目标 ${stats.dailyGoal}` : ''
+        }，连续 ${stats.streak} 天。`;
+      }
+    }
+    return [`写作房间：${lines.join('；')}。${daily}`];
   }
 
   getProject(id: string): WritingProjectDetail {
@@ -1308,8 +1338,35 @@ export class WritingStore {
       .prepare('update writing_projects set updated_at = ? where id = ?')
       .run(now, current.project_id);
     const delta = wordCount - (Number(current.word_count) || 0);
-    if (delta > 0) this.addDailyWords(current.project_id, delta);
+    if (delta > 0) {
+      this.addDailyWords(current.project_id, delta);
+      this.notifySaved(current);
+    }
     return this.toScene(this.sceneRow(input.id));
+  }
+
+  private notifySaved(scene: SceneRow): void {
+    if (!this.onSaved) return;
+    const now = Date.now();
+    const last = this.lastNotify.get(scene.project_id) ?? 0;
+    if (now - last < 5 * 60 * 1000) return;
+    this.lastNotify.set(scene.project_id, now);
+    const project = this.toProject(this.projectRow(scene.project_id));
+    const stats = this.stats(scene.project_id);
+    const chapter = this.db
+      .prepare('select title from writing_chapters where id = ?')
+      .get(scene.chapter_id) as { title?: string } | undefined;
+    this.onSaved({
+      projectId: project.id,
+      projectTitle: project.title,
+      day: stats.today,
+      todayWords: stats.todayWords,
+      totalWords: project.wordCount,
+      streak: stats.streak,
+      dailyGoal: stats.dailyGoal,
+      sceneTitle: scene.title,
+      chapterTitle: chapter?.title ?? '',
+    });
   }
 
   private addDailyWords(projectId: string, words: number): void {

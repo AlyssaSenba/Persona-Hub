@@ -44,6 +44,7 @@ import { focusModule } from './modules/focus.ts';
 import { scheduleModule } from './modules/schedule.ts';
 import { calendarModule } from './modules/calendar.ts';
 import { languageModule } from './modules/language.ts';
+import { writingModule } from './modules/writing.ts';
 import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore } from './focus-store.ts';
 import { ChatHistoryStore, normalizeChatRetention } from './chat-history.ts';
@@ -167,11 +168,23 @@ const focusMemoryClient = new MemoryClient(memoryStore, focusModule, memoryEnabl
 const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule, memoryEnabled);
 const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule, memoryEnabled);
 const languageMemoryClient = new MemoryClient(memoryStore, languageModule, memoryEnabled);
+const writingMemoryClient = new MemoryClient(memoryStore, writingModule, memoryEnabled);
 const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const cycleStore = new CycleStore(memoryStore);
 const noteStore = new NoteStore(memoryStore);
-const writingStore = new WritingStore(memoryStore, DATA_DIR);
+const writingStore = new WritingStore(memoryStore, DATA_DIR, (summary) => {
+  try {
+    writingMemoryClient.ingest({
+      id: `writing.daily:${randomUUID()}`,
+      kind: 'writing.daily',
+      occurredAt: new Date().toISOString(),
+      payload: summary,
+    });
+  } catch (error) {
+    console.error('[writing-memory] ingest failed:', error);
+  }
+});
 const languageStore = new LanguageStore(memoryStore, CONFIG_DIR, (summary) => {
   try {
     languageMemoryClient.ingest({
@@ -198,6 +211,7 @@ memoryStore.registerModule(focusModule);
 memoryStore.registerModule(scheduleModule);
 memoryStore.registerModule(calendarModule);
 memoryStore.registerModule(languageModule);
+memoryStore.registerModule(writingModule);
 memoryStore.registerModuleState('focus', () => focusStore.contextLine());
 memoryStore.registerModuleState('schedule', () => scheduleStore.contextLine());
 memoryStore.registerModuleState('calendar', () => calendarStore.contextLine());

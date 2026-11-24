@@ -1680,3 +1680,174 @@
 .writing-ai-result strong {
   color: var(--accent-text);
 }
+
+/* 复盘 */
+.writing-review-overlay {
+  position: fixed;
+  z-index: 150;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 56px 20px 20px;
+  background: rgba(8, 7, 11, 0.52);
+  backdrop-filter: blur(2px);
+}
+
+.writing-review-panel {
+  width: min(760px, 100%);
+  max-height: min(82vh, 760px);
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.38);
+}
+
+.writing-review-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.writing-review-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.writing-review-head p {
+  margin: 5px 0 0;
+  font-size: 11px;
+}
+
+.writing-review-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.writing-review-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 45%, transparent);
+}
+
+.writing-review-metrics span {
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.writing-review-metrics strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-review-goal {
+  margin: 0 0 14px;
+}
+
+.writing-review-goal-label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.writing-review-progress {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 40%, transparent);
+}
+
+.writing-review-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.writing-review-chart-wrap {
+  margin-top: 10px;
+}
+
+.writing-review-chart-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.writing-review-chart {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 150px;
+  padding: 10px 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel-2) 34%, transparent);
+}
+
+.writing-review-bar {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.writing-review-bar.is-met {
+  background: var(--accent);
+}
+
+.writing-review-goal-line {
+  position: absolute;
+  right: 8px;
+  left: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--accent-text) 55%, transparent);
+}
+
+.writing-review-empty {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  color: var(--faint);
+  font-size: 10px;
+  text-align: center;
+}
+
+.writing-review-axis {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px 0;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.writing-review-hint {
+  margin: 14px 0 0;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 700px) {
+  .writing-review-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

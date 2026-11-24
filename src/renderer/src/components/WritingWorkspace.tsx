@@ -22,6 +22,7 @@ import { WritingGlossary } from './WritingGlossaryPanel';
 import { WritingOutlinePanel } from './WritingOutlinePanel';
 import { WritingPlotPanel } from './WritingPlotPanel';
 import { WritingReadingPanel } from './WritingReadingPanel';
+import { WritingReviewPanel } from './WritingReviewPanel';
 import { WritingTree } from './WritingTree';
 
 type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'ai' | 'notes';
@@ -65,6 +66,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const [inspector, setInspector] = useState<InspectorTab>('project');
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState('');
@@ -94,6 +96,15 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
       window.removeEventListener('keydown', onKeyDown, true);
     };
   }, [searchOpen]);
+
+  useEffect(() => {
+    if (!reviewOpen) return;
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') setReviewOpen(false);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [reviewOpen]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
@@ -623,6 +634,13 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           </section>
         </div>
       ) : null}
+      {reviewOpen ? (
+        <WritingReviewPanel
+          detail={detail}
+          stats={statsQuery.data ?? null}
+          onClose={() => setReviewOpen(false)}
+        />
+      ) : null}
       <header className="writing-topbar">
         <div className="writing-topbar-left">
           <button type="button" className="ghost small" onClick={onBack}>
@@ -669,6 +687,9 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           </button>
           <button type="button" className="ghost small" onClick={() => setSearchOpen(true)}>
             搜索
+          </button>
+          <button type="button" className="ghost small" onClick={() => setReviewOpen(true)}>
+            复盘
           </button>
           <WritingGlossary />
           <details className="writing-more">
