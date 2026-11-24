@@ -21,6 +21,7 @@ import type {
   WritingExportFormat,
   WritingExportInput,
   WritingExportResult,
+  WritingFontRange,
   WritingKind,
   WritingPart,
   WritingPartCreateInput,
@@ -139,6 +140,33 @@ function tagsJson(value: unknown): string {
   return JSON.stringify(parseTags(value));
 }
 
+function parseFontRanges(value: unknown): WritingFontRange[] {
+  let raw: unknown = value;
+  if (typeof value === 'string') {
+    try {
+      raw = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(raw)) return [];
+  const ranges: WritingFontRange[] = [];
+  for (const item of raw.slice(0, 200)) {
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    const from = Math.max(0, Math.floor(Number(record.from)));
+    const to = Math.max(0, Math.floor(Number(record.to)));
+    const size = Math.max(10, Math.min(40, Math.floor(Number(record.size))));
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) continue;
+    ranges.push({ from, to, size });
+  }
+  return ranges;
+}
+
+function fontRangesJson(value: unknown): string {
+  return JSON.stringify(parseFontRanges(value));
+}
+
 function jsonObject(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const result: Record<string, string> = {};
@@ -214,6 +242,7 @@ interface SceneRow {
   planning_state: string;
   status: string;
   tags: string;
+  font_ranges: string;
   word_count: number;
   sort_order: number;
   created_at: string;
@@ -354,6 +383,7 @@ export class WritingStore {
         synopsis text not null default '',
         planning_state text not null default 'flexible',
         status text not null default 'draft',
+        font_ranges text not null default '[]',
         word_count integer not null default 0,
         sort_order real not null default 0,
         created_at text not null,
@@ -447,6 +477,7 @@ export class WritingStore {
     this.ensureColumn('writing_chapters', 'notes', "text not null default ''");
     this.ensureColumn('writing_scenes', 'tags', "text not null default '[]'");
     this.ensureColumn('writing_scenes', 'notes', "text not null default ''");
+    this.ensureColumn('writing_scenes', 'font_ranges', "text not null default '[]'");
   }
 
   private ensureColumn(table: string, column: string, definition: string): void {
@@ -618,6 +649,7 @@ export class WritingStore {
       planningState: planningOf(row.planning_state),
       status: sceneStatusOf(row.status),
       tags: tagsOf(row.tags),
+      fontRanges: parseFontRanges(row.font_ranges),
       wordCount: Number(row.word_count) || 0,
       sortOrder: Number(row.sort_order),
       createdAt: row.created_at,
@@ -1070,12 +1102,20 @@ export class WritingStore {
     const current = this.sceneRow(input.id);
     const contentMd = String(input.contentMd ?? '').slice(0, MAX_TEXT);
     const wordCount = countWritingWords(contentMd);
+    const fontRanges = (
+      input.fontRanges === undefined
+        ? parseFontRanges(current.font_ranges)
+        : parseFontRanges(input.fontRanges)
+    )
+      .map((range) => ({ ...range, to: Math.min(range.to, contentMd.length) }))
+      .filter((range) => range.to > range.from);
     const now = nowIso();
     this.db
       .prepare(
-        `update writing_scenes set content_md = ?, word_count = ?, updated_at = ? where id = ?`,
+        `update writing_scenes set content_md = ?, word_count = ?, font_ranges = ?, updated_at = ?
+         where id = ?`,
       )
-      .run(contentMd, wordCount, now, input.id);
+      .run(contentMd, wordCount, fontRangesJson(fontRanges), now, input.id);
     this.db
       .prepare('update writing_projects set updated_at = ? where id = ?')
       .run(now, current.project_id);

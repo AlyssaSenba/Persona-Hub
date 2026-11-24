@@ -131,7 +131,8 @@ select option:disabled {
 }
 
 ::selection {
-  background: rgba(var(--accent-rgb), 0.35);
+  background: color-mix(in srgb, var(--accent) 34%, #000 66%);
+  color: var(--text);
 }
 
 .app {
