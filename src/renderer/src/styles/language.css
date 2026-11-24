@@ -1184,6 +1184,61 @@
   font-size: 10px;
 }
 
+.lang-week-chart {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-2) 38%, transparent);
+}
+
+.lang-week-chart-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.lang-week-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 82px;
+  padding-top: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lang-week-empty {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.lang-week-bar {
+  flex: 1 1 0;
+  min-width: 3px;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--accent) 52%, transparent);
+}
+
+.lang-week-bar:hover {
+  background: var(--accent);
+}
+
+.lang-week-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 4px;
+  color: var(--faint);
+  font-size: 9px;
+}
+
 .lang-error-list {
   display: grid;
   gap: 6px;

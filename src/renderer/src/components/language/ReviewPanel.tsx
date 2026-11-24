@@ -99,6 +99,34 @@ export function ReviewPanel({
             </div>
           </div>
 
+          <div className="lang-week-chart">
+            <div className="lang-week-chart-head">
+              <span>最近 7 天复习</span>
+              <span className="muted">每根柱子 = 当天复习卡片数</span>
+            </div>
+            <div className="lang-week-bars">
+              {weekly.days.every((day) => day.reviews === 0) ? (
+                <span className="lang-week-empty">最近 7 天还没有复习记录。</span>
+              ) : null}
+              {weekly.days.map((day) => {
+                const max = Math.max(1, ...weekly.days.map((item) => item.reviews));
+                return (
+                  <div
+                    key={day.day}
+                    className="lang-week-bar"
+                    style={{ height: `${Math.max(3, (day.reviews / max) * 100)}%` }}
+                    title={`${day.day}：${day.reviews} 张`}
+                  />
+                );
+              })}
+            </div>
+            <div className="lang-week-axis">
+              <span>{weekly.days[0]?.day.slice(5) ?? ''}</span>
+              <span>{weekly.days[3]?.day.slice(5) ?? ''}</span>
+              <span>{weekly.days.at(-1)?.day.slice(5) ?? ''}</span>
+            </div>
+          </div>
+
           {weekly.topErrors.length ? (
             <div className="lang-feedback-block">
               <h4>这周最常出现的错误</h4>
