@@ -797,6 +797,371 @@
   padding-top: 6px;
 }
 
+/* 规划面板：设定 / 情节 / 大纲 */
+.writing-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.writing-panel-head h3 {
+  margin-bottom: 2px;
+}
+
+.writing-panel-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.writing-panel-tools input,
+.writing-panel-tools select,
+.writing-panel-form input,
+.writing-panel-form select,
+.writing-panel-form textarea,
+.writing-plot-editor input,
+.writing-plot-editor select,
+.writing-plot-editor textarea,
+.writing-plot-event-add input,
+.writing-plot-event-add textarea,
+.writing-codex-relation-add input,
+.writing-codex-relation-add select,
+.writing-outline-tags,
+.writing-outline-chapter header select,
+.writing-outline-scene > select,
+.writing-outline-scene > input {
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.writing-panel-form,
+.writing-plot-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 12px;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel-2) 50%, transparent);
+}
+
+.writing-panel-form label,
+.writing-plot-editor label,
+.writing-panel-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.writing-panel-row {
+  display: flex;
+  gap: 6px;
+}
+
+.writing-panel-row > label {
+  flex: 1 1 0;
+}
+
+.writing-panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.writing-codex-list,
+.writing-plot-lines,
+.writing-codex-relations ul,
+.writing-plot-events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.writing-codex-list li + li,
+.writing-plot-lines li + li {
+  margin-top: 3px;
+}
+
+.writing-codex-list button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.writing-codex-list button:hover,
+.writing-plot-lines button:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.writing-codex-kind {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-text);
+  font-size: 9px;
+}
+
+.writing-codex-kind.location {
+  background: color-mix(in srgb, #6fb98e 16%, transparent);
+  color: #8fd0ab;
+}
+
+.writing-codex-kind.faction {
+  background: color-mix(in srgb, #c99a4a 18%, transparent);
+  color: #e0b96a;
+}
+
+.writing-codex-kind.concept {
+  background: color-mix(in srgb, #9a86d8 18%, transparent);
+  color: #b8a7ec;
+}
+
+.writing-codex-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.writing-codex-alias,
+.writing-codex-list small {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.writing-codex-list small {
+  flex: 1 0 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-codex-relations {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.writing-codex-relations h4 {
+  margin: 0 0 4px;
+  font-size: 11px;
+}
+
+.writing-codex-relations li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.writing-codex-relation-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.writing-codex-relation-add input:last-of-type {
+  grid-column: 1 / -1;
+}
+
+.writing-plot-lines button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  text-align: left;
+}
+
+.writing-plot-lines button.active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.writing-plot-lines small {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.writing-plot-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.writing-plot-dot.sub {
+  background: #8f9ed0;
+}
+
+.writing-plot-events {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.writing-plot-events li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 6px;
+  border-left: 2px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 40%, transparent);
+  font-size: 10px;
+}
+
+.writing-plot-events li.done {
+  border-left-color: #6fb98e;
+  opacity: 0.8;
+}
+
+.writing-plot-events strong {
+  display: block;
+  font-size: 11px;
+}
+
+.writing-plot-events small {
+  color: var(--faint);
+}
+
+.writing-plot-events p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.writing-plot-event-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.writing-plot-event-add {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.writing-outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.writing-outline-chapter {
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 38%, transparent);
+}
+
+.writing-outline-chapter header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.writing-outline-chapter header strong {
+  font-size: 11px;
+}
+
+.writing-outline-chapter header select {
+  width: auto;
+  padding: 2px 4px;
+}
+
+.writing-outline-tags {
+  margin-bottom: 5px;
+}
+
+.writing-outline-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.writing-outline-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 6px;
+}
+
+.writing-outline-scene > button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: left;
+}
+
+.writing-outline-scene > button span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.writing-outline-scene > button small {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.writing-outline-scene.active > button {
+  background: var(--amber-soft);
+  color: var(--accent-text);
+}
+
+.writing-outline-scene > input {
+  grid-column: 1 / -1;
+  padding: 3px 5px;
+  font-size: 9px;
+}
+
 /* glossary */
 .writing-help-button {
   white-space: nowrap;

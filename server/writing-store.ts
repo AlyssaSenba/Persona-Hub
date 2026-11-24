@@ -8,6 +8,16 @@ import type {
   WritingChapter,
   WritingChapterCreateInput,
   WritingChapterUpdateInput,
+  WritingCodexEntry,
+  WritingCodexEntryCreateInput,
+  WritingCodexEntryUpdateInput,
+  WritingCodexKind,
+  WritingCodexLinkInput,
+  WritingCodexRelation,
+  WritingCodexRelationCreateInput,
+  WritingCodexRelationUpdateInput,
+  WritingCodexSceneLink,
+  WritingCodexSnapshot,
   WritingExportFormat,
   WritingExportInput,
   WritingExportResult,
@@ -16,6 +26,16 @@ import type {
   WritingPartCreateInput,
   WritingPartUpdateInput,
   WritingPlanningState,
+  WritingPlotEvent,
+  WritingPlotEventCreateInput,
+  WritingPlotEventStatus,
+  WritingPlotEventUpdateInput,
+  WritingPlotline,
+  WritingPlotlineCreateInput,
+  WritingPlotlineKind,
+  WritingPlotlineStatus,
+  WritingPlotlineUpdateInput,
+  WritingPlotSnapshot,
   WritingProject,
   WritingProjectCreateInput,
   WritingProjectDetail,
@@ -67,6 +87,69 @@ function sceneStatusOf(value: unknown): WritingScene['status'] {
   return value === 'revised' || value === 'done' ? value : 'draft';
 }
 
+function chapterStatusOf(value: unknown): WritingChapter['status'] {
+  return value === 'revised' || value === 'done' ? value : 'draft';
+}
+
+function codexKindOf(value: unknown): WritingCodexKind {
+  return value === 'location' || value === 'item' || value === 'faction' || value === 'concept'
+    ? value
+    : 'character';
+}
+
+function plotlineKindOf(value: unknown): WritingPlotlineKind {
+  return value === 'sub' ? 'sub' : 'main';
+}
+
+function plotlineStatusOf(value: unknown): WritingPlotlineStatus {
+  return value === 'active' || value === 'done' || value === 'paused' ? value : 'planned';
+}
+
+function plotEventStatusOf(value: unknown): WritingPlotEventStatus {
+  return value === 'active' || value === 'done' || value === 'dropped' ? value : 'planned';
+}
+
+function parseTags(value: unknown): string[] {
+  const raw = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(/[，,]/)
+      : [];
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const item of raw) {
+    const tag = String(item ?? '').trim().slice(0, 24);
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    tags.push(tag);
+    if (tags.length >= 12) break;
+  }
+  return tags;
+}
+
+function tagsOf(value: unknown): string[] {
+  try {
+    return parseTags(JSON.parse(String(value ?? '[]')));
+  } catch {
+    return parseTags(String(value ?? ''));
+  }
+}
+
+function tagsJson(value: unknown): string {
+  return JSON.stringify(parseTags(value));
+}
+
+function jsonObject(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    const name = String(key).trim().slice(0, 40);
+    const textValue = String(item ?? '').trim().slice(0, 2000);
+    if (name && textValue) result[name] = textValue;
+  }
+  return result;
+}
+
 function safeFileName(value: string, fallback: string): string {
   const cleaned = value
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
@@ -112,6 +195,9 @@ interface ChapterRow {
   part_id: string | null;
   title: string;
   synopsis: string;
+  notes: string;
+  status: string;
+  tags: string;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -124,8 +210,10 @@ interface SceneRow {
   title: string;
   content_md: string;
   synopsis: string;
+  notes: string;
   planning_state: string;
   status: string;
+  tags: string;
   word_count: number;
   sort_order: number;
   created_at: string;
@@ -138,6 +226,67 @@ interface BeatRow {
   scene_id: string;
   text: string;
   done: number;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface CodexEntryRow {
+  id: string;
+  project_id: string;
+  kind: string;
+  name: string;
+  aliases: string;
+  summary: string;
+  details: string;
+  custom: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface CodexRelationRow {
+  id: string;
+  project_id: string;
+  from_id: string;
+  to_id: string;
+  kind: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface CodexLinkRow {
+  id: string;
+  project_id: string;
+  entry_id: string;
+  scene_id: string;
+  role: string;
+  created_at: string;
+}
+
+interface PlotlineRow {
+  id: string;
+  project_id: string;
+  title: string;
+  kind: string;
+  status: string;
+  color: string;
+  summary: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface PlotEventRow {
+  id: string;
+  project_id: string;
+  plotline_id: string;
+  chapter_id: string | null;
+  scene_id: string | null;
+  title: string;
+  summary: string;
+  status: string;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -224,7 +373,86 @@ export class WritingStore {
         updated_at text not null
       );
       create index if not exists writing_beats_scene on writing_beats(scene_id, sort_order);
+
+      create table if not exists writing_codex_entries(
+        id text primary key,
+        project_id text not null,
+        kind text not null default 'character',
+        name text not null,
+        aliases text not null default '[]',
+        summary text not null default '',
+        details text not null default '',
+        custom text not null default '{}',
+        sort_order real not null default 0,
+        created_at text not null,
+        updated_at text not null
+      );
+      create index if not exists writing_codex_project on writing_codex_entries(project_id, kind, sort_order);
+
+      create table if not exists writing_codex_relations(
+        id text primary key,
+        project_id text not null,
+        from_id text not null,
+        to_id text not null,
+        kind text not null default '',
+        description text not null default '',
+        created_at text not null,
+        updated_at text not null
+      );
+      create index if not exists writing_codex_relations_project on writing_codex_relations(project_id, from_id);
+
+      create table if not exists writing_codex_scene_links(
+        id text primary key,
+        project_id text not null,
+        entry_id text not null,
+        scene_id text not null,
+        role text not null default 'mentioned',
+        created_at text not null
+      );
+      create index if not exists writing_codex_links_entry on writing_codex_scene_links(project_id, entry_id);
+      create index if not exists writing_codex_links_scene on writing_codex_scene_links(project_id, scene_id);
+
+      create table if not exists writing_plotlines(
+        id text primary key,
+        project_id text not null,
+        title text not null,
+        kind text not null default 'main',
+        status text not null default 'planned',
+        color text not null default '',
+        summary text not null default '',
+        sort_order real not null default 0,
+        created_at text not null,
+        updated_at text not null
+      );
+      create index if not exists writing_plotlines_project on writing_plotlines(project_id, sort_order);
+
+      create table if not exists writing_plot_events(
+        id text primary key,
+        project_id text not null,
+        plotline_id text not null,
+        chapter_id text,
+        scene_id text,
+        title text not null,
+        summary text not null default '',
+        status text not null default 'planned',
+        sort_order real not null default 0,
+        created_at text not null,
+        updated_at text not null
+      );
+      create index if not exists writing_plot_events_plot on writing_plot_events(plotline_id, sort_order);
+      create index if not exists writing_plot_events_project on writing_plot_events(project_id, scene_id);
     `);
+    this.ensureColumn('writing_chapters', 'status', "text not null default 'draft'");
+    this.ensureColumn('writing_chapters', 'tags', "text not null default '[]'");
+    this.ensureColumn('writing_chapters', 'notes', "text not null default ''");
+    this.ensureColumn('writing_scenes', 'tags', "text not null default '[]'");
+    this.ensureColumn('writing_scenes', 'notes', "text not null default ''");
+  }
+
+  private ensureColumn(table: string, column: string, definition: string): void {
+    const columns = this.db.prepare(`pragma table_info(${table})`).all() as Array<{ name?: string }>;
+    if (columns.some((item) => item.name === column)) return;
+    this.db.exec(`alter table ${table} add column ${column} ${definition}`);
   }
 
   private projectRow(id: string): ProjectRow {
@@ -265,6 +493,51 @@ export class WritingStore {
       | undefined;
     if (!row) throw new Error('没有找到这个节拍，可能已经被删除了。');
     return row;
+  }
+
+  private codexEntryRow(id: string): CodexEntryRow {
+    const row = this.db.prepare('select * from writing_codex_entries where id = ?').get(id) as
+      | CodexEntryRow
+      | undefined;
+    if (!row) throw new Error('没有找到这个设定条目，可能已经被删除了。');
+    return row;
+  }
+
+  private codexRelationRow(id: string): CodexRelationRow {
+    const row = this.db
+      .prepare('select * from writing_codex_relations where id = ?')
+      .get(id) as CodexRelationRow | undefined;
+    if (!row) throw new Error('没有找到这条关系，可能已经被删除了。');
+    return row;
+  }
+
+  private plotlineRow(id: string): PlotlineRow {
+    const row = this.db.prepare('select * from writing_plotlines where id = ?').get(id) as
+      | PlotlineRow
+      | undefined;
+    if (!row) throw new Error('没有找到这条情节线，可能已经被删除了。');
+    return row;
+  }
+
+  private plotEventRow(id: string): PlotEventRow {
+    const row = this.db.prepare('select * from writing_plot_events where id = ?').get(id) as
+      | PlotEventRow
+      | undefined;
+    if (!row) throw new Error('没有找到这个情节事件，可能已经被删除了。');
+    return row;
+  }
+
+  private assertProject(projectId: string): void {
+    this.projectRow(projectId);
+  }
+
+  private nextSort(table: string, projectId: string, parentColumn?: string, parentId?: string): number {
+    const where = parentColumn && parentId ? ` and ${parentColumn} = ?` : '';
+    const params = parentColumn && parentId ? [projectId, parentId] : [projectId];
+    const row = this.db
+      .prepare(`select coalesce(max(sort_order), 0) as value from ${table} where project_id = ?${where}`)
+      .get(...params) as { value?: number } | undefined;
+    return (Number(row?.value) || 0) + 10;
   }
 
   private projectWords(projectId: string): number {
@@ -323,6 +596,9 @@ export class WritingStore {
       partId: row.part_id,
       title: row.title,
       synopsis: row.synopsis,
+      notes: row.notes,
+      status: chapterStatusOf(row.status),
+      tags: tagsOf(row.tags),
       wordCount: this.chapterWords(row.id),
       sortOrder: Number(row.sort_order),
       createdAt: row.created_at,
@@ -338,8 +614,10 @@ export class WritingStore {
       title: row.title,
       contentMd: row.content_md,
       synopsis: row.synopsis,
+      notes: row.notes,
       planningState: planningOf(row.planning_state),
       status: sceneStatusOf(row.status),
+      tags: tagsOf(row.tags),
       wordCount: Number(row.word_count) || 0,
       sortOrder: Number(row.sort_order),
       createdAt: row.created_at,
@@ -360,6 +638,97 @@ export class WritingStore {
     };
   }
 
+  private toCodexEntry(row: CodexEntryRow): WritingCodexEntry {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      kind: codexKindOf(row.kind),
+      name: row.name,
+      aliases: this.parseJsonArray(row.aliases),
+      summary: row.summary,
+      details: row.details,
+      custom: jsonObject(this.parseJsonObject(row.custom)),
+      sortOrder: Number(row.sort_order),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  private toCodexRelation(row: CodexRelationRow): WritingCodexRelation {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      fromId: row.from_id,
+      toId: row.to_id,
+      kind: row.kind,
+      description: row.description,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  private toCodexLink(row: CodexLinkRow): WritingCodexSceneLink {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      entryId: row.entry_id,
+      sceneId: row.scene_id,
+      role: row.role === 'pov' ? 'pov' : 'mentioned',
+      createdAt: row.created_at,
+    };
+  }
+
+  private toPlotline(row: PlotlineRow): WritingPlotline {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      title: row.title,
+      kind: plotlineKindOf(row.kind),
+      status: plotlineStatusOf(row.status),
+      color: row.color,
+      summary: row.summary,
+      sortOrder: Number(row.sort_order),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  private toPlotEvent(row: PlotEventRow): WritingPlotEvent {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      plotlineId: row.plotline_id,
+      chapterId: row.chapter_id,
+      sceneId: row.scene_id,
+      title: row.title,
+      summary: row.summary,
+      status: plotEventStatusOf(row.status),
+      sortOrder: Number(row.sort_order),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  private parseJsonArray(value: unknown): string[] {
+    try {
+      const parsed = JSON.parse(String(value ?? '[]'));
+      return Array.isArray(parsed) ? parsed.map((item) => String(item).trim()).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private parseJsonObject(value: unknown): Record<string, unknown> {
+    try {
+      const parsed = JSON.parse(String(value ?? '{}'));
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
   private detail(projectId: string): WritingProjectDetail {
     const project = this.toProject(this.projectRow(projectId));
     const parts = (
@@ -371,12 +740,29 @@ export class WritingStore {
       this.db
         .prepare('select * from writing_chapters where project_id = ? order by sort_order, id')
         .all(projectId) as unknown as ChapterRow[]
-    ).map((row) => this.toChapter(row));
+    )
+      .map((row) => this.toChapter(row))
+      .sort((a, b) => {
+        const partIndex = (partId: string | null): number => {
+          if (!partId) return parts.length;
+          const index = parts.findIndex((part) => part.id === partId);
+          return index < 0 ? parts.length : index;
+        };
+        return partIndex(a.partId) - partIndex(b.partId) || a.sortOrder - b.sortOrder;
+      });
     const scenes = (
       this.db
         .prepare('select * from writing_scenes where project_id = ? order by sort_order, id')
         .all(projectId) as unknown as SceneRow[]
-    ).map((row) => this.toScene(row));
+    )
+      .map((row) => this.toScene(row))
+      .sort((a, b) => {
+        const chapterIndex = (chapterId: string): number => {
+          const index = chapters.findIndex((chapter) => chapter.id === chapterId);
+          return index < 0 ? chapters.length : index;
+        };
+        return chapterIndex(a.chapterId) - chapterIndex(b.chapterId) || a.sortOrder - b.sortOrder;
+      });
     const beats = (
       this.db
         .prepare('select * from writing_beats where project_id = ? order by sort_order, id')
@@ -503,6 +889,11 @@ export class WritingStore {
     this.projectRow(id);
     this.db.exec('begin immediate');
     try {
+      this.db.prepare('delete from writing_codex_scene_links where project_id = ?').run(id);
+      this.db.prepare('delete from writing_codex_relations where project_id = ?').run(id);
+      this.db.prepare('delete from writing_codex_entries where project_id = ?').run(id);
+      this.db.prepare('delete from writing_plot_events where project_id = ?').run(id);
+      this.db.prepare('delete from writing_plotlines where project_id = ?').run(id);
       this.db.prepare('delete from writing_beats where project_id = ?').run(id);
       this.db.prepare('delete from writing_scenes where project_id = ?').run(id);
       this.db.prepare('delete from writing_chapters where project_id = ?').run(id);
@@ -594,12 +985,16 @@ export class WritingStore {
     if (!title) throw new Error('章名不能是空的。');
     this.db
       .prepare(
-        `update writing_chapters set part_id = ?, title = ?, synopsis = ?, updated_at = ? where id = ?`,
+        `update writing_chapters set part_id = ?, title = ?, synopsis = ?, notes = ?, status = ?, tags = ?,
+         updated_at = ? where id = ?`,
       )
       .run(
         partId,
         title,
         input.synopsis === undefined ? current.synopsis : text(input.synopsis, MAX_SUMMARY),
+        input.notes === undefined ? current.notes : text(input.notes, MAX_TEXT),
+        input.status === undefined ? chapterStatusOf(current.status) : chapterStatusOf(input.status),
+        input.tags === undefined ? current.tags : tagsJson(input.tags),
         nowIso(),
         input.id,
       );
@@ -612,6 +1007,7 @@ export class WritingStore {
       .prepare('select count(*) as total from writing_scenes where chapter_id = ?')
       .get(id) as { total?: number } | undefined;
     if (Number(count?.total)) throw new Error('这一章里还有场景，先把场景移走或删掉。');
+    this.db.prepare('update writing_plot_events set chapter_id = null where chapter_id = ?').run(id);
     this.db.prepare('delete from writing_chapters where id = ?').run(id);
     return this.detail(current.project_id);
   }
@@ -652,16 +1048,18 @@ export class WritingStore {
     this.db
       .prepare(
         `update writing_scenes set
-          title = ?, synopsis = ?, planning_state = ?, status = ?, updated_at = ?
+          title = ?, synopsis = ?, notes = ?, planning_state = ?, status = ?, tags = ?, updated_at = ?
          where id = ?`,
       )
       .run(
         title,
         input.synopsis === undefined ? current.synopsis : text(input.synopsis, MAX_SUMMARY),
+        input.notes === undefined ? current.notes : text(input.notes, MAX_TEXT),
         input.planningState === undefined
           ? planningOf(current.planning_state)
           : planningOf(input.planningState),
         input.status === undefined ? sceneStatusOf(current.status) : sceneStatusOf(input.status),
+        input.tags === undefined ? current.tags : tagsJson(input.tags),
         nowIso(),
         input.id,
       );
@@ -688,6 +1086,8 @@ export class WritingStore {
     const current = this.sceneRow(id);
     this.db.exec('begin immediate');
     try {
+      this.db.prepare('delete from writing_codex_scene_links where scene_id = ?').run(id);
+      this.db.prepare('update writing_plot_events set scene_id = null where scene_id = ?').run(id);
       this.db.prepare('delete from writing_beats where scene_id = ?').run(id);
       this.db.prepare('delete from writing_scenes where id = ?').run(id);
       this.db.exec('commit');
@@ -880,5 +1280,308 @@ export class WritingStore {
     fs.writeFileSync(filePath, `${lines.join('\n').trim()}\n`, 'utf8');
     files.push(filePath);
     return { path: dir, files, format };
+  }
+
+  codexSnapshot(projectId: string): WritingCodexSnapshot {
+    this.assertProject(projectId);
+    const entries = (
+      this.db
+        .prepare(
+          `select * from writing_codex_entries where project_id = ?
+           order by case kind when 'character' then 0 when 'location' then 1 when 'faction' then 2
+           when 'concept' then 3 else 4 end, sort_order, name`,
+        )
+        .all(projectId) as unknown as CodexEntryRow[]
+    ).map((row) => this.toCodexEntry(row));
+    const relations = (
+      this.db
+        .prepare('select * from writing_codex_relations where project_id = ? order by created_at, id')
+        .all(projectId) as unknown as CodexRelationRow[]
+    ).map((row) => this.toCodexRelation(row));
+    const links = (
+      this.db
+        .prepare('select * from writing_codex_scene_links where project_id = ? order by created_at, id')
+        .all(projectId) as unknown as CodexLinkRow[]
+    ).map((row) => this.toCodexLink(row));
+    return { entries, relations, links, serverNow: nowIso() };
+  }
+
+  createCodexEntry(input: WritingCodexEntryCreateInput): WritingCodexSnapshot {
+    this.assertProject(input.projectId);
+    const now = nowIso();
+    this.db
+      .prepare(
+        `insert into writing_codex_entries
+         (id, project_id, kind, name, aliases, summary, details, custom, sort_order, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        randomUUID(),
+        input.projectId,
+        codexKindOf(input.kind),
+        requireText(input.name, MAX_TITLE, '设定名不能是空的。'),
+        JSON.stringify(parseTags(input.aliases)),
+        text(input.summary, MAX_SUMMARY),
+        text(input.details, MAX_TEXT),
+        JSON.stringify(jsonObject(input.custom)),
+        this.nextSort('writing_codex_entries', input.projectId),
+        now,
+        now,
+      );
+    return this.codexSnapshot(input.projectId);
+  }
+
+  updateCodexEntry(input: WritingCodexEntryUpdateInput): WritingCodexSnapshot {
+    const row = this.codexEntryRow(input.id);
+    const now = nowIso();
+    this.db
+      .prepare(
+        `update writing_codex_entries set kind = ?, name = ?, aliases = ?, summary = ?,
+         details = ?, custom = ?, updated_at = ? where id = ?`,
+      )
+      .run(
+        input.kind === undefined ? codexKindOf(row.kind) : codexKindOf(input.kind),
+        input.name === undefined ? row.name : requireText(input.name, MAX_TITLE, '设定名不能是空的。'),
+        input.aliases === undefined ? row.aliases : JSON.stringify(parseTags(input.aliases)),
+        input.summary === undefined ? row.summary : text(input.summary, MAX_SUMMARY),
+        input.details === undefined ? row.details : text(input.details, MAX_TEXT),
+        input.custom === undefined ? row.custom : JSON.stringify(jsonObject(input.custom)),
+        now,
+        row.id,
+      );
+    return this.codexSnapshot(row.project_id);
+  }
+
+  deleteCodexEntry(id: string): WritingCodexSnapshot {
+    const row = this.codexEntryRow(id);
+    this.db.exec('begin');
+    try {
+      this.db.prepare('delete from writing_codex_relations where from_id = ? or to_id = ?').run(id, id);
+      this.db.prepare('delete from writing_codex_scene_links where entry_id = ?').run(id);
+      this.db.prepare('delete from writing_codex_entries where id = ?').run(id);
+      this.db.exec('commit');
+    } catch (error) {
+      this.db.exec('rollback');
+      throw error;
+    }
+    return this.codexSnapshot(row.project_id);
+  }
+
+  createCodexRelation(input: WritingCodexRelationCreateInput): WritingCodexSnapshot {
+    this.assertProject(input.projectId);
+    if (input.fromId === input.toId) throw new Error('关系两端不能是同一个条目。');
+    const from = this.codexEntryRow(input.fromId);
+    const to = this.codexEntryRow(input.toId);
+    if (from.project_id !== input.projectId || to.project_id !== input.projectId) {
+      throw new Error('关系两端必须属于同一本作品。');
+    }
+    const now = nowIso();
+    this.db
+      .prepare(
+        `insert into writing_codex_relations
+         (id, project_id, from_id, to_id, kind, description, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        randomUUID(),
+        input.projectId,
+        input.fromId,
+        input.toId,
+        text(input.kind, 40, '相关'),
+        text(input.description, 1000),
+        now,
+        now,
+      );
+    return this.codexSnapshot(input.projectId);
+  }
+
+  updateCodexRelation(input: WritingCodexRelationUpdateInput): WritingCodexSnapshot {
+    const row = this.codexRelationRow(input.id);
+    this.db
+      .prepare('update writing_codex_relations set kind = ?, description = ?, updated_at = ? where id = ?')
+      .run(
+        input.kind === undefined ? row.kind : text(input.kind, 40, '相关'),
+        input.description === undefined ? row.description : text(input.description, 1000),
+        nowIso(),
+        row.id,
+      );
+    return this.codexSnapshot(row.project_id);
+  }
+
+  deleteCodexRelation(id: string): WritingCodexSnapshot {
+    const row = this.codexRelationRow(id);
+    this.db.prepare('delete from writing_codex_relations where id = ?').run(id);
+    return this.codexSnapshot(row.project_id);
+  }
+
+  linkCodexScene(input: WritingCodexLinkInput): WritingCodexSnapshot {
+    this.assertProject(input.projectId);
+    const entry = this.codexEntryRow(input.entryId);
+    const scene = this.sceneRow(input.sceneId);
+    if (entry.project_id !== input.projectId || scene.project_id !== input.projectId) {
+      throw new Error('设定和场景必须属于同一本作品。');
+    }
+    const exists = this.db
+      .prepare(
+        'select id from writing_codex_scene_links where project_id = ? and entry_id = ? and scene_id = ?',
+      )
+      .get(input.projectId, input.entryId, input.sceneId) as { id?: string } | undefined;
+    if (!exists) {
+      this.db
+        .prepare(
+          `insert into writing_codex_scene_links (id, project_id, entry_id, scene_id, role, created_at)
+           values (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          randomUUID(),
+          input.projectId,
+          input.entryId,
+          input.sceneId,
+          input.role === 'pov' ? 'pov' : 'mentioned',
+          nowIso(),
+        );
+    }
+    return this.codexSnapshot(input.projectId);
+  }
+
+  unlinkCodexScene(id: string): WritingCodexSnapshot {
+    const row = this.db
+      .prepare('select * from writing_codex_scene_links where id = ?')
+      .get(id) as CodexLinkRow | undefined;
+    if (!row) throw new Error('没有找到这条场景关联。');
+    this.db.prepare('delete from writing_codex_scene_links where id = ?').run(id);
+    return this.codexSnapshot(row.project_id);
+  }
+
+  plotSnapshot(projectId: string): WritingPlotSnapshot {
+    this.assertProject(projectId);
+    const plotlines = (
+      this.db
+        .prepare('select * from writing_plotlines where project_id = ? order by sort_order, id')
+        .all(projectId) as unknown as PlotlineRow[]
+    ).map((row) => this.toPlotline(row));
+    const events = (
+      this.db
+        .prepare('select * from writing_plot_events where project_id = ? order by sort_order, id')
+        .all(projectId) as unknown as PlotEventRow[]
+    ).map((row) => this.toPlotEvent(row));
+    return { plotlines, events, serverNow: nowIso() };
+  }
+
+  createPlotline(input: WritingPlotlineCreateInput): WritingPlotSnapshot {
+    this.assertProject(input.projectId);
+    const now = nowIso();
+    this.db
+      .prepare(
+        `insert into writing_plotlines
+         (id, project_id, title, kind, status, color, summary, sort_order, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        randomUUID(),
+        input.projectId,
+        requireText(input.title, MAX_TITLE, '情节线标题不能是空的。'),
+        plotlineKindOf(input.kind),
+        plotlineStatusOf(input.status),
+        text(input.color, 20),
+        text(input.summary, MAX_SUMMARY),
+        this.nextSort('writing_plotlines', input.projectId),
+        now,
+        now,
+      );
+    return this.plotSnapshot(input.projectId);
+  }
+
+  updatePlotline(input: WritingPlotlineUpdateInput): WritingPlotSnapshot {
+    const row = this.plotlineRow(input.id);
+    this.db
+      .prepare(
+        `update writing_plotlines set title = ?, kind = ?, status = ?, color = ?, summary = ?,
+         updated_at = ? where id = ?`,
+      )
+      .run(
+        input.title === undefined ? row.title : requireText(input.title, MAX_TITLE, '情节线标题不能是空的。'),
+        input.kind === undefined ? plotlineKindOf(row.kind) : plotlineKindOf(input.kind),
+        input.status === undefined ? plotlineStatusOf(row.status) : plotlineStatusOf(input.status),
+        input.color === undefined ? row.color : text(input.color, 20),
+        input.summary === undefined ? row.summary : text(input.summary, MAX_SUMMARY),
+        nowIso(),
+        row.id,
+      );
+    return this.plotSnapshot(row.project_id);
+  }
+
+  deletePlotline(id: string): WritingPlotSnapshot {
+    const row = this.plotlineRow(id);
+    this.db.exec('begin');
+    try {
+      this.db.prepare('delete from writing_plot_events where plotline_id = ?').run(id);
+      this.db.prepare('delete from writing_plotlines where id = ?').run(id);
+      this.db.exec('commit');
+    } catch (error) {
+      this.db.exec('rollback');
+      throw error;
+    }
+    return this.plotSnapshot(row.project_id);
+  }
+
+  createPlotEvent(input: WritingPlotEventCreateInput): WritingPlotSnapshot {
+    this.assertProject(input.projectId);
+    const plotline = this.plotlineRow(input.plotlineId);
+    if (plotline.project_id !== input.projectId) throw new Error('情节线不属于这本作品。');
+    const scene = input.sceneId ? this.sceneRow(input.sceneId) : null;
+    if (scene && scene.project_id !== input.projectId) throw new Error('场景不属于这本作品。');
+    const chapter = input.chapterId ? this.chapterRow(input.chapterId) : null;
+    if (chapter && chapter.project_id !== input.projectId) throw new Error('章节不属于这本作品。');
+    const now = nowIso();
+    this.db
+      .prepare(
+        `insert into writing_plot_events
+         (id, project_id, plotline_id, chapter_id, scene_id, title, summary, status, sort_order, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        randomUUID(),
+        input.projectId,
+        input.plotlineId,
+        input.chapterId ?? scene?.chapter_id ?? null,
+        input.sceneId ?? null,
+        requireText(input.title, MAX_TITLE, '事件标题不能是空的。'),
+        text(input.summary, MAX_SUMMARY),
+        plotEventStatusOf(input.status),
+        this.nextSort('writing_plot_events', input.projectId, 'plotline_id', input.plotlineId),
+        now,
+        now,
+      );
+    return this.plotSnapshot(input.projectId);
+  }
+
+  updatePlotEvent(input: WritingPlotEventUpdateInput): WritingPlotSnapshot {
+    const row = this.plotEventRow(input.id);
+    const scene = input.sceneId ? this.sceneRow(input.sceneId) : null;
+    if (scene && scene.project_id !== row.project_id) throw new Error('场景不属于这本作品。');
+    const chapter = input.chapterId ? this.chapterRow(input.chapterId) : null;
+    if (chapter && chapter.project_id !== row.project_id) throw new Error('章节不属于这本作品。');
+    this.db
+      .prepare(
+        `update writing_plot_events set chapter_id = ?, scene_id = ?, title = ?, summary = ?,
+         status = ?, updated_at = ? where id = ?`,
+      )
+      .run(
+        input.chapterId === undefined ? (scene?.chapter_id ?? row.chapter_id) : input.chapterId,
+        input.sceneId === undefined ? row.scene_id : input.sceneId,
+        input.title === undefined ? row.title : requireText(input.title, MAX_TITLE, '事件标题不能是空的。'),
+        input.summary === undefined ? row.summary : text(input.summary, MAX_SUMMARY),
+        input.status === undefined ? plotEventStatusOf(row.status) : plotEventStatusOf(input.status),
+        nowIso(),
+        row.id,
+      );
+    return this.plotSnapshot(row.project_id);
+  }
+
+  deletePlotEvent(id: string): WritingPlotSnapshot {
+    const row = this.plotEventRow(id);
+    this.db.prepare('delete from writing_plot_events where id = ?').run(id);
+    return this.plotSnapshot(row.project_id);
   }
 }

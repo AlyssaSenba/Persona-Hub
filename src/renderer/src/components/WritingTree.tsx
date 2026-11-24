@@ -9,7 +9,8 @@ interface MetaTarget {
   entity: MetaEntity;
   id: string;
   title: string;
-  note: string;
+  synopsis: string;
+  notes: string;
 }
 
 interface Props {
@@ -22,8 +23,14 @@ interface Props {
   onRename: (entity: Entity, id: string, current: string) => void;
   onDelete: (entity: Entity, id: string, title: string) => void;
   onReorder: (entity: Entity, ids: string[]) => void;
-  onUpdateChapter: (id: string, patch: { title: string; synopsis: string }) => Promise<boolean>;
-  onUpdateScene: (id: string, patch: { title: string; synopsis: string }) => Promise<boolean>;
+  onUpdateChapter: (
+    id: string,
+    patch: { title: string; synopsis: string; notes: string },
+  ) => Promise<boolean>;
+  onUpdateScene: (
+    id: string,
+    patch: { title: string; synopsis: string; notes: string },
+  ) => Promise<boolean>;
 }
 
 function chapterWords(scenes: WritingScene[], chapterId: string): number {
@@ -68,8 +75,14 @@ export function WritingTree({
     scenesByChapter.set(scene.chapterId, list);
   }
 
-  function openMeta(entity: MetaEntity, id: string, title: string, note: string): void {
-    setMeta({ entity, id, title, note });
+  function openMeta(
+    entity: MetaEntity,
+    id: string,
+    title: string,
+    synopsis: string,
+    notes: string,
+  ): void {
+    setMeta({ entity, id, title, synopsis, notes });
     setMetaError('');
   }
 
@@ -90,8 +103,16 @@ export function WritingTree({
     setMetaError('');
     const ok =
       meta.entity === 'chapter'
-        ? await onUpdateChapter(meta.id, { title, synopsis: meta.note.trim() })
-        : await onUpdateScene(meta.id, { title, synopsis: meta.note.trim() });
+        ? await onUpdateChapter(meta.id, {
+            title,
+            synopsis: meta.synopsis.trim(),
+            notes: meta.notes.trim(),
+          })
+        : await onUpdateScene(meta.id, {
+            title,
+            synopsis: meta.synopsis.trim(),
+            notes: meta.notes.trim(),
+          });
     setSavingMeta(false);
     if (ok) setMeta(null);
     else setMetaError('保存失败，请看右侧错误提示。');
@@ -116,15 +137,26 @@ export function WritingTree({
           placeholder="标题"
         />
         <textarea
-          value={entry.note}
-          onChange={(event) => setMeta({ ...entry, note: event.target.value })}
+          value={entry.synopsis}
+          onChange={(event) => setMeta({ ...entry, synopsis: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === 'Escape') closeMeta();
           }}
           rows={2}
-          maxLength={500}
+          maxLength={4000}
+          aria-label="梗概"
+          placeholder="梗概：这一章/场发生了什么，不会进正文"
+        />
+        <textarea
+          value={entry.notes}
+          onChange={(event) => setMeta({ ...entry, notes: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') closeMeta();
+          }}
+          rows={3}
+          maxLength={500000}
           aria-label="备注"
-          placeholder="备注：给这一章/场记一句提示，不会进正文"
+          placeholder="备注：作者批注、演出指令、待确认项，不会进正文"
         />
         {metaError ? <p className="writing-tree-meta-error">{metaError}</p> : null}
         <div className="writing-tree-meta-actions">
@@ -196,7 +228,9 @@ export function WritingTree({
           <button
             type="button"
             className="writing-tree-label"
-            onClick={() => openMeta('chapter', chapter.id, chapter.title, chapter.synopsis)}
+            onClick={() =>
+              openMeta('chapter', chapter.id, chapter.title, chapter.synopsis, chapter.notes)
+            }
             title="点一下改章名、写备注"
           >
             {chapter.title || '未命名章节'}
@@ -255,7 +289,7 @@ export function WritingTree({
                     title="编辑场景名和备注"
                     onClick={() => {
                       onSelectScene(scene.id);
-                      openMeta('scene', scene.id, scene.title, scene.synopsis);
+                      openMeta('scene', scene.id, scene.title, scene.synopsis, scene.notes);
                     }}
                   >
                     ✎
