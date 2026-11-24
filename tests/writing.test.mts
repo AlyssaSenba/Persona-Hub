@@ -7,6 +7,7 @@ import { MemoryStore } from '../server/memory.ts';
 import { WritingStore } from '../server/writing-store.ts';
 import { countWritingWords } from '../src/shared/writing.ts';
 import { searchWritingDetail } from '../src/shared/writingSearch.ts';
+import { buildWritingAiMessages } from '../server/writing-ai.ts';
 
 function withStores(run: (writing: WritingStore, dataDir: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-writing-'));
@@ -307,6 +308,27 @@ test('写作：每日字数目标与阅读输入按 project_id 隔离', () => {
 
     writing.deleteProject(a.project.id);
     assert.throws(() => writing.readingSnapshot(a.project.id), /没有找到/);
+  });
+});
+
+test('写作：AI 上下文只含当前作品/场景', () => {
+  withStores((writing) => {
+    const a = writing.createProject({ title: 'AI 作品 A' });
+    const b = writing.createProject({ title: 'AI 作品 B' });
+    const sceneA = a.scenes[0];
+    const sceneB = b.scenes[0];
+    assert.ok(sceneA && sceneB);
+    writing.saveScene({ id: sceneA.id, contentMd: '这是 A 的专属正文。' });
+    writing.saveScene({ id: sceneB.id, contentMd: '这是 B 的专属正文。' });
+    const messages = buildWritingAiMessages(
+      writing.getProject(a.project.id),
+      writing.codexSnapshot(a.project.id),
+      { projectId: a.project.id, sceneId: sceneA.id, mode: 'review', prompt: '看节奏' },
+    );
+    const user = messages.find((message) => message.role === 'user')?.content ?? '';
+    assert.match(user, /A 的专属正文/);
+    assert.doesNotMatch(user, /B 的专属正文/);
+    assert.match(messages[0]?.content ?? '', /不要声称看过其他作品/);
   });
 });
 

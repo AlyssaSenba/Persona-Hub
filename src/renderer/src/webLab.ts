@@ -88,6 +88,8 @@ import type {
   NoteCreateInput,
   NoteSnapshot,
   NoteUpdateInput,
+  WritingAiInput,
+  WritingAiResult,
   WritingBeatCreateInput,
   WritingBeatUpdateInput,
   WritingChapterCreateInput,
@@ -928,6 +930,11 @@ export function createWebLab(): LabApi {
       request<WritingReadingSnapshot>('/api/writing/reading/delete', {
         method: 'POST',
         body: JSON.stringify({ id }),
+      }),
+    writeWithWritingAi: (input: WritingAiInput) =>
+      request<WritingAiResult>('/api/writing/ai', {
+        method: 'POST',
+        body: JSON.stringify(input),
       }),
     getWritingCodex: (projectId: string) =>
       request<WritingCodexSnapshot>(`/api/writing/codex?projectId=${encodeURIComponent(projectId)}`),

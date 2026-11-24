@@ -1,5 +1,8 @@
 import type http from 'node:http';
 import type {
+  LabSettings,
+  WritingAiInput,
+  WritingAiResult,
   WritingBeatCreateInput,
   WritingBeatUpdateInput,
   WritingChapterCreateInput,
@@ -28,11 +31,21 @@ import type {
   WritingSceneUpdateInput,
 } from '../../src/shared/types.ts';
 import { json } from '../http.ts';
+import { buildWritingAiMessages } from '../writing-ai.ts';
 import type { WritingStore } from '../writing-store.ts';
 
 export interface WritingRouteContext {
   readBody: (req: http.IncomingMessage) => Promise<unknown>;
   writingStore: WritingStore;
+  complete: (
+    key: string,
+    messages: Array<{ role: string; content: string }>,
+    options: { maxTokens?: number; temperature?: number; usageKind?: string },
+  ) => Promise<string>;
+  loadSettings: () => LabSettings;
+  resolveApiKey: () => { key: string | null };
+  budgetBlocked: () => boolean;
+  budgetError: () => Error;
 }
 
 function error(res: http.ServerResponse, reason: unknown, status = 400): true {
@@ -175,6 +188,31 @@ export async function handleWritingRoute(
     }
     if (method === 'POST' && p === '/api/writing/reading/delete') {
       json(res, 200, ctx.writingStore.deleteReading(idOf(body)));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/ai') {
+      const input = body as WritingAiInput;
+      if (!input?.projectId || !input?.sceneId) return error(res, '缺少作品或场景 id。');
+      if (input.mode !== 'review' && input.mode !== 'brainstorm') return error(res, '未知的 AI 模式。');
+      const settings = ctx.loadSettings();
+      const key = ctx.resolveApiKey().key;
+      if (!key || settings.demoMode) {
+        return error(res, '写作侧栏需要先配置 API Key，并关闭演示模式。');
+      }
+      if (ctx.budgetBlocked()) return error(res, ctx.budgetError().message);
+      const detail = ctx.writingStore.getProject(input.projectId);
+      const codex = ctx.writingStore.codexSnapshot(input.projectId);
+      const messages = buildWritingAiMessages(detail, codex, {
+        ...input,
+        prompt: String(input.prompt ?? '').slice(0, 2000),
+      });
+      const text = await ctx.complete(key, messages, {
+        maxTokens: 1400,
+        temperature: 0.7,
+        usageKind: 'writing_ai',
+      });
+      const result: WritingAiResult = { text, model: 'deepseek-flash', mode: input.mode };
+      json(res, 200, result);
       return true;
     }
 

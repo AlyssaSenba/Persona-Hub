@@ -1401,7 +1401,22 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   ) {
     return;
   }
-  if (await handleWritingRoute({ readBody, writingStore }, req, res, url)) {
+  if (
+    await handleWritingRoute(
+      {
+        readBody,
+        writingStore,
+        complete: completeDeepSeek,
+        loadSettings,
+        resolveApiKey: () => ({ key: resolveApiKey().key }),
+        budgetBlocked,
+        budgetError,
+      },
+      req,
+      res,
+      url,
+    )
+  ) {
     return;
   }
   if (await handleLanguageStoreRoute({ languageStore, readBody }, req, res, url)) {
