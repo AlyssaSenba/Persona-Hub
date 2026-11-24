@@ -4,10 +4,19 @@ import type {
   WritingBeatUpdateInput,
   WritingChapterCreateInput,
   WritingChapterUpdateInput,
+  WritingCodexEntryCreateInput,
+  WritingCodexEntryUpdateInput,
+  WritingCodexLinkInput,
+  WritingCodexRelationCreateInput,
+  WritingCodexRelationUpdateInput,
   WritingExportInput,
   WritingIdInput,
   WritingPartCreateInput,
   WritingPartUpdateInput,
+  WritingPlotEventCreateInput,
+  WritingPlotEventUpdateInput,
+  WritingPlotlineCreateInput,
+  WritingPlotlineUpdateInput,
   WritingProjectArchiveInput,
   WritingProjectCreateInput,
   WritingProjectUpdateInput,
@@ -140,6 +149,76 @@ export async function handleWritingRoute(
     }
     if (method === 'POST' && p === '/api/writing/export') {
       json(res, 200, ctx.writingStore.exportProject(body as WritingExportInput));
+      return true;
+    }
+
+    if (method === 'GET' && p === '/api/writing/codex') {
+      const projectId = url.searchParams.get('projectId')?.trim() ?? '';
+      if (!projectId) return error(res, '缺少作品 id。');
+      json(res, 200, ctx.writingStore.codexSnapshot(projectId));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/codex/entry/create') {
+      json(res, 200, ctx.writingStore.createCodexEntry(body as WritingCodexEntryCreateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/codex/entry/update') {
+      json(res, 200, ctx.writingStore.updateCodexEntry(body as WritingCodexEntryUpdateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/codex/entry/delete') {
+      json(res, 200, ctx.writingStore.deleteCodexEntry(idOf(body)));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/codex/relation/create') {
+      json(res, 200, ctx.writingStore.createCodexRelation(body as WritingCodexRelationCreateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/codex/relation/update') {
+      json(res, 200, ctx.writingStore.updateCodexRelation(body as WritingCodexRelationUpdateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/codex/relation/delete') {
+      json(res, 200, ctx.writingStore.deleteCodexRelation(idOf(body)));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/codex/link') {
+      json(res, 200, ctx.writingStore.linkCodexScene(body as WritingCodexLinkInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/codex/unlink') {
+      json(res, 200, ctx.writingStore.unlinkCodexScene(idOf(body)));
+      return true;
+    }
+
+    if (method === 'GET' && p === '/api/writing/plot') {
+      const projectId = url.searchParams.get('projectId')?.trim() ?? '';
+      if (!projectId) return error(res, '缺少作品 id。');
+      json(res, 200, ctx.writingStore.plotSnapshot(projectId));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/plotline/create') {
+      json(res, 200, ctx.writingStore.createPlotline(body as WritingPlotlineCreateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/plotline/update') {
+      json(res, 200, ctx.writingStore.updatePlotline(body as WritingPlotlineUpdateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/plotline/delete') {
+      json(res, 200, ctx.writingStore.deletePlotline(idOf(body)));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/plot-event/create') {
+      json(res, 200, ctx.writingStore.createPlotEvent(body as WritingPlotEventCreateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/plot-event/update') {
+      json(res, 200, ctx.writingStore.updatePlotEvent(body as WritingPlotEventUpdateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/plot-event/delete') {
+      json(res, 200, ctx.writingStore.deletePlotEvent(idOf(body)));
       return true;
     }
 

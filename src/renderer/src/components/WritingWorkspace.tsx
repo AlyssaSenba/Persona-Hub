@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  WritingChapterUpdateInput,
   WritingProjectDetail,
   WritingPlanningState,
   WritingScene,
+  WritingSceneUpdateInput,
 } from '@shared/types';
 import {
   countWritingWords,
@@ -12,10 +14,13 @@ import {
   WRITING_STATUS_LABELS,
 } from '@shared/writing';
 import { WritingEditor } from './WritingEditor';
+import { WritingCodexPanel } from './WritingCodexPanel';
 import { WritingGlossary } from './WritingGlossaryPanel';
+import { WritingOutlinePanel } from './WritingOutlinePanel';
+import { WritingPlotPanel } from './WritingPlotPanel';
 import { WritingTree } from './WritingTree';
 
-type InspectorTab = 'project' | 'codex' | 'plot' | 'input' | 'notes';
+type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'notes';
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
 interface Props {
@@ -167,7 +172,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
 
   async function updateChapterMeta(
     id: string,
-    patch: { title: string; synopsis: string },
+    patch: Omit<WritingChapterUpdateInput, 'id'>,
   ): Promise<boolean> {
     setBusy('meta');
     setError('');
@@ -185,7 +190,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
 
   async function updateSceneMeta(
     id: string,
-    patch: { title: string; synopsis: string },
+    patch: Omit<WritingSceneUpdateInput, 'id'>,
   ): Promise<boolean> {
     setBusy('meta');
     setError('');
@@ -195,8 +200,9 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
       setDetail(next);
       const scene = next.scenes.find((item) => item.id === id);
       if (scene && id === activeSceneId) {
-        setSceneTitle(scene.title);
-        setSynopsis(scene.synopsis);
+        if (patch.title !== undefined) setSceneTitle(scene.title);
+        if (patch.synopsis !== undefined) setSynopsis(scene.synopsis);
+        if (patch.planningState !== undefined) setPlanningState(scene.planningState);
       }
       return true;
     } catch (reason) {
@@ -652,6 +658,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                   ['project', '作品'],
                   ['codex', '设定'],
                   ['plot', '情节'],
+                  ['outline', '大纲'],
                   ['input', '输入'],
                   ['notes', '笔记'],
                 ] as Array<[InspectorTab, string]>
@@ -680,19 +687,38 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                     书架里多本作品各自独立；这里只显示当前作品，搜索/导出/AI 也只认这一本。
                   </p>
                 </section>
+              ) : inspector === 'codex' ? (
+                <WritingCodexPanel projectId={projectId} onNotice={onNotice} />
+              ) : inspector === 'plot' ? (
+                <WritingPlotPanel
+                  projectId={projectId}
+                  activeSceneId={activeSceneId}
+                  onSelectScene={(id) => {
+                    const scene = detail.scenes.find((item) => item.id === id);
+                    if (scene) selectScene(scene);
+                  }}
+                  onNotice={onNotice}
+                />
+              ) : inspector === 'outline' ? (
+                <WritingOutlinePanel
+                  detail={detail}
+                  activeSceneId={activeSceneId}
+                  onSelectScene={(id) => {
+                    const scene = detail.scenes.find((item) => item.id === id);
+                    if (scene) selectScene(scene);
+                  }}
+                  onUpdateChapter={(id, patch) => updateChapterMeta(id, patch)}
+                  onUpdateScene={(id, patch) => updateSceneMeta(id, patch)}
+                />
               ) : (
                 <section className="writing-inspector-placeholder">
-                  <h3>
-                    {inspector === 'codex'
-                      ? '设定'
-                      : inspector === 'plot'
-                        ? '情节'
-                        : inspector === 'input'
-                          ? '输入'
-                          : '笔记'}
-                  </h3>
-                  <p>这个页签在 Phase 2/3 接入：{inspector === 'codex' ? '人物、地点、物品、势力、概念。' : inspector === 'plot' ? '主线/支线和事件。' : inspector === 'input' ? '在读、摘抄、读完感受。' : '作品内随记。'}</p>
-                  <p className="hint">Phase 1 先把“能写、能存、能导出”跑通；这些页签先占位，避免以后改布局。</p>
+                  <h3>{inspector === 'input' ? '输入' : '笔记'}</h3>
+                  <p>
+                    {inspector === 'input'
+                      ? '在读、摘抄、读完感受，下一轮接入。'
+                      : '作品内随记，下一轮接入。'}
+                  </p>
+                  <p className="hint">先保留页签位置，避免以后改布局。</p>
                 </section>
               )}
             </div>

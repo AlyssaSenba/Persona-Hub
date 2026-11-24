@@ -92,11 +92,22 @@ import type {
   WritingBeatUpdateInput,
   WritingChapterCreateInput,
   WritingChapterUpdateInput,
+  WritingCodexEntryCreateInput,
+  WritingCodexEntryUpdateInput,
+  WritingCodexLinkInput,
+  WritingCodexRelationCreateInput,
+  WritingCodexRelationUpdateInput,
+  WritingCodexSnapshot,
   WritingExportInput,
   WritingExportResult,
   WritingIdInput,
   WritingPartCreateInput,
   WritingPartUpdateInput,
+  WritingPlotEventCreateInput,
+  WritingPlotEventUpdateInput,
+  WritingPlotSnapshot,
+  WritingPlotlineCreateInput,
+  WritingPlotlineUpdateInput,
   WritingProjectArchiveInput,
   WritingProjectCreateInput,
   WritingProjectDetail,
@@ -892,6 +903,80 @@ export function createWebLab(): LabApi {
       request<WritingExportResult>('/api/writing/export', {
         method: 'POST',
         body: JSON.stringify(input),
+      }),
+    getWritingCodex: (projectId: string) =>
+      request<WritingCodexSnapshot>(`/api/writing/codex?projectId=${encodeURIComponent(projectId)}`),
+    createWritingCodexEntry: (input: WritingCodexEntryCreateInput) =>
+      request<WritingCodexSnapshot>('/api/writing/codex/entry/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingCodexEntry: (input: WritingCodexEntryUpdateInput) =>
+      request<WritingCodexSnapshot>('/api/writing/codex/entry/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingCodexEntry: (id: string) =>
+      request<WritingCodexSnapshot>('/api/writing/codex/entry/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    createWritingCodexRelation: (input: WritingCodexRelationCreateInput) =>
+      request<WritingCodexSnapshot>('/api/writing/codex/relation/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingCodexRelation: (input: WritingCodexRelationUpdateInput) =>
+      request<WritingCodexSnapshot>('/api/writing/codex/relation/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingCodexRelation: (id: string) =>
+      request<WritingCodexSnapshot>('/api/writing/codex/relation/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    linkWritingCodexScene: (input: WritingCodexLinkInput) =>
+      request<WritingCodexSnapshot>('/api/writing/codex/link', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    unlinkWritingCodexScene: (id: string) =>
+      request<WritingCodexSnapshot>('/api/writing/codex/unlink', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    getWritingPlot: (projectId: string) =>
+      request<WritingPlotSnapshot>(`/api/writing/plot?projectId=${encodeURIComponent(projectId)}`),
+    createWritingPlotline: (input: WritingPlotlineCreateInput) =>
+      request<WritingPlotSnapshot>('/api/writing/plotline/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingPlotline: (input: WritingPlotlineUpdateInput) =>
+      request<WritingPlotSnapshot>('/api/writing/plotline/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingPlotline: (id: string) =>
+      request<WritingPlotSnapshot>('/api/writing/plotline/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    createWritingPlotEvent: (input: WritingPlotEventCreateInput) =>
+      request<WritingPlotSnapshot>('/api/writing/plot-event/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingPlotEvent: (input: WritingPlotEventUpdateInput) =>
+      request<WritingPlotSnapshot>('/api/writing/plot-event/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingPlotEvent: (id: string) =>
+      request<WritingPlotSnapshot>('/api/writing/plot-event/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
       }),
     resetOnboarding: () =>
       request<PublicSettings>('/api/onboarding/reset', {

@@ -1563,6 +1563,9 @@ export interface WritingChapter {
   partId: string | null;
   title: string;
   synopsis: string;
+  notes: string;
+  status: 'draft' | 'revised' | 'done';
+  tags: string[];
   wordCount: number;
   sortOrder: number;
   createdAt: string;
@@ -1576,8 +1579,10 @@ export interface WritingScene {
   title: string;
   contentMd: string;
   synopsis: string;
+  notes: string;
   planningState: WritingPlanningState;
   status: 'draft' | 'revised' | 'done';
+  tags: string[];
   wordCount: number;
   sortOrder: number;
   createdAt: string;
@@ -1657,6 +1662,9 @@ export interface WritingChapterUpdateInput {
   partId?: string | null;
   title?: string;
   synopsis?: string;
+  notes?: string;
+  status?: WritingChapter['status'];
+  tags?: string[];
 }
 
 export interface WritingSceneCreateInput {
@@ -1669,8 +1677,10 @@ export interface WritingSceneUpdateInput {
   id: string;
   title?: string;
   synopsis?: string;
+  notes?: string;
   planningState?: WritingPlanningState;
   status?: WritingScene['status'];
+  tags?: string[];
 }
 
 export interface WritingSceneSaveInput {
@@ -1706,6 +1716,164 @@ export interface WritingExportResult {
   path: string;
   files: string[];
   format: WritingExportFormat;
+}
+
+export type WritingCodexKind = 'character' | 'location' | 'item' | 'faction' | 'concept';
+
+export interface WritingCodexEntry {
+  id: string;
+  projectId: string;
+  kind: WritingCodexKind;
+  name: string;
+  aliases: string[];
+  summary: string;
+  details: string;
+  custom: Record<string, string>;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingCodexRelation {
+  id: string;
+  projectId: string;
+  fromId: string;
+  toId: string;
+  kind: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingCodexSceneLink {
+  id: string;
+  projectId: string;
+  entryId: string;
+  sceneId: string;
+  role: 'pov' | 'mentioned';
+  createdAt: string;
+}
+
+export interface WritingCodexSnapshot {
+  entries: WritingCodexEntry[];
+  relations: WritingCodexRelation[];
+  links: WritingCodexSceneLink[];
+  serverNow: string;
+}
+
+export interface WritingCodexEntryCreateInput {
+  projectId: string;
+  kind?: WritingCodexKind;
+  name: string;
+  aliases?: string[];
+  summary?: string;
+  details?: string;
+  custom?: Record<string, string>;
+}
+
+export interface WritingCodexEntryUpdateInput {
+  id: string;
+  kind?: WritingCodexKind;
+  name?: string;
+  aliases?: string[];
+  summary?: string;
+  details?: string;
+  custom?: Record<string, string>;
+}
+
+export interface WritingCodexRelationCreateInput {
+  projectId: string;
+  fromId: string;
+  toId: string;
+  kind?: string;
+  description?: string;
+}
+
+export interface WritingCodexRelationUpdateInput {
+  id: string;
+  kind?: string;
+  description?: string;
+}
+
+export interface WritingCodexLinkInput {
+  projectId: string;
+  entryId: string;
+  sceneId: string;
+  role?: 'pov' | 'mentioned';
+}
+
+export type WritingPlotlineKind = 'main' | 'sub';
+export type WritingPlotlineStatus = 'planned' | 'active' | 'done' | 'paused';
+export type WritingPlotEventStatus = 'planned' | 'active' | 'done' | 'dropped';
+
+export interface WritingPlotline {
+  id: string;
+  projectId: string;
+  title: string;
+  kind: WritingPlotlineKind;
+  status: WritingPlotlineStatus;
+  color: string;
+  summary: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingPlotEvent {
+  id: string;
+  projectId: string;
+  plotlineId: string;
+  chapterId: string | null;
+  sceneId: string | null;
+  title: string;
+  summary: string;
+  status: WritingPlotEventStatus;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingPlotSnapshot {
+  plotlines: WritingPlotline[];
+  events: WritingPlotEvent[];
+  serverNow: string;
+}
+
+export interface WritingPlotlineCreateInput {
+  projectId: string;
+  title: string;
+  kind?: WritingPlotlineKind;
+  status?: WritingPlotlineStatus;
+  color?: string;
+  summary?: string;
+}
+
+export interface WritingPlotlineUpdateInput {
+  id: string;
+  title?: string;
+  kind?: WritingPlotlineKind;
+  status?: WritingPlotlineStatus;
+  color?: string;
+  summary?: string;
+}
+
+export interface WritingPlotEventCreateInput {
+  projectId: string;
+  plotlineId: string;
+  chapterId?: string | null;
+  sceneId?: string | null;
+  title: string;
+  summary?: string;
+  status?: WritingPlotEventStatus;
+}
+
+export interface WritingPlotEventUpdateInput {
+  id: string;
+  chapterId?: string | null;
+  sceneId?: string | null;
+  title?: string;
+  summary?: string;
+  status?: WritingPlotEventStatus;
 }
 
 export interface LabApi {
@@ -1943,6 +2111,22 @@ export interface LabApi {
   deleteWritingBeat(input: WritingIdInput): Promise<WritingProjectDetail>;
   reorderWriting(input: WritingReorderInput): Promise<WritingProjectDetail>;
   exportWritingProject(input: WritingExportInput): Promise<WritingExportResult>;
+  getWritingCodex(projectId: string): Promise<WritingCodexSnapshot>;
+  createWritingCodexEntry(input: WritingCodexEntryCreateInput): Promise<WritingCodexSnapshot>;
+  updateWritingCodexEntry(input: WritingCodexEntryUpdateInput): Promise<WritingCodexSnapshot>;
+  deleteWritingCodexEntry(id: string): Promise<WritingCodexSnapshot>;
+  createWritingCodexRelation(input: WritingCodexRelationCreateInput): Promise<WritingCodexSnapshot>;
+  updateWritingCodexRelation(input: WritingCodexRelationUpdateInput): Promise<WritingCodexSnapshot>;
+  deleteWritingCodexRelation(id: string): Promise<WritingCodexSnapshot>;
+  linkWritingCodexScene(input: WritingCodexLinkInput): Promise<WritingCodexSnapshot>;
+  unlinkWritingCodexScene(id: string): Promise<WritingCodexSnapshot>;
+  getWritingPlot(projectId: string): Promise<WritingPlotSnapshot>;
+  createWritingPlotline(input: WritingPlotlineCreateInput): Promise<WritingPlotSnapshot>;
+  updateWritingPlotline(input: WritingPlotlineUpdateInput): Promise<WritingPlotSnapshot>;
+  deleteWritingPlotline(id: string): Promise<WritingPlotSnapshot>;
+  createWritingPlotEvent(input: WritingPlotEventCreateInput): Promise<WritingPlotSnapshot>;
+  updateWritingPlotEvent(input: WritingPlotEventUpdateInput): Promise<WritingPlotSnapshot>;
+  deleteWritingPlotEvent(id: string): Promise<WritingPlotSnapshot>;
   resetOnboarding(): Promise<PublicSettings>;
   getActions(limit?: number): Promise<ActionSnapshot>;
   confirmAction(id: string): Promise<ActionConfirmResult>;

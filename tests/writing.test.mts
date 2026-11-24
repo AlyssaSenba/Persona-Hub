@@ -162,6 +162,79 @@ test('写作：卷/章/场景删除守卫，以及 Markdown 导出', () => {
   });
 });
 
+test('写作：Codex、情节线、状态标签按 project_id 隔离', () => {
+  withStores((writing) => {
+    const a = writing.createProject({ title: '规划测试' });
+    const b = writing.createProject({ title: '另一本规划' });
+    const chapter = a.chapters[0]!;
+    const scene = a.scenes[0]!;
+
+    const tagged = writing.updateChapter({ id: chapter.id, tags: ['主线', '雨夜'] });
+    assert.deepEqual(tagged.chapters[0]?.tags, ['主线', '雨夜']);
+    assert.equal(tagged.chapters[0]?.status, 'draft');
+    const sceneTagged = writing.updateScene({ id: scene.id, tags: ['POV'], status: 'revised' });
+    assert.deepEqual(sceneTagged.scenes[0]?.tags, ['POV']);
+    assert.equal(sceneTagged.scenes[0]?.status, 'revised');
+
+    const codex = writing.createCodexEntry({
+      projectId: a.project.id,
+      kind: 'character',
+      name: '白意岚',
+      aliases: ['Lucien'],
+      summary: '美术生',
+    });
+    assert.equal(codex.entries.length, 1);
+    assert.equal(codex.entries[0]?.kind, 'character');
+    assert.deepEqual(codex.entries[0]?.aliases, ['Lucien']);
+    const location = writing.createCodexEntry({
+      projectId: a.project.id,
+      kind: 'location',
+      name: '巴黎',
+    });
+    const locationId = location.entries.find((entry) => entry.name === '巴黎')!.id;
+    const linked = writing.createCodexRelation({
+      projectId: a.project.id,
+      fromId: codex.entries[0]!.id,
+      toId: locationId,
+      kind: '所在地',
+    });
+    assert.equal(linked.relations.length, 1);
+    const sceneLinked = writing.linkCodexScene({
+      projectId: a.project.id,
+      entryId: codex.entries[0]!.id,
+      sceneId: scene.id,
+      role: 'pov',
+    });
+    assert.equal(sceneLinked.links[0]?.role, 'pov');
+    assert.equal(writing.codexSnapshot(b.project.id).entries.length, 0);
+
+    const plot = writing.createPlotline({
+      projectId: a.project.id,
+      title: '雨伞伏笔',
+      kind: 'sub',
+    });
+    const lineId = plot.plotlines[0]!.id;
+    const event = writing.createPlotEvent({
+      projectId: a.project.id,
+      plotlineId: lineId,
+      sceneId: scene.id,
+      title: '第一次见黑伞',
+      status: 'active',
+    });
+    assert.equal(event.events[0]?.sceneId, scene.id);
+    assert.equal(event.events[0]?.chapterId, chapter.id);
+    assert.equal(writing.plotSnapshot(b.project.id).plotlines.length, 0);
+
+    const deleted = writing.deleteCodexEntry(codex.entries[0]!.id);
+    assert.equal(deleted.entries.length, 1);
+    assert.equal(deleted.relations.length, 0);
+    assert.equal(deleted.links.length, 0);
+
+    writing.deleteProject(a.project.id);
+    assert.equal(writing.codexSnapshot(b.project.id).entries.length, 0);
+  });
+});
+
 test('写作：删作品按 project_id 清理，不影响另一本', () => {
   withStores((writing) => {
     const a = writing.createProject({ title: 'A' });
