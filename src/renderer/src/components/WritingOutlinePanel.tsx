@@ -85,7 +85,7 @@ export function WritingOutlinePanel({
                     key={scene.id}
                     className={`writing-outline-scene ${activeSceneId === scene.id ? 'active' : ''} ${scene.status}`}
                   >
-                    <button type="button" onClick={() => onSelectScene(scene.id)}>
+                    <button type="button" onClick={() => onSelectScene(scene.id)} title={scene.title}>
                       <span className={`writing-planning-dot ${scene.planningState}`} />
                       <span>{scene.title}</span>
                       <small>{scene.wordCount} 字</small>

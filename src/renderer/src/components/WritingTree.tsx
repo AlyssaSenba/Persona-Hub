@@ -275,7 +275,7 @@ export function WritingTree({
                 }}
               >
                 <div className="writing-tree-scene-row">
-                  <button type="button" onClick={() => onSelectScene(scene.id)}>
+                  <button type="button" onClick={() => onSelectScene(scene.id)} title={sceneTitle(scene)}>
                     <span
                       className={`writing-planning-dot ${scene.planningState}`}
                       title={WRITING_PLANNING_LABELS[scene.planningState]}

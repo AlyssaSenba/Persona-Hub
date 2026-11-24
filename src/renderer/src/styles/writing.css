@@ -1006,6 +1006,14 @@
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
+.writing-plot-lines button > span:nth-child(2) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .writing-plot-lines small {
   margin-left: auto;
   color: var(--faint);
@@ -1020,7 +1028,7 @@
   background: var(--accent);
 }
 
-.writing-plot-dot.sub {
+.writing-plot-dot.is-sub {
   background: #8f9ed0;
 }
 
