@@ -232,7 +232,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（268 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/聊天顺序（同毫秒 user 先 +1ms）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定、删卡不复活）/内容包目录/L1 情节记忆（模型纪要提示词/解析/覆盖校验/格式化/raw 回退/查询评分/筛选/contextPack/提示词段/schema v3 迁移/按 id 取与删除/重算摘要）/记忆整理时机（切段/游标/closed 判定）/记忆注入（分组/他说过的话≤3 条/core 排除 his stance/最近事实通道/敏感不外泄）/记忆卡片（speaker/claim 解析与默认值/frontmatter 重建）/记忆时间（来源消息时间、窗口切分、同分钟兜底、时间来源标注）/专注卡文本可区分/专注陈旧会话收尾/日历 12h 补发/重复日程删除守卫/排程绝对时间优先/focus+schedule+notes+cycle+learning+memory+debug+proactive+hainan+ielts 路由/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，24 条组件/纯函数测试）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（269 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/聊天顺序（同毫秒 user 先 +1ms）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定、删卡不复活）/内容包目录/L1 情节记忆（模型纪要提示词/解析/覆盖校验/格式化/raw 回退/查询评分/筛选/contextPack/提示词段/schema v3 迁移/按 id 取与删除/重算摘要）/记忆整理时机（切段/游标/closed 判定）/记忆注入（分组/他说过的话≤3 条/core 排除 his stance/最近事实通道/敏感不外泄）/记忆卡片（speaker/claim 解析与默认值/frontmatter 重建）/记忆时间（来源消息时间、窗口切分、同分钟兜底、时间来源标注）/专注卡文本可区分/专注陈旧会话收尾/日历 12h 补发/重复日程删除守卫/排程绝对时间优先/focus+schedule+notes+cycle+learning+memory+debug+proactive+hainan+ielts 路由/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，24 条组件/纯函数测试）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。有用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -621,18 +621,20 @@ out/                       构建产物（git 忽略）
 - 环境备注：华为「文件搬家」把桌面移到 `D:\HuaweiMoveData\Users\6fish\Desktop`，仓库随之移动；本会话的 `C:\Users\6fish\Desktop\AI伙伴` 已是空目录。
 - 验证：`tests/language-store.test.mts` 新增 1 条（雅思:日语:日常 = 3:1:1 时 8 个新词分成 6/2、分段不交错、暂停的词表不进计划）；`npm test` 216 → **217 条**；打包后的服务端实测 `/api/language/plan` 返回“今天没有到期的卡。新词 8 个（雅思 6、日语 N5 2）。”，`test:ui` 22 条通过。
 
-## A41 写作模块 Phase 1（2026-11-23）
+## A41 写作模块（Phase 1 + Codex/情节线/大纲，2026-11-24）
 
 - 入口：`App.tsx` 房间栏新增「写作」；`WritingRoom` 懒加载，书架和单作品工作区二选一；工作区一次只载入一本，左树/搜索/导出/AI 都只认当前 `project_id`。
-- 数据：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats` 在 `memory.sqlite`；`server/writing-store.ts` 负责建表/CRUD/排序/导出，`server/routes/writing.ts` 暴露 `/api/writing/*`；所有子表带 `project_id`，删除卷/章有“还有子项”守卫。
+- 数据：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats`，以及 2.139 的 `writing_codex_entries` / `writing_codex_relations` / `writing_codex_scene_links` / `writing_plotlines` / `writing_plot_events` 都在 `memory.sqlite`；章/场新增 `status`、`tags`，场景和章节都有独立 `notes`。`server/writing-store.ts` 负责建表/CRUD/排序/导出，`server/routes/writing.ts` 暴露 `/api/writing/*`；所有子表带 `project_id`。
 - 编辑器：CodeMirror 6（`@codemirror/state` / `view` / `commands`）；Markdown 正文存 `writing_scenes.content_md`，900ms 防抖保存，`scene/save` 只回当前场景，避免每次输入重拉整棵树。
-- 查询：作品详情不留在内存（`staleTime: 0` + `gcTime: 0`），书架列表每次回架重拉（`staleTime: 0`）；避免重新打开作品时先显示旧快照、正文回填不触发（2.135）。
+- 查询：作品详情不留在内存（`staleTime: 0` + `gcTime: 0`），书架列表每次回架重拉（`staleTime: 0`）；避免重新打开作品时先显示旧快照、正文回填不触发（2.135）。`detail.scenes` 按章顺序再按场内顺序，避免默认打开第八章（2.139）。
 - 字数：`src/shared/writing.ts` 的 `countWritingWords()`，中文按汉字、英文按词，Markdown 标记剥离；场景保存时重算，章/作品按 SUM 展示。
-- 标题/备注：章节和场景的标题、`synopsis` 在树内联编辑（2.136），保存按 `id` 调 `updateChapter/updateScene`；备注只显示在树里，不进正文与导出。
+- 标题/梗概/备注：章节和场景的 `title` / `synopsis` / `notes` 在树内联编辑（2.136/2.139），保存按 `id` 调 `updateChapter/updateScene`；梗概和备注不进正文与导出。
+- 规划层：右栏「设定」= Codex（人物/地点/势力/概念/物品，别名/摘要/详情/自定义字段/关系/场景关联）；「情节」= 主线/支线 + 事件挂章/场；「大纲」= 章/场状态、标签、字数。全部按 `project_id` 隔离。
+- 导入（2.139）：`data/imports/<时间>/report.json` 记录每场字符数/SHA256，源文件和清单一起备份；真实库复核 0 mismatch。视觉小说选择支拆平行场景、演出指令进 notes。
 - 聊天可见性（2.138）：全局聊天只通过 `WritingStore.summaryLines()` 注入作品名/字数/场景数；正文、设定、备注不进聊天提示词，写作侧栏 AI 仍是 Phase 3。
 - 导出：`exportProject()` 写 `data/exports/writing/<作品名>-<时间>/`；目录版含 `index.md` + 逐场景 `.md`，单文件版按卷/章/场景拼 Markdown，TXT 去标记；不复制到仓库。
 - 词典：`writingGlossary.ts` 静态词条 + `WritingGlossaryPanel` 抽屉；主界面中文，Scrivener/Novelcrafter 术语只在这里解释。
-- 未接：Codex/情节/阅读/目标/AI/记忆摘要（Phase 2/3）；不做修订 UI。
+- 未接：每日目标/连续天数、阅读输入、本作品搜索、AI 侧栏/记忆摘要（下一轮/Phase 3）；不做修订 UI。
 
 ---
 

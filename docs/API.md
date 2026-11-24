@@ -768,18 +768,28 @@ interface NoteSnapshot {
 - `POST /api/language/weekly/archive` → `{ saved, message }`：把当前语言周报入队 `language.weekly`，worker 在 `rooms/language` 生成/更新同周一张候选卡。
 - 数据：`language_cards` / `language_reviews` / `language_decks` / `language_materials` / `language_material_logs` / `language_outputs` / `language_practice` / `language_meta` 在 `memory.sqlite`；`language_decks` 现在包含内置 + 自定义（`builtin/sort` 区分），`language_cards.deck` 标明词表、`language_cards.language` 是 en/ja、`kana/romaji` 存日语读音，唯一索引是 `(language, deck, lower(lemma))`；设置 `config/language.json`；雅思词表 `server/decks/ielts.json`（MIT，11 分类）和音标 `server/decks/ielts-phonetics.json`（MIT ipa-dict，见 `THIRD_PARTY_NOTICES.md`）；日语 `server/decks/ja-n5.ts`。听力仿真题和判分在 `server/language-listening.ts`，答案/transcript 只留服务端；练习记录在 `language_practice(kind='listening')`。本地真题索引/流式文件/页图范围在 `server/ielts-library.ts`，答案键在 `server/ielts-answers.ts`（剑 15–20 共 24 套；个人学习用，不随音频/PDF 分发），答题记录在 `language_practice(kind='ielts-listening')`，写作草稿在 `language_practice(kind='ielts-writing-draft')`（最多 48 份），写作批改在 `language_practice(kind='ielts-writing')`（最近 100 篇），根目录在 `config/ielts.json`（默认 `D:\BaiduNetdiskDownload`，`IELTS_ROOT` 可覆盖）；只读本机文件，不复制/不上传。听力/阅读/写作题面页图生成到 `data/ielts-pages/<book>-<test>/<page>.png`（C20 答案区已裁掉），缺失时前端回退“完整 PDF”。**海南课程**：`data/hainan/progress.json`（MOS 模考/写作草稿/评估）、`data/hainan/mos/pages/<n>.png`、`data/hainan/mos/listening.wav`；`src/shared/hainan.ts` 只放课程地图和词汇，答案键在 `server/hainan-mos.ts`，原卷/音频不提交 Git。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“英语（雅思）：今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）；日语写“日语（日语 N5）”。周复盘 `language.weekly` 写同周一张候选卡（复习/输入/输出/修改/卡点，不写具体句子）。提示词只加一行今日进度（`languageStore.summaryLines()`）+ 可选聊天纠错规则（`chatCorrectionLines()`）；导出 JSON 的 `language` 含设置、自定义词表和全部词卡。
 
-## A11.7 写作接口（Phase 1）
+## A11.7 写作接口（Phase 1 + 规划层）
 
-- 存储：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats` 在 `memory.sqlite`，由 `server/writing-store.ts` 管理；所有子表带 `project_id`，查询/导出都按当前作品隔离。不做修订表。
+- 存储：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats`，以及 `writing_codex_entries` / `writing_codex_relations` / `writing_codex_scene_links` / `writing_plotlines` / `writing_plot_events` 在 `memory.sqlite`，由 `server/writing-store.ts` 管理；所有子表带 `project_id`，查询/导出都按当前作品隔离。不做修订表。
 - 书架：`GET /api/writing` 返回 `{ projects, serverNow }`，含归档作品；`projects[].wordCount/sceneCount` 由场景汇总。
-- 打开作品：`GET /api/writing/project?id=` 返回 `{ project, parts, chapters, scenes, beats, serverNow }`；`scenes[].contentMd` 是正文 Markdown，`wordCount` 由服务端按中文汉字 + 英文词计算。
+- 打开作品：`GET /api/writing/project?id=` 返回 `{ project, parts, chapters, scenes, beats, serverNow }`；`scenes[].contentMd` 是正文 Markdown，`wordCount` 由服务端按中文汉字 + 英文词计算；章/场带 `status`、`tags`，场景/章节带独立 `notes`。`detail.scenes` 按章顺序再按场内顺序。
 - 新建作品：`POST /api/writing/project/create`，`{ title, kind?: 'novel'|'short'|'essay', targetWords?, color?, summary? }`；会自动建“第一章/第一场”，返回完整 detail。
-- 结构：`part|chapter|scene|beat` 的 `create/update/delete` 都返回最新 `WritingProjectDetail`；删除卷前不能有章节、删除章前不能有场景，否则 400。
+- 结构：`part|chapter|scene|beat` 的 `create/update/delete` 都返回最新 `WritingProjectDetail`；删除卷前不能有章节、删除章前不能有场景，否则 400。`chapter|scene/update` 接受 `status`、`tags`，场景还接受 `planningState`、`notes`。
 - 自动保存：`POST /api/writing/scene/save`，`{ id, contentMd }`，只更新正文/字数并返回 `WritingScene`；前端 900ms 防抖，切场景/切作品/离开时 flush。
 - 排序：`POST /api/writing/reorder`，`{ projectId, entity: 'part'|'chapter'|'scene'|'beat', ids }`；`ids` 是同一父级下的完整顺序，服务端重写 `sort_order`。
-- 导出：`POST /api/writing/export`，`{ projectId, format: 'markdown-dir'|'markdown-single'|'txt' }`，写到 `data/exports/writing/<作品名>-<时间>/`，返回 `{ path, files, format }`；目录版含 `index.md` 和逐场景文件，单文件版按卷/章/场景拼 Markdown，TXT 去 Markdown 标记。
+- 导出：`POST /api/writing/export`，`{ projectId, format: 'markdown-dir'|'markdown-single'|'txt' }`，写到 `data/exports/writing/<作品名>-<时间>/`，返回 `{ path, files, format }`；目录版含 `index.md` 和逐场景文件，单文件版按卷/章/场景拼 Markdown，TXT 去 Markdown 标记。`notes`/Codex/情节线不进导出。
+- Codex：
+  - `GET /api/writing/codex?projectId=` 返回 `{ entries, relations, links, serverNow }`。
+  - `POST /api/writing/codex/entry/{create,update,delete}`：`{ projectId?, kind?: 'character'|'location'|'item'|'faction'|'concept', name, aliases?, summary?, details?, custom? }`；均返回最新 snapshot。
+  - `POST /api/writing/codex/relation/{create,update,delete}`：`{ projectId, fromId, toId, kind?, description? }`，两端必须同一作品。
+  - `POST /api/writing/codex/{link,unlink}`：`{ projectId, entryId, sceneId, role?: 'pov'|'mentioned' }` / `{ id }`。
+- 情节线：
+  - `GET /api/writing/plot?projectId=` 返回 `{ plotlines, events, serverNow }`。
+  - `POST /api/writing/plotline/{create,update,delete}`：`{ projectId, title, kind?: 'main'|'sub', status?, color?, summary? }` / `{ id, ... }` / `{ id }`（删线级联事件）。
+  - `POST /api/writing/plot-event/{create,update,delete}`：`{ projectId, plotlineId, chapterId?, sceneId?, title, summary?, status? }`；章/场必须同一作品。
 - 事件/记忆：Phase 1 不写 `memory_events`/`rooms/writing`，避免把正文带进聊天；Phase 3 再接摘要事件。
 - 聊天提示词（2.138）：只把 `WritingStore.summaryLines()` 的作品名/字数/场景数并入模块状态，不读正文/设定/备注。
+- 导入（2.139）：一次性脚本写 `data/imports/<时间>/report.json`（逐场字数/SHA256）+ 源文件/清单备份；导入前 `data/backups/manual-*-before-writing-import/`。
 
 ---
 

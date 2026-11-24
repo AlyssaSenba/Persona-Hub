@@ -1,7 +1,7 @@
 # WRITING_MODULE — 写作模块设计（v0.1）
 
-> 状态：**Phase 1 已实现（2026-11-23）；Phase 2/3 待做**。日期：2026-11-22。
-> 依据：用户 2026-11-22 的 23 个选择 + 4 个补充确认。
+> 状态：**Phase 1 + Codex/情节线/大纲已实现（2026-11-24）；目标/阅读/搜索、AI 待做**。日期：2026-11-22，更新 2026-11-24。
+> 依据：用户 2026-11-22 的 23 个选择 + 4 个补充确认；2026-11-24 三本导入与规划层扩展。
 > 关联：[PRD](PRD.md)、[ARCHITECTURE](ARCHITECTURE.md)、[MEMORY](MEMORY.md)、[MEMORY_MODULES](MEMORY_MODULES.md)、[STATUS](STATUS.md)。
 
 ## 0. 一句话
@@ -230,8 +230,10 @@ writing_chapters(
   project_id text not null,
   part_id text,
   title text not null,
-  synopsis text not null default '',
+  synopsis text not null default '',   -- 梗概（AI 整理）
+  notes text not null default '',      -- 作者备注/演出指令，不进正文
   status text not null default 'draft',
+  tags text not null default '[]',
   sort_order real not null,
   created_at text not null,
   updated_at text not null
@@ -243,10 +245,11 @@ writing_scenes(
   chapter_id text not null,
   title text not null,
   content_md text not null default '',
-  content_plain text not null default '',
   synopsis text not null default '',
+  notes text not null default '',
   planning_state text not null default 'flexible', -- fixed | flexible | undefined
   status text not null default 'draft',
+  tags text not null default '[]',
   word_count integer not null default 0,
   sort_order real not null,
   created_at text not null,
@@ -271,13 +274,13 @@ Codex：
 writing_codex_entries(
   id text primary key,
   project_id text not null,
-  type text not null,              -- character | location | item | faction | concept
+  kind text not null,              -- character | location | item | faction | concept
   name text not null,
-  aliases text not null default '',-- 逗号/换行分隔，后续可拆表
+  aliases text not null default '[]', -- JSON array
   summary text not null default '',
-  description text not null default '',
-  details_json text not null default '{}', -- 外貌/动机/背景/自定义字段
-  tags text not null default '',
+  details text not null default '',    -- 外貌/动机/背景/服装/武器
+  custom text not null default '{}',   -- JSON object
+  sort_order real not null,
   created_at text not null,
   updated_at text not null
 )
@@ -287,18 +290,19 @@ writing_codex_relations(
   project_id text not null,
   from_id text not null,
   to_id text not null,
-  type text not null,              -- 亲属/朋友/敌人/上下级/其他
+  kind text not null default '',
   description text not null default '',
   created_at text not null,
   updated_at text not null
 )
 
-writing_scene_codex(
+writing_codex_scene_links(
+  id text primary key,
   project_id text not null,
-  scene_id text not null,
   entry_id text not null,
+  scene_id text not null,
   role text not null default 'mentioned', -- pov | mentioned
-  primary key (project_id, scene_id, entry_id)
+  created_at text not null
 )
 ```
 
@@ -567,13 +571,18 @@ writing_sessions(
 - `src/renderer/src/styles/writing.css`
 - `tests/writing.test.mts`
 
-### Phase 2 — 设定/情节/输入/目标
+### Phase 2a — Codex/情节线/大纲 **已完成（2026-11-24）**
 
-- Codex：五类 + 外貌/动机/背景/自定义字段 + 关系 + 场景手动关联。
-- 情节线：主线/支线 + 事件挂场景。
+- Codex：人物/地点/势力/概念/物品五类；别名、摘要、详情、自定义 JSON、关系、场景关联；右栏「设定」。
+- 情节线：主线/支线、状态、颜色、简介；事件挂章节/场景；右栏「情节」。
+- 大纲：章/场状态、标签、字数；右栏「大纲」按章列出场景。
+- 导入：三本作品已进真实库，逐场 SHA256 报告 0 mismatch；`data/imports/2026-11-24T02-15-55/`。
+
+### Phase 2b — 目标/阅读/搜索（下一轮）
+
 - 阅读输入：在读/摘抄/读完感受。
 - 每日目标/连续天数/会话统计。
-- 可选：大纲板（卡片/表格视图）、搜索本作品。
+- 本作品搜索（章节/场景/Codex/正文）。
 
 ### Phase 3 — AI/复盘
 
@@ -586,18 +595,19 @@ writing_sessions(
 
 1. 新建多本作品，分别写场景；任一作品的树/搜索/导出/AI 都看不到其他作品的内容。
 2. 输入自动保存；切场景、切作品、关窗再开，正文和光标位置不丢（光标位置可后置）。
-3. 场景/章/作品字数随输入更新；每日目标按本地日期累计。
-4. 场景节拍、规划状态可增删改；大纲板能反映结构（Phase 2）。
+3. 场景/章/作品字数随输入更新；每日目标按本地日期累计（目标仍待做）。
+4. 场景节拍、规划状态可增删改；Codex、情节线、大纲状态/标签可用（2.139）。
 5. 导出 Markdown 目录版和单文件版，内容/章节顺序正确。
 6. 词典能搜到 Scrivener 术语，并用大白话解释。
-7. AI 只看到当前作品；全局聊天只看到摘要 + 当前作品正文（若开启），不串作品。
+7. 全局聊天只看到作品名/字数/场景数，不读正文/设定/备注；写作侧栏 AI 待 Phase 3。
 8. 旧「随记」房间不受影响；写作模块的笔记只属于当前作品。
-9. `npm test` / `typecheck` / `lint` / `build` 通过；新增项目隔离/自动保存/字数/导出测试。
+9. `npm test` / `typecheck` / `lint` / `build` 通过；新增项目隔离/自动保存/字数/导出/Codex/情节测试。
+10. 导入正文逐场 SHA256 对账 0 mismatch；失败时从 `data/backups/manual-*-before-writing-import/` 恢复。
 
 ## 18. 风险与未决
 
-- **范围**：Phase 1 已包含结构+编辑器+保存+导出；Codex/情节/阅读/目标放 Phase 2，避免一次摊太大。
-- **Codex 完整度**：五类 + 自定义字段 + 关系是“完整”的下限；关系图/自动提及/时间线不做。
+- **范围**：Phase 1 已包含结构+编辑器+保存+导出；2026-11-24 已补 Codex/情节线/状态标签/大纲；目标/阅读/搜索下一轮，避免一次摊太大。
+- **Codex 完整度**：五类 + 自定义字段 + 关系是“完整”的下限；关系图/自动提及/时间线不做；场景关联 API 已有，右栏暂未做单独关联面板。
 - **不做修订**：用户明确不要 UI；用每日备份 + Markdown 快照兜底，改坏了只能从备份恢复。
 - **同一 SQLite**：写作正文会让 `memory.sqlite` 变大；备份/导出已覆盖，后续可拆 `writing.sqlite`。
 - **CodeMirror 依赖**：新增 `@codemirror/*` 包；需评估 bundle 体积和 Tauri WebView2 兼容。
