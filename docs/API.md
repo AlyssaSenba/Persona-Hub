@@ -781,6 +781,7 @@ interface NoteSnapshot {
 - 搜索：前端 `searchWritingDetail(detail, query)` 只吃已加载的当前作品详情，无独立 API；匹配章节/场景/梗概/正文，点结果切场景并 `revealText()`。
 - 每日目标：`GET /api/writing/stats?projectId=` 返回 `{ projectId, dailyGoal, today, todayWords, todayGoalMet, streak, days:[{day,words,goalMet}] }`；`saveScene` 只把正向字数 delta 写 `writing_daily_stats`（本地日），导入历史正文不补记。
 - 阅读输入：`GET /api/writing/readings?projectId=` 返回 `{ readings, serverNow }`；`reading/create|update|delete` 维护 `{ title, author, status:'reading'|'done'|'paused', excerpt, why, reflection }`，均返回最新 snapshot；按 `project_id` 隔离。
+- 写作侧栏 AI：`POST /api/writing/ai`，`{ projectId, sceneId, mode:'review'|'brainstorm', prompt? }` → `{ text, model:'deepseek-flash', mode }`。服务端只组当前作品/场景、章/前场梗概、节拍、场景备注、相关 Codex；需真实 API Key、非演示模式、预算未用完；用量 kind=`writing_ai`，不写聊天/记忆。
 - Codex：
   - `GET /api/writing/codex?projectId=` 返回 `{ entries, relations, links, serverNow }`。
   - `POST /api/writing/codex/entry/{create,update,delete}`：`{ projectId?, kind?: 'character'|'location'|'item'|'faction'|'concept', name, aliases?, summary?, details?, custom? }`；均返回最新 snapshot。
