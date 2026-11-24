@@ -2035,6 +2035,25 @@ export class LanguageStore {
       read_total?: number;
       listen_total?: number;
     };
+    const reviewDays = this.memory.connection
+      .prepare(
+        `select r.reviewed_at from language_reviews r
+         join language_cards c on c.id = r.card_id
+         where c.language = ? and r.reviewed_at >= ?`,
+      )
+      .all(language, start.toISOString()) as unknown as Array<{ reviewed_at: string }>;
+    const countByDay = new Map<string, number>();
+    for (const row of reviewDays) {
+      const day = localDateKey(row.reviewed_at);
+      countByDay.set(day, (countByDay.get(day) ?? 0) + 1);
+    }
+    const days: Array<{ day: string; reviews: number }> = [];
+    const cursor = new Date(start);
+    for (let i = 0; i < 7; i += 1) {
+      const day = localDateKey(cursor.toISOString());
+      days.push({ day, reviews: countByDay.get(day) ?? 0 });
+      cursor.setDate(cursor.getDate() + 1);
+    }
     const outputRows = this.memory.connection
       .prepare(
         `select feedback from language_outputs
@@ -2066,6 +2085,7 @@ export class LanguageStore {
       language,
       weekStart: localDateKey(start.toISOString()),
       weekEnd: localDateKey(now.toISOString()),
+      days,
       reviewed: total,
       newWords: Number(reviews.fresh) || 0,
       accuracy: total ? Math.round((ok / total) * 100) / 100 : 0,

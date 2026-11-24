@@ -1262,6 +1262,8 @@ export interface LanguageWeekly {
   /** YYYY-MM-DD */
   weekStart: string;
   weekEnd: string;
+  /** 最近 7 个本地日的复习量，给复盘小图用。 */
+  days: Array<{ day: string; reviews: number }>;
   reviewed: number;
   newWords: number;
   /** 0–1 */

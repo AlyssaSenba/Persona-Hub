@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   LanguageCard,
   LanguageCardState,
+  LanguageDeck,
   LanguageDeckId,
   LanguageGroup,
   LanguageImportPreview,
@@ -209,21 +210,30 @@ export function LanguageRoom({ onNotice }: Props) {
     return items;
   }, [dailyListeningEnabled, skillsEnabled]);
   const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
-  /** 今天页的“顺手做一段”：按当前词表支持哪些技能给 1–3 个入口，点了直接切到练习页对应页签。 */
+  /** 今天页的“顺手做一段”：按今天计划里实际在学的词表给 1–3 个入口。 */
   const extras = useMemo(() => {
-    if (skillsEnabled) {
+    const planDecks = (plan?.decks ?? [])
+      .map((item) => allDecks.find((deck) => deck.id === item.deck))
+      .filter((deck): deck is LanguageDeck => Boolean(deck));
+    const planHasSkills = planDecks.some(
+      (deck) => deck.id === 'ielts' || deck.kind === 'phrase',
+    );
+    const planHasJapanese = planDecks.some((deck) => deck.language === 'ja');
+    if (planHasSkills || skillsEnabled) {
       return [
         { key: 'listen', label: '听力一段', tab: 'ielts' },
         { key: 'read', label: '阅读一篇', tab: 'reading' },
         { key: 'write', label: '写一段', tab: 'writing' },
       ];
     }
-    if (!isJapanese) return [{ key: 'listen', label: '听力一段', tab: 'listening' }];
-    return [
-      { key: 'input', label: '读一段', tab: 'input' },
-      { key: 'output', label: '写几句', tab: 'output' },
-    ];
-  }, [skillsEnabled, isJapanese]);
+    if (planHasJapanese || isJapanese) {
+      return [
+        { key: 'input', label: '读一段', tab: 'input' },
+        { key: 'output', label: '写几句', tab: 'output' },
+      ];
+    }
+    return [{ key: 'listen', label: '听力一段', tab: 'listening' }];
+  }, [plan, allDecks, skillsEnabled, isJapanese]);
   const cbtMode =
     !course &&
     skillsEnabled &&
@@ -800,8 +810,8 @@ export function LanguageRoom({ onNotice }: Props) {
                   ? '学术句式工作台：面板查句式、每日 4 题、写作路线图；不占每日新词/复习。'
                   : activeTab === 'vocab'
                     ? isJapanese
-                      ? '先看今天的三件事，再开始复习；卡片可切换汉字/假名/罗马音。'
-                      : '先看今天的三件事，再开始复习；到期先复习，再补新词。'
+                      ? '到期先复习，再补新词；卡片可切换汉字/假名/罗马音。'
+                      : '到期先复习，再补新词。'
                     : activeTab === 'input'
                       ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
                       : activeTab === 'output'

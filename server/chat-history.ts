@@ -87,6 +87,8 @@ export class ChatHistoryStore {
   private readonly chatFile: string;
   private readonly archiveDir: string;
   private readonly metaFile: string;
+  /** 归档文件按 (文件名, mtime, size) 缓存解析结果，避免每次翻页都重读全部 JSONL。 */
+  private archiveCache: { key: string; messages: ChatMessage[] } | null = null;
 
   constructor(dataDir: string, retention: () => number = () => DEFAULT_CHAT_RETENTION) {
     this.dataDir = dataDir;
@@ -233,13 +235,27 @@ export class ChatHistoryStore {
   }
 
   private readAllArchive(): ChatMessage[] {
+    const files = this.archiveFiles();
+    const key = files
+      .map((name) => {
+        try {
+          const stat = fs.statSync(path.join(this.archiveDir, name));
+          return `${name}:${stat.mtimeMs}:${stat.size}`;
+        } catch {
+          return `${name}:missing`;
+        }
+      })
+      .join('|');
+    if (this.archiveCache?.key === key) return this.archiveCache.messages;
     const map = new Map<string, ChatMessage>();
-    for (const name of this.archiveFiles()) {
+    for (const name of files) {
       for (const message of readArchiveFile(path.join(this.archiveDir, name))) {
         map.set(message.id, message);
       }
     }
-    return [...map.values()];
+    const messages = [...map.values()];
+    this.archiveCache = { key, messages };
+    return messages;
   }
 
   private clearedAt(): string {
