@@ -1,6 +1,6 @@
 # WRITING_MODULE — 写作模块设计（v0.1）
 
-> 状态：**Phase 1 + Codex/情节线/大纲/搜索已实现（2026-11-24）；目标/阅读、AI 待做**。日期：2026-11-22，更新 2026-11-24。
+> 状态：**Phase 1 + Codex/情节线/大纲/搜索/目标/阅读已实现（2026-11-24）；AI 侧栏待做**。日期：2026-11-22，更新 2026-11-24。
 > 依据：用户 2026-11-22 的 23 个选择 + 4 个补充确认；2026-11-24 三本导入与规划层扩展。
 > 关联：[PRD](PRD.md)、[ARCHITECTURE](ARCHITECTURE.md)、[MEMORY](MEMORY.md)、[MEMORY_MODULES](MEMORY_MODULES.md)、[STATUS](STATUS.md)。
 
@@ -209,6 +209,7 @@ writing_projects(
   kind text not null,              -- novel | short | essay
   status text not null,            -- drafting | revising | done | archived
   target_words integer not null default 0,
+  daily_goal integer not null default 0,
   color text not null default '',
   summary text not null default '',
   created_at text not null,
@@ -264,6 +265,27 @@ writing_beats(
   text text not null,
   done integer not null default 0,
   sort_order real not null,
+  created_at text not null,
+  updated_at text not null
+)
+
+writing_daily_stats(
+  project_id text not null,
+  day text not null,                -- 本地 YYYY-MM-DD
+  words integer not null default 0,  -- 当天正向新增字数
+  updated_at text not null,
+  primary key(project_id, day)
+)
+
+writing_readings(
+  id text primary key,
+  project_id text not null,
+  title text not null,
+  author text not null default '',
+  status text not null default 'reading', -- reading | done | paused
+  excerpt text not null default '',
+  why text not null default '',
+  reflection text not null default '',
   created_at text not null,
   updated_at text not null
 )
@@ -583,10 +605,10 @@ writing_sessions(
 - 搜索：顶栏「搜索」/`Ctrl+F`，只搜当前作品的章节/场景/梗概/正文；正文命中跳场景并选中首次出现。
 - 导入：三本作品已进真实库，逐场 SHA256 报告 0 mismatch；`data/imports/2026-11-24T02-15-55/`。视觉小说的单句选择支已并回父场景正文（`——— A/B ———` 分隔），不再单独占场。
 
-### Phase 2b — 目标/阅读（下一轮）
+### Phase 2b — 目标/阅读（已完成 2.145）
 
-- 阅读输入：在读/摘抄/读完感受。
-- 每日目标/连续天数/会话统计。
+- 阅读输入：在读/摘抄/为什么抄/读完感受；`writing_readings`，右栏「阅读」。
+- 每日目标/连续天数：`daily_goal` + `writing_daily_stats`（本地日、正向 delta），顶栏今日/连续。
 - 本作品搜索已完成（2.143，章节/场景/梗概/正文；Codex 搜索仍在「设定」页）。
 
 ### Phase 3 — AI/复盘

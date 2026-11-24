@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-24 21:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 270、test:ui 24、lint 215 文件 0 告警；安装版已含 2.131–2.144）
+> 更新时间：2026-11-24 22:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 271、test:ui 24、lint 216 文件 0 告警；安装版已含 2.131–2.145）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1655,6 +1655,18 @@
   - 数据：第一章 2744 字（当前=根目录）vs 废稿 2864；第二章 2667（当前）vs 根目录 3682 vs 废稿 3412；第二章差异主要是作者批注/碎碎念被剥离，不是正文丢失。
 - **Codex 备份**：`data\backups\manual-2026-11-24T13-10-33-before-codex-clarify/`；报告 `imports/2026-11-24T02-15-55/codex-clarify-2026-11-24.json`。
 - **验证**：270 条测试、24 UI、lint 215 文件、build（WritingRoom 331.37KB）通过。
+
+### 2.145 每日目标/连续天数 + 阅读输入（2026-11-24）
+
+- **每日目标**：
+  - `writing_projects.daily_goal`（0=不设）；`writing_daily_stats(project_id, day, words)` 按本地日记录**新增字数**；只累计正向 delta，删字/改字不扣当天。
+  - `GET /api/writing/stats?projectId=` 返回今日字数、目标、连续天数、最近 30 天；顶栏「今日 0 / 500 字 · 连续 0 天」，达标变色；作品面板可改目标（`window.prompt`）。
+  - 导入的历史正文不计入统计（表为空，之后只记新写的正向 delta）。
+- **阅读输入**：
+  - `writing_readings`（书名/作者/状态/摘抄/为什么抄/读完感受），按 `project_id` 隔离；右栏「阅读」页签可增删改查。
+  - API：`GET /api/writing/readings?projectId=`、`reading/create|update|delete`。
+- **验证**：测试新增「每日字数目标与阅读输入按 project_id 隔离」；灿烂设 500 目标后顶栏显示 `今日 0 / 500`；新建测试阅读记录后 API 五字段正确，截图见 `27-reading-panel.png` / `28-reading-visible.png`；测试数据已清理、目标恢复 0。
+- `npm test` 271、`test:ui` 24、typecheck、lint（216 文件）、build（WritingRoom 336.72KB）通过。
 
 ## 3. 注意与备注
 

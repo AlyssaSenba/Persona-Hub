@@ -1,13 +1,13 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-24 21:20（Asia/Shanghai）
-> 状态：2.131–2.144；工作区干净、`main` 本地领先未 push；**写作 Phase 1 + Codex/情节线/大纲已热更新到安装版并验收**，三本作品已导入真实库。下一步：目标/阅读/搜索（搜索已完成）、写作侧栏 AI，或按用户点名的旧待办。
+> 最后更新：2026-11-24 22:20（Asia/Shanghai）
+> 状态：2.131–2.145；工作区干净、`main` 本地领先未 push；**写作 Phase 1 + Codex/情节线/大纲/搜索/目标/阅读已热更新到安装版并验收**，三本作品已导入真实库。下一步：写作侧栏 AI（Phase 3）或按用户点名的旧待办。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-24 21:20 交接版）
+## 0. 新会话入口（2026-11-24 22:20 交接版）
 
 ### 0.0 先看这一条
 
@@ -27,6 +27,7 @@
 11. **2.142 真专注 + 字号**：专注隐藏房间/书/场景/节拍顶栏，左上浮动退出；选区改深色；字号未选中改全局、选中改范围（`font_ranges` JSON 持久化）。
 12. **2.143 本作品搜索**：顶栏「搜索」/`Ctrl+F`，搜章节/场景/梗概/正文；点结果跳场景并选中正文命中处。
 13. **2.144 人物澄清 + 版本对比**：曲千羽海蓝眼、王屹辰瞳色待定、魏淮安母亲约 5 岁（待确认）；《未命名》两版对比在桌面「未命名版本对比」。**下一步：每日目标/连续天数、阅读输入，然后 AI 侧栏。**
+14. **2.145 目标/阅读**：`writing_projects.daily_goal` + `writing_daily_stats`（本地日、只记正向 delta），顶栏今日/连续；`writing_readings` 阅读输入（在读/摘抄/为什么抄/读后），右栏「阅读」。
 
 **下一步（按顺序）**：
 1. 写作 Phase 2b：每日目标/连续天数、阅读输入（在读/摘抄）；本作品搜索已完成（2.143）。
@@ -50,8 +51,8 @@
 - **技术**：本地 Node 服务（`server/index.mts` + `routes/`）+ React 渲染层；安装版是 Tauri 2 + 内置 Node sidecar；数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - **记忆**：M0/M1 卡片 + L1 情节（schema v3）；每轮注入有硬上限（core 24 + FTS 3 + 最近 5 + 他说过 3 + 房间 4 + 大管家其他房间 10 + 主动消息 8）；情节注入开关默认关。
 - **写作**：三本已导入——未命名 13 章/37 场/26,809 字、灿烂千阳 6 章/**21 场**/11,109 字、无名之诗 3 章/6 场/3,508 字；Codex 21/35/20 条；每本一条主线情节线。`writing_*` 表在 `memory.sqlite`，全部带 `project_id`；不做修订/插件。全局聊天只看作品名/字数/场景数。
-- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比。
-- **基线（2026-11-24 21:20 实测）**：`npm test` 270 条、`test:ui` 24 条、lint 215 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
+- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比、2.145 目标/阅读。
+- **基线（2026-11-24 22:20 实测）**：`npm test` 271 条、`test:ui` 24 条、lint 216 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
 
 ### 0.2 开工先跑（2026-11-24 21:20 实测）
 
@@ -59,8 +60,8 @@
 git status --short      # 期望：空
 git log --oneline -8    # 期望：最新为本次交接文档提交
 npm run typecheck       # 期望：无 TS 错误
-npm run lint            # 期望：Checked 215 files, 0 告警
-npm test                # 期望：270 条全过（约 16s）
+npm run lint            # 期望：Checked 216 files, 0 告警
+npm test                # 期望：271 条全过（约 16s）
 npm run test:ui         # 期望：24 条全过（8 个文件）
 npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + 规划面板）
 ```
@@ -106,6 +107,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 | 2.142 | **真专注 + 字号**：专注隐藏全部顶栏/节拍，浮动退出；选区深色；未选中改全局字号、选中改范围，`writing_scenes.font_ranges` 持久化，正文仍纯 Markdown | `WritingEditor.tsx`、`WritingWorkspace.tsx`、`server/writing-store.ts`、`src/shared/types.ts`、`writing.css`、`base.css`、`tests/writing.test.mts` |
 | 2.143 | **本作品搜索**：顶栏「搜索」/`Ctrl+F`，搜章节/场景/梗概/正文，点结果跳场景并选中正文命中处；纯前端，无新表 | `src/shared/writingSearch.ts`、`WritingWorkspace.tsx`、`WritingEditor.tsx`、`writing.css`、`tests/writing.test.mts` |
 | 2.144 | **人物澄清 + 版本对比**：曲千羽海蓝眼、王屹辰瞳色待定、魏淮安母亲约 5 岁（待确认）；《未命名》两版对比文件在桌面「未命名版本对比」 | 数据/Codex 更新，无代码表结构；`docs/STATUS.md` |
+| 2.145 | **每日目标 + 阅读输入**：`daily_goal`/`writing_daily_stats`、顶栏今日/连续；`writing_readings` 阅读页签五字段；按 project 隔离 | `server/writing-store.ts`、`routes/writing.ts`、`types.ts`、`webLab.ts`、`WritingWorkspace.tsx`、`WritingReadingPanel.tsx`、`writing.css`、`tests/writing.test.mts` |
 
 > 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表只保留 11/22–11/23 最近三轮，避免新会话入口过长。
 
@@ -134,6 +136,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 - **三本导入（2.139）**：`server/writing-store.ts`（`writing_codex_*`/`writing_plot*`、章/场 `status/tags/notes`、scene 按 chapter 排序）；`server/routes/writing.ts` + `src/shared/types.ts` + `webLab.ts`（Codex/plot API）；`WritingCodexPanel.tsx`/`WritingPlotPanel.tsx`/`WritingOutlinePanel.tsx` + `WritingWorkspace.tsx`（右栏三页）；导入报告/源备份在 `data/imports/2026-11-24T02-15-55/`，备份在 `data/backups/manual-2026-11-24T02-15-55-before-writing-import/`。
 - **搜索（2.143）**：`src/shared/writingSearch.ts`（纯函数）、`WritingWorkspace.tsx` 搜索面板、`WritingEditorHandle.revealText()`；无新表/API。
 - **人物澄清（2.144）**：Codex 曲千羽/王屹辰/魏淮安条目；报告 `imports/2026-11-24T02-15-55/codex-clarify-2026-11-24.json`；未命名对比在桌面 `未命名版本对比/`。
+- **目标/阅读（2.145）**：`server/writing-store.ts`（`daily_goal`/`writing_daily_stats`/`writing_readings`/`stats`）、`routes/writing.ts`、`types.ts`、`webLab.ts`、`WritingWorkspace.tsx` 顶栏目标 chip、`WritingReadingPanel.tsx`。
 - **大管家视角（2.131）**：`server/memory.ts`（`householdLines`）、`server/proactive.ts`（`promptLines`）、`server/persona.ts`（两段提示词）、`server/chat-stream.ts`（接线）、`tests/memory-prompt.test.mts`/`tests/memory-episodes.test.mts`。
 - **记忆纪要**：`server/memory-episodes.ts`（`buildEpisodeDigestPrompt` / `parseEpisodeDigest` / `validateEpisodeDigest` / `formatEpisodeDigest` / `episodeDraftFromDigest`、`summaryKind/digest`）；`server/routes/memory.ts`（`buildModelEpisodeDraft`、`extractChunk`、按段循环 + `force`、情节列表/原文/删除路由）；`server/memory.ts`（`migrateEpisodeColumns` v3、`insertEpisode`、`formatEpisode`、`splitChatSegments`/`pendingChatSegments`、`get/setExtractCursorAt`、`updateEpisodeDigest`、`episodeById`/`deleteEpisode`）。
 - **卡片与注入**：`server/memory.ts`（`speakerOf`/`claimOf`/`normalizeSpeakerClaim`、`promptLines` 三组、`coreCards` 排除他的立场、`crossRoomBriefLines`）；`src/shared/types.ts`（`MemorySpeaker`/`MemoryClaim`/`MemoryEpisodeView`）；`MemorySettings.tsx`（卡片元信息 + 情节纪要一节）。
@@ -202,7 +205,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 15. **旧 repair 的备份是“改后”**：`memory-timeline-*` 是旧脚本先写后备份的产物；真正改前的卡片在 `data/backups/auto-2026-11-17/`。脚本已修为先备份后写。
 16. **维护脚本一律先 dry-run**：`episodes:recompute` / `language:reset-progress` 默认 dry-run；`--apply` 前先停 app、确认备份路径，跑完再启动。`recompute-episodes` 直连 DeepSeek，不写 `usage_log`（不扣每日预算）。
 17. **安装资源顺序**：先 `build` + `build:app`，再停 app，再删/复制安装目录的 `app`；反过来会文件占用/半覆盖。
-18. **新增测试文件必须登记** `package.json` 的 `test` 脚本（`test:ui` 是 glob 自动收）；当前基线 **270 / 24**，lint **215 文件**，改动后同步 STATUS/ARCHITECTURE 的数字。
+18. **新增测试文件必须登记** `package.json` 的 `test` 脚本（`test:ui` 是 glob 自动收）；当前基线 **271 / 24**，lint **216 文件**，改动后同步 STATUS/ARCHITECTURE 的数字。
 19. **桌面产物不要进仓库**：`deepseek-netdiag-*.txt`、临时 `.mjs`、诊断报告一律放桌面/临时目录；提交前 `git status` 必须干净、无 untracked。
 20. **不要对既有大文件跑 `biome format`**：会重排大量无关代码（11/17 `server/index.mts` 踩过，已回滚）；只格式化新建文件。
 21. **写作文件名不要只靠大小写区分**：Windows 大小写不敏感，`WritingGlossary.tsx` 和 `writingGlossary.ts` 会互相顶掉（本次 typecheck 报 TS1149）。当前是组件 `WritingGlossaryPanel.tsx` + 数据 `writingGlossary.ts`；新增文件别只改大小写。
@@ -223,6 +226,8 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 36. **CodeMirror 选区颜色必须压过 drawSelection 默认**：`drawSelection()` 默认给 `.cm-selectionBackground` 浅色 `#d7d4f0`；只写 `.cm-selectionBackground` 不够，要 `{ dark: true }` + `&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground` 同等特异性并 `!important`。
 37. **字号范围不进正文**：选中字号存 `writing_scenes.font_ranges` JSON（from/to/size），编辑时用 `changes.mapPos` 平移；不要改成 `<span style=...>` 写进 Markdown，否则正文会被污染。
 38. **搜索只搜当前详情**：`searchWritingDetail(detail, query)` 只吃当前 `project_id` 的 detail，不建全局索引、不跨作品；点正文命中后 `revealText()` 用原文首次出现位置选中。
+39. **每日字数只记正向 delta**：`saveScene` 用新 `word_count` 减旧值，只有 >0 才写 `writing_daily_stats`；本地日 `localDayKey()`，不要用 UTC。导入的历史正文没有统计，避免 26k 字一次算进今天。
+40. **阅读输入是独立表**：`writing_readings` 不混进正文/Codex/搜索；改完记得 `deleteProject` 级联删除，按 `project_id` 查询。
 28. **聊天消息不能共用同一个 `createdAt`**：同一毫秒重启后会被随机 id 排反。新消息用 `nextChatTimes` 给 user/assistant 两个递增时间；加载/归档/保存用 `stabilizeChatOrder`（用户先、AI 后，后一条 +1ms）。不要再按 id 给同毫秒兜底。
 
 ### 0.9 用户偏好（继续遵守）
@@ -441,7 +446,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 - `tests/writing.test.mts`（5 条：项目隔离/自动建章/字数/节拍/删除守卫/导出 + Codex/情节/标签隔离）
 
 **验证（2026-11-24 10:25）**：
-- `npm test` 270、`test:ui` 24、typecheck、lint（215 文件）、build（WritingRoom 331.37KB）全过。
+- `npm test` 271、`test:ui` 24、typecheck、lint（216 文件）、build（WritingRoom 336.72KB）全过。
 - 安装版 CDP（2.135）：新建验收甲/乙/丙 → 分别写正文（甲 6+8=14 字，乙/丙各 5 字）→ 900ms 自动保存落库 → 切场景/切作品正文不丢 → 多本树和详情互不串 → 导出 Markdown 目录（`index.md` + 2 个场景文件，内容正确且不含乙/丙）→ 关闭 App 重开，甲仍 14 字/2 场/正文完整。
 - 安装版 CDP（2.136）：章名前无「章」、删除键 20×20 flex 居中；章/场标题改名 + 备注保存后重开仍在，正文和 11 字不变，id/父子关系不变；截图见 STATUS 2.136。
 - 提示词（2.138）：真实数据摘要为 `写作房间：《无名之诗》3508 字 / 6 场；《灿烂千阳》11109 字 / 21 场；《未命名》26809 字 / 37 场。`；能力边界含写作房间，模块段明确“只有元信息、不能声称看过正文”。

@@ -770,15 +770,17 @@ interface NoteSnapshot {
 
 ## A11.7 写作接口（Phase 1 + 规划层）
 
-- 存储：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats`，以及 `writing_codex_entries` / `writing_codex_relations` / `writing_codex_scene_links` / `writing_plotlines` / `writing_plot_events` 在 `memory.sqlite`，由 `server/writing-store.ts` 管理；场景表含 `font_ranges` JSON；所有子表带 `project_id`，查询/导出都按当前作品隔离。不做修订表。
-- 书架：`GET /api/writing` 返回 `{ projects, serverNow }`，含归档作品；`projects[].wordCount/sceneCount` 由场景汇总。
+- 存储：`writing_projects` / `writing_parts` / `writing_chapters` / `writing_scenes` / `writing_beats`，以及 `writing_codex_entries` / `writing_codex_relations` / `writing_codex_scene_links` / `writing_plotlines` / `writing_plot_events` / `writing_readings` / `writing_daily_stats` 在 `memory.sqlite`，由 `server/writing-store.ts` 管理；场景表含 `font_ranges` JSON；作品表含 `daily_goal`；所有子表带 `project_id`，查询/导出都按当前作品隔离。不做修订表。
+- 书架：`GET /api/writing` 返回 `{ projects, serverNow }`，含归档作品；`projects[].wordCount/sceneCount` 由场景汇总，`dailyGoal` 是每日目标（0=不设）。
 - 打开作品：`GET /api/writing/project?id=` 返回 `{ project, parts, chapters, scenes, beats, serverNow }`；`scenes[].contentMd` 是正文 Markdown，`wordCount` 由服务端按中文汉字 + 英文词计算；章/场带 `status`、`tags`，场景/章节带独立 `notes`，场景带 `fontRanges`（`{from,to,size}`，正文之外的区间字号）。`detail.scenes` 按章顺序再按场内顺序。
-- 新建作品：`POST /api/writing/project/create`，`{ title, kind?: 'novel'|'short'|'essay', targetWords?, color?, summary? }`；会自动建“第一章/第一场”，返回完整 detail。
+- 新建/设置作品：`POST /api/writing/project/create` 与 `project/update` 接受 `dailyGoal`；`update` 会返回完整 detail。
 - 结构：`part|chapter|scene|beat` 的 `create/update/delete` 都返回最新 `WritingProjectDetail`；删除卷前不能有章节、删除章前不能有场景，否则 400。`chapter|scene/update` 接受 `status`、`tags`，场景还接受 `planningState`、`notes`。
 - 自动保存：`POST /api/writing/scene/save`，`{ id, contentMd, fontRanges? }`，只更新正文/字数/区间字号并返回 `WritingScene`；前端 900ms 防抖，切场景/切作品/离开时 flush。不传 `fontRanges` 时保留原值。
 - 排序：`POST /api/writing/reorder`，`{ projectId, entity: 'part'|'chapter'|'scene'|'beat', ids }`；`ids` 是同一父级下的完整顺序，服务端重写 `sort_order`。
 - 导出：`POST /api/writing/export`，`{ projectId, format: 'markdown-dir'|'markdown-single'|'txt' }`，写到 `data/exports/writing/<作品名>-<时间>/`，返回 `{ path, files, format }`；目录版含 `index.md` 和逐场景文件，单文件版按卷/章/场景拼 Markdown，TXT 去 Markdown 标记。`notes`/Codex/情节线/字号区间不进导出。
 - 搜索：前端 `searchWritingDetail(detail, query)` 只吃已加载的当前作品详情，无独立 API；匹配章节/场景/梗概/正文，点结果切场景并 `revealText()`。
+- 每日目标：`GET /api/writing/stats?projectId=` 返回 `{ projectId, dailyGoal, today, todayWords, todayGoalMet, streak, days:[{day,words,goalMet}] }`；`saveScene` 只把正向字数 delta 写 `writing_daily_stats`（本地日），导入历史正文不补记。
+- 阅读输入：`GET /api/writing/readings?projectId=` 返回 `{ readings, serverNow }`；`reading/create|update|delete` 维护 `{ title, author, status:'reading'|'done'|'paused', excerpt, why, reflection }`，均返回最新 snapshot；按 `project_id` 隔离。
 - Codex：
   - `GET /api/writing/codex?projectId=` 返回 `{ entries, relations, links, serverNow }`。
   - `POST /api/writing/codex/entry/{create,update,delete}`：`{ projectId?, kind?: 'character'|'location'|'item'|'faction'|'concept', name, aliases?, summary?, details?, custom? }`；均返回最新 snapshot。
