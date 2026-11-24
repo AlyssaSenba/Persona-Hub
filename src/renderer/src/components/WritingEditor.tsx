@@ -32,7 +32,7 @@ const writingTheme = EditorView.theme({
   '.cm-content': {
     padding: '26px 34px 60px',
     caretColor: 'var(--accent)',
-    maxWidth: '860px',
+    maxWidth: 'var(--writing-editor-max-width, 860px)',
     margin: '0 auto',
   },
   '.cm-line': { padding: '0 2px' },

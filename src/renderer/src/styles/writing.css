@@ -346,6 +346,11 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* 专注模式按 Word 的版心比例放宽：屏幕越宽，正文列越宽，但保留页边距。 */
+.writing-workspace.is-focus .writing-editor-host {
+  --writing-editor-max-width: min(1200px, 88vw);
+}
+
 .writing-tree,
 .writing-editor-pane,
 .writing-inspector {
