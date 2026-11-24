@@ -777,7 +777,8 @@ interface NoteSnapshot {
 - 结构：`part|chapter|scene|beat` 的 `create/update/delete` 都返回最新 `WritingProjectDetail`；删除卷前不能有章节、删除章前不能有场景，否则 400。`chapter|scene/update` 接受 `status`、`tags`，场景还接受 `planningState`、`notes`。
 - 自动保存：`POST /api/writing/scene/save`，`{ id, contentMd, fontRanges? }`，只更新正文/字数/区间字号并返回 `WritingScene`；前端 900ms 防抖，切场景/切作品/离开时 flush。不传 `fontRanges` 时保留原值。
 - 排序：`POST /api/writing/reorder`，`{ projectId, entity: 'part'|'chapter'|'scene'|'beat', ids }`；`ids` 是同一父级下的完整顺序，服务端重写 `sort_order`。
-- 导出：`POST /api/writing/export`，`{ projectId, format: 'markdown-dir'|'markdown-single'|'txt' }`，写到 `data/exports/writing/<作品名>-<时间>/`，返回 `{ path, files, format }`；目录版含 `index.md` 和逐场景文件，单文件版按卷/章/场景拼 Markdown，TXT 去 Markdown 标记。`notes`/Codex/情节线不进导出。
+- 导出：`POST /api/writing/export`，`{ projectId, format: 'markdown-dir'|'markdown-single'|'txt' }`，写到 `data/exports/writing/<作品名>-<时间>/`，返回 `{ path, files, format }`；目录版含 `index.md` 和逐场景文件，单文件版按卷/章/场景拼 Markdown，TXT 去 Markdown 标记。`notes`/Codex/情节线/字号区间不进导出。
+- 搜索：前端 `searchWritingDetail(detail, query)` 只吃已加载的当前作品详情，无独立 API；匹配章节/场景/梗概/正文，点结果切场景并 `revealText()`。
 - Codex：
   - `GET /api/writing/codex?projectId=` 返回 `{ entries, relations, links, serverNow }`。
   - `POST /api/writing/codex/entry/{create,update,delete}`：`{ projectId?, kind?: 'character'|'location'|'item'|'faction'|'concept', name, aliases?, summary?, details?, custom? }`；均返回最新 snapshot。
