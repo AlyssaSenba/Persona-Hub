@@ -629,7 +629,7 @@ out/                       构建产物（git 忽略）
 - 查询：作品详情不留在内存（`staleTime: 0` + `gcTime: 0`），书架列表每次回架重拉（`staleTime: 0`）；避免重新打开作品时先显示旧快照、正文回填不触发（2.135）。`detail.scenes` 按章顺序再按场内顺序，避免默认打开第八章（2.139）。
 - 字数：`src/shared/writing.ts` 的 `countWritingWords()`，中文按汉字、英文按词，Markdown 标记剥离；场景保存时重算，章/作品按 SUM 展示。
 - 标题/梗概/备注：章节和场景的 `title` / `synopsis` / `notes` 在树内联编辑（2.136/2.139），保存按 `id` 调 `updateChapter/updateScene`；梗概和备注不进正文与导出。
-- 规划层：右栏「设定」= Codex（人物/地点/势力/概念/物品，别名/摘要/详情/自定义字段/关系/场景关联）；「情节」= 主线/支线 + 事件挂章/场；「大纲」= 章/场状态、标签、字数。全部按 `project_id` 隔离。
+- 规划层：右栏「设定」= Codex（人物/地点/势力/概念/物品，别名/摘要/详情/自定义字段/关系/场景关联）；「情节」= 主线/支线 + 事件挂章/场；「大纲」= 章/场状态、标签、字数。全部按 `project_id` 隔离。≤1180px 时右栏改成顶部「规划」抽屉（360px overlay），避免挤压编辑器。
 - 导入（2.139）：`data/imports/<时间>/report.json` 记录每场字符数/SHA256，源文件和清单一起备份；真实库复核 0 mismatch。视觉小说选择支拆平行场景、演出指令进 notes。
 - 聊天可见性（2.138）：全局聊天只通过 `WritingStore.summaryLines()` 注入作品名/字数/场景数；正文、设定、备注不进聊天提示词，写作侧栏 AI 仍是 Phase 3。
 - 导出：`exportProject()` 写 `data/exports/writing/<作品名>-<时间>/`；目录版含 `index.md` + 逐场景 `.md`，单文件版按卷/章/场景拼 Markdown，TXT 去标记；不复制到仓库。

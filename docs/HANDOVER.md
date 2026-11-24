@@ -205,6 +205,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 30. **`synopsis` 和 `notes` 分开**：`synopsis` 是梗概（AI 整理），`notes` 是作者批注/演出指令/待确认；不要再把备注塞进 synopsis。树内编辑表单两个字段都保留。
 31. **视觉小说选择支拆平行场景**：父场景在选项处结束、题干进 notes；A/B 各自成场，不把互斥内容顺序塞一场。
 32. **`detail.scenes` 必须按 chapter 顺序再按场内顺序**：只按 `sort_order` 会把不同章的第 1 场混在一起，默认打开的可能是第八章。
+33. **窄屏规划面板是抽屉**：≤1180px 右栏 `display:none`，顶部「规划」切换 `.is-inspector-open`，右栏 absolute 360px overlay；不要改回常驻第三列，默认 1100 窗口会把编辑器挤到 270px。
 28. **聊天消息不能共用同一个 `createdAt`**：同一毫秒重启后会被随机 id 排反。新消息用 `nextChatTimes` 给 user/assistant 两个递增时间；加载/归档/保存用 `stabilizeChatOrder`（用户先、AI 后，后一条 +1ms）。不要再按 id 给同毫秒兜底。
 
 ### 0.9 用户偏好（继续遵守）
