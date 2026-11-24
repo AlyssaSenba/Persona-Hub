@@ -6,6 +6,7 @@ import test from 'node:test';
 import { MemoryStore } from '../server/memory.ts';
 import { WritingStore } from '../server/writing-store.ts';
 import { countWritingWords } from '../src/shared/writing.ts';
+import { searchWritingDetail } from '../src/shared/writingSearch.ts';
 
 function withStores(run: (writing: WritingStore, dataDir: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-writing-'));
@@ -248,6 +249,26 @@ test('写作：Codex、情节线、状态标签按 project_id 隔离', () => {
 
     writing.deleteProject(a.project.id);
     assert.equal(writing.codexSnapshot(b.project.id).entries.length, 0);
+  });
+});
+
+test('写作：本作品搜索命中正文/标题，不串作品', () => {
+  withStores((writing) => {
+    const a = writing.createProject({ title: '搜索 A' });
+    const b = writing.createProject({ title: '搜索 B' });
+    const scene = a.scenes[0];
+    assert.ok(scene);
+    writing.saveScene({ id: scene.id, contentMd: '雨夜里他握住黑伞。\n\n第二段' });
+    writing.updateScene({ id: scene.id, title: '独特标题' });
+
+    const bodyHits = searchWritingDetail(writing.getProject(a.project.id), '黑伞');
+    assert.equal(bodyHits.length, 1);
+    assert.equal(bodyHits[0]?.where, 'body');
+    assert.equal(bodyHits[0]?.sceneId, scene.id);
+
+    const titleHits = searchWritingDetail(writing.getProject(a.project.id), '独特');
+    assert.equal(titleHits.some((hit) => hit.where === 'title'), true);
+    assert.equal(searchWritingDetail(writing.getProject(b.project.id), '黑伞').length, 0);
   });
 });
 
