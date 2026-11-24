@@ -8,6 +8,8 @@ import { WritingStore } from '../server/writing-store.ts';
 import { countWritingWords } from '../src/shared/writing.ts';
 import { searchWritingDetail } from '../src/shared/writingSearch.ts';
 import { buildWritingAiMessages } from '../server/writing-ai.ts';
+import { processMemoryEvent } from '../server/memory-worker.ts';
+import { writingModule } from '../server/modules/writing.ts';
 
 function withStores(run: (writing: WritingStore, dataDir: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-writing-'));
@@ -287,6 +289,7 @@ test('写作：每日字数目标与阅读输入按 project_id 隔离', () => {
     assert.equal(stats.todayGoalMet, true);
     assert.equal(stats.streak, 1);
     assert.equal(writing.stats(b.project.id).todayWords, 0);
+    assert.match(writing.summaryLines().join('\n'), /今日写《统计 A》3 字/);
 
     const created = writing.createReading({
       projectId: a.project.id,
@@ -330,6 +333,50 @@ test('写作：AI 上下文只含当前作品/场景', () => {
     assert.doesNotMatch(user, /B 的专属正文/);
     assert.match(messages[0]?.content ?? '', /不要声称看过其他作品/);
   });
+});
+
+test('写作：每日汇总进 rooms/writing，同作品同日只更新一张', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-writing-memory-'));
+  const memory = new MemoryStore(dir);
+  try {
+    const event = {
+      id: 'writing-event-1',
+      module: writingModule.id,
+      kind: 'writing.daily',
+      namespace: writingModule.namespace,
+      occurredAt: new Date().toISOString(),
+      status: 'pending' as const,
+      attempts: 0,
+      createdAt: new Date().toISOString(),
+      payload: {
+        projectId: 'project-a',
+        projectTitle: '测试书',
+        day: '2026-11-24',
+        todayWords: 500,
+        totalWords: 12000,
+        streak: 2,
+        dailyGoal: 500,
+        sceneTitle: '第一场',
+        chapterTitle: '第一章',
+      },
+    };
+    processMemoryEvent(memory, event);
+    const first = memory.listCards().filter((card) => card.module === 'writing');
+    assert.equal(first.length, 1);
+    assert.equal(first[0]?.namespace, 'rooms/writing');
+    assert.equal(first[0]?.status, 'candidate');
+    assert.match(first[0]?.text ?? '', /今天 500 字/);
+    processMemoryEvent(memory, {
+      ...event,
+      id: 'writing-event-2',
+      payload: { ...event.payload, todayWords: 900 },
+    });
+    const second = memory.listCards().filter((card) => card.module === 'writing');
+    assert.equal(second.length, 1);
+    assert.match(second[0]?.text ?? '', /今天 900 字/);
+  } finally {
+    memory.connection.close();
+  }
 });
 
 test('写作：删作品按 project_id 清理，不影响另一本', () => {

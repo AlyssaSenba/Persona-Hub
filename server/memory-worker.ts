@@ -5,6 +5,7 @@ import { focusModule } from './modules/focus.ts';
 import { scheduleModule } from './modules/schedule.ts';
 import { calendarModule } from './modules/calendar.ts';
 import { languageModule } from './modules/language.ts';
+import { writingModule } from './modules/writing.ts';
 import { FOCUS_CARD_MIN_SEC } from './focus-store.ts';
 
 function payloadOf(event: MemoryEvent): Record<string, unknown> {
@@ -262,6 +263,55 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       subject: 'user',
       tags: ['language', tag],
       context: '来自外语词汇模块的每日复习汇总',
+      confidence: 0.9,
+      sourceRefs: [event.id],
+      createdAt: event.occurredAt,
+      timeSource: 'event',
+      visibility: 'visible',
+      sensitivity: 'normal',
+      r18: false,
+      status: 'candidate',
+    });
+    return;
+  }
+
+  if (event.module === writingModule.id && event.kind === 'writing.daily') {
+    const payload = payloadOf(event);
+    const projectId = String(payload.projectId ?? '').trim();
+    const projectTitle = String(payload.projectTitle ?? '').trim().slice(0, 80);
+    const day = String(payload.day ?? '').replace(/[^0-9]/g, '');
+    const todayWords = Number(payload.todayWords) || 0;
+    const totalWords = Number(payload.totalWords) || 0;
+    const streak = Number(payload.streak) || 0;
+    const dailyGoal = Number(payload.dailyGoal) || 0;
+    if (!projectId || !projectTitle || !day) return;
+    const where = [payload.chapterTitle, payload.sceneTitle]
+      .map((value) => String(value ?? '').trim())
+      .filter(Boolean)
+      .join(' / ');
+    const text = `写《${projectTitle}》：今天 ${todayWords} 字${
+      dailyGoal ? `（目标 ${dailyGoal}）` : ''
+    }，当前 ${totalWords} 字，连续 ${streak} 天${where ? `；最近写到「${where}」` : ''}。`;
+    const tag = `w-${day.slice(4)}-${projectId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)}`;
+    const existing = store
+      .listCards()
+      .find((card) => card.module === writingModule.id && card.tags.includes(tag));
+    if (existing) {
+      store.updateCard(existing.id, 'edit', { text });
+      return;
+    }
+    store.addCard({
+      namespace: writingModule.namespace,
+      module: writingModule.id,
+      room: writingModule.rooms[0],
+      sharePolicy: writingModule.defaultShare,
+      origin: event.id,
+      layer: 'semantic',
+      kind: 'habit',
+      text,
+      subject: 'user',
+      tags: ['writing', tag],
+      context: '来自写作模块的每日字数汇总',
       confidence: 0.9,
       sourceRefs: [event.id],
       createdAt: event.occurredAt,
