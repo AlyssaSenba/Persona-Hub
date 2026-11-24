@@ -1,17 +1,17 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-24 23:55（Asia/Shanghai）
-> 状态：2.131–2.148；工作区干净、`main` 本地领先未 push；**写作 Phase 1–3（规划/搜索/目标/阅读/AI/复盘/记忆摘要）已热更新到安装版并验收**，三本作品已导入真实库。下一步：写作打磨/记忆 P2/旧产品项，或按用户点名。
+> 最后更新：2026-11-25 04:15（Asia/Shanghai）
+> 状态：2.131–2.148；工作区干净、`main` 本地领先未 push；**写作 Phase 1–3（规划/搜索/目标/阅读/AI/复盘/记忆摘要）+ 外语收尾/归档缓存已完成并热更新到安装版**，三本作品在真实库。下一步：写作打磨/记忆 P2/内容确认，或按用户点名。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-24 23:55 交接版）
+## 0. 新会话入口（2026-11-25 04:15 交接版）
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：工作区干净，`main` 本地领先未 push；三本作品已导入真实库，安装版已热更新到 2.144。`npm test` 270、`test:ui` 24、typecheck/lint/build 全过。
+**当前没有半成品代码**：工作区干净，`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.148。`npm test` 273、`test:ui` 24、lint 220 文件、typecheck/build 全过。切新对话先读 **§0.15 完整交接快照**。
 
 最近八轮：
 1. **2.131 大管家视角**（`6a456c3`）：聊天提示词能看到其他房间的 active 记忆（`rooms/*`，排除 chat/demo）和最近 8 条主动消息；private/sensitive/R18 仍不注入。
@@ -55,9 +55,9 @@
 - **记忆**：M0/M1 卡片 + L1 情节（schema v3）；每轮注入有硬上限（core 24 + FTS 3 + 最近 5 + 他说过 3 + 房间 4 + 大管家其他房间 10 + 主动消息 8）；情节注入开关默认关。
 - **写作**：三本已导入——未命名 13 章/37 场/26,809 字、灿烂千阳 6 章/**21 场**/11,109 字、无名之诗 3 章/6 场/3,508 字；Codex 21/35/20 条；每本一条主线情节线。`writing_*` 表在 `memory.sqlite`，全部带 `project_id`；不做修订/插件。全局聊天只看作品名/字数/场景数。
 - **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比、2.145 目标/阅读、2.146 侧栏 AI、2.147 摘要/复盘、2.148 外语/归档。
-- **基线（2026-11-24 23:55 实测）**：`npm test` 273 条、`test:ui` 24 条、lint 220 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
+- **基线（2026-11-25 04:15 实测）**：`npm test` 273 条、`test:ui` 24 条、lint 220 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
 
-### 0.2 开工先跑（2026-11-24 21:20 实测）
+### 0.2 开工先跑（2026-11-25 04:15 实测）
 
 ```powershell
 git status --short      # 期望：空
@@ -115,14 +115,14 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 | 2.147 | **摘要/复盘**：`writing.daily` → `rooms/writing` candidate（同作品同日一张，只含字数/连续/场名）；`summaryLines` 加今日写作；顶栏「复盘」30 天曲线/完成场景/目标 | `server/modules/writing.ts`、`memory-worker.ts`、`writing-store.ts`、`index.mts`、`WritingReviewPanel.tsx`、`WritingWorkspace.tsx`、`writing.css`、`tests/writing.test.mts` |
 | 2.148 | **外语/归档**：今天页「顺手做一段」按 `plan.decks`；复盘 7 天柱图；清理练习页旧文案；聊天归档按文件 mtime/size 缓存解析 | `LanguageRoom.tsx`、`ReviewPanel.tsx`、`language.css`、`types.ts`、`language-store.ts`、`chat-history.ts`、`docs/*` |
 
-> 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表只保留 11/22–11/23 最近三轮，避免新会话入口过长。
+> 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表保留 2.131–2.148，避免新会话入口过长。
 
 
 ### 0.4 下一步待办（按优先级）
 
 > 写作 Phase 1–3 已完成并验收；外语三项/归档缓存 2.148 已完成。下面是剩余项，1–2 是打磨/可选，3 是内容确认。
 
-1. **写作 Phase 1/2 打磨（不阻塞）**：`window.prompt` 换成正式对话框；跨章拖拽场景；作品简介编辑；导出进度/失败提示；编辑器视觉再调；书架卡片删除入口；大纲板拖拽。
+1. **写作 Phase 1/2 打磨（不阻塞）**：`window.prompt` 换成正式对话框；跨章拖拽场景；作品简介编辑；导出进度/失败提示；编辑器视觉再调；书架卡片删除入口；大纲板拖拽；写作专用 R18 独立开关（当前沿用全局，未单独做）。
 2. **记忆 P2 剩余（可选，先问用户）**：情节归档 UI、查重“合并/归档候选”UI。旧 `global/ai` 重归类**不做**（D141）。
 3. **三本导入内容待确认**：见 §0.14（《未命名》保持当前版本；灿烂王屹辰瞳色待定、魏淮安母亲约 5 岁待确认、0372/圣诞快乐归番外、再见归结尾篇；无名之诗游戏名/设定待定）。
 4. **明确不做 / 暂停**：校园网排查（用户 11-19 暂停）、Windows 计划任务/系统通知、app updater（用户说做好再打）、push（除非明确授权）、写作第三方插件系统、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
@@ -494,13 +494,89 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 
 ### 0.14 新会话检查清单（照这个顺序接手）
 
-- [ ] 读 §0.0–§0.5；确认 `git status` 干净、`git log` 与 §0.3 对齐。
-- [ ] 跑 §0.2 四条检查（typecheck / lint / test / test:ui）；失败先修再开工。
+- [ ] 读 §0.15（完整快照）、§0.0–§0.5、§0.14；确认 `git status` 干净、`git log` 与 §0.3 对齐。
+- [ ] 跑 §0.2 检查（typecheck / lint / test / test:ui / build）；失败先修再开工。
 - [ ] 从 §0.4 选 **1 项**，先给方案再改代码；一次只做一个逻辑变更。
 - [ ] 改完：typecheck → lint → test → test:ui → build；涉及渲染再 `build:app` + 按 §0.7 热更新安装版。
 - [ ] 更新 `docs/STATUS.md` 新编号 + `ARCHITECTURE`/`API`/`README` 对应处；收尾时更新本文件 §0。
 - [ ] 本地 commit（中文写文件 + `git commit -F`）；不 push、不加 co-author；确认无 untracked。
 - [ ] 汇报：做了什么、验证结果、未完成风险、备份/回滚路径。
+
+---
+
+### 0.15 2026-11-25 04:15 完整交接快照（上下文丢失时先读这节）
+
+#### 当前状态
+
+- 版本：2.148（写作 Phase 1–3 + 外语三项 + 归档缓存）。
+- 仓库：`git status` 干净；`main` 本地领先未 push；最新代码提交 `9517113`（外语/归档），此前文档提交 `bac3b61`；本次交接文档提交见 `git log -1`。
+- 安装版：`%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe` 已热更新；当前以正常模式运行，无 CDP 端口；具体 PID/端口以 `Get-Process` 和 `data/logs/sidecar.log` 为准。
+- 基线：`npm test` **273**、`npm run test:ui` **24**、typecheck、lint **220 文件**、`npm run build` 全过；`WritingRoom 343.39KB`、`LanguageRoom 177.02KB`。测试中 `[memory] broken.md: EISDIR` 是既有测试夹具警告，不是失败。
+
+#### 真实库三本（不要重新导入）
+
+| 作品 | project_id | 结构 | 字数 | Codex | 情节事件 |
+|---|---|---|---:|---:|---:|
+| 未命名 | `192d93fd-6f08-4115-83e9-5eef7d3f8fea` | 13 章 / 37 场 | 26,809 | 21 | 13 |
+| 灿烂千阳 | `9bb61a7c-dcba-4c5f-9ca1-9783d30a7bd1` | 6 章 / 21 场 | 11,109 | 35 | 6 |
+| 无名之诗 | `3aeb53dc-a8f9-45ff-9a52-ab2508a20575` | 3 章 / 6 场 | 3,508 | 20 | 3 |
+
+- 当前三本 `daily_goal=0`；`writing_daily_stats` 为空；`writing_readings=0`；`rooms/writing` 测试卡已删；测试字号区间已清空。
+- 数据源：`%LOCALAPPDATA%\PersonaHub\data\memory.sqlite`；不要用测试临时目录覆盖真实库。
+- 导入备份：`data/backups/manual-2026-11-24T02-15-55-before-writing-import/`；合并/改名备份：`manual-2026-11-24T02-48-34-before-branch-merge`、`manual-2026-11-24T02-48-55-before-guqinghe-rename`。
+- 导入报告：`data/imports/2026-11-24T02-15-55/`（`report.json`、`merge-branches.json`、`rename-guqinghe.json`、`codex-clarify-2026-11-24.json`）。
+- 未命名两版对比：`C:\Users\6fish\Desktop\未命名版本对比\`（`对比.html` + 当前/废稿/根目录 txt + diff）。
+
+#### 三本的内容决定（用户已确认）
+
+- **《未命名》**：保持当前导入版本，**不要换废稿**（用户 2026-11-25 明确“不用，就用现在的”）。已经做人名统一（白景岚/白意岗→白意岚、陆舟→黎舟）和明显作者批注剥离；正文不要重导。
+- **《灿烂千阳》**：主正文是游戏剧本；21 场；3 个选择点的 A/B 单句已并回父场景；`孙闻卿→顾清和` 已改，Codex 留旧名别名。
+  - 曲千羽瞳色：**海蓝色**（已确认）。
+  - 王屹辰瞳色：**待定**；发色仍红。
+  - 魏淮安母亲去世年龄：作者口述“大概 5 岁……？我也忘了”，Codex 记 **约 5 岁（待确认）**，旧 3 岁说保留。
+  - 未导入：`0372`、`圣诞快乐！` 是 **番外**；`再见。` 是 **结尾篇**。均未进正文，不要擅自导入。
+- **《无名之诗》**：游戏名、柳葵梦/韩思细节、原初体/纯粹体/同质体关系等 **待定**；不要擅自补设定。
+
+#### 已实现（写作 / 外语 / 归档）
+
+- 写作：书架/结构树/编辑器/自动保存/节拍/导出/词典；Codex（五类、别名、关系）；情节线/事件；大纲/状态/标签；章场备注；本作品搜索（`Ctrl+F`）；每日目标/连续；阅读输入；侧栏 AI（评论/头脑风暴）；复盘页；`rooms/writing` 每日摘要 candidate；全局聊天写作摘要；专注模式；全局/选区字号。
+- AI 边界：`POST /api/writing/ai` 只组当前 `project_id` 的当前场景正文（≤14k）、章/前场梗概、节拍、场景备注、相关 Codex；`max_tokens=1400`、非流式；不写正文/`memory_events`/`rooms/writing`；无 Key/演示/预算用完明确报错；用量 kind=`writing_ai`。
+- 记忆：`writing.daily` → `rooms/writing` candidate，同作品同日只更新一张；文本只含作品名/今日字数/总字数/连续/目标/章场名，不含正文。卡片需在 设置 → 记忆收件箱批准，默认 **不会**自动进大管家长期记忆。
+- 外语：今天页「顺手做一段」按 `plan.decks`（IELTS/句式→听/读/写，日语→读/写，英语→听力）；复盘页 7 天复习柱图；练习页旧“今天的三件事”文案已清。
+- 归档：`ChatHistoryStore.readAllArchive()` 按 `(文件名, mtime, size)` 缓存解析；提醒投递顺序已确认为先 append 后 ack，无需再改。
+- 未做：写作专用 R18 独立开关（沿用全局）；AI 流式；字号区间导出到 DOCX/HTML（当前只影响编辑器显示）；Chat 归档大历史基准（只做缓存结构，未压测）。
+
+#### 新对话开工顺序
+
+1. 先读 `docs/HANDOVER.md` §0.15、§0.4、§0.14，再读 `docs/STATUS.md` 2.148。
+2. `git status --short` 必须空；`git log --oneline -8` 对齐最新提交。
+3. 跑：
+   ```powershell
+   npm run typecheck
+   npm run lint
+   npm test
+   npm run test:ui
+   npm run build
+   ```
+4. 选一个任务（见 §0.4）；先读相关 STATUS 小节和源码，不要凭记忆重做。
+5. 改完按 typecheck → lint → test → test:ui → build → build:app → 停 app → 替换资源 → 正常启动 的顺序验收。
+6. 文档必须同步；本地 commit，**不 push**，不添加 AI co-author。
+
+#### 剩下要做（按优先级）
+
+1. **写作 Phase 1/2 打磨**：`window.prompt` 换正式对话框（新建/改名/作品设置）；跨章拖拽场景；作品简介编辑；导出进度/失败提示；编辑器视觉再调；书架卡片删除入口；大纲板拖拽。
+2. **记忆 P2（可选，先问）**：情节归档 UI；查重“合并/归档候选” UI。旧 `global/ai` 重归类不做（D141）。
+3. **三本内容待确认**：见上面“内容决定”；尤其王屹辰瞳色、魏淮安年龄、无名游戏名。
+4. **明确不做 / 暂停**：校园网排查（11-19 暂停）、Windows 计划任务/系统通知、app updater（做好再打）、push（除非明确授权）、写作第三方插件、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
+5. 旧待办已清：外语三项、聊天归档缓存、提醒投递顺序。
+
+#### 容易被后续对话误判的事
+
+- 不要把“导入时的 27 场/11,059 字”当成现在：灿烂已合并 A/B，**21 场/11,109 字**。
+- 不要拿导入原始报告当当前正文哈希：合并/改名后以 `merge-branches.json`/`rename-guqinghe.json` 和真实库为准。
+- 不要把 `rooms/writing` 的 candidate 说成已进大管家；需要用户批准。
+- 不要重新导入、不要用废稿替换《未命名》、不要把 0372/圣诞快乐/再见塞进正文；用户已明确分类。
+- 不要用 PowerShell `Set-Content` 改中文源码/文档（会写坏），用 `edit`/`write` 或 Node `fs.writeFileSync(...,'utf8')`。
 
 ---
 
