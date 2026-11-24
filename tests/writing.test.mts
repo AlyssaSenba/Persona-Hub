@@ -272,6 +272,44 @@ test('写作：本作品搜索命中正文/标题，不串作品', () => {
   });
 });
 
+test('写作：每日字数目标与阅读输入按 project_id 隔离', () => {
+  withStores((writing) => {
+    const a = writing.createProject({ title: '统计 A', dailyGoal: 2 });
+    const b = writing.createProject({ title: '统计 B' });
+    const scene = a.scenes[0];
+    assert.ok(scene);
+    writing.saveScene({ id: scene.id, contentMd: '一二三' });
+
+    const stats = writing.stats(a.project.id);
+    assert.equal(stats.dailyGoal, 2);
+    assert.equal(stats.todayWords, 3);
+    assert.equal(stats.todayGoalMet, true);
+    assert.equal(stats.streak, 1);
+    assert.equal(writing.stats(b.project.id).todayWords, 0);
+
+    const created = writing.createReading({
+      projectId: a.project.id,
+      title: '一本参考书',
+      author: '某人',
+      excerpt: '摘一句',
+      why: '有用',
+    });
+    assert.equal(created.readings.length, 1);
+    assert.equal(created.readings[0]?.status, 'reading');
+    const updated = writing.updateReading({
+      id: created.readings[0]!.id,
+      status: 'done',
+      reflection: '读完了',
+    });
+    assert.equal(updated.readings[0]?.status, 'done');
+    assert.equal(updated.readings[0]?.reflection, '读完了');
+    assert.equal(writing.readingSnapshot(b.project.id).readings.length, 0);
+
+    writing.deleteProject(a.project.id);
+    assert.throws(() => writing.readingSnapshot(a.project.id), /没有找到/);
+  });
+});
+
 test('写作：删作品按 project_id 清理，不影响另一本', () => {
   withStores((writing) => {
     const a = writing.createProject({ title: 'A' });

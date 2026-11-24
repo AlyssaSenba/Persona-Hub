@@ -1539,6 +1539,7 @@ export interface WritingProject {
   kind: WritingKind;
   status: WritingProjectStatus;
   targetWords: number;
+  dailyGoal: number;
   color: string;
   summary: string;
   wordCount: number;
@@ -1621,10 +1622,67 @@ export interface WritingSnapshot {
   serverNow: string;
 }
 
+export interface WritingDailyStat {
+  day: string;
+  words: number;
+  goalMet: boolean;
+}
+
+export interface WritingGoalStats {
+  projectId: string;
+  dailyGoal: number;
+  today: string;
+  todayWords: number;
+  todayGoalMet: boolean;
+  streak: number;
+  days: WritingDailyStat[];
+}
+
+export type WritingReadingStatus = 'reading' | 'done' | 'paused';
+
+export interface WritingReading {
+  id: string;
+  projectId: string;
+  title: string;
+  author: string;
+  status: WritingReadingStatus;
+  excerpt: string;
+  why: string;
+  reflection: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingReadingSnapshot {
+  readings: WritingReading[];
+  serverNow: string;
+}
+
+export interface WritingReadingCreateInput {
+  projectId: string;
+  title: string;
+  author?: string;
+  status?: WritingReadingStatus;
+  excerpt?: string;
+  why?: string;
+  reflection?: string;
+}
+
+export interface WritingReadingUpdateInput {
+  id: string;
+  title?: string;
+  author?: string;
+  status?: WritingReadingStatus;
+  excerpt?: string;
+  why?: string;
+  reflection?: string;
+}
+
 export interface WritingProjectCreateInput {
   title: string;
   kind?: WritingKind;
   targetWords?: number;
+  dailyGoal?: number;
   color?: string;
   summary?: string;
 }
@@ -1635,6 +1693,7 @@ export interface WritingProjectUpdateInput {
   kind?: WritingKind;
   status?: WritingProjectStatus;
   targetWords?: number;
+  dailyGoal?: number;
   color?: string;
   summary?: string;
 }
@@ -2119,6 +2178,11 @@ export interface LabApi {
   deleteWritingBeat(input: WritingIdInput): Promise<WritingProjectDetail>;
   reorderWriting(input: WritingReorderInput): Promise<WritingProjectDetail>;
   exportWritingProject(input: WritingExportInput): Promise<WritingExportResult>;
+  getWritingStats(projectId: string): Promise<WritingGoalStats>;
+  getWritingReadings(projectId: string): Promise<WritingReadingSnapshot>;
+  createWritingReading(input: WritingReadingCreateInput): Promise<WritingReadingSnapshot>;
+  updateWritingReading(input: WritingReadingUpdateInput): Promise<WritingReadingSnapshot>;
+  deleteWritingReading(id: string): Promise<WritingReadingSnapshot>;
   getWritingCodex(projectId: string): Promise<WritingCodexSnapshot>;
   createWritingCodexEntry(input: WritingCodexEntryCreateInput): Promise<WritingCodexSnapshot>;
   updateWritingCodexEntry(input: WritingCodexEntryUpdateInput): Promise<WritingCodexSnapshot>;

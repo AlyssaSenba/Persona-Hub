@@ -20,6 +20,7 @@ import { WritingCodexPanel } from './WritingCodexPanel';
 import { WritingGlossary } from './WritingGlossaryPanel';
 import { WritingOutlinePanel } from './WritingOutlinePanel';
 import { WritingPlotPanel } from './WritingPlotPanel';
+import { WritingReadingPanel } from './WritingReadingPanel';
 import { WritingTree } from './WritingTree';
 
 type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'notes';
@@ -45,6 +46,11 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     // 还在时不会重填编辑器，表现就是“切作品回来正文没了”。
     staleTime: 0,
     gcTime: 0,
+  });
+  const statsQuery = useQuery({
+    queryKey: ['writing-stats', projectId],
+    queryFn: () => window.lab.getWritingStats(projectId),
+    staleTime: 0,
   });
   const [detail, setDetail] = useState<WritingProjectDetail | null>(null);
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
@@ -182,6 +188,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
         };
       });
       if (!pending.current) setSaveState('saved');
+      void queryClient.invalidateQueries({ queryKey: ['writing-stats', projectId] });
     } catch (reason) {
       pending.current = item;
       setSaveState('error');
@@ -468,6 +475,8 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     if (title === null) return;
     const target = window.prompt('目标字数', String(detail.project.targetWords || 0));
     if (target === null) return;
+    const daily = window.prompt('每日目标字数（0 = 不设）', String(detail.project.dailyGoal || 0));
+    if (daily === null) return;
     setBusy('project');
     try {
       setDetail(
@@ -475,13 +484,33 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           id: detail.project.id,
           title: title.trim() || detail.project.title,
           targetWords: Math.max(0, Number(target) || 0),
+          dailyGoal: Math.max(0, Number(daily) || 0),
         }),
       );
+      await queryClient.invalidateQueries({ queryKey: ['writing-stats', projectId] });
       onNotice('作品设置已保存。');
     } catch (reason) {
       setError(errorText(reason));
     } finally {
       setBusy('');
+    }
+  }
+
+  async function editDailyGoal(): Promise<void> {
+    if (!detail) return;
+    const next = window.prompt('每日目标字数（0 = 不设）', String(detail.project.dailyGoal || 0));
+    if (next === null) return;
+    try {
+      setDetail(
+        await window.lab.updateWritingProject({
+          id: detail.project.id,
+          dailyGoal: Math.max(0, Number(next) || 0),
+        }),
+      );
+      await queryClient.invalidateQueries({ queryKey: ['writing-stats', projectId] });
+      onNotice('每日目标已保存。');
+    } catch (reason) {
+      setError(errorText(reason));
     }
   }
 
@@ -611,6 +640,22 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
         </div>
         <div className="writing-topbar-right">
           <span className={`writing-save-state ${saveState}`}>{saveLabel}</span>
+          {statsQuery.data ? (
+            <span
+              className={`writing-goal-chip ${statsQuery.data.todayGoalMet ? 'is-met' : ''}`}
+              title={
+                statsQuery.data.dailyGoal
+                  ? `每日目标 ${statsQuery.data.dailyGoal} 字`
+                  : '还没有设置每日目标'
+              }
+            >
+              今日 {statsQuery.data.todayWords.toLocaleString('zh-CN')}
+              {statsQuery.data.dailyGoal
+                ? ` / ${statsQuery.data.dailyGoal.toLocaleString('zh-CN')}`
+                : ''}{' '}
+              字 · 连续 {statsQuery.data.streak} 天
+            </span>
+          ) : null}
           <button type="button" className="ghost small" onClick={() => setFocus((value) => !value)}>
             {focus ? '退出专注' : '专注'}
           </button>
@@ -814,7 +859,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                   ['codex', '设定'],
                   ['plot', '情节'],
                   ['outline', '大纲'],
-                  ['input', '输入'],
+                  ['input', '阅读'],
                   ['notes', '笔记'],
                 ] as Array<[InspectorTab, string]>
               ).map(([id, label]) => (
@@ -838,6 +883,17 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                     {detail.project.sceneCount} 个场景 · {detail.parts.length} 卷 · {detail.chapters.length} 章
                   </p>
                   <p>{detail.project.summary || '还没有作品简介。'}</p>
+                  <p className="muted">
+                    每日目标：{detail.project.dailyGoal ? `${detail.project.dailyGoal} 字` : '未设置'}
+                    <button type="button" className="ghost small" onClick={() => void editDailyGoal()}>
+                      改
+                    </button>
+                  </p>
+                  {statsQuery.data ? (
+                    <p className="muted">
+                      今日 {statsQuery.data.todayWords} 字 · 连续 {statsQuery.data.streak} 天
+                    </p>
+                  ) : null}
                   <p className="hint">
                     书架里多本作品各自独立；这里只显示当前作品，搜索/导出/AI 也只认这一本。
                   </p>
@@ -865,14 +921,12 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                   onUpdateChapter={(id, patch) => updateChapterMeta(id, patch)}
                   onUpdateScene={(id, patch) => updateSceneMeta(id, patch)}
                 />
+              ) : inspector === 'input' ? (
+                <WritingReadingPanel projectId={projectId} onNotice={onNotice} />
               ) : (
                 <section className="writing-inspector-placeholder">
-                  <h3>{inspector === 'input' ? '输入' : '笔记'}</h3>
-                  <p>
-                    {inspector === 'input'
-                      ? '在读、摘抄、读完感受，下一轮接入。'
-                      : '作品内随记，下一轮接入。'}
-                  </p>
+                  <h3>笔记</h3>
+                  <p>作品内随记，下一轮接入。</p>
                   <p className="hint">先保留页签位置，避免以后改布局。</p>
                 </section>
               )}
