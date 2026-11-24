@@ -1,13 +1,13 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-24 23:15（Asia/Shanghai）
-> 状态：2.131–2.147；工作区干净、`main` 本地领先未 push；**写作 Phase 1–3（规划/搜索/目标/阅读/AI/复盘/记忆摘要）已热更新到安装版并验收**，三本作品已导入真实库。下一步：旧待办或按用户点名。
+> 最后更新：2026-11-24 23:55（Asia/Shanghai）
+> 状态：2.131–2.148；工作区干净、`main` 本地领先未 push；**写作 Phase 1–3（规划/搜索/目标/阅读/AI/复盘/记忆摘要）已热更新到安装版并验收**，三本作品已导入真实库。下一步：写作打磨/记忆 P2/旧产品项，或按用户点名。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-24 23:15 交接版）
+## 0. 新会话入口（2026-11-24 23:55 交接版）
 
 ### 0.0 先看这一条
 
@@ -30,6 +30,7 @@
 14. **2.145 目标/阅读**：`writing_projects.daily_goal` + `writing_daily_stats`（本地日、只记正向 delta），顶栏今日/连续；`writing_readings` 阅读输入（在读/摘抄/为什么抄/读后），右栏「阅读」。
 15. **2.146 侧栏 AI**：右栏「AI」评论/头脑风暴；上下文只取当前作品/场景 + 节拍 + 相关 Codex；不改正文/不写记忆；真实模型验收通过。
 16. **2.147 写作摘要 + 复盘**：`rooms/writing` 每日 candidate（同作品同日一张，只含字数/连续/场名）；全局聊天加今日写作摘要；顶栏「复盘」看 30 天曲线、完成场景/章、目标进度。
+17. **2.148 外语/归档**：今天页「顺手做一段」按 `plan.decks`，复盘加 7 天柱图；练习页旧文案清理；聊天归档按文件 mtime/size 缓存解析。
 
 **下一步（按顺序）**：
 1. 写作 Phase 2b：每日目标/连续天数、阅读输入（在读/摘抄）；本作品搜索已完成（2.143）。
@@ -53,8 +54,8 @@
 - **技术**：本地 Node 服务（`server/index.mts` + `routes/`）+ React 渲染层；安装版是 Tauri 2 + 内置 Node sidecar；数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - **记忆**：M0/M1 卡片 + L1 情节（schema v3）；每轮注入有硬上限（core 24 + FTS 3 + 最近 5 + 他说过 3 + 房间 4 + 大管家其他房间 10 + 主动消息 8）；情节注入开关默认关。
 - **写作**：三本已导入——未命名 13 章/37 场/26,809 字、灿烂千阳 6 章/**21 场**/11,109 字、无名之诗 3 章/6 场/3,508 字；Codex 21/35/20 条；每本一条主线情节线。`writing_*` 表在 `memory.sqlite`，全部带 `project_id`；不做修订/插件。全局聊天只看作品名/字数/场景数。
-- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比、2.145 目标/阅读、2.146 侧栏 AI、2.147 摘要/复盘。
-- **基线（2026-11-24 23:15 实测）**：`npm test` 273 条、`test:ui` 24 条、lint 220 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
+- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比、2.145 目标/阅读、2.146 侧栏 AI、2.147 摘要/复盘、2.148 外语/归档。
+- **基线（2026-11-24 23:55 实测）**：`npm test` 273 条、`test:ui` 24 条、lint 220 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
 
 ### 0.2 开工先跑（2026-11-24 21:20 实测）
 
@@ -112,22 +113,21 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 | 2.145 | **每日目标 + 阅读输入**：`daily_goal`/`writing_daily_stats`、顶栏今日/连续；`writing_readings` 阅读页签五字段；按 project 隔离 | `server/writing-store.ts`、`routes/writing.ts`、`types.ts`、`webLab.ts`、`WritingWorkspace.tsx`、`WritingReadingPanel.tsx`、`writing.css`、`tests/writing.test.mts` |
 | 2.146 | **侧栏 AI**：`POST /api/writing/ai` + `WritingAiPanel`；评论/头脑风暴，只读当前场景/节拍/相关 Codex，不改正文/不写记忆；无 Key/演示/预算错误明确 | `server/writing-ai.ts`、`routes/writing.ts`、`index.mts`、`types.ts`、`webLab.ts`、`WritingAiPanel.tsx`、`WritingWorkspace.tsx`、`writing.css`、`tests/writing.test.mts` |
 | 2.147 | **摘要/复盘**：`writing.daily` → `rooms/writing` candidate（同作品同日一张，只含字数/连续/场名）；`summaryLines` 加今日写作；顶栏「复盘」30 天曲线/完成场景/目标 | `server/modules/writing.ts`、`memory-worker.ts`、`writing-store.ts`、`index.mts`、`WritingReviewPanel.tsx`、`WritingWorkspace.tsx`、`writing.css`、`tests/writing.test.mts` |
+| 2.148 | **外语/归档**：今天页「顺手做一段」按 `plan.decks`；复盘 7 天柱图；清理练习页旧文案；聊天归档按文件 mtime/size 缓存解析 | `LanguageRoom.tsx`、`ReviewPanel.tsx`、`language.css`、`types.ts`、`language-store.ts`、`chat-history.ts`、`docs/*` |
 
 > 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表只保留 11/22–11/23 最近三轮，避免新会话入口过长。
 
 
 ### 0.4 下一步待办（按优先级）
 
-> 用户 2026-11-22 明确：先做写作；2026-11-23 完成 Phase 1；2026-11-24 完成三本导入 + Codex/情节线/大纲。下面 1–3 是写作线，4 以后是旧待办/闲置项。
+> 写作 Phase 1–3 已完成并验收；外语三项/归档缓存 2.148 已完成。下面是剩余项，1–2 是打磨/可选，3 是内容确认。
 
-1. **写作 Phase 2b：每日目标/连续天数 + 阅读输入**：目标是按本地日期累计、连续天数、会话统计；阅读输入（在读/摘抄/为什么抄/读完感受）；本作品搜索已完成（2.143）。用户已确认下一轮做。
-2. **写作 Phase 3：AI 侧栏 + 大管家写作摘要**：只做“评论/编辑”和“头脑风暴”，只侧栏；上下文 = 当前场景 + 节拍 + 关联人物/地点 + 前情摘要；不读其他作品；正文默认不进全局聊天/记忆，摘要事件进 `rooms/writing`；R18 单独开关。
-3. **处理三本导入待确认项**：见 §0.14（灿烂世界观/孙闻卿旧名/王屹辰发色/未导入番外矛盾；未命名版本与人名；无名之诗游戏名/设定）。
-4. **写作 Phase 1/2 打磨（不阻塞）**：`window.prompt` 换成正式对话框；跨章拖拽场景；作品简介编辑；导出进度/失败提示；编辑器视觉再调；书架卡片删除入口；大纲板拖拽。
-5. **外语三个小收尾（旧待办）**：删练习页旧“今天的三件事”；今天页“顺手做一段”按 `plan.decks` 给入口；最近 7 天小图。
-6. **审计遗留**：提醒投递顺序（`takeDueReminders` 先标记后 append，失败会丢）；聊天归档解析性能（每次全量读 jsonl）。修法见旧版 HANDOVER/STATUS。
-7. **明确不做 / 暂停**：校园网排查（用户 11-19 暂停）、Windows 计划任务/系统通知、app updater（用户说做好再打）、push（除非明确授权）、写作第三方插件系统、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
-8. **记忆 P2 剩余（可选，先问用户）**：情节归档 UI、查重“合并/归档候选”UI。旧 `global/ai` 重归类**不做**（D141）。
+1. **写作 Phase 1/2 打磨（不阻塞）**：`window.prompt` 换成正式对话框；跨章拖拽场景；作品简介编辑；导出进度/失败提示；编辑器视觉再调；书架卡片删除入口；大纲板拖拽。
+2. **记忆 P2 剩余（可选，先问用户）**：情节归档 UI、查重“合并/归档候选”UI。旧 `global/ai` 重归类**不做**（D141）。
+3. **三本导入内容待确认**：见 §0.14（《未命名》保持当前版本；灿烂王屹辰瞳色待定、魏淮安母亲约 5 岁待确认、0372/圣诞快乐归番外、再见归结尾篇；无名之诗游戏名/设定待定）。
+4. **明确不做 / 暂停**：校园网排查（用户 11-19 暂停）、Windows 计划任务/系统通知、app updater（用户说做好再打）、push（除非明确授权）、写作第三方插件系统、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
+
+> 已修不再列：提醒投递顺序（2.57 先 append 后 ack）、外语三项与聊天归档缓存（2.148）。
 
 > 已完成（2026-11-23 01:45）：安装版热更新 + 写作 Phase 1 验收（新建三本、切场景/切作品、自动保存、Markdown 导出、重启后正文仍在、三本不串）；验收用数据已删。详见 STATUS 2.135。
 
@@ -237,6 +237,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 41. **写作 AI 只看当前项目/场景**：`buildWritingAiMessages(detail, codex, input)` 只吃当前 `project_id` 的 detail/codex；无 API Key/演示/预算错误要明确报，不能偷偷回退到全局聊天或读其他作品；AI 回复不进 `memory_events`/`rooms/writing`。
 42. **写作记忆卡只写汇总**：`writing.daily` payload 只带作品名/字数/连续/目标/章场名；不要塞正文或设定详情。同作品同日用 `w-${MMDD}-${projectId前8}` 标签更新一张 candidate，标签别超过 20 字（addCard 会截断，截断后 `find` 会失配、堆重复卡）。
 43. **复盘只统计不评价**：`WritingReviewPanel` 只读 `stats.days` + 场景/章 status；导入旧正文不在每日曲线里，空数据要提示，不要拿总字数伪造曲线。
+44. **聊天归档不要每次全量 parse**：`readAllArchive()` 用归档文件 `(name, mtime, size)` 做缓存 key；归档/新文件变化自动失效。翻页/`hasEarlier` 仍会过滤排序，但不再重复读盘解析。
 28. **聊天消息不能共用同一个 `createdAt`**：同一毫秒重启后会被随机 id 排反。新消息用 `nextChatTimes` 给 user/assistant 两个递增时间；加载/归档/保存用 `stabilizeChatOrder`（用户先、AI 后，后一条 +1ms）。不要再按 id 给同毫秒兜底。
 
 ### 0.9 用户偏好（继续遵守）
