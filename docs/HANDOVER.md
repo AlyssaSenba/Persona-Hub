@@ -206,6 +206,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 31. **视觉小说选择支拆平行场景**：父场景在选项处结束、题干进 notes；A/B 各自成场，不把互斥内容顺序塞一场。
 32. **`detail.scenes` 必须按 chapter 顺序再按场内顺序**：只按 `sort_order` 会把不同章的第 1 场混在一起，默认打开的可能是第八章。
 33. **窄屏规划面板是抽屉**：≤1180px 右栏 `display:none`，顶部「规划」切换 `.is-inspector-open`，右栏 absolute 360px overlay；不要改回常驻第三列，默认 1100 窗口会把编辑器挤到 270px。
+34. **不要把业务类名写成 `main`**：全局 `.main { display:flex; flex:1 1 auto; height:100% }` 会把任何 `<span class="main">` 拉成横条（2.139 的情节线圆点全屏 bug）。用 `is-main/is-sub` 这类前缀。
 28. **聊天消息不能共用同一个 `createdAt`**：同一毫秒重启后会被随机 id 排反。新消息用 `nextChatTimes` 给 user/assistant 两个递增时间；加载/归档/保存用 `stabilizeChatOrder`（用户先、AI 后，后一条 +1ms）。不要再按 id 给同毫秒兜底。
 
 ### 0.9 用户偏好（继续遵守）
@@ -424,7 +425,7 @@ npm run build           # 期望：WritingRoom chunk 约 324KB（CodeMirror + �
 - `tests/writing.test.mts`（5 条：项目隔离/自动建章/字数/节拍/删除守卫/导出 + Codex/情节/标签隔离）
 
 **验证（2026-11-24 10:25）**：
-- `npm test` 269、`test:ui` 24、typecheck、lint（214 文件）、build（WritingRoom 324.19KB）全过。
+- `npm test` 269、`test:ui` 24、typecheck、lint（214 文件）、build（WritingRoom 324.61KB）全过。
 - 安装版 CDP（2.135）：新建验收甲/乙/丙 → 分别写正文（甲 6+8=14 字，乙/丙各 5 字）→ 900ms 自动保存落库 → 切场景/切作品正文不丢 → 多本树和详情互不串 → 导出 Markdown 目录（`index.md` + 2 个场景文件，内容正确且不含乙/丙）→ 关闭 App 重开，甲仍 14 字/2 场/正文完整。
 - 安装版 CDP（2.136）：章名前无「章」、删除键 20×20 flex 居中；章/场标题改名 + 备注保存后重开仍在，正文和 11 字不变，id/父子关系不变；截图见 STATUS 2.136。
 - 提示词（2.138）：真实数据摘要为 `写作房间：《无名之诗》3508 字 / 6 场；《灿烂千阳》11059 字 / 27 场；《未命名》26809 字 / 37 场。`；能力边界含写作房间，模块段明确“只有元信息、不能声称看过正文”。
