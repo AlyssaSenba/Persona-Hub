@@ -3,6 +3,7 @@ import type http from 'node:http';
 import type {
   LanguageId,
   LanguageOutput,
+  LanguageOutputLevel,
   LanguageWritingFeedbackInput,
   LabSettings,
 } from '../../src/shared/types.ts';
@@ -67,7 +68,10 @@ export async function handleLanguageAiRoute(
           ? 'en'
           : store.settings().language;
     const variant = Number(url.searchParams.get('variant')) || 0;
-    json(res, 200, { prompt: pickOutputPrompt(language, variant) });
+    const levelRaw = url.searchParams.get('level');
+    const level: LanguageOutputLevel =
+      levelRaw === 'N5' || levelRaw === 'N4' || levelRaw === 'N3' ? levelRaw : 'all';
+    json(res, 200, { prompt: pickOutputPrompt(language, variant, new Date(), level) });
     return true;
   }
 

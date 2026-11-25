@@ -1212,6 +1212,8 @@ export interface IeltsWrongQuestion {
   lastSeenAt: string;
 }
 
+export type LanguageOutputLevel = 'all' | 'N5' | 'N4' | 'N3';
+
 export interface LanguageOutputPrompt {
   id: string;
   language: LanguageId;
@@ -1219,6 +1221,8 @@ export interface LanguageOutputPrompt {
   prompt: string;
   tips: string[];
   minWords: number;
+  /** 日语分级输出题的等级；英语/旧题为空。 */
+  level?: 'N5' | 'N4' | 'N3';
 }
 
 export interface LanguageOutputFix {
@@ -2174,6 +2178,7 @@ export interface LabApi {
   getLanguageOutputPrompt(
     language?: LanguageId,
     variant?: number,
+    level?: LanguageOutputLevel,
   ): Promise<{ prompt: LanguageOutputPrompt }>;
   saveLanguageOutput(input: {
     language?: LanguageId;

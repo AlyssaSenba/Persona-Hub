@@ -49,6 +49,7 @@ import type {
   LanguageListeningDrill,
   LanguageMaterial,
   LanguageOutput,
+  LanguageOutputLevel,
   LanguageOutputPrompt,
   LanguageQueue,
   LanguagePlan,
@@ -722,10 +723,18 @@ export function createWebLab(): LabApi {
           body: JSON.stringify(input),
         },
       ),
-    getLanguageOutputPrompt: (language?: LanguageId, variant = 0) =>
-      request<{ prompt: LanguageOutputPrompt }>(
-        `/api/language/output/prompt?${language ? `language=${language}&` : ''}variant=${variant}`,
-      ),
+    getLanguageOutputPrompt: (
+      language?: LanguageId,
+      variant = 0,
+      level: LanguageOutputLevel = 'all',
+    ) => {
+      const params = new URLSearchParams({ variant: String(variant) });
+      if (language) params.set('language', language);
+      if (level !== 'all') params.set('level', level);
+      return request<{ prompt: LanguageOutputPrompt }>(
+        `/api/language/output/prompt?${params.toString()}`,
+      );
+    },
     saveLanguageOutput: (input: {
       language?: LanguageId;
       prompt?: LanguageOutputPrompt;

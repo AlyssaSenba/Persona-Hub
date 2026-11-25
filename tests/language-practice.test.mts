@@ -18,6 +18,7 @@ import {
 import {
   parseOutputFeedback,
   pickOutputPrompt,
+  listOutputPrompts,
 } from '../server/language-output.ts';
 import {
   checkListeningDrill,
@@ -408,6 +409,21 @@ test('卡点重练：忘记过的已学卡进入 weak 队列，新卡不混进�
   } finally {
     f.close();
   }
+});
+
+test('日语输出题：按 N5/N4/N3 过滤，全部仍含旧通用题', () => {
+  const now = new Date('2026-11-26T00:00:00.000Z');
+  const n5 = pickOutputPrompt('ja', 0, now, 'N5');
+  const n4 = pickOutputPrompt('ja', 0, now, 'N4');
+  const n3 = pickOutputPrompt('ja', 0, now, 'N3');
+  assert.equal(n5.level, 'N5');
+  assert.equal(n4.level, 'N4');
+  assert.equal(n3.level, 'N3');
+  assert.notEqual(n5.prompt, n4.prompt);
+  assert.ok(listOutputPrompts('ja', 'N5').every((item) => item.level === 'N5'));
+  assert.ok(listOutputPrompts('ja', 'all').length > listOutputPrompts('ja', 'N5').length);
+  // 英语不参与等级过滤，返回原题。
+  assert.equal(pickOutputPrompt('en', 0, now, 'N5').language, 'en');
 });
 
 test('输出反馈解析：只取 1–3 条修改，保留自然版本和优点', () => {
