@@ -733,6 +733,14 @@ export class MemoryStore {
     return Number(result.changes) > 0;
   }
 
+  /** 用户归档/恢复一条情节：archived 不进提示词、不进 contextPack，但保留原文引用。 */
+  setEpisodeStatus(id: string, status: 'active' | 'archived'): boolean {
+    const result = this.db
+      .prepare('update memory_episodes set status = ?, updated_at = ? where id = ?')
+      .run(status, new Date().toISOString(), id);
+    return Number(result.changes) > 0;
+  }
+
   /** 重算旧纪要：只改摘要/结构化纪要，不动标题、来源、时间。 */
   updateEpisodeDigest(
     id: string,

@@ -10,6 +10,7 @@ import type {
   MemoryUpdateInput,
 } from '../../src/shared/types.ts';
 import { json } from '../http.ts';
+import { findDuplicateCards } from '../memory-duplicates.ts';
 import type { MemoryClient } from '../memory-client.ts';
 import {
   EXTRACT_CHUNK_MESSAGES,
@@ -230,7 +231,10 @@ export async function handleMemoryRoute(
   }
   if (method === 'GET' && p === '/api/memory/episodes') {
     const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 30));
-    json(res, 200, { episodes: ctx.memoryStore.episodes(limit).map(episodeView) });
+    const includeArchived = url.searchParams.get('includeArchived') === '1';
+    json(res, 200, {
+      episodes: ctx.memoryStore.episodes(limit, includeArchived).map(episodeView),
+    });
     return true;
   }
   const episodeMessages = /^\/api\/memory\/episodes\/([^/]+)\/messages$/.exec(p);
@@ -257,6 +261,33 @@ export async function handleMemoryRoute(
     const id = decodePathId(episodeDelete[1] ?? '');
     const ok = ctx.memoryStore.deleteEpisode(id);
     json(res, ok ? 200 : 404, ok ? { ok: true } : { error: '这条情节不存在。' });
+    return true;
+  }
+  const episodeStatus = /^\/api\/memory\/episodes\/([^/]+)\/status$/.exec(p);
+  if (method === 'POST' && episodeStatus) {
+    const id = decodePathId(episodeStatus[1] ?? '');
+    const input = (await ctx.readBody(req)) as { status?: unknown };
+    const status = input.status === 'archived' ? 'archived' : input.status === 'active' ? 'active' : null;
+    if (!status) {
+      json(res, 400, { error: 'status 只能是 active 或 archived。' });
+      return true;
+    }
+    const ok = ctx.memoryStore.setEpisodeStatus(id, status);
+    json(res, ok ? 200 : 404, ok ? { ok: true, status } : { error: '这条情节不存在。' });
+    return true;
+  }
+  if (method === 'GET' && p === '/api/memory/duplicates') {
+    const threshold = Math.min(
+      0.95,
+      Math.max(0.3, Number(url.searchParams.get('threshold')) || 0.55),
+    );
+    const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit')) || 50));
+    const cards = ctx.memoryStore
+      .listCards()
+      .filter(
+        (card) => card.status === 'active' && card.sensitivity === 'normal' && !card.r18,
+      );
+    json(res, 200, { pairs: findDuplicateCards(cards, threshold, limit) });
     return true;
   }
   if (method === 'POST' && p === '/api/memory/demo') {

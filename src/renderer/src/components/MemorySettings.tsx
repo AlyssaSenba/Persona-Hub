@@ -3,6 +3,7 @@ import type {
   ChatMessage,
   LabSettings,
   MemoryCard,
+  MemoryDuplicatePair,
   MemoryEpisodeView,
   MemorySnapshot,
 } from '@shared/types';
@@ -10,6 +11,30 @@ import type {
 interface Props {
   form: LabSettings;
   onFormChange: (patch: Partial<LabSettings>) => void;
+}
+
+const IGNORED_DUPLICATES_KEY = 'persona-memory-duplicate-ignored';
+
+function loadIgnoredDuplicates(): string[] {
+  try {
+    const raw = localStorage.getItem(IGNORED_DUPLICATES_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveIgnoredDuplicates(keys: string[]): void {
+  try {
+    localStorage.setItem(IGNORED_DUPLICATES_KEY, JSON.stringify(keys.slice(-200)));
+  } catch {
+    // 本地存储被禁用时只影响本次会话的“忽略”。
+  }
+}
+
+function duplicateKey(pair: MemoryDuplicatePair): string {
+  return [pair.a.id, pair.b.id].sort().join('|');
 }
 
 const LAYER_LABEL: Record<MemoryCard['layer'], string> = {
@@ -55,6 +80,7 @@ function episodeMeta(episode: MemoryEpisodeView): string {
     episode.summaryKind === 'model' ? '模型纪要' : '原话拼接',
   ];
   if (episode.sensitivity !== 'normal') bits.push('敏感（不注入）');
+  if (episode.status === 'archived') bits.push('已归档（不注入）');
   return bits.join(' · ');
 }
 
@@ -86,13 +112,19 @@ export function MemorySettings({ form, onFormChange }: Props) {
   const [notice, setNotice] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
+  const [showArchivedEpisodes, setShowArchivedEpisodes] = useState(false);
+  const [duplicates, setDuplicates] = useState<MemoryDuplicatePair[] | null>(null);
+  const [dupBusy, setDupBusy] = useState('');
+  const [ignoredDuplicates, setIgnoredDuplicates] = useState<string[]>(loadIgnoredDuplicates);
+  const [mergePairKey, setMergePairKey] = useState<string | null>(null);
+  const [mergeText, setMergeText] = useState('');
 
   async function load(): Promise<void> {
     setBusy('load');
     setError('');
     const [memoryResult, episodesResult] = await Promise.allSettled([
       window.lab.getMemory(),
-      window.lab.getMemoryEpisodes(30),
+      window.lab.getMemoryEpisodes(30, showArchivedEpisodes),
     ]);
     if (memoryResult.status === 'fulfilled') {
       setSnapshot(memoryResult.value);
@@ -150,9 +182,105 @@ export function MemorySettings({ form, onFormChange }: Props) {
     }
   }
 
+  async function archiveEpisode(episode: MemoryEpisodeView): Promise<void> {
+    const next = episode.status === 'archived' ? 'active' : 'archived';
+    setBusyEpisode(episode.id);
+    setError('');
+    try {
+      await window.lab.setMemoryEpisodeStatus(episode.id, next);
+      setEpisodes(await window.lab.getMemoryEpisodes(30, showArchivedEpisodes));
+      setNotice(
+        next === 'archived'
+          ? '已归档这条情节：不再进提示词/背景，数据还在，可恢复。'
+          : '已恢复这条情节。',
+      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusyEpisode('');
+    }
+  }
+
+  async function loadDuplicates(): Promise<void> {
+    setDupBusy('load');
+    setError('');
+    try {
+      const pairs = await window.lab.getMemoryDuplicates(0.55);
+      setDuplicates(pairs.filter((pair) => !ignoredDuplicates.includes(duplicateKey(pair))));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setDupBusy('');
+    }
+  }
+
+  function ignoreDuplicate(pair: MemoryDuplicatePair): void {
+    const key = duplicateKey(pair);
+    const next = [...ignoredDuplicates, key].slice(-200);
+    setIgnoredDuplicates(next);
+    saveIgnoredDuplicates(next);
+    setDuplicates((previous) => (previous ? previous.filter((item) => duplicateKey(item) !== key) : previous));
+  }
+
+  function dropPair(pair: MemoryDuplicatePair): void {
+    const key = duplicateKey(pair);
+    setDuplicates((previous) => (previous ? previous.filter((item) => duplicateKey(item) !== key) : previous));
+    if (mergePairKey === key) {
+      setMergePairKey(null);
+      setMergeText('');
+    }
+  }
+
+  async function keepDuplicate(pair: MemoryDuplicatePair, keep: 'a' | 'b'): Promise<void> {
+    const keepCard = keep === 'a' ? pair.a : pair.b;
+    const archiveCard = keep === 'a' ? pair.b : pair.a;
+    setDupBusy(duplicateKey(pair));
+    setError('');
+    try {
+      const snapshot = await window.lab.updateMemory({ id: archiveCard.id, action: 'archive' });
+      setSnapshot(snapshot);
+      dropPair(pair);
+      setNotice(
+        `已归档「${archiveCard.text.slice(0, 24)}${archiveCard.text.length > 24 ? '…' : ''}」，保留「${keepCard.text.slice(0, 24)}${keepCard.text.length > 24 ? '…' : ''}」。`,
+      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setDupBusy('');
+    }
+  }
+
+  function startMerge(pair: MemoryDuplicatePair): void {
+    const key = duplicateKey(pair);
+    setMergePairKey(key);
+    setMergeText(pair.a.text.length >= pair.b.text.length ? pair.a.text : pair.b.text);
+    setDupBusy('');
+  }
+
+  async function saveMerge(pair: MemoryDuplicatePair): Promise<void> {
+    const text = mergeText.trim();
+    if (text.length < 2) {
+      setError('合并后的内容至少要有一句完整的话。');
+      return;
+    }
+    setDupBusy(duplicateKey(pair));
+    setError('');
+    try {
+      await window.lab.updateMemory({ id: pair.a.id, action: 'edit', text });
+      const snapshot = await window.lab.updateMemory({ id: pair.b.id, action: 'archive' });
+      setSnapshot(snapshot);
+      dropPair(pair);
+      setNotice('已把两份合成一张（保留 A），另一张归档；可随时恢复。');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setDupBusy('');
+    }
+  }
+
   useEffect(() => {
-    load();
-  }, []);
+    void load();
+  }, [showArchivedEpisodes]);
 
   async function extract(): Promise<void> {
     setBusy('extract');
@@ -458,8 +586,17 @@ export function MemorySettings({ form, onFormChange }: Props) {
 
       <h4>情节纪要（L1）</h4>
       <p className="hint">
-        每段对话一份双方纪要；可以展开原文或删除。删除只删纪要，聊天原文仍在聊天记录/归档里。
+        每段对话一份双方纪要；可以展开原文、归档或删除。归档后不再进提示词/背景，数据还在；
+        删除只删纪要，聊天原文仍在聊天记录/归档里。
       </p>
+      <label className="inline-row">
+        <input
+          type="checkbox"
+          checked={showArchivedEpisodes}
+          onChange={(event) => setShowArchivedEpisodes(event.target.checked)}
+        />
+        <span className="hint">显示已归档情节</span>
+      </label>
       {episodes.length ? (
         <div className="patch-list">
           {episodes.map((episode) => (
@@ -498,6 +635,14 @@ export function MemorySettings({ form, onFormChange }: Props) {
                   type="button"
                   className="ghost small"
                   disabled={busyEpisode === episode.id}
+                  onClick={() => void archiveEpisode(episode)}
+                >
+                  {episode.status === 'archived' ? '恢复' : '归档'}
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={busyEpisode === episode.id}
                   onClick={() => void removeEpisode(episode.id)}
                 >
                   {pendingDeleteId === episode.id ? '确认删除' : '删除'}
@@ -509,6 +654,115 @@ export function MemorySettings({ form, onFormChange }: Props) {
       ) : (
         <p className="hint">还没有情节纪要。聊完一段（安静 2 小时）会自动整理。</p>
       )}
+
+      <h4>重复候选</h4>
+      <p className="hint">
+        同“谁说的/性质”且文本高度相似的卡片；只列候选，合不合并、归档哪一张都由你点，
+        不会自动改。忽略的候选只记在本机浏览器里。
+      </p>
+      <div className="inline-row">
+        <button
+          type="button"
+          className="primary small"
+          disabled={dupBusy === 'load'}
+          onClick={() => void loadDuplicates()}
+        >
+          {dupBusy === 'load' ? '查找中…' : '查找重复卡'}
+        </button>
+        {duplicates !== null ? <span className="hint">{duplicates.length} 组候选</span> : null}
+      </div>
+      {duplicates !== null ? (
+        duplicates.length ? (
+          <div className="patch-list">
+            {duplicates.map((pair) => {
+              const key = duplicateKey(pair);
+              const merging = mergePairKey === key;
+              return (
+                <div className="patch-row" key={key}>
+                  <div>
+                    <p>
+                      <strong>{pair.score.toFixed(2)}</strong>{' '}
+                      <span className="muted">
+                        {SPEAKER_LABEL[pair.a.speaker]} · {CLAIM_LABEL[pair.a.claim]} ·{' '}
+                        {shortTime(pair.a.createdAt)}
+                      </span>
+                    </p>
+                    <p className="hint">A：{pair.a.text}</p>
+                    <p className="hint">B：{pair.b.text}</p>
+                    {merging ? (
+                      <div>
+                        <textarea
+                          value={mergeText}
+                          onChange={(event) => setMergeText(event.target.value)}
+                          rows={3}
+                          maxLength={1200}
+                          aria-label="合并后的记忆文本"
+                        />
+                        <div className="inline-row">
+                          <button
+                            type="button"
+                            className="primary small"
+                            disabled={dupBusy === key}
+                            onClick={() => void saveMerge(pair)}
+                          >
+                            保存合并（保留 A）
+                          </button>
+                          <button
+                            type="button"
+                            className="ghost small"
+                            onClick={() => {
+                              setMergePairKey(null);
+                              setMergeText('');
+                            }}
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="inline-row">
+                    <button
+                      type="button"
+                      className="ghost small"
+                      disabled={dupBusy === key}
+                      onClick={() => void keepDuplicate(pair, 'a')}
+                    >
+                      保留 A
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost small"
+                      disabled={dupBusy === key}
+                      onClick={() => void keepDuplicate(pair, 'b')}
+                    >
+                      保留 B
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost small"
+                      disabled={dupBusy === key || merging}
+                      onClick={() => startMerge(pair)}
+                    >
+                      合并…
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost small"
+                      disabled={dupBusy === key}
+                      onClick={() => ignoreDuplicate(pair)}
+                    >
+                      忽略
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="hint">没有发现高相似度重复卡。</p>
+        )
+      ) : null}
     </section>
   );
 }
