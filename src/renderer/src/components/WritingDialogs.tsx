@@ -403,11 +403,33 @@ export function WritingExportDialog({
   const [phase, setPhase] = useState<ExportPhase>('idle');
   const [result, setResult] = useState<WritingExportResult | null>(null);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+
+  async function copyPath(): Promise<void> {
+    if (!result) return;
+    try {
+      await navigator.clipboard?.writeText(result.path);
+      setNote('路径已复制。');
+    } catch {
+      setNote('复制失败，请手动选中上面的路径。');
+    }
+  }
+
+  async function openFolder(): Promise<void> {
+    if (!result) return;
+    try {
+      await window.lab.openDataPath(result.path);
+      setNote('已在资源管理器里打开。');
+    } catch (reason) {
+      setNote(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
 
   async function run(): Promise<void> {
     if (phase === 'running') return;
     setPhase('running');
     setError('');
+    setNote('');
     const scope: WritingExportScope =
       scopeKind === 'chapter' && scopeTargets.chapter
         ? { kind: 'chapter', id: scopeTargets.chapter.id }
@@ -444,6 +466,7 @@ export function WritingExportDialog({
                 onClick={() => {
                   setPhase('idle');
                   setResult(null);
+                  setNote('');
                 }}
               >
                 再导一次
@@ -474,6 +497,15 @@ export function WritingExportDialog({
         <section className="writing-export-result">
           <p className="writing-export-ok">已导出 {result.files.length} 个文件。</p>
           <code className="writing-export-path">{result.path}</code>
+          <div className="writing-export-actions">
+            <button type="button" className="ghost small" onClick={() => void copyPath()}>
+              复制路径
+            </button>
+            <button type="button" className="ghost small" onClick={() => void openFolder()}>
+              打开文件夹
+            </button>
+          </div>
+          {note ? <p className="hint">{note}</p> : null}
           <p className="hint">
             目录在 data/exports/writing 下；想换格式点「再导一次」。导出不会改动正文。
           </p>

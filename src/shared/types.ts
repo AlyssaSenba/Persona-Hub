@@ -1983,6 +1983,8 @@ export interface LabApi {
   restoreBackup(name: string): Promise<RestoreStageResult>;
   clearChatHistory(): Promise<{ ok: boolean }>;
   openDataDir(): Promise<{ ok: boolean }>;
+  /** 打开数据目录内的文件/文件夹（导出结果、备份目录）；目录外会被服务端拒绝。 */
+  openDataPath(path: string): Promise<{ ok: boolean; path: string }>;
   clearApiKey(): Promise<PublicSettings>;
   getPersona(): Promise<{ text: string; path: string }>;
   sendChat(input: ChatSendInput): Promise<{ started: boolean }>;
