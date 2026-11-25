@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 21:45（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 44、lint 225 文件 0 告警；安装版已含 2.131–2.152）
+> 更新时间：2026-11-25 21:55（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 52、lint 228 文件 0 告警；安装版已含 2.131–2.153）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1777,6 +1777,21 @@
 - **实测**（无头 Edge + CDP，临时数据目录）：新建《导出验收》→「更多 → 导出…」→ 默认目录导出：框内“已导出 2 个文件”并显示路径；磁盘核对 `index.md` + `未分卷/`；「再导一次」切 TXT → “已导出 1 个文件”、`导出验收.txt`；整轮无原生 confirm/prompt。截图 `%TEMP%\ph-dialog-smoke\30-export-dialog.png`、`31-export-done.png`、`32-export-txt.png`。
 - **验证**：typecheck、lint（225 文件）、`npm test` 274、`test:ui` 44、`npm run build`（WritingRoom 355.15KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-Deg7mTXk.js`。
 - **未做**：导出完成后“打开文件夹/复制路径”需要新 API 或剪贴板能力，先不做；不做导出范围选择（当前固定整本）；DOCX/EPUB 仍是另议项。
+
+### 2.153 大纲板拖拽（2026-11-25）
+
+- **背景**：大纲板只能改章/场状态和标签，想调整场景顺序或换章必须切回左树；树里已经有拖拽，大纲板没有。
+- **抽公共逻辑**：新增 `src/shared/writingMove.ts` 的 `moveWithinList(ids, movedId, targetId, sameList)`——同组沿用“换位”语义、跨组插到目标前，返回目标父级完整顺序或 null。`WritingTree` 原来的 `reorderWithin` 改为直接用它，行为不变（树 5 条测试照过）。
+- **大纲板**（`WritingOutlinePanel.tsx`）：
+  - 场景标题按钮可拖动；拖到另一个场景标题上=插到它前面，拖到章卡空白处=追加到该章末尾。
+  - 跨章拖拽自动带 `parentId`，同章只排序；落点 `is-drop-target` 虚线高亮，`dragend` 清状态。
+  - 章卡里的状态下拉/标签输入不参与拖放（避免拖字时误触发），拖章排序仍回左树。
+- **工作区**：把 `reorder` 传给大纲板；移动前仍走已有 `flushSave()`。
+- **样式**：`.writing-outline-scene > button.is-drop-target`、`.writing-outline-chapter.is-drop-target`、可拖按钮 `cursor: grab`。
+- **测试**：新增 `tests/ui/writing-move.test.tsx` 4 条（同组换位/末尾/跨组/非法 id）、`tests/ui/writing-outline.test.tsx` 4 条（同章换位、跨章插入、拖到章卡追加、结束清高亮）。`test:ui` 44 → **52**（14 个文件）。
+- **实测**（无头 Edge + CDP，临时数据目录）：新建《大纲验收》→ 第一章三场 + 第二章 → 右栏「大纲」→ 拖「场景三」到「第二章」（高亮→归第二章）→ 再拖回「第一章」插到「第一场」前，顺序变 `场景三 / 第一场 / 场景二`，`getWritingProject` 复查已持久化。截图 `%TEMP%\ph-dialog-smoke\40-outline-drag-over.png`、`41-outline-after-drag.png`。
+- **验证**：typecheck、lint（228 文件）、`npm test` 274、`test:ui` 52、`npm run build`（WritingRoom 355.89KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-BfGyln4l.js`。
+- **未做**：大纲板里拖章排序；状态/标签输入区不参与插入落点。
 
 ## 3. 注意与备注
 

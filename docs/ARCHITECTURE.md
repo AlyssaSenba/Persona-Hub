@@ -232,7 +232,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（274 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/聊天顺序（同毫秒 user 先 +1ms）/写作（项目隔离、Codex/情节、字号区间、搜索、每日目标、阅读、AI 上下文、记忆卡、导出）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定、删卡不复活）/内容包目录/L1 情节记忆（模型纪要提示词/解析/覆盖校验/格式化/raw 回退/查询评分/筛选/contextPack/提示词段/schema v3 迁移/按 id 取与删除/重算摘要）/记忆整理时机（切段/游标/closed 判定）/记忆注入（分组/他说过的话≤3 条/core 排除 his stance/最近事实通道/敏感不外泄）/记忆卡片（speaker/claim 解析与默认值/frontmatter 重建）/记忆时间（来源消息时间、窗口切分、同分钟兜底、时间来源标注）/专注卡文本可区分/专注陈旧会话收尾/日历 12h 补发/重复日程删除守卫/排程绝对时间优先/focus+schedule+notes+cycle+learning+memory+debug+proactive+hainan+ielts 路由/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，44 条组件/纯函数测试，含写作对话框、树拖拽、确认框/书架删除、导出对话框）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（274 条：定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/聊天顺序（同毫秒 user 先 +1ms）/写作（项目隔离、Codex/情节、字号区间、搜索、每日目标、阅读、AI 上下文、记忆卡、导出）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定、删卡不复活）/内容包目录/L1 情节记忆（模型纪要提示词/解析/覆盖校验/格式化/raw 回退/查询评分/筛选/contextPack/提示词段/schema v3 迁移/按 id 取与删除/重算摘要）/记忆整理时机（切段/游标/closed 判定）/记忆注入（分组/他说过的话≤3 条/core 排除 his stance/最近事实通道/敏感不外泄）/记忆卡片（speaker/claim 解析与默认值/frontmatter 重建）/记忆时间（来源消息时间、窗口切分、同分钟兜底、时间来源标注）/专注卡文本可区分/专注陈旧会话收尾/日历 12h 补发/重复日程删除守卫/排程绝对时间优先/focus+schedule+notes+cycle+learning+memory+debug+proactive+hainan+ielts 路由/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，52 条组件/纯函数测试，含写作对话框、树/大纲板拖拽、确认框/书架删除、导出对话框）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。有用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -641,7 +641,8 @@ out/                       构建产物（git 忽略）
 - 词典：`writingGlossary.ts` 静态词条 + `WritingGlossaryPanel` 抽屉；主界面中文，Scrivener/Novelcrafter 术语只在这里解释。
 - 对话框/拖拽（2.149–2.152）：新建卷章场景、改名、作品设置（含简介）、每日目标走 `WritingDialogs.tsx` 的输入框；归档/删除走 `WritingConfirmDialog` + `useWritingConfirm`；「更多 → 导出…」走 `WritingExportDialog`（三格式 + 四态 + 结果/重试，工作区先 flush 再调 API）；`WritingTree` 的 `dropScene/dropChapter` 调 `onReorder(entity, ids, parentId)`，服务端校验父级归属后写 `sort_order` + 父列；落点 `is-drop-target` 高亮，`dragstart` 必须 `stopPropagation()`；移动前 `flushSave()`。
 - 书架删除（2.151）：卡片/归档区「删除」→ 确认框 → `deleteWritingProject`，成功后 `setQueryData(['writing-projects'])`；「归档」同样先确认。
-- 未接：大纲板拖拽、写作 R18 独立开关、导出后的打开文件夹/复制路径（写作其余 Phase 1–3 能力已接）；不做修订 UI。
+- 大纲板拖拽（2.153）：`src/shared/writingMove.ts` 的 `moveWithinList` 由树和大纲共用；大纲板场景标题可拖到别的场景前/章卡末尾，跨章带 `parentId`；章排序仍走左树。
+- 未接：编辑器视觉再调、写作 R18 独立开关、导出后的打开文件夹/复制路径（写作其余 Phase 1–3 能力已接）；不做修订 UI。
 
 ---
 
