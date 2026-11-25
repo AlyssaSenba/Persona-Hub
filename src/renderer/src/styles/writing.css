@@ -1262,6 +1262,22 @@
   border-radius: 6px;
 }
 
+/* 大纲板拖拽落点（场景换章/排序） */
+.writing-outline-scene > button.is-drop-target,
+.writing-outline-chapter.is-drop-target {
+  outline: 1px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.writing-outline-scene > button[draggable='true'] {
+  cursor: grab;
+}
+
+.writing-outline-scene > button[draggable='true']:active {
+  cursor: grabbing;
+}
+
 .writing-outline-scene > button {
   display: flex;
   align-items: center;

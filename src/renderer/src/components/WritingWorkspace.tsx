@@ -987,6 +987,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                 <WritingOutlinePanel
                   detail={detail}
                   activeSceneId={activeSceneId}
+                  onReorder={(entity, ids, parentId) => void reorder(entity, ids, parentId)}
                   onSelectScene={(id) => {
                     const scene = detail.scenes.find((item) => item.id === id);
                     if (scene) selectScene(scene);

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { WritingChapter, WritingPart, WritingProjectDetail, WritingScene } from '@shared/types';
+import { moveWithinList } from '@shared/writingMove';
 import { WRITING_PLANNING_LABELS } from '@shared/writing';
 
 type Entity = 'part' | 'chapter' | 'scene';
@@ -177,33 +178,6 @@ export function WritingTree({
     );
   }
 
-  /**
-   * 把 movedId 移到 targetId 之前；targetId 为 null 表示放到末尾。
-   * 同一父级沿用原来的“换位”语义（删掉自己后在目标原下标插入）；
-   * 跨父级时目标列表本来就不含自己，直接插到目标前面。
-   */
-  function reorderWithin(
-    ids: string[],
-    movedId: string,
-    targetId: string | null,
-    sameList: boolean,
-  ): string[] | null {
-    const from = ids.indexOf(movedId);
-    if (sameList && from < 0) return null;
-    const reduced = ids.filter((id) => id !== movedId);
-    let at: number;
-    if (!targetId) at = ids.length;
-    else {
-      const raw = ids.indexOf(targetId);
-      if (raw < 0) return null;
-      at = sameList ? raw : reduced.indexOf(targetId);
-    }
-    at = Math.max(0, Math.min(at, reduced.length));
-    const next = [...reduced];
-    next.splice(at, 0, movedId);
-    return next.join('|') === ids.join('|') ? null : next;
-  }
-
   function dropScene(chapterId: string, targetId: string | null): void {
     if (!drag || drag.entity !== 'scene') {
       setDropHint(null);
@@ -211,7 +185,7 @@ export function WritingTree({
     }
     const ids = (scenesByChapter.get(chapterId) ?? []).map((scene) => scene.id);
     const sameList = drag.parentId === chapterId;
-    const next = reorderWithin(ids, drag.id, targetId, sameList);
+    const next = moveWithinList(ids, drag.id, targetId, sameList);
     setDropHint(null);
     setDrag(null);
     if (!next) return;
@@ -225,7 +199,7 @@ export function WritingTree({
     }
     const ids = (chaptersByPart.get(partId) ?? []).map((chapter) => chapter.id);
     const sameList = drag.parentId === partId;
-    const next = reorderWithin(ids, drag.id, targetId, sameList);
+    const next = moveWithinList(ids, drag.id, targetId, sameList);
     setDropHint(null);
     setDrag(null);
     if (!next) return;
