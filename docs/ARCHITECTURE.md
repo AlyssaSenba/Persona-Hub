@@ -630,7 +630,7 @@ out/                       构建产物（git 忽略）
 - 查询：作品详情不留在内存（`staleTime: 0` + `gcTime: 0`），书架列表每次回架重拉（`staleTime: 0`）；避免重新打开作品时先显示旧快照、正文回填不触发（2.135）。`detail.scenes` 按章顺序再按场内顺序，避免默认打开第八章（2.139）。
 - 字数：`src/shared/writing.ts` 的 `countWritingWords()`，中文按汉字、英文按词，Markdown 标记剥离；场景保存时重算，章/作品按 SUM 展示。
 - 标题/梗概/备注：章节和场景的 `title` / `synopsis` / `notes` 在树内联编辑（2.136/2.139），保存按 `id` 调 `updateChapter/updateScene`；梗概和备注不进正文与导出。
-- 规划层：右栏「设定」= Codex（人物/地点/势力/概念/物品，别名/摘要/详情/自定义字段/关系/场景关联）；「情节」= 主线/支线 + 事件挂章/场；「大纲」= 章/场状态、标签、字数。全部按 `project_id` 隔离。≤1180px 时右栏改成顶部「规划」抽屉（360px overlay），避免挤压编辑器。
+- 规划层：右栏「设定」= Codex（人物/地点/势力/概念/物品，别名/摘要/详情/自定义字段/关系/场景关联）；「情节」= 主线/支线 + 事件挂章/场；「大纲」= 章/场状态、标签、字数。全部按 `project_id` 隔离。≤1300px 时右栏改成顶部「规划」抽屉（360px overlay，2.156 起从 1180 提到 1300），避免把编辑器挤到 350px 左右。
 - 搜索：`src/shared/writingSearch.ts` 纯函数，只吃当前 `WritingProjectDetail`，匹配章节/场景/梗概/正文；顶栏「搜索」/`Ctrl+F`，点正文结果切场景并用 `revealText()` 选中首次命中。
 - 目标/阅读：`writing_projects.daily_goal` + `writing_daily_stats(project_id, day, words)` 记本地日正向字数；顶栏 chip 显示今日/连续，作品面板可改目标。`writing_readings` 存书名/作者/状态/摘抄/为什么抄/读后，右栏「阅读」CRUD；两张表都按 `project_id` 隔离。
 - AI 侧栏（2.146）：`server/writing-ai.ts` 只组当前场景正文/章与前场梗概/节拍/相关 Codex 的消息；`POST /api/writing/ai` 复用 `completeDeepSeek`，只回建议、不改正文、不写 `rooms/writing`；右栏「AI」两模式。
