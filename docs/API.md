@@ -786,7 +786,7 @@ interface NoteSnapshot {
 - 搜索：前端 `searchWritingDetail(detail, query)` 只吃已加载的当前作品详情，无独立 API；匹配章节/场景/梗概/正文，点结果切场景并 `revealText()`。
 - 每日目标：`GET /api/writing/stats?projectId=` 返回 `{ projectId, dailyGoal, today, todayWords, todayGoalMet, streak, days:[{day,words,goalMet}] }`；`saveScene` 只把正向字数 delta 写 `writing_daily_stats`（本地日），导入历史正文不补记。
 - 阅读输入：`GET /api/writing/readings?projectId=` 返回 `{ readings, serverNow }`；`reading/create|update|delete` 维护 `{ title, author, status:'reading'|'done'|'paused', excerpt, why, reflection }`，均返回最新 snapshot；按 `project_id` 隔离。
-- 写作侧栏 AI：`POST /api/writing/ai`，`{ projectId, sceneId, mode:'review'|'brainstorm', prompt? }` → `{ text, model:'deepseek-flash', mode }`。服务端只组当前作品/场景、章/前场梗概、节拍、场景备注、相关 Codex；需真实 API Key、非演示模式、预算未用完；用量 kind=`writing_ai`，不写聊天/记忆。
+- 写作侧栏 AI：`POST /api/writing/ai`，`{ projectId, sceneId, mode:'review'|'brainstorm', prompt?, history? }` → `{ text, model:'deepseek-flash', mode }`。`history` 是 `{ role:'user'|'assistant', content }[]`，服务端只取最近 6 条、每条截 2000 字，插在 system 与当前场景上下文之间（2.163）。服务端只组当前作品/场景、章/前场梗概、节拍、场景备注、相关 Codex；需真实 API Key、非演示模式、预算未用完；用量 kind=`writing_ai`，不写聊天/记忆。
 - 写作侧栏 AI 流式（2.155）：`POST /api/writing/ai/stream`，body 同上；返回 `text/event-stream`，事件为 `data: {"type":"chunk","text":"…"}`、`data: {"type":"done","text":"全文","model":"deepseek-flash","mode":"…"}`、`data: {"type":"error","error":"…"}`。校验与同步版一致；上游报错也走 SSE error，HTTP 状态已是 200。用量仍记 `writing_ai`（有 usage 用真值，否则估算）。
 - Codex：
   - `GET /api/writing/codex?projectId=` 返回 `{ entries, relations, links, serverNow }`。
