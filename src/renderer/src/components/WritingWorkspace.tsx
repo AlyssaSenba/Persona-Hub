@@ -4,6 +4,7 @@ import type {
   WritingChapterUpdateInput,
   WritingExportFormat,
   WritingExportResult,
+  WritingExportScope,
   WritingProjectDetail,
   WritingFontRange,
   WritingPlanningState,
@@ -172,6 +173,8 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   }, [detail, activeSceneId]);
 
   const activeScene = detail?.scenes.find((scene) => scene.id === activeSceneId) ?? null;
+  const activeChapter =
+    detail?.chapters.find((chapter) => chapter.id === activeScene?.chapterId) ?? null;
   const beats = detail?.beats.filter((beat) => beat.sceneId === activeSceneId) ?? [];
   const sceneWords = countWritingWords(content);
   const projectWords =
@@ -516,10 +519,13 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function exportProject(format: WritingExportFormat): Promise<WritingExportResult> {
+  async function exportProject(
+    format: WritingExportFormat,
+    scope: WritingExportScope,
+  ): Promise<WritingExportResult> {
     // 先落盘当前场景，再导出；异常抛回对话框，由它显示失败与重试。
     await flushSave();
-    return window.lab.exportWritingProject({ projectId, format });
+    return window.lab.exportWritingProject({ projectId, format, scope });
   }
 
   async function saveProjectSettings(values: WritingProjectSettingsValues): Promise<void> {
@@ -1017,6 +1023,12 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           projectTitle={detail.project.title}
           sceneCount={detail.project.sceneCount}
           wordCount={projectWords}
+          scopeTargets={{
+            chapter: activeChapter
+              ? { id: activeChapter.id, title: activeChapter.title }
+              : null,
+            scene: activeScene ? { id: activeScene.id, title: activeScene.title } : null,
+          }}
           onExport={exportProject}
           onClose={() => setDialog(null)}
         />

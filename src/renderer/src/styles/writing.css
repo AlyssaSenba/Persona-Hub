@@ -1991,6 +1991,18 @@
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
+.writing-export-option.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.writing-export-label {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
 .writing-export-result {
   display: flex;
   flex-direction: column;
