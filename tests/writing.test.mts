@@ -140,6 +140,112 @@ test('写作：场景字数、规划状态、节拍、改名和排序', () => {
   });
 });
 
+test('写作：场景可跨章移动、章可跨卷移动，非法父级被拒', () => {
+  withStores((writing) => {
+    const detail = writing.createProject({ title: '移动测试' });
+    const firstChapter = detail.chapters[0]!;
+    const withSecondScene = writing.createScene({
+      projectId: detail.project.id,
+      chapterId: firstChapter.id,
+      title: '要移动的场景',
+    });
+    const movedScene = withSecondScene.scenes.find((scene) => scene.title === '要移动的场景')!;
+    writing.saveScene({ id: movedScene.id, contentMd: '正文不能丢。' });
+
+    const withSecondChapter = writing.createChapter({
+      projectId: detail.project.id,
+      partId: null,
+      title: '第二章',
+    });
+    const secondChapter = withSecondChapter.chapters.find((chapter) => chapter.title === '第二章')!;
+    const withTargetScene = writing.createScene({
+      projectId: detail.project.id,
+      chapterId: secondChapter.id,
+      title: '第二章第一场',
+    });
+    const targetScene = withTargetScene.scenes.find((scene) => scene.title === '第二章第一场')!;
+    assert.ok(targetScene);
+
+    // 场跨章：movedScene 插到第二章第一场之前
+    const moved = writing.reorder({
+      projectId: detail.project.id,
+      entity: 'scene',
+      ids: [movedScene.id, targetScene.id],
+      parentId: secondChapter.id,
+    });
+    const movedAfter = moved.scenes.find((scene) => scene.id === movedScene.id)!;
+    assert.equal(movedAfter.chapterId, secondChapter.id);
+    assert.equal(movedAfter.contentMd.includes('正文不能丢'), true);
+    assert.deepEqual(
+      moved.scenes.filter((scene) => scene.chapterId === secondChapter.id).map((scene) => scene.id),
+      [movedScene.id, targetScene.id],
+    );
+    assert.equal(moved.scenes.filter((scene) => scene.chapterId === firstChapter.id).length, 1);
+
+    // 章跨卷：第二章移进新建的卷，再移回未分卷
+    const withPart = writing.createPart({ projectId: detail.project.id, title: '第一卷' });
+    const part = withPart.parts[0]!;
+    const inPart = writing.reorder({
+      projectId: detail.project.id,
+      entity: 'chapter',
+      ids: [secondChapter.id],
+      parentId: part.id,
+    });
+    assert.equal(inPart.chapters.find((chapter) => chapter.id === secondChapter.id)?.partId, part.id);
+    const backToRoot = writing.reorder({
+      projectId: detail.project.id,
+      entity: 'chapter',
+      ids: [secondChapter.id],
+      parentId: null,
+    });
+    assert.equal(
+      backToRoot.chapters.find((chapter) => chapter.id === secondChapter.id)?.partId,
+      null,
+    );
+
+    // 非法：场景不能没有章；part 不能换父级
+    assert.throws(
+      () =>
+        writing.reorder({
+          projectId: detail.project.id,
+          entity: 'scene',
+          ids: [movedScene.id],
+          parentId: null,
+        }),
+      /场景必须属于某一章/,
+    );
+    assert.throws(
+      () => writing.reorder({ projectId: detail.project.id, entity: 'part', ids: [part.id], parentId: null }),
+      /只有章可以换卷/,
+    );
+
+    // 跨作品的父级被拒
+    const other = writing.createProject({ title: '另一本' });
+    const otherChapter = other.chapters[0]!;
+    const otherPart = writing.createPart({ projectId: other.project.id, title: '别的卷' }).parts[0]!;
+    assert.throws(
+      () =>
+        writing.reorder({
+          projectId: detail.project.id,
+          entity: 'scene',
+          ids: [movedScene.id],
+          parentId: otherChapter.id,
+        }),
+      /目标章不属于这本作品/,
+    );
+    assert.throws(
+      () =>
+        writing.reorder({
+          projectId: detail.project.id,
+          entity: 'chapter',
+          ids: [secondChapter.id],
+          parentId: otherPart.id,
+        }),
+      /目标卷不属于这本作品/,
+    );
+  });
+});
+
 test('写作：卷/章/场景删除守卫，以及 Markdown 导出', () => {
   withStores((writing, dir) => {
     const detail = writing.createProject({ title: '导出测试', kind: 'essay' });

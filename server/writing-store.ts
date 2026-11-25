@@ -1441,27 +1441,57 @@ export class WritingStore {
   reorder(input: WritingReorderInput): WritingProjectDetail {
     this.projectRow(input.projectId);
     if (!input.ids.length) return this.detail(input.projectId);
-    const table =
+    const target =
       input.entity === 'part'
-        ? 'writing_parts'
+        ? { table: 'writing_parts', parentColumn: '' }
         : input.entity === 'chapter'
-          ? 'writing_chapters'
+          ? { table: 'writing_chapters', parentColumn: 'part_id' }
           : input.entity === 'scene'
-            ? 'writing_scenes'
-            : 'writing_beats';
+            ? { table: 'writing_scenes', parentColumn: 'chapter_id' }
+            : { table: 'writing_beats', parentColumn: '' };
+    if (!target.parentColumn) {
+      if (input.parentId !== undefined) {
+        throw new Error('只有章可以换卷、场景可以换章。');
+      }
+    }
+    if (input.parentId !== undefined) {
+      // 移动父级：章的 parentId 允许 null（未分卷），场景必须落在某一章。
+      if (input.entity === 'chapter' && input.parentId) {
+        const part = this.db
+          .prepare('select project_id from writing_parts where id = ?')
+          .get(input.parentId) as { project_id?: string } | undefined;
+        if (!part || part.project_id !== input.projectId) {
+          throw new Error('目标卷不属于这本作品。');
+        }
+      }
+      if (input.entity === 'scene') {
+        if (!input.parentId) throw new Error('场景必须属于某一章。');
+        const chapter = this.db
+          .prepare('select project_id from writing_chapters where id = ?')
+          .get(input.parentId) as { project_id?: string } | undefined;
+        if (!chapter || chapter.project_id !== input.projectId) {
+          throw new Error('目标章不属于这本作品。');
+        }
+      }
+    }
     const now = nowIso();
+    const checkStmt = this.db.prepare(`select project_id from ${target.table} where id = ?`);
+    const setParent = Boolean(target.parentColumn) && input.parentId !== undefined;
+    const moveTo = input.parentId ?? null;
+    const orderStmt = this.db.prepare(
+      `update ${target.table} set sort_order = ?, updated_at = ?${
+        setParent ? `, ${target.parentColumn} = ?` : ''
+      } where id = ?`,
+    );
     this.db.exec('begin immediate');
     try {
       input.ids.forEach((id, index) => {
-        const row = this.db.prepare(`select project_id from ${table} where id = ?`).get(id) as
-          | { project_id?: string }
-          | undefined;
+        const row = checkStmt.get(id) as { project_id?: string } | undefined;
         if (!row || row.project_id !== input.projectId) {
           throw new Error('排序里有不属于这本作品的条目。');
         }
-        this.db
-          .prepare(`update ${table} set sort_order = ?, updated_at = ? where id = ?`)
-          .run(index + 1, now, id);
+        if (setParent) orderStmt.run(index + 1, now, moveTo, id);
+        else orderStmt.run(index + 1, now, id);
       });
       this.db.exec('commit');
     } catch (error) {

@@ -441,10 +441,21 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   async function reorder(
     entity: 'part' | 'chapter' | 'scene',
     ids: string[],
+    parentId?: string | null,
   ): Promise<void> {
     setBusy('reorder');
+    setError('');
     try {
-      setDetail(await window.lab.reorderWriting({ projectId, entity, ids }));
+      // 跨章/跨卷移动前先把当前场景正文落盘，避免详情刷新盖掉未保存内容。
+      await flushSave();
+      setDetail(
+        await window.lab.reorderWriting({
+          projectId,
+          entity,
+          ids,
+          ...(parentId === undefined ? {} : { parentId }),
+        }),
+      );
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -760,7 +771,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
             onAddScene={(chapterId) => setDialog({ kind: 'create-scene', chapterId })}
             onRename={(entity, id, current) => setDialog({ kind: 'rename', entity, id, current })}
             onDelete={(entity, id, title) => void remove(entity, id, title)}
-            onReorder={(entity, ids) => void reorder(entity, ids)}
+            onReorder={(entity, ids, parentId) => void reorder(entity, ids, parentId)}
             onUpdateChapter={(id, patch) => updateChapterMeta(id, patch)}
             onUpdateScene={(id, patch) => updateSceneMeta(id, patch)}
           />
