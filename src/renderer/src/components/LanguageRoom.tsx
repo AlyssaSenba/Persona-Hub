@@ -18,6 +18,8 @@ import type {
   LanguageState,
 } from '@shared/types';
 import { InputPanel } from './language/InputPanel';
+import { GrammarPanel } from './language/GrammarPanel';
+import { ReadingPanel } from './language/ReadingPanel';
 import { KanaPanel } from './language/KanaPanel';
 import { KanjiPanel } from './language/KanjiPanel';
 import { FuriganaText } from './FuriganaText';
@@ -113,6 +115,7 @@ export function LanguageRoom({ onNotice }: Props) {
     | 'vocab'
     | 'kana'
     | 'kanji'
+    | 'grammar'
     | 'input'
     | 'output'
     | 'review'
@@ -212,7 +215,8 @@ export function LanguageRoom({ onNotice }: Props) {
   const dailyListeningEnabled = !isJapanese && !skillsEnabled;
   const tabItems = useMemo(() => {
     const items: Array<[string, string]> = [['vocab', '词汇']];
-    if (isJapanese) items.push(['kana', '五十音'], ['kanji', '汉字']);
+    if (isJapanese)
+      items.push(['kana', '五十音'], ['kanji', '汉字'], ['grammar', '语法'], ['reading', '阅读']);
     if (skillsEnabled) {
       items.push(['ielts', '听力'], ['reading', '阅读'], ['writing', '写作'], ['review', '复盘']);
     } else {
@@ -829,19 +833,23 @@ export function LanguageRoom({ onNotice }: Props) {
                       ? '五十音图：平假名/片假名、认读选择和罗马音打字；先认形，再练音。'
                       : activeTab === 'kanji'
                         ? 'N5 汉字 84 字：音读/训读、英文释义、例词；可以标记“已认识”。'
-                        : activeTab === 'input'
-                          ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
-                          : activeTab === 'output'
-                        ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
-                        : activeTab === 'review'
-                          ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
-                          : activeTab === 'reading'
-                            ? '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
-                            : activeTab === 'listening'
-                              ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
-                              : activeTab === 'ielts'
-                                ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
-                                : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
+                        : activeTab === 'grammar'
+                          ? 'N5–N3 语法 280 点：接续、中文/英文释义、振假名例句；可搜索。'
+                          : activeTab === 'input'
+                            ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
+                            : activeTab === 'output'
+                              ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
+                              : activeTab === 'review'
+                                ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
+                                : activeTab === 'reading'
+                                  ? isJapanese
+                                    ? 'N5–N3 分级阅读：汉字+振假名，可显示中文翻译。'
+                                    : '本地剑雅阅读：只显示 Reading 页 + 40 题答题卡 + 60 分钟计时；交卷自动判分。'
+                                  : activeTab === 'listening'
+                                    ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
+                                    : activeTab === 'ielts'
+                                      ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
+                                      : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
             </p>
             {!course && !showPhrasebank && activeTab === 'vocab' ? (
               <div className="lang-head-actions">
@@ -931,6 +939,8 @@ export function LanguageRoom({ onNotice }: Props) {
           <KanaPanel />
         ) : activeTab === 'kanji' ? (
           <KanjiPanel />
+        ) : activeTab === 'grammar' ? (
+          <GrammarPanel />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}
@@ -966,7 +976,7 @@ export function LanguageRoom({ onNotice }: Props) {
             />
           )
         ) : activeTab === 'reading' ? (
-          <IeltsReadingPanel onNotice={onNotice} />
+          isJapanese ? <ReadingPanel /> : <IeltsReadingPanel onNotice={onNotice} />
         ) : activeTab === 'listening' ? (
           <ListeningPanel onNotice={onNotice} />
         ) : activeTab === 'ielts' ? (
