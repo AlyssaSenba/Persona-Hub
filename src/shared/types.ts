@@ -2214,6 +2214,12 @@ export interface LabApi {
   updateWritingReading(input: WritingReadingUpdateInput): Promise<WritingReadingSnapshot>;
   deleteWritingReading(id: string): Promise<WritingReadingSnapshot>;
   writeWithWritingAi(input: WritingAiInput): Promise<WritingAiResult>;
+  /** 流式版本：每段增量回调 onChunk；signal 用于“停止生成”。 */
+  streamWritingAi(
+    input: WritingAiInput,
+    onChunk: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<WritingAiResult>;
   getWritingCodex(projectId: string): Promise<WritingCodexSnapshot>;
   createWritingCodexEntry(input: WritingCodexEntryCreateInput): Promise<WritingCodexSnapshot>;
   updateWritingCodexEntry(input: WritingCodexEntryUpdateInput): Promise<WritingCodexSnapshot>;

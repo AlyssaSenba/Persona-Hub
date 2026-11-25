@@ -31,6 +31,7 @@ import type {
   WritingSceneUpdateInput,
 } from '../../src/shared/types.ts';
 import { json } from '../http.ts';
+import { sse } from '../chat-stream.ts';
 import { buildWritingAiMessages } from '../writing-ai.ts';
 import type { WritingStore } from '../writing-store.ts';
 
@@ -41,6 +42,12 @@ export interface WritingRouteContext {
     key: string,
     messages: Array<{ role: string; content: string }>,
     options: { maxTokens?: number; temperature?: number; usageKind?: string },
+  ) => Promise<string>;
+  streamComplete: (
+    key: string,
+    messages: Array<{ role: string; content: string }>,
+    options: { maxTokens?: number; temperature?: number; usageKind?: string },
+    onChunk: (text: string) => void,
   ) => Promise<string>;
   loadSettings: () => LabSettings;
   resolveApiKey: () => { key: string | null };
@@ -213,6 +220,51 @@ export async function handleWritingRoute(
       });
       const result: WritingAiResult = { text, model: 'deepseek-flash', mode: input.mode };
       json(res, 200, result);
+      return true;
+    }
+
+    // 流式版本（2.155）：同样的上下文与校验，边生成边推 chunk；
+    // 结束推 done，出错推 error（前端按 SSE 行解析，不用 EventSource，因为要带 POST body）。
+    if (method === 'POST' && p === '/api/writing/ai/stream') {
+      const input = body as WritingAiInput;
+      if (!input?.projectId || !input?.sceneId) return error(res, '缺少作品或场景 id。');
+      if (input.mode !== 'review' && input.mode !== 'brainstorm') {
+        return error(res, '未知的 AI 模式。');
+      }
+      const settings = ctx.loadSettings();
+      const key = ctx.resolveApiKey().key;
+      if (!key || settings.demoMode) {
+        return error(res, '写作侧栏需要先配置 API Key，并关闭演示模式。');
+      }
+      if (ctx.budgetBlocked()) return error(res, ctx.budgetError().message);
+      const detail = ctx.writingStore.getProject(input.projectId);
+      const codex = ctx.writingStore.codexSnapshot(input.projectId);
+      const messages = buildWritingAiMessages(detail, codex, {
+        ...input,
+        prompt: String(input.prompt ?? '').slice(0, 2000),
+      });
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      try {
+        const text = await ctx.streamComplete(
+          key,
+          messages,
+          { maxTokens: 1400, temperature: 0.7, usageKind: 'writing_ai' },
+          (delta) => sse(res, { type: 'chunk', text: delta }),
+        );
+        sse(res, { type: 'done', text, model: 'deepseek-flash', mode: input.mode });
+      } catch (reason) {
+        sse(res, {
+          type: 'error',
+          error: reason instanceof Error ? reason.message : String(reason),
+        });
+      } finally {
+        res.end();
+      }
       return true;
     }
 

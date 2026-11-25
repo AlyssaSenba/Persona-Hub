@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { WritingAiMode } from '@shared/types';
 
 interface Props {
@@ -41,29 +41,40 @@ export function WritingAiPanel({ projectId, sceneId, onNotice }: Props) {
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const controllerRef = useRef<AbortController | null>(null);
 
   async function send(): Promise<void> {
     if (!sceneId) {
       setError('先选一个场景。');
       return;
     }
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setBusy(true);
     setError('');
     setResult('');
     try {
-      const response = await window.lab.writeWithWritingAi({
-        projectId,
-        sceneId,
-        mode,
-        prompt: prompt.trim(),
-      });
+      const response = await window.lab.streamWritingAi(
+        { projectId, sceneId, mode, prompt: prompt.trim() },
+        (delta) => setResult((current) => current + delta),
+        controller.signal,
+      );
       setResult(response.text);
       onNotice('AI 已回复。');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (controller.signal.aborted) {
+        onNotice('已停止生成，保留已生成的部分。');
+      } else {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      }
     } finally {
+      controllerRef.current = null;
       setBusy(false);
     }
+  }
+
+  function stop(): void {
+    controllerRef.current?.abort();
   }
 
   return (
@@ -114,8 +125,13 @@ export function WritingAiPanel({ projectId, sceneId, onNotice }: Props) {
 
       <div className="writing-panel-actions">
         <button type="button" className="primary" onClick={() => void send()} disabled={busy || !sceneId}>
-          {busy ? '思考中…' : '发送'}
+          {busy ? '生成中…' : '发送'}
         </button>
+        {busy ? (
+          <button type="button" className="ghost" onClick={stop}>
+            停止
+          </button>
+        ) : null}
         {result ? (
           <button
             type="button"
@@ -131,7 +147,9 @@ export function WritingAiPanel({ projectId, sceneId, onNotice }: Props) {
       </div>
 
       {error ? <p className="writing-error">{error}</p> : null}
-      {busy ? <p className="writing-ai-loading">正在读当前场景，不给其他作品看。</p> : null}
+      {busy && !result ? (
+        <p className="writing-ai-loading">正在读当前场景，不给其他作品看。</p>
+      ) : null}
       {result ? <div className="writing-ai-result">{renderResult(result)}</div> : null}
       {!result && !busy ? (
         <p className="writing-ai-hint">
