@@ -1,17 +1,17 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-25 22:30（Asia/Shanghai）
-> 状态：2.131–2.156；工作区干净、`main` 本地领先未 push；**写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框（含范围）+ 大纲板拖拽 + AI 流式 + 窄屏布局断点 + 外语收尾/归档缓存已完成并热更新到安装版**，三本作品在真实库。下一步：写作 R18 独立开关（需拍板）/记忆 P2/内容确认，或按用户点名。
+> 最后更新：2026-11-25 22:40（Asia/Shanghai）
+> 状态：2.131–2.157；工作区干净、`main` 本地领先未 push；**写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框（含范围/打开目录）+ 大纲板拖拽 + AI 流式 + 窄屏布局断点 + 外语收尾/归档缓存已完成并热更新到安装版**，三本作品在真实库。下一步：写作 R18 独立开关（需拍板）/记忆 P2/内容确认，或按用户点名。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-25 22:30 交接版）
+## 0. 新会话入口（2026-11-25 22:40 交接版）
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：工作区干净，`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.156。`npm test` 274、`test:ui` 60、lint 231 文件、typecheck/build 全过。切新对话先读 **§0.15 完整交接快照**。
+**当前没有半成品代码**：工作区干净，`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.157。`npm test` 274、`test:ui` 61、lint 231 文件、typecheck/build 全过。切新对话先读 **§0.15 完整交接快照**。
 
 最近八轮：
 1. **2.131 大管家视角**（`6a456c3`）：聊天提示词能看到其他房间的 active 记忆（`rooms/*`，排除 chat/demo）和最近 8 条主动消息；private/sensitive/R18 仍不注入。
@@ -39,6 +39,7 @@
 23. **2.154 导出范围**：`WritingExportScope`（整本/当前章/当前场景）；服务端校验归属并按范围过滤，目录与文件名带范围后缀，index 记范围；对话框新增三选；新增 2 条组件测试（`test:ui` 54）。
 24. **2.155 AI 流式**：`POST /api/writing/ai/stream`（SSE chunk/done/error）；`completeDeepSeekStream` 复用同一用量记账；面板边收边渲染并支持「停止」；新增 6 条测试（`test:ui` 60）。
 25. **2.156 窄屏布局**：右栏抽屉断点 1180 → 1300px；1254 窗口正文从 351px 回到 681px；纯 CSS，测试数不变。
+26. **2.157 导出后打开目录**：`POST /api/open-path`（只允许 DATA_DIR 内路径）；导出完成区加「复制路径」「打开文件夹」；新增 1 条组件测试（`test:ui` 61）。
 
 **下一步（按顺序）**：
 1. 写作 Phase 1/2 打磨剩余（不阻塞）：写作专用 R18 独立开关（需要先定它控制什么：只影响侧栏 AI 评论/头脑风暴？还是正文敏感词提示？当前沿用全局 `r18Enabled`）。已完成：`window.prompt` → 正式对话框、作品简介编辑（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局断点（2.156）。
@@ -61,10 +62,10 @@
 - **技术**：本地 Node 服务（`server/index.mts` + `routes/`）+ React 渲染层；安装版是 Tauri 2 + 内置 Node sidecar；数据在 `%LOCALAPPDATA%\PersonaHub\data`。
 - **记忆**：M0/M1 卡片 + L1 情节（schema v3）；每轮注入有硬上限（core 24 + FTS 3 + 最近 5 + 他说过 3 + 房间 4 + 大管家其他房间 10 + 主动消息 8）；情节注入开关默认关。
 - **写作**：三本已导入——未命名 13 章/37 场/26,809 字、灿烂千阳 6 章/**21 场**/11,109 字、无名之诗 3 章/6 场/3,508 字；Codex 21/35/20 条；每本一条主线情节线。`writing_*` 表在 `memory.sqlite`，全部带 `project_id`；不做修订/插件。全局聊天只看作品名/字数/场景数。
-- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比、2.145 目标/阅读、2.146 侧栏 AI、2.147 摘要/复盘、2.148 外语/归档、2.149 写作正式对话框、2.150 跨章/跨卷拖拽、2.151 书架删除/确认框统一、2.152 导出对话框、2.153 大纲板拖拽、2.154 导出范围、2.155 AI 流式、2.156 窄屏布局断点。
-- **基线（2026-11-25 22:20 实测）**：`npm test` 274 条、`test:ui` 60 条、lint 231 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
+- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比、2.145 目标/阅读、2.146 侧栏 AI、2.147 摘要/复盘、2.148 外语/归档、2.149 写作正式对话框、2.150 跨章/跨卷拖拽、2.151 书架删除/确认框统一、2.152 导出对话框、2.153 大纲板拖拽、2.154 导出范围、2.155 AI 流式、2.156 窄屏布局断点、2.157 导出后打开目录。
+- **基线（2026-11-25 22:40 实测）**：`npm test` 274 条、`test:ui` 61 条、lint 231 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
 
-### 0.2 开工先跑（2026-11-25 22:20 实测）
+### 0.2 开工先跑（2026-11-25 22:40 实测）
 
 ```powershell
 git status --short      # 期望：空
@@ -72,8 +73,8 @@ git log --oneline -8    # 期望：最新为本次交接文档提交
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 231 files, 0 告警
 npm test                # 期望：274 条全过（约 12s）
-npm run test:ui         # 期望：60 条全过（16 个文件）
-npm run build           # 期望：WritingRoom chunk 约 358KB（CodeMirror + 规划面板 + 对话框）
+npm run test:ui         # 期望：61 条全过（16 个文件）
+npm run build           # 期望：WritingRoom chunk 约 359KB（CodeMirror + 规划面板 + 对话框）
 ```
 
 **当前数据快照（2026-11-23 01:20，只读/近似；以实际 `data` 为准）**
@@ -129,15 +130,16 @@ npm run build           # 期望：WritingRoom chunk 约 358KB（CodeMirror + �
 | 2.154 | **导出范围**：`WritingExportScope`（整本/当前章/当前场景）；服务端校验归属、过滤内容、目录与文件名带范围后缀；导出对话框加「导出范围」三选 | `types.ts`、`server/writing-store.ts`、`WritingDialogs.tsx`、`WritingWorkspace.tsx`、`writing.css`、`tests/writing.test.mts`、`tests/ui/writing-export-dialog.test.tsx` |
 | 2.155 | **AI 流式**：`POST /api/writing/ai/stream`（SSE chunk/done/error）；`completeDeepSeekStream` 逐块回调 + 同一用量记账；`parseWritingAiStreamLine` + `streamWritingAi` + 面板边收边渲染/停止 | `server/index.mts`、`server/routes/writing.ts`、`src/shared/writingAiStream.ts`（新）、`webLab.ts`、`types.ts`、`WritingAiPanel.tsx`、`tests/ui/writing-ai-stream.test.tsx`、`tests/ui/writing-ai-panel.test.tsx` |
 | 2.156 | **窄屏布局**：右栏抽屉断点 1180 → 1300px；≤1300 两栏 + 「规划」抽屉，1254 窗口正文 351 → 681px | `writing.css`、`docs/*` |
+| 2.157 | **导出后打开目录**：`POST /api/open-path`（只允许 DATA_DIR 内路径）；导出完成区「复制路径」「打开文件夹」 | `server/index.mts`、`server/routes/data.ts`、`types.ts`、`webLab.ts`、`WritingDialogs.tsx`、`writing.css`、`tests/ui/writing-export-dialog.test.tsx` |
 
-> 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表保留 2.131–2.156，避免新会话入口过长。
+> 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表保留 2.131–2.157，避免新会话入口过长。
 
 
 ### 0.4 下一步待办（按优先级）
 
-> 写作 Phase 1–3 已完成并验收；正式对话框（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局（2.156）与外语三项/归档缓存（2.148）已完成。下面是剩余项，1–2 是打磨/可选，3 是内容确认。
+> 写作 Phase 1–3 已完成并验收；正式对话框（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局（2.156）、导出后打开目录（2.157）与外语三项/归档缓存（2.148）已完成。下面是剩余项，1–2 是打磨/可选，3 是内容确认。
 
-1. **写作 Phase 1/2 打磨（不阻塞）**：写作专用 R18 独立开关（需要先拍板它控制什么；当前沿用全局，未单独做）。已完成：`window.prompt` → 正式对话框、作品简介编辑（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局断点（2.156）。
+1. **写作 Phase 1/2 打磨（不阻塞）**：写作专用 R18 独立开关（需要先拍板它控制什么；当前沿用全局，未单独做）。已完成：`window.prompt` → 正式对话框、作品简介编辑（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局断点（2.156）、导出后打开目录（2.157）。
 2. **记忆 P2 剩余（可选，先问用户）**：情节归档 UI、查重“合并/归档候选”UI。旧 `global/ai` 重归类**不做**（D141）。
 3. **三本导入内容待确认**：见 §0.14（《未命名》保持当前版本；灿烂王屹辰瞳色待定、魏淮安母亲约 5 岁待确认、0372/圣诞快乐归番外、再见归结尾篇；无名之诗游戏名/设定待定）。
 4. **明确不做 / 暂停**：校园网排查（用户 11-19 暂停）、Windows 计划任务/系统通知、app updater（用户说做好再打）、push（除非明确授权）、写作第三方插件系统、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
@@ -166,6 +168,7 @@ npm run build           # 期望：WritingRoom chunk 约 358KB（CodeMirror + �
 - **导出范围（2.154）**：`types.ts`（`WritingExportScope` + `WritingExportInput.scope`）、`server/writing-store.ts`（校验归属、过滤 parts/chapters/scenes、目录与文件名后缀、index 记范围）、`WritingDialogs.tsx`（范围三选 + `scopeTargets`）、`WritingWorkspace.tsx`（activeChapter/activeScene 传入）、`tests/writing.test.mts`、`tests/ui/writing-export-dialog.test.tsx`。
 - **AI 流式（2.155）**：`server/index.mts`（`completeDeepSeekStream`）、`server/routes/writing.ts`（`/api/writing/ai/stream`）、`src/shared/writingAiStream.ts`（`parseWritingAiStreamLine`）、`webLab.ts`（`streamWritingAi`）、`types.ts`（`LabApi`）、`WritingAiPanel.tsx`（逐段渲染 + 停止）。
 - **窄屏布局（2.156）**：`writing.css` 的 `@media (max-width: 1300px)`（原 1180）；ARCHITECTURE/WRITING_MODULE 的断点说明同步。
+- **导出后打开目录（2.157）**：`server/index.mts`（`openDataPath`）、`server/routes/data.ts`（`POST /api/open-path`）、`types.ts`/`webLab.ts`（`openDataPath`）、`WritingDialogs.tsx`（复制路径/打开文件夹）、`writing.css`（`.writing-export-actions`）、`tests/ui/writing-export-dialog.test.tsx`。
 - **大管家视角（2.131）**：`server/memory.ts`（`householdLines`）、`server/proactive.ts`（`promptLines`）、`server/persona.ts`（两段提示词）、`server/chat-stream.ts`（接线）、`tests/memory-prompt.test.mts`/`tests/memory-episodes.test.mts`。
 - **记忆纪要**：`server/memory-episodes.ts`（`buildEpisodeDigestPrompt` / `parseEpisodeDigest` / `validateEpisodeDigest` / `formatEpisodeDigest` / `episodeDraftFromDigest`、`summaryKind/digest`）；`server/routes/memory.ts`（`buildModelEpisodeDraft`、`extractChunk`、按段循环 + `force`、情节列表/原文/删除路由）；`server/memory.ts`（`migrateEpisodeColumns` v3、`insertEpisode`、`formatEpisode`、`splitChatSegments`/`pendingChatSegments`、`get/setExtractCursorAt`、`updateEpisodeDigest`、`episodeById`/`deleteEpisode`）。
 - **卡片与注入**：`server/memory.ts`（`speakerOf`/`claimOf`/`normalizeSpeakerClaim`、`promptLines` 三组、`coreCards` 排除他的立场、`crossRoomBriefLines`）；`src/shared/types.ts`（`MemorySpeaker`/`MemoryClaim`/`MemoryEpisodeView`）；`MemorySettings.tsx`（卡片元信息 + 情节纪要一节）。
@@ -528,14 +531,14 @@ npm run build           # 期望：WritingRoom chunk 约 358KB（CodeMirror + �
 
 ---
 
-### 0.15 2026-11-25 22:30 完整交接快照（上下文丢失时先读这节）
+### 0.15 2026-11-25 22:40 完整交接快照（上下文丢失时先读这节）
 
 #### 当前状态
 
-- 版本：2.156（写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框/范围 + 大纲板拖拽 + AI 流式 + 窄屏布局 + 外语三项 + 归档缓存）。
-- 仓库：`git status` 干净；`main` 本地领先未 push；2.156 代码提交 `e73442d`（窄屏布局），本文档提交见 `git log -1`；此前 2.155 代码 `bb9bb46`、2.154 代码 `dacaeb1`。
-- 安装版：`%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe` 已热更新到 2.156（`app.prev-20261125-*` 是旧资源备份，确认没问题后可删）；当前以正常模式运行，无 CDP 端口；具体 PID/端口以 `Get-Process` 和 `data/logs/sidecar.log` 为准。
-- 基线：`npm test` **274**、`npm run test:ui` **60**、typecheck、lint **231 文件**、`npm run build` 全过；`WritingRoom 358.00KB`、`LanguageRoom 177.02KB`。测试中 `[memory] broken.md: EISDIR` 是既有测试夹具警告，不是失败。
+- 版本：2.157（写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框/范围/打开目录 + 大纲板拖拽 + AI 流式 + 窄屏布局 + 外语三项 + 归档缓存）。
+- 仓库：`git status` 干净；`main` 本地领先未 push；2.157 代码提交 `434df2f`（导出后打开目录），本文档提交见 `git log -1`；此前 2.156 代码 `e73442d`、2.155 代码 `bb9bb46`。
+- 安装版：`%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe` 已热更新到 2.157（`app.prev-20261125-*` 是旧资源备份，确认没问题后可删）；当前以正常模式运行，无 CDP 端口；具体 PID/端口以 `Get-Process` 和 `data/logs/sidecar.log` 为准。
+- 基线：`npm test` **274**、`npm run test:ui` **61**、typecheck、lint **231 文件**、`npm run build` 全过；`WritingRoom 358.68KB`、`LanguageRoom 177.02KB`。测试中 `[memory] broken.md: EISDIR` 是既有测试夹具警告，不是失败。
 
 #### 真实库三本（不要重新导入）
 

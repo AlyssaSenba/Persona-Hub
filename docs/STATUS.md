@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 22:30（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 60、lint 231 文件 0 告警；安装版已含 2.131–2.156）
+> 更新时间：2026-11-25 22:40（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 61、lint 231 文件 0 告警；安装版已含 2.131–2.157）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1834,6 +1834,18 @@
 - **实测**（同一窗口 1254×807）：正文区宽度 **351 → 681px**，行宽从十几个汉字回到四十个左右；「规划」按钮仍在顶栏，点开抽屉看设定/情节/大纲/阅读/AI/笔记。截图 `%TEMP%\ph-dialog-smoke\60-editor-normal.png`、`61-editor-focus.png`、`62-editor-three-col.png`。
 - **验证**：`npm run build` 通过（WritingRoom 358.00KB）；纯 CSS 改动，无测试/数据变化；typecheck/lint/test/test:ui 全过（274 / 60 / 231 文件）。
 - **未做**：正文排版偏好（行距/段首缩进/字体）没做，这次只改布局断点；≥1301px 三栏下的编辑器宽度未变。
+
+### 2.157 导出后可直接复制路径 / 打开文件夹（2026-11-25）
+
+- **背景**：导出成功后只能看到一串路径，想找文件还得自己复制、开资源管理器、逐层点进去；原有 `POST /api/open-data` 只能打开 data 根目录，不能按路径打开。
+- **服务端**（`server/index.mts` + `server/routes/data.ts`）：
+  - 新增 `POST /api/open-path`，body `{ path }`；`openDataPath()` 把路径 resolve 后**必须落在 DATA_DIR 内**（目录外一律 400「只能打开数据目录里的路径」），不存在报错。
+  - Windows 下文件用 `explorer.exe /select,<path>` 定位选中，目录直接打开；macOS/Linux 用 `open` / `xdg-open`；`spawn` detached 不阻塞服务。
+- **前端**：`LabApi.openDataPath()` + `webLab` 接线；导出完成区新增「复制路径」「打开文件夹」两个按钮（`navigator.clipboard` 复制），结果用框内 hint 提示（复制失败/打开失败/已打开）。
+- **测试**：`writing-export-dialog` 5 → 6 条（成功后复制路径、打开文件夹各自调用与提示）。`test:ui` 60 → **61**。
+- **实测**：临时数据 + `POST /api/open-path` 传 `C:\Windows` 返回 400「只能打开数据目录里的路径。」，传目录外不存在路径同样拒绝（不实际拉起资源管理器）；导出冒烟复查完成态按钮顺序 `复制路径 / 打开文件夹 / 再导一次 / 完成`，磁盘文件仍在。
+- **验证**：typecheck、lint（231 文件）、`npm test` 274、`test:ui` 61、`npm run build`（WritingRoom 358.68KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-D6DuhQYe.js`。
+- **未做**：只允许打开 data 目录内路径（安全边界，别放宽成任意路径）；macOS/Linux 的 `open`/`xdg-open` 未实机验证。
 
 ## 3. 注意与备注
 

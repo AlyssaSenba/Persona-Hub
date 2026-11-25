@@ -599,6 +599,7 @@ interface NoteSnapshot {
 - **自动备份**：启动时和每 10 分钟检查一次，每天最多一份 `auto-YYYY-MM-DD`，只保留最近 7 天；自动备份只带状态（config/memory/learning/chat-archive/chat/sqlite/ielts-wrong），**不带 52MB 的 `hainan/`**（手动备份才带）。
 - `GET /api/export`：把设置（无 Key）、偏好、聊天窗口与归档（`chat` + `chatArchive`）、主动消息、记忆卡片、任务、日历（前后 10 年）、经期历史（`cycle`）、随记（`notes`）、英语设置与词卡（`language`）、行动账本（`actions`）、磨合、用量写成 `data/exports/persona-export-<时间戳>.json`（`version=5`）；返回 `{ path, createdAt, bytes }`。
 - `POST /api/open-data`：Windows `explorer.exe`，Linux `xdg-open`，macOS `open`；返回 `{ ok: true }`。
+- `POST /api/open-path`（2.157）：body `{ path }`，只允许 `DATA_DIR` 内的路径（目录外 400「只能打开数据目录里的路径」，不存在 400「路径不存在」）；Windows 文件用 `explorer /select,` 定位，目录直接打开；返回 `{ ok: true, path: 规范化后的绝对路径 }`。给写作导出结果、备份目录用。
 - 备份/导出都是本地文件，不经过网络；恢复必须在重启前登记，避免运行中半覆盖 SQLite。
 
 ## A9. 记忆接口（M0 + M1 内核）
