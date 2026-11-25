@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 04:15（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 273、test:ui 24、lint 220 文件 0 告警；安装版已含 2.131–2.148）
+> 更新时间：2026-11-25 20:55（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 273、test:ui 30、lint 222 文件 0 告警；安装版已含 2.131–2.149）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1701,6 +1701,27 @@
   - `ChatHistoryStore.readAllArchive()` 按归档文件 `(文件名, mtime, size)` 缓存解析结果；`archivedMessages/hasEarlier/翻页` 不再每次全量 `JSON.parse`，新增归档文件或文件变化时自动失效。
   - 提醒投递顺序已确认无需改：`scheduled.ts` 先 `proactive.append` 再 `ack`。
 - **验证**：typecheck/lint 通过；`LanguageWeekly.days` 7 项；归档缓存命中后翻页仍正确；`npm test` 273、`test:ui` 24、build 通过。
+
+### 2.149 写作对话框：window.prompt 全部换成正式对话框（2026-11-25）
+
+- **背景**：Phase 1 的 `window.prompt` 是临时方案，新建卷/章/场景、改名、作品设置（原来连弹 3 次 prompt）、每日目标都靠浏览器原生框；样式不受主题控制，也不能一次改多个字段。见 HANDOVER §0.8 坑 24。
+- **新增** `src/renderer/src/components/WritingDialogs.tsx`：
+  - `DialogFrame`：复用 `.modal-backdrop/.modal/.modal-head/.modal-body/.modal-foot`；Esc 关闭（capture 阶段先 `stopPropagation`，避免一次 Esc 同时关专注/搜索）、点遮罩关闭、右上 × 关闭。
+  - `WritingTextDialog`：单字段（卷/章/场景新建、改名、每日目标）；自动聚焦并全选、Enter 确认（中文输入法 `isComposing` 时不确认）、空值禁用确认（`allowEmpty` 可放开）。
+  - `WritingProjectSettingsDialog`：作品名 + 目标字数 + 每日目标 + **作品简介** 一次提交；标题为空不能保存；数字向下取整并夹到 ≥0。
+- **接线**（`WritingWorkspace.tsx`）：
+  - 新增 `WritingDialog` 联合 state（`create-part/create-chapter/create-scene/rename/project-settings/daily-goal`）；树回调、空状态按钮、顶栏「更多 → 作品设置」、右栏每日目标「改」都改成先开对话框。
+  - 写库仍是异步 action（`createPart/createChapter/createScene/applyRename/saveProjectSettings/saveDailyGoal`），**没有**改成就地同步写库；改名与原值相同则不发请求。
+  - `saveProjectSettings` 现在会带 `summary` 提交，补上右栏「作品简介」一直没有编辑入口的缺口（`updateWritingProject` 早就支持 `summary`，只是前端没用）。
+- **样式**（`writing.css`）：`.writing-dialog` 480px 宽、`.writing-dialog-field` 统一输入框/文本域、`.writing-dialog-row` 两列数字、底栏 hint 缩小。
+- **测试**：新增 `tests/ui/writing-dialogs.test.tsx` 6 条（默认值 + Enter 提交去空格、Esc 取消、空值禁用、`allowEmpty` 提交空串、作品设置四字段一次提交并夹负数、空作品名不能保存）；`test:ui` 24 → **30**（9 个文件）。
+- **实测**（无头 Edge + CDP，临时数据目录 `%TEMP%\ph-dialog-smoke`，不碰真实库）：
+  - 从书架新建《对话框验收》→ 工作区；点章节「＋」弹出「新建场景」对话框（默认「新的场景」、含取消、底栏 `Enter 确认 · Esc 取消`）；改名为「对话框验收场景」确认后树里出现该场景。
+  - 「更多 → 作品设置」弹四字段对话框，「对话框验收简介」+ 90000/800 保存后右栏简介与顶栏 `90,000` 立即回显。
+  - 右栏「改」弹出每日目标对话框（值 800），取消后关闭；整轮 `window.prompt` 调用次数 **0**。
+  - 截图：`%TEMP%\ph-dialog-smoke\01-scene-dialog.png`、`02-project-settings.png`、`03-daily-goal.png`。
+- **验证**：typecheck、lint（222 文件）、`npm test` 273、`test:ui` 30、`npm run build`（WritingRoom 348.44KB）全过；`build:app` + 安装版热更新完成，`/` 返回的 `index-DDmv4Lmm.js` 与 `WritingRoom-Ce8dzrT7.js`（348,447B）即为新包。
+- **未做**：删除/归档仍是 `window.confirm`（本轮只换 prompt）；外语模块还有 2 处 `window.prompt`（`LanguageRoom.tsx` 词表改名、`language/InputPanel.tsx` 释义），不在写作 Phase 1 打磨范围。
 
 ## 3. 注意与备注
 
