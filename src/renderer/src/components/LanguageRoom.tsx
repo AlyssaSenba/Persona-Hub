@@ -18,6 +18,8 @@ import type {
   LanguageState,
 } from '@shared/types';
 import { InputPanel } from './language/InputPanel';
+import { KanaPanel } from './language/KanaPanel';
+import { KanjiPanel } from './language/KanjiPanel';
 import { FuriganaText } from './FuriganaText';
 import { OutputPanel } from './language/OutputPanel';
 import { ReviewPanel } from './language/ReviewPanel';
@@ -108,7 +110,16 @@ export function LanguageRoom({ onNotice }: Props) {
   /** 房间级页签：今天是根，练习/资料在它下面；不再由词表演示。 */
   const [roomTab, setRoomTab] = useState<'today' | 'practice' | 'library'>('today');
   const [tab, setTab] = useState<
-    'vocab' | 'input' | 'output' | 'review' | 'listening' | 'ielts' | 'reading' | 'writing'
+    | 'vocab'
+    | 'kana'
+    | 'kanji'
+    | 'input'
+    | 'output'
+    | 'review'
+    | 'listening'
+    | 'ielts'
+    | 'reading'
+    | 'writing'
   >('vocab');
   const [course, setCourse] = useState<'eap' | 'acw' | null>(null);
   const [ieltsTarget, setIeltsTarget] = useState<{
@@ -201,6 +212,7 @@ export function LanguageRoom({ onNotice }: Props) {
   const dailyListeningEnabled = !isJapanese && !skillsEnabled;
   const tabItems = useMemo(() => {
     const items: Array<[string, string]> = [['vocab', '词汇']];
+    if (isJapanese) items.push(['kana', '五十音'], ['kanji', '汉字']);
     if (skillsEnabled) {
       items.push(['ielts', '听力'], ['reading', '阅读'], ['writing', '写作'], ['review', '复盘']);
     } else {
@@ -209,7 +221,7 @@ export function LanguageRoom({ onNotice }: Props) {
       items.push(['review', '复盘']);
     }
     return items;
-  }, [dailyListeningEnabled, skillsEnabled]);
+  }, [dailyListeningEnabled, skillsEnabled, isJapanese]);
   const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
   /** 今天页的“顺手做一段”：按今天计划里实际在学的词表给 1–3 个入口。 */
   const extras = useMemo(() => {
@@ -813,9 +825,13 @@ export function LanguageRoom({ onNotice }: Props) {
                     ? isJapanese
                       ? '到期先复习，再补新词；卡片可切换汉字/假名/罗马音。'
                       : '到期先复习，再补新词。'
-                    : activeTab === 'input'
-                      ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
-                      : activeTab === 'output'
+                    : activeTab === 'kana'
+                      ? '五十音图：平假名/片假名、认读选择和罗马音打字；先认形，再练音。'
+                      : activeTab === 'kanji'
+                        ? 'N5 汉字 84 字：音读/训读、英文释义、例词；可以标记“已认识”。'
+                        : activeTab === 'input'
+                          ? '每天一段短对话：听/读 → 标记理解 → 选词入卡。'
+                          : activeTab === 'output'
                         ? '每天 3–5 句：写/说出来，AI 只挑 1–3 处改。'
                         : activeTab === 'review'
                           ? '最近 7 天：复习/输入/输出/卡点，输出错句可以收进错误本。'
@@ -911,6 +927,10 @@ export function LanguageRoom({ onNotice }: Props) {
           <LibraryPanel decks={allDecks} busy={busy} onSave={saveDeckPlan} />
         ) : showPhrasebank ? (
           <PhrasebankRoom onNotice={onNotice} />
+        ) : activeTab === 'kana' ? (
+          <KanaPanel />
+        ) : activeTab === 'kanji' ? (
+          <KanjiPanel />
         ) : activeTab === 'input' ? (
           <InputPanel
             language={currentDeck?.language ?? 'en'}

@@ -3451,3 +3451,150 @@
   font-size: 12px;
   line-height: 1.6;
 }
+
+/* ÎåÊ®Òô / ºº×Ö */
+.lang-kana-panel,
+.lang-kanji-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 2px 24px;
+}
+
+.lang-kana-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lang-kana-toolbar button {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.lang-kana-toolbar button.active {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.lang-kana-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lang-kana-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lang-kana-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.lang-kana-cell strong {
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.lang-kana-cell small {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.lang-kana-quiz {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.lang-kana-question {
+  font-size: 64px;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.lang-kana-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: min(360px, 100%);
+}
+
+.lang-kana-options button {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.lang-kana-options button.correct {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.lang-kana-options button.wrong {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.lang-kanji-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 6px;
+}
+
+.lang-kanji-chip {
+  padding: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.lang-kanji-chip.active {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.lang-kanji-chip.known {
+  background: color-mix(in srgb, var(--ok) 12%, var(--panel));
+}
+
+.lang-kanji-detail {
+  display: flex;
+  gap: 22px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.lang-kanji-main {
+  font-size: 72px;
+  line-height: 1;
+}
+
+.lang-kanji-detail p {
+  margin: 0 0 7px;
+}
