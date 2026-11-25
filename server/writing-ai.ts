@@ -5,7 +5,7 @@ import type {
 } from '../src/shared/types.ts';
 
 export interface WritingAiMessage {
-  role: 'system' | 'user';
+  role: 'system' | 'user' | 'assistant';
   content: string;
 }
 
@@ -27,6 +27,22 @@ function modeInstruction(mode: WritingAiInput['mode']): string {
     '只围绕当前场景，指出具体的段落、节奏、视角、对话、人物动机问题；引用短句作依据。',
     '给 3–6 条可执行建议；如果用户要求示例，只给一小段示范，不要重写整场，也不要直接改文件。',
   ].join('\n');
+}
+
+/** 只保留最近 6 条合法 turn；坏 role/空内容直接丢掉，单条截 2000 字。 */
+export function writingAiHistoryMessages(
+  history: WritingAiInput['history'],
+): WritingAiMessage[] {
+  if (!Array.isArray(history)) return [];
+  const turns: WritingAiMessage[] = [];
+  for (const turn of history) {
+    if (!turn || (turn.role !== 'user' && turn.role !== 'assistant')) continue;
+    if (typeof turn.content !== 'string') continue;
+    const content = clip(turn.content, 2000);
+    if (!content) continue;
+    turns.push({ role: turn.role, content });
+  }
+  return turns.slice(-6);
 }
 
 /** 只组装当前作品、当前场景的上下文；不读取其他作品、聊天记忆或随记。 */
@@ -94,6 +110,7 @@ export function buildWritingAiMessages(
 
   return [
     { role: 'system', content: system },
+    ...writingAiHistoryMessages(input.history),
     { role: 'user', content: context },
   ];
 }

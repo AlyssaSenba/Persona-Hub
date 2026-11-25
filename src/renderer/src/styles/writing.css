@@ -1804,6 +1804,46 @@
   color: var(--accent-text);
 }
 
+.writing-ai-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 10px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.writing-ai-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.writing-ai-turn.user {
+  align-items: flex-end;
+}
+
+.writing-ai-turn.user p {
+  max-width: 92%;
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-size: 11px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.writing-ai-role {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+.writing-ai-turn .writing-ai-result {
+  margin-top: 0;
+}
+
 /* 复盘 */
 .writing-review-overlay {
   position: fixed;

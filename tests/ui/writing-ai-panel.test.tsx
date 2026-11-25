@@ -41,7 +41,7 @@ describe('WritingAiPanel 流式', () => {
       sceneId: 's1',
       mode: 'review',
     });
-    expect(onNotice).toHaveBeenCalledWith('AI 已回复。');
+    expect(onNotice).toHaveBeenCalledWith('AI 已回复；本场对话会记住最近几轮。');
   });
 
   it('失败时显示错误', async () => {
@@ -72,5 +72,29 @@ describe('WritingAiPanel 流式', () => {
     fireEvent.click(screen.getByRole('button', { name: '停止' }));
     await waitFor(() => expect(aborted).toBe(true));
     expect(onNotice).toHaveBeenCalledWith('已停止生成，保留已生成的部分。');
+  });
+
+  it('同一场景第二次发送会带上上一轮对话，清空后消失', async () => {
+    render(<WritingAiPanel projectId="p2" sceneId="s2" onNotice={vi.fn()} />);
+    const input = document.querySelector('.writing-ai-input') as HTMLTextAreaElement;
+
+    fireEvent.change(input, { target: { value: '第一问' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('第一段。第二段。')).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: '第二问' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(lab.streamWritingAi).toHaveBeenCalledTimes(2));
+    expect(lab.streamWritingAi.mock.calls[1]?.[0]).toMatchObject({
+      prompt: '第二问',
+      history: [
+        { role: 'user', content: '第一问' },
+        { role: 'assistant', content: '第一段。第二段。' },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '清空对话' }));
+    await waitFor(() => expect(screen.queryByText('第一问')).toBeNull());
+    expect(screen.queryByRole('button', { name: '清空对话' })).toBeNull();
   });
 });

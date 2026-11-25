@@ -1689,11 +1689,19 @@ export interface WritingReadingUpdateInput {
 
 export type WritingAiMode = 'review' | 'brainstorm';
 
+/** 写作侧栏的一轮对话：角色只允许 user/assistant。 */
+export interface WritingAiTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export interface WritingAiInput {
   projectId: string;
   sceneId: string;
   mode: WritingAiMode;
   prompt?: string;
+  /** 本场景之前的对话；服务端只取最近 6 条、每条截断 2000 字。 */
+  history?: WritingAiTurn[];
 }
 
 export interface WritingAiResult {
