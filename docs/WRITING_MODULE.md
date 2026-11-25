@@ -507,6 +507,7 @@ writing_sessions(
   - 每个场景保留标题、规划状态、正文；节拍默认不导出（避免把提示写进正文），可在导出选项里包含。
 - 也支持单文件 `作品名.md`（章节用 `#`/`##` 分隔），方便复制。
 - TXT：纯正文，无 Markdown 标记。
+- 入口（2.152）：顶栏「更多 → 导出…」打开对话框选格式；导出中/成功/失败都有明确状态，成功给路径与文件数，失败可重试；导出前先保存当前场景。
 
 ### 13.2 备份
 
@@ -636,6 +637,14 @@ writing_sessions(
 - `useWritingConfirm()` 在 `WritingDialogs.tsx`，各面板共用；确认后先关框再执行回调，失败仍走各自错误条。
 - 测试：`tests/ui/writing-dialogs.test.tsx`（3 条确认框/钩子）、`tests/ui/writing-shelf.test.tsx`（3 条删除/取消/归档）。
 - 未做：删节拍仍是场景内直接删、无确认。
+
+### Phase 1 打磨 — 导出对话框（已完成 2.152）
+
+- 「更多 → 导出…」打开对话框：Markdown 目录 / 单文件 Markdown / 纯文本 TXT 三张格式卡（各写用途），默认目录。
+- 四态：`idle → running → done/error`；成功显示“已导出 N 个文件”+ 落盘路径 +「再导一次」「完成」；失败框内显示原因并可重试；运行中禁用按钮、不允许关闭。
+- 导出前工作区先 `flushSave()`；异常抛回对话框，不再只写全局错误条。
+- 测试：`tests/ui/writing-export-dialog.test.tsx` 3 条（默认目录、切 TXT、失败重试）。
+- 未做：打开文件夹/复制路径（需新 API 或剪贴板能力）、导出范围选择、DOCX/EPUB。
 
 ### Phase 3 — AI/复盘
 

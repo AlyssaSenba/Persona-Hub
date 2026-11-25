@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 21:35（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 41、lint 224 文件 0 告警；安装版已含 2.131–2.151）
+> 更新时间：2026-11-25 21:45（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 44、lint 225 文件 0 告警；安装版已含 2.131–2.152）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1762,6 +1762,21 @@
 - **实测**（无头 Edge + CDP，临时数据目录）：建《确认框验收》→ 加一场 → 点场景 ×：确认框标题「删除场景「将被确认的场景」」、正文“场景正文会一起删掉…”，取消后场景仍在；回书架点「删除」→ 确认框标题「删除《确认框验收》」→ 点「删除作品」后作品数变 0、书架回空状态；整轮 `window.confirm`/`window.prompt` 调用 **0** 次。截图 `%TEMP%\ph-dialog-smoke\20-scene-delete-confirm.png`、`21-project-delete-confirm.png`、`22-shelf-after-delete.png`、`23-shelf-actions.png`。
 - **验证**：typecheck、lint（224 文件）、`npm test` 274、`test:ui` 41、`npm run build`（WritingRoom 352.57KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-D5arzFol.js`。
 - **未做**：删节拍（场景内 ×）仍是直接删、无确认；外语模块仍有 2 处 `window.prompt`（词表改名、释义），不在写作范围。
+
+### 2.152 写作导出对话框（2026-11-25）
+
+- **背景**：导出原来是「更多」里 3 个平铺按钮（Markdown 目录/单文件/TXT），点完只弹一条 notice，路径挤在提示里；没有“导出中/成功/失败”状态，用户不知道导到哪、导了几个文件。
+- **新增**（`WritingDialogs.tsx` 的 `WritingExportDialog`）：
+  - 三张格式卡（Markdown 目录 / 单文件 Markdown / 纯文本 TXT），每张写明用途；默认 Markdown 目录。
+  - `idle → running → done/error` 四态：导出中禁用按钮并提示“正在写文件，别关窗口…”；成功显示“已导出 N 个文件”+ 路径代码块 +「再导一次」「完成」；失败在框内显示“导出失败：…”并可直接重试。
+  - Esc/遮罩可关；运行中不允许关，避免误以为已取消。
+  - 导出前由工作区 `flushSave()`，异常抛回对话框（不再只写全局错误条）。
+- **工作区**（`WritingWorkspace.tsx`）：更多菜单 3 个导出项合并为「导出…」；`exportProject(format)` 改成返回 `WritingExportResult`。
+- **样式**：`.writing-export-options/-option/-result/-ok/-path/-error-hint`。
+- **测试**：新增 `tests/ui/writing-export-dialog.test.tsx` 3 条（默认目录导出并显示 3 个文件+路径、切 TXT、失败后重试成功）。`test:ui` 41 → **44**（12 个文件）。
+- **实测**（无头 Edge + CDP，临时数据目录）：新建《导出验收》→「更多 → 导出…」→ 默认目录导出：框内“已导出 2 个文件”并显示路径；磁盘核对 `index.md` + `未分卷/`；「再导一次」切 TXT → “已导出 1 个文件”、`导出验收.txt`；整轮无原生 confirm/prompt。截图 `%TEMP%\ph-dialog-smoke\30-export-dialog.png`、`31-export-done.png`、`32-export-txt.png`。
+- **验证**：typecheck、lint（225 文件）、`npm test` 274、`test:ui` 44、`npm run build`（WritingRoom 355.15KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-Deg7mTXk.js`。
+- **未做**：导出完成后“打开文件夹/复制路径”需要新 API 或剪贴板能力，先不做；不做导出范围选择（当前固定整本）；DOCX/EPUB 仍是另议项。
 
 ## 3. 注意与备注
 
