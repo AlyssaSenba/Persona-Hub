@@ -147,6 +147,7 @@ import type {
   HainanMosResult,
   HainanMosState,
 } from '@shared/hainan';
+import { parseWritingAiStreamLine } from '@shared/writingAiStream';
 
 const listeners = new Set<(event: ChatEvent) => void>();
 const proactiveListeners = new Set<(message: ProactiveMessage) => void>();
@@ -936,6 +937,55 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    streamWritingAi: async (
+      input: WritingAiInput,
+      onChunk: (text: string) => void,
+      signal?: AbortSignal,
+    ): Promise<WritingAiResult> => {
+      const response = await fetch('/api/writing/ai/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify(input),
+        signal,
+      });
+      if (!response.ok) {
+        const text = await response.text();
+        let message = text;
+        try {
+          const body = JSON.parse(text) as { error?: unknown };
+          if (typeof body.error === 'string') message = body.error;
+        } catch {
+          // 非 JSON 错误体时保留原文。
+        }
+        throw new Error(message || `AI 请求失败（${response.status}）`);
+      }
+      if (!response.body) throw new Error('AI 没有返回可读取的流。');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let collected = '';
+      let final: WritingAiResult | null = null;
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          const event = parseWritingAiStreamLine(line);
+          if (!event) continue;
+          if (event.type === 'error') throw new Error(event.error);
+          if (event.type === 'chunk') {
+            collected += event.text;
+            onChunk(event.text);
+          } else {
+            final = { text: event.text || collected, model: event.model, mode: event.mode };
+          }
+        }
+      }
+      if (!final) throw new Error('AI 流意外中断，请重试。');
+      return final;
+    },
     getWritingCodex: (projectId: string) =>
       request<WritingCodexSnapshot>(`/api/writing/codex?projectId=${encodeURIComponent(projectId)}`),
     createWritingCodexEntry: (input: WritingCodexEntryCreateInput) =>

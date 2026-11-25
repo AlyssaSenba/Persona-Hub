@@ -864,6 +864,90 @@ async function completeDeepSeek(
   return content;
 }
 
+/** 写作侧栏的流式版本：边收边回调；用量仍记进同一个 usageStore，预算告警逻辑不变。 */
+async function completeDeepSeekStream(
+  key: string,
+  messages: Array<{ role: string; content: string }>,
+  options: { maxTokens?: number; temperature?: number; usageKind?: string },
+  onChunk: (text: string) => void,
+): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetchWithRetry(
+      'https://api.deepseek.com/chat/completions',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'deepseek-flash',
+          messages,
+          stream: true,
+          stream_options: { include_usage: true },
+          max_tokens: options.maxTokens ?? 800,
+          temperature: options.temperature ?? 0.5,
+          thinking: { type: 'disabled' },
+        }),
+      },
+      { retries: 1, delayMs: 1500 },
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error;
+    throw new Error(describeUpstreamError(error));
+  }
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(
+      response.status === 401
+        ? 'API Key 无效。'
+        : `DeepSeek 请求失败（${response.status}）：${text.slice(0, 300)}`,
+    );
+  }
+  if (!response.body) throw new Error('DeepSeek 没有返回可读取的流。');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let output = '';
+  let usageRaw: unknown = null;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const raw = trimmed.slice(5).trim();
+      if (!raw || raw === '[DONE]') continue;
+      let payload: { choices?: Array<{ delta?: { content?: string } }>; usage?: unknown };
+      try {
+        payload = JSON.parse(raw) as typeof payload;
+      } catch {
+        continue;
+      }
+      if (payload.usage) usageRaw = payload.usage;
+      const delta = payload.choices?.[0]?.delta?.content ?? '';
+      if (delta) {
+        output += delta;
+        onChunk(delta);
+      }
+    }
+  }
+  const normalized = normalizeUsage(usageRaw);
+  try {
+    usageStore.record({
+      kind: options.usageKind ?? 'other',
+      model: 'deepseek-flash',
+      usage: normalized ?? estimateUsage(messages, output),
+      estimated: !normalized,
+    });
+    maybeWarnBudget();
+  } catch (error) {
+    console.error('[usage] record failed:', error);
+  }
+  return output;
+}
+
 const MAX_BODY_BYTES = 5_000_000;
 
 function readBody(req: http.IncomingMessage): Promise<unknown> {
@@ -1421,6 +1505,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         readBody,
         writingStore,
         complete: completeDeepSeek,
+        streamComplete: completeDeepSeekStream,
         loadSettings,
         resolveApiKey: () => ({ key: resolveApiKey().key }),
         budgetBlocked,
