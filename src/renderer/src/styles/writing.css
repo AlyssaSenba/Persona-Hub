@@ -1390,7 +1390,9 @@
   display: none;
 }
 
-@media (max-width: 1180px) {
+/* 三栏在 1300px 以下会把正文挤到 350px 左右（每行十几个汉字），
+   所以右栏从 1300px 起就收成「规划」抽屉；默认 1100 窗口本来就该是抽屉。 */
+@media (max-width: 1300px) {
   .writing-main {
     grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
   }
