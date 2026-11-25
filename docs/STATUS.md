@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 22:50（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 61、lint 231 文件 0 告警；安装版资源含 2.131–2.157，2.158 只改真实库数据）
+> 更新时间：2026-11-25 23:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 276、test:ui 66、lint 234 文件 0 告警；安装版资源含 2.159，2.160 只改真实库数据）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1863,6 +1863,40 @@
 - **验证**：只读副本查询结构/字数一致；CDP 实测书架显示 `17,775 字 / 24 场`、打开《再见。》正文正常（截图 `%TEMP%\ph-dialog-smoke\70-real-ending-tree.png`、`71-real-ending-editor.png`）；应用已恢复普通模式（无 CDP 端口）。
 - **备份/回滚**：`data/backups/manual-2026-11-25T22-38-23-before-ending-import/`（三件套）；要回滚需停应用后把三件套放回 `data/`。
 - **待确认**：王屹辰瞳色、魏淮安母亲年龄；《圣诞快乐》里「闻卿姐」是否也改成「清和姐」；「结尾 未完待续」章 synopsis 仍按原剧本写“暂告一段落”，未改。
+
+### 2.159 记忆 P2：情节归档 UI + 查重合并/归档候选 UI（2026-11-25）
+
+- **背景**：L1 情节只能“展开原文/删除”，旧情节不想注入时没有中间状态；查重只有只读脚本 `npm run cards:duplicates`，发现候选后要手工改库。
+- **A. 情节归档**：
+  - `MemoryStore.setEpisodeStatus(id, 'active'|'archived')`；`GET /api/memory/episodes?includeArchived=1` 可带归档；新增 `POST /api/memory/episodes/:id/status`。
+  - 设置 → 记忆 → 情节纪要：每条加「归档/恢复」，勾选「显示已归档情节」后连归档一起拉取；`episodeMeta` 标“已归档（不注入）”。
+  - 归档后不进提示词/contextPack（`episodes()` 默认只取 active），数据与原文引用都保留，可恢复。
+- **B. 查重合并/归档候选**：
+  - 抽出 `server/memory-duplicates.ts` 的 `findDuplicateCards(cards, threshold, limit)`：同 `speaker+claim`、去标点的字符 bigram Jaccard；`GET /api/memory/duplicates?threshold=` 只读返回候选（不自动合并/归档，D141）。
+  - 设置 → 记忆 → 重复候选：`查找重复卡` → 列出 A/B 文本、相似度、说话人/性质/时间；操作：
+    - 「保留 A」/「保留 B」→ 另一张 `updateMemory archive`（可恢复）；
+    - 「合并…」→ 文本框预填较长的一条，保存时 `edit` 保留 A 并归档 B；
+    - 「忽略」→ 记进本机 `localStorage['persona-memory-duplicate-ignored']`，不再出现。
+  - 候选列表不自动加载，点按钮才请求；真实库当前 1 组（11-05 两次 25 分钟专注，属已知误报，可点忽略）。
+- **契约/类型**：`MemoryDuplicatePair`、`LabApi.getMemoryDuplicates(threshold?)`、`setMemoryEpisodeStatus(id,status)`、`getMemoryEpisodes(limit, includeArchived?)`。
+- **测试**：
+  - `tests/memory-duplicates.test.mts` 2 条（同 speaker/claim 相似才算、阈值/limit/不同 speaker），已登记 `package.json` 的 `test` 列表；`npm test` 274 → **276**。
+  - `tests/ui/memory-p2.test.tsx` 5 条（归档调用与刷新、显示已归档参数、保留 A 归档 B、合并改 A 归档 B、忽略写本地并消失）。`test:ui` 61 → **66**。
+  - `vitest.config.mts` 固定 `maxWorkers: 4`：17 个 UI 文件全核并行时偶发 1–2 条 happy-dom 超时，固定后连续多次全绿（约 10–14s）。
+- **实测**（安装版 + CDP，真实库只读）：设置 → 记忆显示 30 条情节且均有「归档」；重复候选回 1 组 0.71（17:58/17:30 专注），点「查找重复卡」正常渲染。截图 `%TEMP%\ph-dialog-smoke\80-memory-p2.png`。
+- **验证**：typecheck、lint（234 文件）、`npm test` 276、`test:ui` 66、`npm run build`（WritingRoom 358.68KB）全过；`build:app` + 安装版热更新（`index-JGhgIOxo.js`）。
+- **未做**：合并时暂固定“保留 A”（要保留 B 可用“保留 B”再手动编辑）；忽略列表只在本机 localStorage；旧 `global/ai` 三张卡仍不重归类（D141）。
+
+### 2.160 称呼与术语修正（2026-11-25）
+
+- **授权**：用户要求「闻卿姐」统一成「清和姐」；「魏淮安母亲年龄」的准确说法是 **“魏淮安失去母亲的年龄”**（只改措辞，年龄值仍待确认）。
+- **操作**（应用停止时直连真实库，先备份）：
+  - 备份：`data/backups/manual-2026-11-25T23-03-05-before-nickname-codex-fix/`。
+  - 番外《圣诞快乐》正文 3 处 `闻卿姐→清和姐`，重算 `word_count`；
+  - Codex「魏淮安」details 的标题 `**母亲去世年龄** → **失去母亲的年龄**`；
+  - 更新作品/卡片 `updated_at`。
+- **验证**（只读副本）：`闻卿` 残留 0；`清和姐` 命中《圣诞快乐》；Codex 旧词 0、新词存在。
+- **未做**：王屹辰瞳色、魏淮安失去母亲的年龄（约 5 岁）仍待作者确认。
 
 ## 3. 注意与备注
 
