@@ -228,7 +228,7 @@ export function normalizeLanguageSettings(value: unknown): LanguageSettings {
   return {
     language: raw.language === 'ja' ? 'ja' : 'en',
     deck: clean(raw.deck, 60) || 'cet4',
-    dailyNew: clampInt(raw.dailyNew, 0, 50, 8),
+    dailyNew: clampInt(raw.dailyNew, 0, 50, 10),
     dailyReview: clampInt(raw.dailyReview, 0, 200, 30),
     showPhonetic: raw.showPhonetic === undefined ? true : Boolean(raw.showPhonetic),
     configured: Boolean(raw.configured),
@@ -669,7 +669,7 @@ export class LanguageStore {
       )
       .all() as unknown as Array<{ id: string; deck: string; first_at: string }>;
     if (!rows.length) return;
-    const size = Math.max(1, this.settings().dailyNew || 8);
+    const size = Math.max(1, this.settings().dailyNew || 10);
     const byDeck = new Map<string, string[]>();
     for (const row of rows) {
       const list = byDeck.get(row.deck) ?? [];
@@ -1285,7 +1285,7 @@ export class LanguageStore {
     // 新词：due 模式先续完最近一组没学完的，否则发新的一组；extra 总是发新组。
     const newLimit =
       mode === 'extra'
-        ? Math.max(1, settings.dailyNew || 8)
+        ? Math.max(1, settings.dailyNew || 10)
         : Math.max(0, settings.dailyNew - stats.todayNew);
     if (newLimit > 0) {
       let picked: CardRow[] = [];
