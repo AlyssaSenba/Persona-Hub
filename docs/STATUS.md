@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 22:05（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 54、lint 228 文件 0 告警；安装版已含 2.131–2.154）
+> 更新时间：2026-11-25 22:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 60、lint 231 文件 0 告警；安装版已含 2.131–2.155）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1808,6 +1808,24 @@
 - **实测**（无头 Edge + CDP，临时数据目录）：建《范围验收》，第一章两场 + 第二章一场；回到第一章第一场后「当前章」导出 → 目录 `范围验收-第一章-…`，磁盘只有 `index.md` + 该章两场（无第二章）；「再导一次」切「当前场景 + TXT」→ `范围验收-第一场.txt`（1 个文件）。截图 `%TEMP%\ph-dialog-smoke\50-export-chapter-scope.png`、`51-export-scene-scope.png`。
 - **验证**：typecheck、lint（228 文件）、`npm test` 274、`test:ui` 54、`npm run build`（WritingRoom 357.71KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-tKVUBw8q.js`。
 - **未做**：按卷导出、多选章节；DOCX/EPUB 仍另议。
+
+### 2.155 写作 AI 流式输出（2026-11-25）
+
+- **背景**：写作侧栏 AI 是同步请求，一次评论要等十几秒，期间只有“思考中…”；用户看不到模型在哪、也没法提前停。
+- **服务端**：
+  - `server/index.mts` 新增 `completeDeepSeekStream(key, messages, options, onChunk)`：`stream: true` + `stream_options.include_usage`，逐块回调；结束后按同一个 `usageStore` 记 `usageKind='writing_ai'` 用量（有 usage 用真值，否则估算），预算告警逻辑不变。
+  - `server/routes/writing.ts` 新增 `POST /api/writing/ai/stream`：校验（key/演示/预算/模式/项目/场景）与同步版一致；返回 `text/event-stream`，发 `{"type":"chunk","text"}`、`{"type":"done","text","model","mode"}`、`{"type":"error","error"}`；复用 `chat-stream` 的 `sse()`。
+  - 原 `POST /api/writing/ai` 保持不变，兼容旧调用与测试。
+- **前端**：
+  - 新增纯函数 `src/shared/writingAiStream.ts` 的 `parseWritingAiStreamLine()`（chunk/done/error，坏 JSON/空行/`[DONE]` 返回 null）。
+  - `webLab.streamWritingAi(input, onChunk, signal)`：POST + ReadableStream 逐行解析；HTTP 非 2xx 仍按 JSON error 抛错；`signal` 支持停止。
+  - `WritingAiPanel` 改为边生成边渲染（`setResult(prev+delta)`），忙碌时多一个「停止」按钮；停止保留已生成片段并提示；`LabApi` 增加 `streamWritingAi`。
+- **测试**：
+  - `tests/ui/writing-ai-stream.test.tsx` 3 条（三类事件、空行/坏 JSON/`[DONE]`、done 缺字段默认值）。
+  - `tests/ui/writing-ai-panel.test.tsx` 3 条（逐段展示并走流式接口、失败显示、停止保留片段）。`test:ui` 54 → **60**（16 个文件）。
+- **实测**：临时数据目录 + 假 Key 起服务，`POST /api/writing/ai/stream` 返回 `200 text/event-stream` 和 `data: {"type":"error","error":"API Key 无效。"}`——验证了 SSE 头、事件格式与错误路径，**未产生真实模型调用/费用**；真实 Key 下的成功流本次没有跑（避免消耗预算）。
+- **验证**：typecheck、lint（231 文件）、`npm test` 274、`test:ui` 60、`npm run build`（WritingRoom 358.00KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-CuTM2isX.js`。
+- **未做**：真实模型流式验收（需要花一次预算，留给你点一次确认真机体验）；流式结果不落库（和同步版一致，刷新即丢）。
 
 ## 3. 注意与备注
 
