@@ -87,7 +87,7 @@
 
 ```text
 顶栏：← 书架    《作品名》    [切换作品 ▾]    [搜索本作品]    [AI]    [更多]
-左栏：本作品的 卷/幕 → 章 → 场景 树（可折叠、可拖拽）
+左栏：本作品的 卷/幕 → 章 → 场景 树（可折叠、可拖拽，支持跨章/跨卷移动）
 中栏：场景标题 + 规划状态 + 节拍 + 正文编辑器
 右栏：设定 | 情节 | 输入 | 笔记 | AI（按需切换）
 底栏：场景/章/作品字数 · 今日目标 · 保存状态
@@ -618,6 +618,14 @@ writing_sessions(
 - Esc / 点遮罩 / 右上 × 关闭；Enter 确认（中文输入法组词时不提交）；空标题禁用确认；数字取整并夹到 ≥0。
 - 写库仍走异步 action，不在对话框里同步写库；组件 `WritingDialogs.tsx`，样式 `.writing-dialog*`，测试 `tests/ui/writing-dialogs.test.tsx`。
 - 删除/归档仍是 `window.confirm`；外语的 2 处 `window.prompt` 不在本模块范围。
+
+### Phase 1 打磨 — 跨章/跨卷拖拽（已完成 2.150）
+
+- 场拖到另一章（或章行/空场列表）= 移进该章；章拖到另一卷或「未分卷」= 换父级；同组内仍按原“换位”语义排序。
+- `POST /api/writing/reorder` 的 `WritingReorderInput` 新增可选 `parentId`：章的 `partId`（null = 未分卷）、场的 `chapterId`；服务端校验父级属于本作品，同事务写 `sort_order` + 父列，不传则只排序。
+- 树里落点虚线高亮（章/场景/卷/未分卷/空场列表）；拖拽结束统一清状态；移动前前端先 `flushSave()`，避免详情刷新覆盖未保存正文。
+- 注意：`dragstart` 必须 `stopPropagation()`，否则场景行的事件冒泡到章节行会把 drag 类型覆盖成 chapter。
+- 测试：`tests/writing.test.mts`（跨章/跨卷/移回未分卷/非法父级）、`tests/ui/writing-tree.test.tsx`（5 条拖拽参数与高亮）。
 
 ### Phase 3 — AI/复盘
 

@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 20:55（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 273、test:ui 30、lint 222 文件 0 告警；安装版已含 2.131–2.149）
+> 更新时间：2026-11-25 21:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 35、lint 223 文件 0 告警；安装版已含 2.131–2.150）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1722,6 +1722,27 @@
   - 截图：`%TEMP%\ph-dialog-smoke\01-scene-dialog.png`、`02-project-settings.png`、`03-daily-goal.png`。
 - **验证**：typecheck、lint（222 文件）、`npm test` 273、`test:ui` 30、`npm run build`（WritingRoom 348.44KB）全过；`build:app` + 安装版热更新完成，`/` 返回的 `index-DDmv4Lmm.js` 与 `WritingRoom-Ce8dzrT7.js`（348,447B）即为新包。
 - **未做**：删除/归档仍是 `window.confirm`（本轮只换 prompt）；外语模块还有 2 处 `window.prompt`（`LanguageRoom.tsx` 词表改名、`language/InputPanel.tsx` 释义），不在写作 Phase 1 打磨范围。
+
+### 2.150 写作跨章/跨卷拖拽（2026-11-25）
+
+- **问题**：树里拖场景到另一章、拖章到另一卷都是**静默无效**——`dropScene()` 开头 `drag.parentId !== chapterId` 直接 return；`reorder()` 也只写 `sort_order`、不改 `chapter_id`/`part_id`。三本已有 13 章/37 场，重组结构时最容易踩。
+- **契约**：`WritingReorderInput` 增加可选 `parentId`（2.150）：
+  - 章 → 卷的 `part_id`（`null` = 未分卷）；场 → 章的 `chapter_id`（必填）。
+  - 服务端先校验父级属于本作品（`目标卷/目标章不属于这本作品`）、场景不能没有章、`part`/`beat` 不能带 `parentId`；通过后在同一事务里写 `sort_order` + 父列，失败整体回滚。
+  - 不传 `parentId` 时行为与之前完全一致（只重排）。
+- **前端**（`WritingTree.tsx`）：
+  - `reorderWithin()` 统一“同组换位 / 跨组插入”：同组沿用原语义（删自己后在目标原下标插入），跨组直接插到目标项前；拖到章行/卷行/空场列表 = 追加到末尾。
+  - 落点高亮 `is-drop-target`（章、场景、卷、场景列表、未分卷）；拖拽结束（`dragend`）统一清空 `drag`/`dropHint`。
+  - **坑**：`dragstart` 会从场景行冒泡到章节行，祖先把 `drag` 覆盖成 `chapter`，导致跨章永远不生效；场景/章的 `onDragStart` 里必须 `stopPropagation()`。
+  - 未分卷在“正在拖章”时临时出现（即使当前没有未分卷章节），方便把章从卷里拖出来。
+- **工作区**（`WritingWorkspace.tsx`）：`reorder()` 支持 `parentId`，并在提交前 `flushSave()`，避免移动瞬间详情刷新覆盖未保存正文；失败走原有错误条。
+- **样式**：`.writing-tree-{chapter,scene,part,scenes}.is-drop-target` 虚线圈 + 主色浅底。
+- **测试**：
+  - 服务端 `tests/writing.test.mts` 新增 1 条：场景跨章、章跨卷、移回未分卷、正文不丢；场景无章 / `part` 带父级 / 跨作品父级分别报错。`npm test` 273 → **274**。
+  - 组件 `tests/ui/writing-tree.test.tsx` 新增 5 条：跨章传 `parentId`、同章换位不改父级、跨卷传 `parentId`、拖到未分卷不触发、拖拽结束清高亮。`test:ui` 30 → **35**。
+- **实测**（无头 Edge + CDP，临时数据目录）：新建《拖拽验收》→ 加两场、新建第二章、新建第一卷；拖「场景三」到「第二章」→ 落点高亮、松手后场景归第二章；拖「第二章」到「第一卷」→ 章归卷；`getWritingProject` 复查 `chapterId`/`partId` 已持久化。截图 `%TEMP%\ph-dialog-smoke\10-scene-drag-over.png`、`11-chapter-drag-over.png`、`12-after-drag.png`。
+- **验证**：typecheck、lint（223 文件）、`npm test` 274、`test:ui` 35、`npm run build`（WritingRoom 349.83KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-GemhP6KS.js`。
+- **未做 / 已知边界**：同章内拖拽语义仍是“换位”（拖 A 到 B 会把 A 放到 B 的位置），不做插入线指示；拖章到别的章行只会重排、不会把章挪进那一章（章没有“子章”概念）；跨章移动后当前打开仍是原场景，不自动跳转。
 
 ## 3. 注意与备注
 
