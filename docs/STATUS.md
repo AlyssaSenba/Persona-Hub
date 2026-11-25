@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-26 01:30（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 277、test:ui 71、lint 237 文件 0 告警；安装版资源含 2.163）
+> 更新时间：2026-11-26 04:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 278、test:ui 73、lint 240 文件 0 告警；安装版资源含 2.166）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1933,6 +1933,33 @@
   - 两轮共 input 575 / output 134 tokens，¥**0.00098556**；未写真实库。
 - **测试**：`tests/writing.test.mts` 新增 1 条（只带最近 6 条、坏 role/空内容丢弃、单条截断）；`tests/ui/writing-ai-panel.test.tsx` 新增 1 条（第二次发送带 history、清空后消失）。`npm test` 276 → **277**，`test:ui` 70 → **71**。
 - **未做**：历史不持久化（进程退出即清）；上限固定 6/8，没做可配置；没有把“上一轮正文快照”一起带过去（仍用当前最新正文）。
+
+### 2.165 外语 SRS：FSRS-5 升级 FSRS-6（2026-11-26）
+
+- **授权**：用户在日语改造问题卡里选择“直接升级 FSRS-6”。
+- **实现**（`server/language-srs.ts`）：
+  - 权重换成 21 个 FSRS-6 默认参数；遗忘曲线 `DECAY = -W[20]`、`FACTOR = 0.9^(1/DECAY)-1` 动态计算。
+  - 同日复习（`elapsed < 1` 天）走 short-term stability；Good/Again 的 S 变化符合 FSRS-6（Good 不降、Again 降）。
+  - 难度更新加 linear damping；忘记后的 S 取长期公式与短期上限 `S / e^(w17*w18)` 的较小值。
+  - 保留现有 3 档评分（Again/Hard/Good）、10 分钟学习步、间隔上下限、不训练个性化参数。
+- **影响**：已有卡的 stability/difficulty 原样复用，不迁移 schema；之后的到期间隔会按新曲线变化。真实库在升级当时没有新增复习，数据未变。
+- **测试**：更新 Good 手算值；新增同日短期稳定性用例；`npm test` 277 → **278**。
+- **未做**：不训练参数（无优化器），没有 Easy 档；升级后建议观察 1–2 周再决定是否训练参数。
+
+### 2.166 日语 N5 词库：60 → 674 词（2026-11-26）
+
+- **数据来源**（均核过许可）：
+  - [OpenJLPT](https://github.com/evanclan/OpenJLPT) N5 674 词（CC BY-SA 4.0）：假名、罗马音、英文释义、Tatoeba 例句 + `{汉字|假名}` 振假名。
+  - [Japanese-Chinese-thesaurus](https://github.com/lxl66566/Japanese-Chinese-thesaurus)（Unlicense）：中文释义，命中 **577/674（85.6%）**；缺 97 条暂时回退 OpenJLPT 英文。
+  - [Kanjium](https://github.com/mifunetoshiro/kanjium) `wikipedia_freq.txt`（CC BY-SA 4.0）：N5 内部按维基词频排序。
+- **实现**：
+  - `scripts/build-ja-n5.mts` 构建时合并，输出 `server/decks/ja-n5.json`（约 195KB，674 词，运行时不联网）；支持 `--cache-dir` 复用已下载数据。
+  - `language-decks.ts` 改为读 JSON；`seedDeck` 对 `ja-n5` 用 `seeded:v2:ja-n5`，老库启动后补灌（本轮 **+617** 张），并清掉 3 张不在新表里的旧 builtin 卡，最终真实库 **674** 张。
+  - 新增 `FuriganaText`：把 `{雨|あめ}` 渲染成 `<ruby>`；卡片例句已接入。
+  - 文案/描述更新为“OpenJLPT N5 全量 674 词”；卡片仍支持汉字/假名/罗马音切换。
+- **真实库操作**：停应用 → 备份 `data/backups/manual-2026-11-26T04-15-52-before-ja-n5-674/` → seed v2 + 删 3 张旧卡 → 重启；只读副本确认 `language_cards where deck='ja-n5'` = 674。
+- **验证**：typecheck、lint（240 文件）、`npm test` 278、`test:ui` 73、`npm run build`（LanguageRoom 177.53KB）全过；`build:app` + 安装版热更新（`LanguageRoom-B1H-q5wp.js`）。
+- **未做**：97 条中文释义待补；例句中文翻译还没接（当前只显示日文+振假名）；主题标签（旅行/日常/动漫）还没打；五十音、汉字卡、语法浏览、分级阅读、按等级输出是后续阶段。
 
 ### 2.164 聊天归档大历史基准（2026-11-26）
 
