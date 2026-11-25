@@ -80,6 +80,7 @@ import type {
   LearningSnapshot,
   MemoryContextInput,
   MemoryContextPack,
+  MemoryDuplicatePair,
   MemoryEpisodeView,
   MemoryExtractInput,
   MemoryExtractResult,
@@ -453,19 +454,36 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
-    getMemoryEpisodes: (limit?: number) =>
-      request<{ episodes: MemoryEpisodeView[] }>(
-        `/api/memory/episodes${limit ? `?limit=${limit}` : ''}`,
-      ).then((data) => data.episodes),
+    getMemoryEpisodes: (limit?: number, includeArchived?: boolean) => {
+      const params = new URLSearchParams();
+      if (limit) params.set('limit', String(limit));
+      if (includeArchived) params.set('includeArchived', '1');
+      const query = params.toString();
+      return request<{ episodes: MemoryEpisodeView[] }>(
+        `/api/memory/episodes${query ? `?${query}` : ''}`,
+      ).then((data) => data.episodes);
+    },
     getMemoryEpisodeMessages: (id: string) =>
       request<{ id: string; messages: ChatMessage[] }>(
         `/api/memory/episodes/${encodeURIComponent(id)}/messages`,
+      ),
+    setMemoryEpisodeStatus: (id: string, status: 'active' | 'archived') =>
+      request<{ ok: boolean; status?: 'active' | 'archived' }>(
+        `/api/memory/episodes/${encodeURIComponent(id)}/status`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ status }),
+        },
       ),
     deleteMemoryEpisode: (id: string) =>
       request<{ ok: boolean }>(`/api/memory/episodes/${encodeURIComponent(id)}/delete`, {
         method: 'POST',
         body: '{}',
       }),
+    getMemoryDuplicates: (threshold?: number) =>
+      request<{ pairs: MemoryDuplicatePair[] }>(
+        `/api/memory/duplicates${threshold ? `?threshold=${threshold}` : ''}`,
+      ).then((data) => data.pairs),
     getFocus: () => request<FocusSnapshot>('/api/focus'),
     startFocus: (input: FocusStartInput) =>
       request<FocusSnapshot>('/api/focus/start', {

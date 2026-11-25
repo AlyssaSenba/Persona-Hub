@@ -579,6 +579,13 @@ export interface MemorySnapshot {
   lastExtractAt?: string;
 }
 
+/** 查重候选（只读）：同一 speaker+claim 下文本相似的卡片对。 */
+export interface MemoryDuplicatePair {
+  score: number;
+  a: MemoryCard;
+  b: MemoryCard;
+}
+
 /** L1 情节纪要（设置 → 记忆里查看/删除用）。 */
 export interface MemoryEpisodeView {
   id: string;
@@ -2023,9 +2030,15 @@ export interface LabApi {
   rebuildMemory(): Promise<MemorySnapshot>;
   demoMemoryEvent(text?: string): Promise<{ eventId: string }>;
   getMemoryContext(input: MemoryContextInput): Promise<MemoryContextPack>;
-  getMemoryEpisodes(limit?: number): Promise<MemoryEpisodeView[]>;
+  getMemoryEpisodes(limit?: number, includeArchived?: boolean): Promise<MemoryEpisodeView[]>;
   getMemoryEpisodeMessages(id: string): Promise<{ id: string; messages: ChatMessage[] }>;
+  setMemoryEpisodeStatus(
+    id: string,
+    status: 'active' | 'archived',
+  ): Promise<{ ok: boolean; status?: 'active' | 'archived' }>;
   deleteMemoryEpisode(id: string): Promise<{ ok: boolean }>;
+  /** 只读查重候选；不会自动合并/归档。 */
+  getMemoryDuplicates(threshold?: number): Promise<MemoryDuplicatePair[]>;
   getFocus(): Promise<FocusSnapshot>;
   startFocus(input: FocusStartInput): Promise<FocusSnapshot>;
   pauseFocus(): Promise<FocusSnapshot>;
