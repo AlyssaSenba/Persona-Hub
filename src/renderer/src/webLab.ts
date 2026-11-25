@@ -222,6 +222,11 @@ export function createWebLab(): LabApi {
     exportData: () => request<ExportResult>('/api/export'),
     clearChatHistory: () => request<{ ok: boolean }>('/api/chat/history/clear', { method: 'POST' }),
     openDataDir: () => request<{ ok: boolean }>('/api/open-data', { method: 'POST' }),
+    openDataPath: (target: string) =>
+      request<{ ok: boolean; path: string }>('/api/open-path', {
+        method: 'POST',
+        body: JSON.stringify({ path: target }),
+      }),
     saveSettings: (input: SettingsSaveInput) =>
       request<PublicSettings>('/api/settings', { method: 'POST', body: JSON.stringify(input) }),
     clearApiKey: () => request<PublicSettings>('/api/clear-key', { method: 'POST' }),

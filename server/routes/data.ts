@@ -1,4 +1,4 @@
-﻿import type http from 'node:http';
+import type http from 'node:http';
 import type {
   AppPreferences,
   BackupEntry,
@@ -31,6 +31,8 @@ export interface DataRouteContext {
   stageRestore: (name: string) => { name: string; requestedAt: string };
   exportData: () => ExportResult;
   openDataDir: () => void;
+  /** 只允许数据目录内的路径；文件会定位选中，目录直接打开。 */
+  openPath: (target: string) => { ok: boolean; path: string };
   searchPlaces: (query: string) => Promise<unknown>;
   ensureWeather: (city: WeatherPlace, maxAgeMs: number, force: boolean) => Promise<unknown>;
 }
@@ -71,6 +73,20 @@ export async function handleDataRoute(
   if (method === 'POST' && p === '/api/open-data') {
     ctx.openDataDir();
     json(res, 200, { ok: true });
+    return true;
+  }
+  if (method === 'POST' && p === '/api/open-path') {
+    const body = (await ctx.readBody(req)) as { path?: unknown };
+    const target = String(body?.path ?? '').trim();
+    if (!target) {
+      json(res, 400, { error: '缺少要打开的路径。' });
+      return true;
+    }
+    try {
+      json(res, 200, ctx.openPath(target));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return true;
   }
   if (method === 'GET' && p === '/api/settings') {

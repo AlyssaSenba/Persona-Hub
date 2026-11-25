@@ -2030,6 +2030,11 @@
   word-break: break-all;
 }
 
+.writing-export-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .writing-export-error-hint {
   color: var(--danger);
 }

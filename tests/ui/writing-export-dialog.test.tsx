@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WritingExportResult } from '@shared/types';
 import { WritingExportDialog } from '../../src/renderer/src/components/WritingDialogs';
 
@@ -13,6 +13,23 @@ const TARGETS = {
   chapter: { id: 'c1', title: '第一章' },
   scene: { id: 's1', title: '场景一' },
 };
+
+let openDataPath: ReturnType<typeof vi.fn>;
+let writeText: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  openDataPath = vi.fn(async () => ({ ok: true, path: RESULT.path }));
+  writeText = vi.fn(async () => undefined);
+  Object.defineProperty(window, 'lab', { value: { openDataPath }, configurable: true });
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText },
+    configurable: true,
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function renderDialog(
   onExport = vi.fn(async () => RESULT),
@@ -50,6 +67,20 @@ describe('WritingExportDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('成功后可以复制路径、打开所在文件夹', async () => {
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: '开始导出' }));
+    await screen.findByText('已导出 3 个文件。');
+
+    fireEvent.click(screen.getByRole('button', { name: '复制路径' }));
+    expect(writeText).toHaveBeenCalledWith(RESULT.path);
+    expect(await screen.findByText('路径已复制。')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开文件夹' }));
+    await waitFor(() => expect(openDataPath).toHaveBeenCalledWith(RESULT.path));
+    expect(await screen.findByText('已在资源管理器里打开。')).toBeTruthy();
   });
 
   it('可以切到纯文本 TXT、当前场景再导出', async () => {

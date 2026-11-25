@@ -1057,6 +1057,23 @@ function openDataDir(): void {
   child.unref();
 }
 
+/** 打开数据目录内的某个文件/文件夹；目录外一律拒绝（导出结果、备份目录用）。 */
+function openDataPath(input: string): { ok: true; path: string } {
+  const root = path.resolve(DATA_DIR);
+  const resolved = path.resolve(root, input);
+  if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) {
+    throw new Error('只能打开数据目录里的路径。');
+  }
+  if (!fs.existsSync(resolved)) throw new Error('路径不存在。');
+  const isFile = fs.statSync(resolved).isFile();
+  const command =
+    process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const args = process.platform === 'win32' && isFile ? [`/select,${resolved}`] : [resolved];
+  const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+  child.unref();
+  return { ok: true, path: resolved };
+}
+
 function mimeType(file: string): string {
   const ext = path.extname(file).toLowerCase();
   return (
@@ -1375,6 +1392,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         stageRestore: (name) => stageRestore(DATA_DIR, name),
         exportData,
         openDataDir,
+        openPath: openDataPath,
         searchPlaces: (query) => searchPlaces(DATA_DIR, query),
         ensureWeather: (city, maxAgeMs, force) => ensureWeather(DATA_DIR, city, maxAgeMs, force),
       },
