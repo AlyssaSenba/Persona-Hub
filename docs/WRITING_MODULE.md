@@ -437,6 +437,7 @@ writing_sessions(
 - 保存状态：底栏“已保存/保存中/保存失败”。
 - 大文档：CodeMirror 视口渲染；不要每次输入全量重渲染 React 树。
 - 快捷键：`Ctrl+S` 立即保存；`Ctrl+Shift+F` 专注模式；`Esc` 退出专注。
+- 排版偏好（2.161）：字号栏「排版」面板调行距（1.6–2.2）、段距（空行 0.5/1/1.6 倍）、段首缩进 2em、字体（宋体/黑体/等宽）；存 `localStorage['writing-type-prefs']`，只改显示、不改 Markdown/导出。
 - 不做富文本；不做内联批注/修订。
 
 ## 9. Codex（设定库）
@@ -665,6 +666,12 @@ writing_sessions(
 
 - 导出完成区加「复制路径」「打开文件夹」；`POST /api/open-path` 只接受数据目录内路径，Windows 文件用 `explorer /select,` 定位。
 - 测试：`writing-export-dialog` 5 → 6 条（复制/打开调用与提示）。
+
+### Phase 1 打磨 — 编辑器排版偏好（已完成 2.161）
+
+- 「排版」面板：行距、段距（Markdown 空行高度倍数）、段首缩进、字体；偏好存 localStorage，只改显示。
+- 实现：`src/shared/writingType.ts`（解析/回退/CSS 变量）+ `WritingEditor.tsx` + `writing.css`（`.cm-scroller`、`:has(> br:only-child)` 空行、`text-indent`）。
+- 测试：`tests/ui/writing-type.test.tsx` 4 条。
 
 ### Phase 3 — AI/复盘
 

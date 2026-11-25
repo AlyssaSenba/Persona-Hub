@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 23:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 276、test:ui 66、lint 234 文件 0 告警；安装版资源含 2.159，2.160 只改真实库数据）
+> 更新时间：2026-11-26 01:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 276、test:ui 70、lint 236 文件 0 告警；安装版资源含 2.161，2.162 为真实 Key 验收）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1897,6 +1897,26 @@
   - 更新作品/卡片 `updated_at`。
 - **验证**（只读副本）：`闻卿` 残留 0；`清和姐` 命中《圣诞快乐》；Codex 旧词 0、新词存在。
 - **未做**：王屹辰瞳色、魏淮安失去母亲的年龄（约 5 岁）仍待作者确认。
+
+### 2.161 写作编辑器排版偏好（2026-11-25）
+
+- **背景**：正文只有全局字号 + 选区字号；行距/段距/段首缩进/字体都写死在 CodeMirror 主题里，想按中文小说习惯排版只能改代码。
+- **实现**：
+  - 新增 `src/shared/writingType.ts`：`WritingTypePrefs`（lineHeight / paraScale / indent / font）、默认值（1.9 / 1 / 关 / 宋体）、`parseWritingType()`（坏 JSON/越界值安全回退）、`writingTypeCssVars()`（生成 `--writing-line-height` / `-para-scale` / `-indent` / `-font-family`）。
+  - `WritingEditor.tsx` 字号栏新增「排版」折叠面板：行距 1.6–2.2、段距 紧凑/标准/宽松（空行高度 ×0.5/1/1.6）、段首缩进 2em、字体 宋体/黑体/等宽；偏好存 `localStorage['writing-type-prefs']`，刷新/重启保留。
+  - CSS：`.cm-scroller` 用变量覆盖行高/字体；`.cm-line:has(> br:only-child)` 是 Markdown 的空行，用段距倍数控制段落间隔；非空行 `text-indent`。**只改显示，不写进 Markdown**。
+- **实测**（无头 Edge + 临时数据）：同一段正文，默认 → 行距 30.4px、缩进 0、空行 30.4px、宋体；切 2.2 倍/宽松/缩进/黑体后 → 35.2px、缩进 32px、空行 56.3px、`Microsoft YaHei` 栈，`localStorage` 写入 `{"lineHeight":2.2,"paraScale":1.6,"indent":true,"font":"sans"}`。截图 `%TEMP%\ph-dialog-smoke\90-writing-type.png`。
+- **测试**：新增 `tests/ui/writing-type.test.tsx` 4 条（空值/坏 JSON 默认、合法读回、越界回退、CSS 变量）；`test:ui` 66 → **70**。
+- **验证**：typecheck、lint（236 文件）、`npm test` 276、`test:ui` 70、`npm run build`（WritingRoom 360.97KB）全过；`build:app` + 安装版热更新（`index-Bd9FmUsL.js`）。
+- **未做**：不跨设备同步（localStorage）；不改正文/导出；对齐/字距/项目符号等更细的排版没做。
+
+### 2.162 写作 AI 流式：真实 Key 成功路径验收（2026-11-26）
+
+- **做法**：复制真实库 `data/.env` 到临时数据目录（不打印 Key），`demoMode=false`，起临时 sidecar；新建测试作品并写入三句正文，`POST /api/writing/ai/stream`（mode=review，prompt“只回一句：这段节奏怎么样？”）。
+- **结果**：HTTP 200 `text/event-stream`；**48 个 chunk**，首个 chunk **473ms**，总耗时 **925ms**，正文 72 字；`done` 文本与 chunk 拼接完全一致，无 error 事件。
+- **用量**：临时库 `usage_log` 落一条 `kind=writing_ai`：input 256 / output 48 tokens、cost ¥**0.000448**、estimated=0（真实 usage）。未写真实库、未写聊天/记忆。
+- **结论**：流式成功路径、用量记账都正常；之前只验过错误路径（假 Key → SSE error）。安装版 UI 上的逐字体验可让用户自己点一次。
+- **成本**：本次真实调用约 ¥0.00045（不到半分钱）。
 
 ## 3. 注意与备注
 
