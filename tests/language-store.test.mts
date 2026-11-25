@@ -626,7 +626,7 @@ test('旧库内置雅思卡：启动时补音标/主题标签，但保留复习�
     const meta = memory.connection
       .prepare("select value from language_meta where key = 'builtin-metadata-version'")
       .get() as { value?: string };
-    assert.equal(meta.value, '2');
+    assert.equal(meta.value, '3');
   } finally {
     memory.connection.close();
     fs.rmSync(dir, { recursive: true, force: true });
