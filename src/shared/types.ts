@@ -1789,6 +1789,12 @@ export interface WritingReorderInput {
   entity: 'part' | 'chapter' | 'scene' | 'beat';
   /** 同一父级下的完整顺序；服务端按顺序重写 sort_order。 */
   ids: string[];
+  /**
+   * 可选：把这些条目移到新的父级（章 → 卷的 partId，场 → 章的 chapterId）。
+   * 传了就必须是该作品下的合法父级（章的 parentId 可为 null = 未分卷）；
+   * 不传表示只重排、不动父级。
+   */
+  parentId?: string | null;
 }
 
 export interface WritingExportInput {

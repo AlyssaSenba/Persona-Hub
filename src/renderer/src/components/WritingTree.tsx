@@ -22,7 +22,7 @@ interface Props {
   onAddScene: (chapterId: string) => void;
   onRename: (entity: Entity, id: string, current: string) => void;
   onDelete: (entity: Entity, id: string, title: string) => void;
-  onReorder: (entity: Entity, ids: string[]) => void;
+  onReorder: (entity: Entity, ids: string[], parentId?: string | null) => void;
   onUpdateChapter: (
     id: string,
     patch: { title: string; synopsis: string; notes: string },
@@ -59,6 +59,7 @@ export function WritingTree({
   const [drag, setDrag] = useState<{ entity: Entity; id: string; parentId: string | null } | null>(
     null,
   );
+  const [dropHint, setDropHint] = useState<string | null>(null);
   const [meta, setMeta] = useState<MetaTarget | null>(null);
   const [savingMeta, setSavingMeta] = useState(false);
   const [metaError, setMetaError] = useState('');
@@ -176,37 +177,74 @@ export function WritingTree({
     );
   }
 
-  function dropScene(chapterId: string, targetId: string): void {
-    if (!drag || drag.entity !== 'scene' || drag.parentId !== chapterId) return;
-    const ids = (scenesByChapter.get(chapterId) ?? []).map((scene) => scene.id);
-    const from = ids.indexOf(drag.id);
-    const to = ids.indexOf(targetId);
-    if (from < 0 || to < 0 || from === to) return;
-    ids.splice(to, 0, ids.splice(from, 1)[0] as string);
-    onReorder('scene', ids);
-    setDrag(null);
+  /**
+   * 把 movedId 移到 targetId 之前；targetId 为 null 表示放到末尾。
+   * 同一父级沿用原来的“换位”语义（删掉自己后在目标原下标插入）；
+   * 跨父级时目标列表本来就不含自己，直接插到目标前面。
+   */
+  function reorderWithin(
+    ids: string[],
+    movedId: string,
+    targetId: string | null,
+    sameList: boolean,
+  ): string[] | null {
+    const from = ids.indexOf(movedId);
+    if (sameList && from < 0) return null;
+    const reduced = ids.filter((id) => id !== movedId);
+    let at: number;
+    if (!targetId) at = ids.length;
+    else {
+      const raw = ids.indexOf(targetId);
+      if (raw < 0) return null;
+      at = sameList ? raw : reduced.indexOf(targetId);
+    }
+    at = Math.max(0, Math.min(at, reduced.length));
+    const next = [...reduced];
+    next.splice(at, 0, movedId);
+    return next.join('|') === ids.join('|') ? null : next;
   }
 
-  function dropChapter(parentId: string | null, targetId: string): void {
-    if (!drag || drag.entity !== 'chapter' || drag.parentId !== parentId) return;
-    const ids = (chaptersByPart.get(parentId) ?? []).map((chapter) => chapter.id);
-    const from = ids.indexOf(drag.id);
-    const to = ids.indexOf(targetId);
-    if (from < 0 || to < 0 || from === to) return;
-    ids.splice(to, 0, ids.splice(from, 1)[0] as string);
-    onReorder('chapter', ids);
+  function dropScene(chapterId: string, targetId: string | null): void {
+    if (!drag || drag.entity !== 'scene') {
+      setDropHint(null);
+      return;
+    }
+    const ids = (scenesByChapter.get(chapterId) ?? []).map((scene) => scene.id);
+    const sameList = drag.parentId === chapterId;
+    const next = reorderWithin(ids, drag.id, targetId, sameList);
+    setDropHint(null);
     setDrag(null);
+    if (!next) return;
+    onReorder('scene', next, sameList ? undefined : chapterId);
+  }
+
+  function dropChapter(partId: string | null, targetId: string | null): void {
+    if (!drag || drag.entity !== 'chapter') {
+      setDropHint(null);
+      return;
+    }
+    const ids = (chaptersByPart.get(partId) ?? []).map((chapter) => chapter.id);
+    const sameList = drag.parentId === partId;
+    const next = reorderWithin(ids, drag.id, targetId, sameList);
+    setDropHint(null);
+    setDrag(null);
+    if (!next) return;
+    onReorder('chapter', next, sameList ? undefined : partId);
   }
 
   function dropPart(targetId: string): void {
-    if (!drag || drag.entity !== 'part') return;
+    if (!drag || drag.entity !== 'part') {
+      setDropHint(null);
+      return;
+    }
     const ids = detail.parts.map((part) => part.id);
     const from = ids.indexOf(drag.id);
     const to = ids.indexOf(targetId);
+    setDropHint(null);
+    setDrag(null);
     if (from < 0 || to < 0 || from === to) return;
     ids.splice(to, 0, ids.splice(from, 1)[0] as string);
     onReorder('part', ids);
-    setDrag(null);
   }
 
   function renderChapter(chapter: WritingChapter, parentId: string | null) {
@@ -215,13 +253,22 @@ export function WritingTree({
     return (
       <li
         key={chapter.id}
-        className="writing-tree-chapter"
+        className={`writing-tree-chapter ${dropHint === `chapter:${chapter.id}` ? 'is-drop-target' : ''}`}
         draggable={!editing}
-        onDragStart={() => setDrag({ entity: 'chapter', id: chapter.id, parentId })}
-        onDragOver={(event) => event.preventDefault()}
+        onDragStart={(event) => {
+          event.stopPropagation();
+          setDrag({ entity: 'chapter', id: chapter.id, parentId });
+        }}
+        onDragOver={(event) => {
+          if (!drag) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setDropHint(`chapter:${chapter.id}`);
+        }}
         onDrop={(event) => {
           event.stopPropagation();
-          dropChapter(parentId, chapter.id);
+          if (drag?.entity === 'scene') dropScene(chapter.id, null);
+          else dropChapter(parentId, chapter.id);
         }}
       >
         <div className="writing-tree-row">
@@ -259,16 +306,39 @@ export function WritingTree({
           </p>
         ) : null}
         {editing && meta ? renderMeta(meta) : null}
-        <ul className="writing-tree-scenes">
+        <ul
+          className={`writing-tree-scenes ${dropHint === `scenes:${chapter.id}` ? 'is-drop-target' : ''}`}
+          onDragOver={(event) => {
+            if (drag?.entity !== 'scene') return;
+            event.preventDefault();
+            event.stopPropagation();
+            setDropHint(`scenes:${chapter.id}`);
+          }}
+          onDrop={(event) => {
+            event.stopPropagation();
+            if (drag?.entity === 'scene') dropScene(chapter.id, null);
+          }}
+        >
           {scenes.map((scene) => {
             const sceneEditing = meta?.entity === 'scene' && meta.id === scene.id;
             return (
               <li
                 key={scene.id}
-                className={`writing-tree-scene ${activeSceneId === scene.id ? 'active' : ''}`}
+                className={`writing-tree-scene ${activeSceneId === scene.id ? 'active' : ''} ${
+                  dropHint === `scene:${scene.id}` ? 'is-drop-target' : ''
+                }`}
                 draggable={!sceneEditing}
-                onDragStart={() => setDrag({ entity: 'scene', id: scene.id, parentId: chapter.id })}
-                onDragOver={(event) => event.preventDefault()}
+                onDragStart={(event) => {
+                  // 不让 dragstart 冒到章节行，否则祖先会把 drag 覆盖成 chapter。
+                  event.stopPropagation();
+                  setDrag({ entity: 'scene', id: scene.id, parentId: chapter.id });
+                }}
+                onDragOver={(event) => {
+                  if (!drag) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (drag.entity === 'scene') setDropHint(`scene:${scene.id}`);
+                }}
                 onDrop={(event) => {
                   event.stopPropagation();
                   dropScene(chapter.id, scene.id);
@@ -327,7 +397,14 @@ export function WritingTree({
   const rootChapters = chaptersByPart.get(null) ?? [];
 
   return (
-    <aside className="writing-tree" aria-label="文稿树">
+    <aside
+      className="writing-tree"
+      aria-label="文稿树"
+      onDragEnd={() => {
+        setDrag(null);
+        setDropHint(null);
+      }}
+    >
       <div className="writing-tree-head">
         <span>文稿树</span>
         <span className="muted">{detail.project.wordCount.toLocaleString('zh-CN')} 字</span>
@@ -347,16 +424,23 @@ export function WritingTree({
           return (
             <div
               key={part.id}
-              className="writing-tree-part"
+              className={`writing-tree-part ${dropHint === `part:${part.id}` ? 'is-drop-target' : ''}`}
               role="treeitem"
               aria-label={part.title}
               tabIndex={0}
               draggable={!meta}
               onDragStart={() => setDrag({ entity: 'part', id: part.id, parentId: null })}
-              onDragOver={(event) => event.preventDefault()}
+              onDragOver={(event) => {
+                if (!drag) return;
+                event.preventDefault();
+                if (drag.entity === 'chapter' || drag.entity === 'part') {
+                  setDropHint(`part:${part.id}`);
+                }
+              }}
               onDrop={(event) => {
                 event.stopPropagation();
-                dropPart(part.id);
+                if (drag?.entity === 'chapter') dropChapter(part.id, null);
+                else dropPart(part.id);
               }}
             >
               <div className="writing-tree-part-head">
@@ -400,8 +484,24 @@ export function WritingTree({
           );
         })}
 
-        {rootChapters.length ? (
-          <section className="writing-tree-part">
+        {rootChapters.length || (drag?.entity === 'chapter' && detail.parts.length) ? (
+          <div
+            className={`writing-tree-part is-root ${
+              dropHint === 'root' ? 'is-drop-target' : ''
+            }`}
+            role="treeitem"
+            aria-label="未分卷"
+            tabIndex={0}
+            onDragOver={(event) => {
+              if (!drag) return;
+              event.preventDefault();
+              if (drag.entity === 'chapter') setDropHint('root');
+            }}
+            onDrop={(event) => {
+              event.stopPropagation();
+              if (drag?.entity === 'chapter') dropChapter(null, null);
+            }}
+          >
             <div className="writing-tree-part-head">
               <span className="writing-tree-caret">未分卷</span>
               <span className="writing-tree-words">
@@ -413,8 +513,13 @@ export function WritingTree({
             </div>
             <ul className="writing-tree-chapters">
               {rootChapters.map((chapter) => renderChapter(chapter, null))}
+              {!rootChapters.length ? (
+                <li className="writing-tree-empty">
+                  <span className="muted">拖到这里 = 移出卷</span>
+                </li>
+              ) : null}
             </ul>
-          </section>
+          </div>
         ) : null}
 
         {!detail.chapters.length ? (

@@ -585,6 +585,17 @@
   border-radius: 6px;
 }
 
+/* 拖拽落点：章/场景/卷/空场列表（跨章、跨卷移动时） */
+.writing-tree-chapter.is-drop-target,
+.writing-tree-scene.is-drop-target,
+.writing-tree-part.is-drop-target,
+.writing-tree-scenes.is-drop-target {
+  border-radius: 6px;
+  outline: 1px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
 .writing-tree-scene-row {
   display: flex;
   align-items: center;
