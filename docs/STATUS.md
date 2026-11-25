@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 21:20（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 35、lint 223 文件 0 告警；安装版已含 2.131–2.150）
+> 更新时间：2026-11-25 21:35（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 41、lint 224 文件 0 告警；安装版已含 2.131–2.151）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1743,6 +1743,25 @@
 - **实测**（无头 Edge + CDP，临时数据目录）：新建《拖拽验收》→ 加两场、新建第二章、新建第一卷；拖「场景三」到「第二章」→ 落点高亮、松手后场景归第二章；拖「第二章」到「第一卷」→ 章归卷；`getWritingProject` 复查 `chapterId`/`partId` 已持久化。截图 `%TEMP%\ph-dialog-smoke\10-scene-drag-over.png`、`11-chapter-drag-over.png`、`12-after-drag.png`。
 - **验证**：typecheck、lint（223 文件）、`npm test` 274、`test:ui` 35、`npm run build`（WritingRoom 349.83KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-GemhP6KS.js`。
 - **未做 / 已知边界**：同章内拖拽语义仍是“换位”（拖 A 到 B 会把 A 放到 B 的位置），不做插入线指示；拖章到别的章行只会重排、不会把章挪进那一章（章没有“子章”概念）；跨章移动后当前打开仍是原场景，不自动跳转。
+
+### 2.151 书架删除入口 + 写作确认框统一（2026-11-25）
+
+- **背景**：删作品只能进工作区「更多 → 删除作品」；写作里还有 6 处 `window.confirm`（归档、删卷/章/场、删作品、删设定、删情节线、删阅读记录），样式不跟主题、也不能写清楚的后果说明。
+- **新增**（`WritingDialogs.tsx`）：
+  - `WritingConfirmDialog`：标题 + 说明 + 后果正文；Esc/点遮罩/取消都能退；**默认不响应 Enter**，避免手快删掉；`danger` 用现有 `button.danger` 红色样式。
+  - `useWritingConfirm()`：各面板共用的确认状态，`confirm({ title, detail, confirmLabel, danger, onConfirm })` 打开，`dialog` 渲染到组件末尾；确认后先关框再执行回调，失败仍走各面板原有错误条。
+- **书架**（`WritingShelf.tsx`）：
+  - 卡片新增「删除」按钮（与「归档」竖排），归档/删除都先走确认框；归档区每条也补「删除」。
+  - 新增 `deleteWritingProject` mutation：成功后 `setQueryData(['writing-projects'])` + 提示「已删除《…》」；删除确认文案明确“只收起请用归档”。
+- **工作区**（`WritingWorkspace.tsx`）：删卷/章/场、删作品都改成确认框；文案按层说明后果（卷里有章不能删、章里有场不能删、场景正文一起删）。
+- **面板**（Codex/情节/阅读）：删设定（关系一起删）、删情节线（事件一起删）、删阅读记录都换成确认框。
+- **样式**：`.writing-confirm-text`、`.writing-project-actions`（卡片按钮竖排）。
+- **测试**：
+  - `tests/ui/writing-dialogs.test.tsx` 新增 3 条：确认框详情/危险按钮/取消、Esc 取消且 Enter 不误确认、`useWritingConfirm` 打开→执行→关闭。文件 6 → 9 条。
+  - 新增 `tests/ui/writing-shelf.test.tsx` 3 条：卡片删除需二次确认并调 `deleteWritingProject`、取消不调接口、归档也要确认。`test:ui` 35 → **41**（11 个文件）。
+- **实测**（无头 Edge + CDP，临时数据目录）：建《确认框验收》→ 加一场 → 点场景 ×：确认框标题「删除场景「将被确认的场景」」、正文“场景正文会一起删掉…”，取消后场景仍在；回书架点「删除」→ 确认框标题「删除《确认框验收》」→ 点「删除作品」后作品数变 0、书架回空状态；整轮 `window.confirm`/`window.prompt` 调用 **0** 次。截图 `%TEMP%\ph-dialog-smoke\20-scene-delete-confirm.png`、`21-project-delete-confirm.png`、`22-shelf-after-delete.png`、`23-shelf-actions.png`。
+- **验证**：typecheck、lint（224 文件）、`npm test` 274、`test:ui` 41、`npm run build`（WritingRoom 352.57KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-D5arzFol.js`。
+- **未做**：删节拍（场景内 ×）仍是直接删、无确认；外语模块仍有 2 处 `window.prompt`（词表改名、释义），不在写作范围。
 
 ## 3. 注意与备注
 
