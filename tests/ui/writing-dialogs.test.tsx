@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { WritingProject } from '@shared/types';
 import {
+  WritingConfirmDialog,
   WritingProjectSettingsDialog,
   WritingTextDialog,
+  useWritingConfirm,
 } from '../../src/renderer/src/components/WritingDialogs';
 
 function project(overrides: Partial<WritingProject> = {}): WritingProject {
@@ -156,5 +159,93 @@ describe('WritingProjectSettingsDialog', () => {
 
     fireEvent.click(save);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('WritingConfirmDialog', () => {
+  it('显示详情；确认执行回调，取消只关窗', () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <WritingConfirmDialog
+        title="删除《长夜之后》"
+        detail="正文、章节都会一起删掉。"
+        confirmLabel="删除作品"
+        danger
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+
+    expect(screen.getByText('正文、章节都会一起删掉。')).toBeTruthy();
+    const confirmButton = screen.getByRole('button', { name: '删除作品' });
+    expect(confirmButton.className).toContain('danger');
+    fireEvent.click(confirmButton);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('Esc 取消，Enter 不会误确认', () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <WritingConfirmDialog
+        title="删除场景"
+        detail="不能撤销。"
+        confirmLabel="删除"
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('useWritingConfirm', () => {
+  function Harness({ onRun }: { onRun: () => void }) {
+    const { confirm, dialog } = useWritingConfirm();
+    const [closed, setClosed] = useState(false);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            confirm({
+              title: '归档《长夜之后》',
+              detail: '数据还在。',
+              confirmLabel: '归档',
+              onConfirm: () => {
+                onRun();
+                setClosed(true);
+              },
+            })
+          }
+        >
+          ask
+        </button>
+        <span>{closed ? 'closed' : 'open'}</span>
+        {dialog}
+      </>
+    );
+  }
+
+  it('confirm 打开对话框，确认后执行回调并关闭', () => {
+    const onRun = vi.fn();
+    render(<Harness onRun={onRun} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'ask' }));
+    expect(screen.getByRole('dialog', { name: '归档《长夜之后》' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '归档' }));
+    expect(onRun).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

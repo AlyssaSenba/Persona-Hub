@@ -6,6 +6,7 @@ import type {
   WritingPlotlineKind,
   WritingPlotlineStatus,
 } from '@shared/types';
+import { useWritingConfirm } from './WritingDialogs';
 
 const LINE_KIND: Array<{ value: WritingPlotlineKind; label: string }> = [
   { value: 'main', label: '主线' },
@@ -49,6 +50,7 @@ export function WritingPlotPanel({ projectId, activeSceneId, onSelectScene, onNo
   const [lineTitle, setLineTitle] = useState('');
   const [lineSummary, setLineSummary] = useState('');
   const summaryRef = useRef<HTMLTextAreaElement>(null);
+  const { confirm: askConfirm, dialog: confirmDialog } = useWritingConfirm();
 
   useEffect(() => {
     let cancelled = false;
@@ -137,9 +139,19 @@ export function WritingPlotPanel({ projectId, activeSceneId, onSelectScene, onNo
     }
   }
 
+  function askRemoveLine(): void {
+    if (!selected || busy) return;
+    askConfirm({
+      title: '删除情节线',
+      detail: `删除「${selected.title}」？下面挂的事件会一起删掉，不能撤销。`,
+      confirmLabel: '删除',
+      danger: true,
+      onConfirm: () => void removeLine(),
+    });
+  }
+
   async function removeLine(): Promise<void> {
     if (!selected || busy) return;
-    if (!window.confirm(`删除情节线「${selected.title}」？下面的事件会一起删掉。`)) return;
     setBusy(true);
     try {
       const next = await window.lab.deleteWritingPlotline(selected.id);
@@ -309,7 +321,7 @@ export function WritingPlotPanel({ projectId, activeSceneId, onSelectScene, onNo
               保存这条线
             </button>
             <span className="muted">{events.length} 个事件</span>
-            <button type="button" className="danger small" onClick={() => void removeLine()} disabled={busy}>
+            <button type="button" className="danger small" onClick={askRemoveLine} disabled={busy}>
               删除这条线
             </button>
           </div>
@@ -386,6 +398,8 @@ export function WritingPlotPanel({ projectId, activeSceneId, onSelectScene, onNo
       ) : (
         !loading && <p className="writing-empty">还没有情节线。</p>
       )}
+
+      {confirmDialog}
     </section>
   );
 }

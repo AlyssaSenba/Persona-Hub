@@ -176,6 +176,14 @@
   white-space: nowrap;
 }
 
+.writing-project-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-self: center;
+  gap: 4px;
+}
+
 .writing-project-archive {
   flex: 0 0 auto;
   align-self: center;
@@ -1917,4 +1925,11 @@
 
 .writing-dialog .modal-foot .hint {
   font-size: 11px;
+}
+
+.writing-confirm-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.75;
 }

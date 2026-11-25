@@ -4,6 +4,7 @@ import type {
   WritingCodexKind,
   WritingCodexSnapshot,
 } from '@shared/types';
+import { useWritingConfirm } from './WritingDialogs';
 
 const KINDS: Array<{ value: WritingCodexKind; label: string }> = [
   { value: 'character', label: '人物' },
@@ -55,6 +56,7 @@ export function WritingCodexPanel({ projectId, onNotice }: Props) {
   const [relationTarget, setRelationTarget] = useState('');
   const [relationKind, setRelationKind] = useState('相关');
   const [relationNote, setRelationNote] = useState('');
+  const { confirm: askConfirm, dialog: confirmDialog } = useWritingConfirm();
 
   useEffect(() => {
     let cancelled = false;
@@ -155,9 +157,19 @@ export function WritingCodexPanel({ projectId, onNotice }: Props) {
     }
   }
 
+  function askRemove(): void {
+    if (!draft?.id) return;
+    askConfirm({
+      title: '删除设定',
+      detail: `删除「${draft.name}」？相关的关系也会一起删掉，不能撤销。`,
+      confirmLabel: '删除',
+      danger: true,
+      onConfirm: () => void remove(),
+    });
+  }
+
   async function remove(): Promise<void> {
     if (!draft?.id || busy) return;
-    if (!window.confirm(`删除「${draft.name}」？相关的关系也会一起删掉。`)) return;
     setBusy(true);
     try {
       apply(await window.lab.deleteWritingCodexEntry(draft.id));
@@ -306,7 +318,7 @@ export function WritingCodexPanel({ projectId, onNotice }: Props) {
               取消
             </button>
             {draft.id ? (
-              <button type="button" className="danger small" onClick={() => void remove()} disabled={busy}>
+              <button type="button" className="danger small" onClick={askRemove} disabled={busy}>
                 删除
               </button>
             ) : null}
@@ -404,6 +416,8 @@ export function WritingCodexPanel({ projectId, onNotice }: Props) {
           </li>
         ))}
       </ul>
+
+      {confirmDialog}
     </section>
   );
 }
