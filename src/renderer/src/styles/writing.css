@@ -1933,3 +1933,73 @@
   font-size: 13px;
   line-height: 1.75;
 }
+
+/* 导出对话框：格式选择 + 结果 */
+.writing-export-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.writing-export-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+.writing-export-option input {
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+
+.writing-export-option b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.writing-export-option small {
+  display: block;
+  margin-top: 3px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.writing-export-option.is-active {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.writing-export-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.writing-export-ok {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.writing-export-path {
+  display: block;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.writing-export-error-hint {
+  color: var(--danger);
+}

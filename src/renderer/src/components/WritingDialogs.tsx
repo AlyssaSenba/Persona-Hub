@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { WritingProject } from '@shared/types';
+import type {
+  WritingExportFormat,
+  WritingExportResult,
+  WritingProject,
+} from '@shared/types';
 
 /**
  * 写作模块的正式对话框：替代 `window.prompt` / `window.confirm`。
@@ -347,4 +351,142 @@ export function useWritingConfirm() {
     />
   ) : null;
   return { confirm: setRequest, dialog };
+}
+
+const EXPORT_FORMATS: Array<{ value: WritingExportFormat; label: string; hint: string }> = [
+  {
+    value: 'markdown-dir',
+    label: 'Markdown 目录',
+    hint: '每场一个 .md，另加 index.md 目录页；适合备份和迁移到别的写作工具。',
+  },
+  {
+    value: 'markdown-single',
+    label: '单文件 Markdown',
+    hint: '整本按卷/章/场景拼成一个 .md，适合分享或存档。',
+  },
+  { value: 'txt', label: '纯文本 TXT', hint: '去掉 Markdown 标记，适合直接阅读或粘贴。' },
+];
+
+type ExportPhase = 'idle' | 'running' | 'done' | 'error';
+
+interface ExportDialogProps {
+  projectTitle: string;
+  sceneCount: number;
+  wordCount: number;
+  /** 由调用方负责先 flush 自动保存，再把结果/异常抛回对话框。 */
+  onExport: (format: WritingExportFormat) => Promise<WritingExportResult>;
+  onClose: () => void;
+}
+
+/** 导出：选格式 → 导出中 → 显示落盘路径与文件数；失败可在框内重试。 */
+export function WritingExportDialog({
+  projectTitle,
+  sceneCount,
+  wordCount,
+  onExport,
+  onClose,
+}: ExportDialogProps) {
+  const [format, setFormat] = useState<WritingExportFormat>('markdown-dir');
+  const [phase, setPhase] = useState<ExportPhase>('idle');
+  const [result, setResult] = useState<WritingExportResult | null>(null);
+  const [error, setError] = useState('');
+
+  async function run(): Promise<void> {
+    if (phase === 'running') return;
+    setPhase('running');
+    setError('');
+    try {
+      const next = await onExport(format);
+      setResult(next);
+      setPhase('done');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      setPhase('error');
+    }
+  }
+
+  const running = phase === 'running';
+
+  return (
+    <DialogFrame
+      title="导出作品"
+      description={`《${projectTitle}》· ${sceneCount} 场 · ${wordCount.toLocaleString('zh-CN')} 字`}
+      onCancel={() => {
+        if (!running) onClose();
+      }}
+      footer={
+        phase === 'done' ? (
+          <>
+            <span className="hint">文件已写入本机；Codex/情节/备注不进导出。</span>
+            <div className="modal-foot-right">
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  setPhase('idle');
+                  setResult(null);
+                }}
+              >
+                再导一次
+              </button>
+              <button type="button" className="primary" onClick={onClose}>
+                完成
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span className={`hint ${phase === 'error' ? 'writing-export-error-hint' : ''}`}>
+              {running ? '正在写文件，别关窗口…' : '导出前会先保存当前场景。'}
+            </span>
+            <div className="modal-foot-right">
+              <button type="button" className="ghost" onClick={onClose} disabled={running}>
+                取消
+              </button>
+              <button type="button" className="primary" onClick={() => void run()} disabled={running}>
+                {running ? '导出中…' : phase === 'error' ? '重试' : '开始导出'}
+              </button>
+            </div>
+          </>
+        )
+      }
+    >
+      {phase === 'done' && result ? (
+        <section className="writing-export-result">
+          <p className="writing-export-ok">已导出 {result.files.length} 个文件。</p>
+          <code className="writing-export-path">{result.path}</code>
+          <p className="hint">
+            目录在 data/exports/writing 下；想换格式点「再导一次」。导出不会改动正文。
+          </p>
+        </section>
+      ) : (
+        <>
+          <div className="writing-export-options">
+            {EXPORT_FORMATS.map((option) => (
+              <label
+                key={option.value}
+                className={`writing-export-option ${
+                  format === option.value ? 'is-active' : ''
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="writing-export-format"
+                  value={option.value}
+                  checked={format === option.value}
+                  onChange={() => setFormat(option.value)}
+                  disabled={running}
+                />
+                <span>
+                  <b>{option.label}</b>
+                  <small>{option.hint}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+          {error ? <p className="writing-error">导出失败：{error}</p> : null}
+        </>
+      )}
+    </DialogFrame>
+  );
 }

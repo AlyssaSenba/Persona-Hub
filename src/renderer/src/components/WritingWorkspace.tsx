@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   WritingChapterUpdateInput,
+  WritingExportFormat,
+  WritingExportResult,
   WritingProjectDetail,
   WritingFontRange,
   WritingPlanningState,
@@ -18,6 +20,7 @@ import { searchWritingDetail, type WritingSearchHit } from '@shared/writingSearc
 import { WritingEditor, type WritingEditorHandle } from './WritingEditor';
 import { WritingAiPanel } from './WritingAiPanel';
 import {
+  WritingExportDialog,
   WritingProjectSettingsDialog,
   WritingTextDialog,
   useWritingConfirm,
@@ -42,7 +45,8 @@ type WritingDialog =
   | { kind: 'create-scene'; chapterId: string }
   | { kind: 'rename'; entity: TreeEntity; id: string; current: string }
   | { kind: 'project-settings' }
-  | { kind: 'daily-goal' };
+  | { kind: 'daily-goal' }
+  | { kind: 'export' };
 
 const TREE_ENTITY_LABELS: Record<TreeEntity, string> = {
   part: '卷',
@@ -512,16 +516,10 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function exportProject(format: 'markdown-dir' | 'markdown-single' | 'txt'): Promise<void> {
-    setBusy('export');
-    try {
-      const result = await window.lab.exportWritingProject({ projectId, format });
-      onNotice(`已导出到 ${result.path}`);
-    } catch (reason) {
-      setError(errorText(reason));
-    } finally {
-      setBusy('');
-    }
+  async function exportProject(format: WritingExportFormat): Promise<WritingExportResult> {
+    // 先落盘当前场景，再导出；异常抛回对话框，由它显示失败与重试。
+    await flushSave();
+    return window.lab.exportWritingProject({ projectId, format });
   }
 
   async function saveProjectSettings(values: WritingProjectSettingsValues): Promise<void> {
@@ -760,14 +758,8 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
               >
                 删除作品
               </button>
-              <button type="button" onClick={() => void exportProject('markdown-dir')} disabled={busy === 'export'}>
-                导出 Markdown 目录
-              </button>
-              <button type="button" onClick={() => void exportProject('markdown-single')} disabled={busy === 'export'}>
-                导出单文件 Markdown
-              </button>
-              <button type="button" onClick={() => void exportProject('txt')} disabled={busy === 'export'}>
-                导出 TXT
+              <button type="button" onClick={() => setDialog({ kind: 'export' })}>
+                导出…
               </button>
             </div>
           </details>
@@ -1019,6 +1011,15 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
       </div>
 
       {confirmDialog}
+      {dialog?.kind === 'export' ? (
+        <WritingExportDialog
+          projectTitle={detail.project.title}
+          sceneCount={detail.project.sceneCount}
+          wordCount={projectWords}
+          onExport={exportProject}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {dialog?.kind === 'create-part' ? (
         <WritingTextDialog
           title="新建一卷"
