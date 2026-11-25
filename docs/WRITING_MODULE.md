@@ -508,6 +508,7 @@ writing_sessions(
 - 也支持单文件 `作品名.md`（章节用 `#`/`##` 分隔），方便复制。
 - TXT：纯正文，无 Markdown 标记。
 - 入口（2.152）：顶栏「更多 → 导出…」打开对话框选格式；导出中/成功/失败都有明确状态，成功给路径与文件数，失败可重试；导出前先保存当前场景。
+- 范围（2.154）：导出对话框可选「整本 / 当前章 / 当前场景」；范围导出只写目标章/场，目录与单文件名带范围后缀，`index.md` 记「范围」，跨作品 id 直接报错。
 
 ### 13.2 备份
 
@@ -652,6 +653,12 @@ writing_sessions(
 - 公共逻辑抽到 `src/shared/writingMove.ts` 的 `moveWithinList(ids, movedId, targetId, sameList)`：同组换位、跨组插到目标前；树和大纲共用（树行为不变）。
 - 章排序仍回左树；大纲板的状态/标签输入不参与拖放落点。
 - 测试：`tests/ui/writing-move.test.tsx`（4 条）、`tests/ui/writing-outline.test.tsx`（4 条）。
+
+### Phase 1 打磨 — 导出范围（已完成 2.154）
+
+- 导出对话框除格式外可选范围：整本 / 当前章 / 当前场景；没有打开场景时后两项禁用。
+- 服务端按 `WritingExportScope` 校验章/场归属并过滤内容；目录与单文件名带范围后缀，`index.md` 多一行「范围」。
+- 测试：服务端导出测试补章/场景范围与跨作品报错；组件 `writing-export-dialog` 3 → 5 条。
 
 ### Phase 3 — AI/复盘
 

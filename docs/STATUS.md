@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-25 21:55（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 52、lint 228 文件 0 告警；安装版已含 2.131–2.153）
+> 更新时间：2026-11-25 22:05（最新交接见 `docs/HANDOVER.md` 第 0 节；当前 npm test 274、test:ui 54、lint 228 文件 0 告警；安装版已含 2.131–2.154）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 60 词、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -1792,6 +1792,22 @@
 - **实测**（无头 Edge + CDP，临时数据目录）：新建《大纲验收》→ 第一章三场 + 第二章 → 右栏「大纲」→ 拖「场景三」到「第二章」（高亮→归第二章）→ 再拖回「第一章」插到「第一场」前，顺序变 `场景三 / 第一场 / 场景二`，`getWritingProject` 复查已持久化。截图 `%TEMP%\ph-dialog-smoke\40-outline-drag-over.png`、`41-outline-after-drag.png`。
 - **验证**：typecheck、lint（228 文件）、`npm test` 274、`test:ui` 52、`npm run build`（WritingRoom 355.89KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-BfGyln4l.js`。
 - **未做**：大纲板里拖章排序；状态/标签输入区不参与插入落点。
+
+### 2.154 导出范围（当前章 / 当前场景）（2026-11-25）
+
+- **背景**：导出只能整本；想单独发一章或一场，得先导整本再删文件。
+- **契约**（`src/shared/types.ts`）：新增 `WritingExportScope = {kind:'all'} | {kind:'chapter'; id} | {kind:'scene'; id}`，`WritingExportInput` 加可选 `scope`（不传 = 整本，向后兼容）。
+- **服务端**（`server/writing-store.ts` 的 `exportProject`）：
+  - 章/场范围先校验 id 属于本作品（否则 400：「要导出的章/场景不属于这本作品」），再把 parts/chapters/scenes 过滤成只含目标；`index.md` 多一行「范围：…」。
+  - 目录名带范围后缀（`作品名-第一章-时间` / `作品名-第一场-时间`），单文件/TXT 文件名也带后缀，避免和整本导出混淆。
+  - 三种格式（目录 / 单文件 / TXT）都支持 scope。
+- **UI**（`WritingExportDialog`）：格式下面新增「导出范围」三选：整本 / 当前章：章名 / 当前场景：场名；没有打开场景时后两项禁用并提示“先打开一个场景”。工作区把 `activeChapter/activeScene` 作为 `scopeTargets` 传入。
+- **测试**：
+  - 服务端：既有导出测试补章范围（只写该章的场、索引含“范围”且不含别的章）、场景范围（路径带场名、单文件只含该场）、跨作品 id 与不存在 id 报错。
+  - 组件：`writing-export-dialog` 3 → 5 条（整本默认调用、切当前场景带上 id、当前章带 id、无当前章/场时禁用、失败重试）。`test:ui` 52 → **54**。
+- **实测**（无头 Edge + CDP，临时数据目录）：建《范围验收》，第一章两场 + 第二章一场；回到第一章第一场后「当前章」导出 → 目录 `范围验收-第一章-…`，磁盘只有 `index.md` + 该章两场（无第二章）；「再导一次」切「当前场景 + TXT」→ `范围验收-第一场.txt`（1 个文件）。截图 `%TEMP%\ph-dialog-smoke\50-export-chapter-scope.png`、`51-export-scene-scope.png`。
+- **验证**：typecheck、lint（228 文件）、`npm test` 274、`test:ui` 54、`npm run build`（WritingRoom 357.71KB）全过；`build:app` + 安装版热更新，`/` 返回 `index-tKVUBw8q.js`。
+- **未做**：按卷导出、多选章节；DOCX/EPUB 仍另议。
 
 ## 3. 注意与备注
 

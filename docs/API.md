@@ -88,7 +88,7 @@
 | POST | `/api/writing/scene/save` | `saveWritingScene` | `{ id, contentMd }` | `WritingScene`（只回当前场景，供自动保存） |
 | POST | `/api/writing/beat/create` / `update` / `delete` | `createWritingBeat` 等 | 见类型 | `WritingProjectDetail` |
 | POST | `/api/writing/reorder` | `reorderWriting` | `{ projectId, entity, ids, parentId? }` | `WritingProjectDetail` |
-| POST | `/api/writing/export` | `exportWritingProject` | `{ projectId, format }` | `WritingExportResult`（写入 `data/exports/writing/`） |
+| POST | `/api/writing/export` | `exportWritingProject` | `{ projectId, format, scope? }` | `WritingExportResult`（写入 `data/exports/writing/`） |
 | POST | `/api/onboarding/reset` | `resetOnboarding` | — | `PublicSettings`（只把 `onboardingVersion` 设回 0） |
 | GET | `/api/actions?limit=` | `getActions` | — | `ActionSnapshot`（行动账本） |
 | POST | `/api/actions/confirm` | `confirmAction` | `{ id }` | `ActionConfirmResult`（确认后才执行） |
@@ -777,7 +777,7 @@ interface NoteSnapshot {
 - 结构：`part|chapter|scene|beat` 的 `create/update/delete` 都返回最新 `WritingProjectDetail`；删除卷前不能有章节、删除章前不能有场景，否则 400。`chapter|scene/update` 接受 `status`、`tags`，场景还接受 `planningState`、`notes`。
 - 自动保存：`POST /api/writing/scene/save`，`{ id, contentMd, fontRanges? }`，只更新正文/字数/区间字号并返回 `WritingScene`；前端 900ms 防抖，切场景/切作品/离开时 flush。不传 `fontRanges` 时保留原值。正向字数同时累计 `writing_daily_stats`，并触发 `writing.daily` 事件（`rooms/writing` candidate，只含字数/连续/场名）。
 - 排序/移动：`POST /api/writing/reorder`，`{ projectId, entity: 'part'|'chapter'|'scene'|'beat', ids, parentId? }`；`ids` 是目标父级下的完整顺序，服务端重写 `sort_order`。传 `parentId` 表示移动父级（2.150）：章 → 卷的 `partId`（`null` = 未分卷），场 → 章的 `chapterId`（必填）；服务端校验父级属于本作品，`part`/`beat` 不接受 `parentId`，与 `sort_order` 同事务写入；不传 `parentId` 时只排序。前端拖拽移动前会先 flush 当前场景保存。
-- 导出：`POST /api/writing/export`，`{ projectId, format: 'markdown-dir'|'markdown-single'|'txt' }`，写到 `data/exports/writing/<作品名>-<时间>/`，返回 `{ path, files, format }`；目录版含 `index.md` 和逐场景文件，单文件版按卷/章/场景拼 Markdown，TXT 去 Markdown 标记。`notes`/Codex/情节线/字号区间不进导出。
+- 导出：`POST /api/writing/export`，`{ projectId, format: 'markdown-dir'|'markdown-single'|'txt', scope? }`，写到 `data/exports/writing/<作品名>[-范围]-<时间>/`，返回 `{ path, files, format }`；目录版含 `index.md` 和逐场景文件，单文件版按卷/章/场景拼 Markdown，TXT 去 Markdown 标记。`scope`（2.154）可选 `{kind:'all'} | {kind:'chapter', id} | {kind:'scene', id}`，章/场必须属于本作品，否则 400；范围导出只写目标章/场，目录与单文件名带范围后缀，`index.md` 多一行「范围」。`notes`/Codex/情节线/字号区间不进导出。
 - 搜索：前端 `searchWritingDetail(detail, query)` 只吃已加载的当前作品详情，无独立 API；匹配章节/场景/梗概/正文，点结果切场景并 `revealText()`。
 - 每日目标：`GET /api/writing/stats?projectId=` 返回 `{ projectId, dailyGoal, today, todayWords, todayGoalMet, streak, days:[{day,words,goalMet}] }`；`saveScene` 只把正向字数 delta 写 `writing_daily_stats`（本地日），导入历史正文不补记。
 - 阅读输入：`GET /api/writing/readings?projectId=` 返回 `{ readings, serverNow }`；`reading/create|update|delete` 维护 `{ title, author, status:'reading'|'done'|'paused', excerpt, why, reflection }`，均返回最新 snapshot；按 `project_id` 隔离。
