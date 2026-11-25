@@ -2,6 +2,7 @@ import type {
   LanguageId,
   LanguageOutputFeedback,
   LanguageOutputFix,
+  LanguageOutputLevel,
   LanguageOutputPrompt,
 } from '../src/shared/types.ts';
 
@@ -378,22 +379,200 @@ const JA_PROMPTS: Array<Omit<LanguageOutputPrompt, 'id' | 'language'>> = [
   },
 ];
 
-export function listOutputPrompts(language: LanguageId): LanguageOutputPrompt[] {
-  const source = language === 'ja' ? JA_PROMPTS : EN_PROMPTS;
+/** 日语分级输出题：N5/N4/N3 各 8 题；通用 30 题仍保留在“全部”里。 */
+const JA_LEVEL_PROMPTS: Array<Omit<LanguageOutputPrompt, 'id' | 'language'>> = [
+  {
+    level: 'N5',
+    title: '自己紹介（N5）',
+    prompt: '日本語で自己紹介をしてください。名前、学生か社会人か、好きなことを書いてください。',
+    tips: ['〜です / 〜ます', '至少 3 句'],
+    minWords: 20,
+  },
+  {
+    level: 'N5',
+    title: '今日の天気（N5）',
+    prompt: '今日の天気について書いてください。暑いですか、寒いですか。何を着ましたか。',
+    tips: ['〜は〜です', '用 暑い/寒い/雨/雪'],
+    minWords: 20,
+  },
+  {
+    level: 'N5',
+    title: '好きな食べ物（N5）',
+    prompt: '好きな食べ物と、その理由を書いてください。いつ食べますか。',
+    tips: ['〜が好きです', '〜からです'],
+    minWords: 20,
+  },
+  {
+    level: 'N5',
+    title: 'わたしの部屋（N5）',
+    prompt: '自分の部屋について書いてください。何がありますか。どこにありますか。',
+    tips: ['〜があります', '用 上/下/隣'],
+    minWords: 20,
+  },
+  {
+    level: 'N5',
+    title: '週末（N5）',
+    prompt: '今週末の予定を書いてください。何をしますか。誰と一緒ですか。',
+    tips: ['〜ます / 〜ません', '〜と一緒に'],
+    minWords: 20,
+  },
+  {
+    level: 'N5',
+    title: '家族（N5）',
+    prompt: '家族について書いてください。何人ですか。兄弟がいますか。',
+    tips: ['〜人がいます', '用 父/母/兄/姉/弟/妹'],
+    minWords: 20,
+  },
+  {
+    level: 'N5',
+    title: '一日の生活（N5）',
+    prompt: '毎日の生活を書いてください。何時に起きますか。何をしますか。',
+    tips: ['〜時に起きます', '用 それから/後で'],
+    minWords: 25,
+  },
+  {
+    level: 'N5',
+    title: '趣味（N5）',
+    prompt: '趣味について書いてください。何が好きですか。いつしますか。',
+    tips: ['〜が趣味です', '写一个具体场景'],
+    minWords: 20,
+  },
+  {
+    level: 'N4',
+    title: '旅行の思い出（N4）',
+    prompt: '覚えている旅行について書いてください。どこへ行きましたか。何が印象に残りましたか。',
+    tips: ['用过去时 〜ました', '写一个具体细节'],
+    minWords: 30,
+  },
+  {
+    level: 'N4',
+    title: '来週の予定（N4）',
+    prompt: '来週の予定を書いてください。何をするつもりですか。何を準備しますか。',
+    tips: ['〜つもりです / 〜ておきます', '至少三件事'],
+    minWords: 30,
+  },
+  {
+    level: 'N4',
+    title: 'びっくりしたこと（N4）',
+    prompt: '最近びっくりしたことを書いてください。何が起きましたか。どう思いましたか。',
+    tips: ['〜てびっくりしました', '先事实后感受'],
+    minWords: 30,
+  },
+  {
+    level: 'N4',
+    title: '友達へのアドバイス（N4）',
+    prompt: '試験の前で眠れない友達に、アドバイスを三つ書いてください。',
+    tips: ['〜たほうがいいです', '建议要具体'],
+    minWords: 30,
+  },
+  {
+    level: 'N4',
+    title: '二つの町（N4）',
+    prompt: '自分の町と、もう一つの町を比べてください。どちらが住みやすいですか。',
+    tips: ['〜より〜のほうが', '至少比两个方面'],
+    minWords: 30,
+  },
+  {
+    level: 'N4',
+    title: '最近聞いたニュース（N4）',
+    prompt: '最近聞いたニュースについて書いてください。内容と、あなたの意見を書いてください。',
+    tips: ['〜そうです（传闻）', '不要只写“びっくりした”'],
+    minWords: 30,
+  },
+  {
+    level: 'N4',
+    title: 'アルバイト（N4）',
+    prompt: 'アルバイトの経験について書いてください。何をしましたか。何を学びましたか。',
+    tips: ['〜たことがあります', '写一个具体困难'],
+    minWords: 30,
+  },
+  {
+    level: 'N4',
+    title: '友達を誘う（N4）',
+    prompt: '友達を週末の映画に誘うメッセージを書いてください。時間と場所も書いてください。',
+    tips: ['〜ませんか / 〜ましょう', '给出两个时间选项'],
+    minWords: 25,
+  },
+  {
+    level: 'N3',
+    title: 'スマホと集中（N3）',
+    prompt: 'スマホが勉強や仕事の集中に与える影響について、あなたの意見を書いてください。',
+    tips: ['〜一方で / 〜ため', '给一个具体例子'],
+    minWords: 40,
+  },
+  {
+    level: 'N3',
+    title: '問題と解決（N3）',
+    prompt: '身近な問題を一つ取り上げ、原因と解決策を書いてください。',
+    tips: ['〜と考えられます', '原因→对策结构'],
+    minWords: 40,
+  },
+  {
+    level: 'N3',
+    title: '習慣を変える（N3）',
+    prompt: '変えたい習慣と、これからどう変えるかを書いてください。',
+    tips: ['〜ようにしています', '具体到每天做什么'],
+    minWords: 40,
+  },
+  {
+    level: 'N3',
+    title: '都会と田舎（N3）',
+    prompt: '都会と田舎、どちらがいいと思いますか。理由を二つ書いてください。',
+    tips: ['〜に対して / 〜点で', '不要只写“便利”'],
+    minWords: 40,
+  },
+  {
+    level: 'N3',
+    title: '技術と生活（N3）',
+    prompt: '技術の進歩が生活をどう変えたか、良い点と悪い点を書いてください。',
+    tips: ['〜によって / 〜とは限らない', '各写一点'],
+    minWords: 40,
+  },
+  {
+    level: 'N3',
+    title: '環境のために（N3）',
+    prompt: '環境のために、自分がしていること／これからしたいことを書いてください。',
+    tips: ['〜ようにする / 〜べきだ', '不要写口号'],
+    minWords: 40,
+  },
+  {
+    level: 'N3',
+    title: 'お礼とお詫び（N3）',
+    prompt: '助けてくれた人へのお礼、または遅れたことのお詫びを書いてください。',
+    tips: ['〜ていただき / 申し訳ありません', '具体到一件事'],
+    minWords: 35,
+  },
+  {
+    level: 'N3',
+    title: '将来の目標（N3）',
+    prompt: '将来の目標と、そのために今していることを書いてください。',
+    tips: ['〜ために / 〜ようと思っています', '目标要具体'],
+    minWords: 40,
+  },
+];
+
+export function listOutputPrompts(
+  language: LanguageId,
+  level: LanguageOutputLevel = 'all',
+): LanguageOutputPrompt[] {
+  const base = language === 'ja' ? [...JA_PROMPTS, ...JA_LEVEL_PROMPTS] : EN_PROMPTS;
+  const source =
+    language === 'ja' && level !== 'all' ? base.filter((prompt) => prompt.level === level) : base;
   return source.map((prompt, index) => ({
     ...prompt,
-    id: `${language}-out-${String(index + 1).padStart(2, '0')}`,
+    id: `${language}-out-${level === 'all' ? '' : `${level.toLowerCase()}-`}${String(index + 1).padStart(2, '0')}`,
     language,
   }));
 }
 
-/** 每天的题按日期轮换；variant 用于“换一题”。 */
+/** 每天的题按日期轮换；variant 用于“换一题”；日语可按 N5/N4/N3 过滤。 */
 export function pickOutputPrompt(
   language: LanguageId,
   variant = 0,
   now = new Date(),
+  level: LanguageOutputLevel = 'all',
 ): LanguageOutputPrompt {
-  const prompts = listOutputPrompts(language);
+  const prompts = listOutputPrompts(language, level);
   if (!prompts.length) throw new Error('没有可用的输出题目。');
   const day = Math.floor(
     Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000,
@@ -419,6 +598,8 @@ export function normalizeOutputPrompt(
       ? raw.tips.map((tip) => String(tip).trim().slice(0, 120)).filter(Boolean).slice(0, 5)
       : [],
     minWords: Math.max(10, Math.min(500, Number(raw.minWords) || 20)),
+    level:
+      raw.level === 'N5' || raw.level === 'N4' || raw.level === 'N3' ? raw.level : undefined,
   };
 }
 
@@ -438,7 +619,12 @@ export function outputPromptForModel(
       '- 如果原文已经很好，fixes 可以为空，但 corrected 仍要给出一版自然的文本。',
       '- praise 用中文，具体说哪里做得好，不要说“很棒”这种空话。',
       '- 日语输出时，解释用中文，修改保留日语。',
-    ].join('\n'),
+      prompt.level
+        ? `- 学习者等级：${prompt.level}；只按这个等级要求，不要用更高级语法，也不要因为“简单”而扣分。`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
     user: [
       `题目：${prompt.prompt}`,
       `学习者语言：${prompt.language === 'ja' ? '日语' : '英语'}`,

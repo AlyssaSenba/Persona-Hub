@@ -3744,3 +3744,31 @@
   margin: 0 0 6px;
   font-size: 13px;
 }
+
+/* Êä³ö·Ö¼¶ */
+.lang-output-levels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.lang-output-levels button {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.lang-output-levels button.active {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.lang-output-levels button:disabled {
+  opacity: 0.5;
+}

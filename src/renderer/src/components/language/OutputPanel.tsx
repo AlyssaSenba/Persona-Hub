@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { LanguageId, LanguageOutput, LanguageOutputPrompt } from '@shared/types';
+import type {
+  LanguageId,
+  LanguageOutput,
+  LanguageOutputLevel,
+  LanguageOutputPrompt,
+} from '@shared/types';
 import { errorText } from './shared';
+
+const LEVELS: Array<[LanguageOutputLevel, string]> = [
+  ['all', '全部'],
+  ['N5', 'N5'],
+  ['N4', 'N4'],
+  ['N3', 'N3'],
+];
 
 export function OutputPanel({
   language,
@@ -13,6 +25,7 @@ export function OutputPanel({
 }) {
   const [prompt, setPrompt] = useState<LanguageOutputPrompt | null>(null);
   const [variant, setVariant] = useState(0);
+  const [level, setLevel] = useState<LanguageOutputLevel>('all');
   const [text, setText] = useState('');
   const [output, setOutput] = useState<LanguageOutput | null>(null);
   const [history, setHistory] = useState<LanguageOutput[]>([]);
@@ -30,9 +43,9 @@ export function OutputPanel({
   }, [language]);
 
   const loadPrompt = useCallback(
-    async (nextVariant: number) => {
+    async (nextVariant: number, nextLevel: LanguageOutputLevel) => {
       try {
-        const result = await window.lab.getLanguageOutputPrompt(language, nextVariant);
+        const result = await window.lab.getLanguageOutputPrompt(language, nextVariant, nextLevel);
         setPrompt(result.prompt);
         setVariant(nextVariant);
       } catch (reason) {
@@ -46,9 +59,9 @@ export function OutputPanel({
     setOutput(null);
     setText('');
     setAddedFixes(new Set());
-    void loadPrompt(0);
+    void loadPrompt(0, level);
     void loadHistory();
-  }, [loadHistory, loadPrompt]);
+  }, [loadHistory, loadPrompt, level]);
 
   const minLength = language === 'ja' ? 10 : 20;
   const ready = text.trim().length >= minLength;
@@ -113,7 +126,7 @@ export function OutputPanel({
             onClick={() => {
               setOutput(null);
               setText('');
-              void loadPrompt(variant + 1);
+              void loadPrompt(variant + 1, level);
             }}
             disabled={busy}
           >
@@ -122,10 +135,30 @@ export function OutputPanel({
         </div>
       </div>
 
+      {language === 'ja' ? (
+        <div className="lang-output-levels">
+          <span className="hint">题目等级</span>
+          {LEVELS.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={level === value ? 'active' : ''}
+              onClick={() => setLevel(value)}
+              disabled={busy}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {prompt ? (
         <div className="lang-prompt-card">
           <div className="lang-reading-top">
-            <h4>{prompt.title}</h4>
+            <h4>
+              {prompt.title}
+              {prompt.level ? <small className="lang-level"> {prompt.level}</small> : null}
+            </h4>
             <span className="lang-level">
               {language === 'ja' ? `建议 ${prompt.minWords} 字` : `建议 ${prompt.minWords} 词`}
             </span>
