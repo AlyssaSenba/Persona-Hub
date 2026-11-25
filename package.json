@@ -21,6 +21,7 @@
     "experiment:self-anchor-select": "node --experimental-strip-types --no-warnings experiments/self-anchor/select.mts",
     "episodes:recompute": "node --experimental-strip-types --no-warnings scripts/recompute-episodes.mts",
     "cards:duplicates": "node --experimental-strip-types --no-warnings scripts/find-duplicate-cards.mts",
+    "bench:chat-archive": "node --experimental-strip-types --no-warnings scripts/bench-chat-archive.mts",
     "language:reset-progress": "node --experimental-strip-types --no-warnings scripts/reset-language-progress.mts",
     "tauri": "tauri"
   },
