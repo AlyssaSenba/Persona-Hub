@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { WritingReading, WritingReadingStatus } from '@shared/types';
+import { useWritingConfirm } from './WritingDialogs';
 
 interface Props {
   projectId: string;
@@ -35,6 +36,7 @@ export function WritingReadingPanel({ projectId, onNotice }: Props) {
   const [reflection, setReflection] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { confirm: askConfirm, dialog: confirmDialog } = useWritingConfirm();
 
   useEffect(() => {
     if (query.data) setReadings(query.data.readings);
@@ -107,9 +109,19 @@ export function WritingReadingPanel({ projectId, onNotice }: Props) {
     }
   }
 
+  function askRemove(): void {
+    if (!selectedId) return;
+    askConfirm({
+      title: '删除阅读记录',
+      detail: `删除《${title || '未命名'}》这条阅读记录？不能撤销。`,
+      confirmLabel: '删除',
+      danger: true,
+      onConfirm: () => void remove(),
+    });
+  }
+
   async function remove(): Promise<void> {
     if (!selectedId) return;
-    if (!window.confirm(`删除阅读记录《${title || '未命名'}》？`)) return;
     setBusy(true);
     setError('');
     try {
@@ -215,7 +227,7 @@ export function WritingReadingPanel({ projectId, onNotice }: Props) {
               {busy ? '保存中…' : '保存'}
             </button>
             {!creating && selectedId ? (
-              <button type="button" className="danger" onClick={() => void remove()} disabled={busy}>
+              <button type="button" className="danger" onClick={askRemove} disabled={busy}>
                 删除
               </button>
             ) : null}
@@ -233,6 +245,8 @@ export function WritingReadingPanel({ projectId, onNotice }: Props) {
           </div>
         </div>
       ) : null}
+
+      {confirmDialog}
     </section>
   );
 }

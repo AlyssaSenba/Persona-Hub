@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { WritingProject } from '@shared/types';
 
 /**
- * 写作模块的正式对话框：替代 `window.prompt`。
+ * 写作模块的正式对话框：替代 `window.prompt` / `window.confirm`。
  * 只负责收集输入并回调，真正的写库仍由调用方的异步 action 完成
  * （别把创建/改名改成就地同步写库，否则自动保存会和它抢同一份 detail）。
  */
@@ -263,4 +263,88 @@ export function WritingProjectSettingsDialog({
       </label>
     </DialogFrame>
   );
+}
+
+interface ConfirmDialogProps {
+  title: string;
+  description?: string;
+  detail?: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/** 危险操作确认：Esc/遮罩/取消都能退；默认不响应 Enter，避免手快删掉。 */
+export function WritingConfirmDialog({
+  title,
+  description,
+  detail,
+  confirmLabel = '确认',
+  danger = false,
+  busy = false,
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps) {
+  return (
+    <DialogFrame
+      title={title}
+      description={description}
+      onCancel={onCancel}
+      footer={
+        <>
+          <span className="hint">Esc 取消 · 点遮罩也能关</span>
+          <div className="modal-foot-right">
+            <button type="button" className="ghost" onClick={onCancel} disabled={busy}>
+              取消
+            </button>
+            <button
+              type="button"
+              className={danger ? 'danger' : 'primary'}
+              onClick={onConfirm}
+              disabled={busy}
+            >
+              {busy ? '处理中…' : confirmLabel}
+            </button>
+          </div>
+        </>
+      }
+    >
+      <p className="writing-confirm-text">{detail ?? '操作完成后不能撤销。'}</p>
+    </DialogFrame>
+  );
+}
+
+export interface WritingConfirmRequest {
+  title: string;
+  description?: string;
+  detail?: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+}
+
+/**
+ * 各写作面板共用的确认框状态：`confirm({...})` 打开，把 `dialog` 渲染到组件末尾。
+ * 确认后回调立即执行、对话框关闭；失败仍由调用方自己的错误条提示。
+ */
+export function useWritingConfirm() {
+  const [request, setRequest] = useState<WritingConfirmRequest | null>(null);
+  const dialog = request ? (
+    <WritingConfirmDialog
+      title={request.title}
+      description={request.description}
+      detail={request.detail}
+      confirmLabel={request.confirmLabel}
+      danger={request.danger}
+      onConfirm={() => {
+        const run = request.onConfirm;
+        setRequest(null);
+        run();
+      }}
+      onCancel={() => setRequest(null)}
+    />
+  ) : null;
+  return { confirm: setRequest, dialog };
 }

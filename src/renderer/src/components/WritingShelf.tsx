@@ -7,6 +7,7 @@ import type {
   WritingSnapshot,
 } from '@shared/types';
 import { WRITING_KIND_LABELS, WRITING_STATUS_LABELS } from '@shared/writing';
+import { useWritingConfirm } from './WritingDialogs';
 
 interface Props {
   projects: WritingProject[];
@@ -91,9 +92,31 @@ export function WritingShelf({
     onError: (reason) => onNotice(reason instanceof Error ? reason.message : String(reason)),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (project: WritingProject) => window.lab.deleteWritingProject(project.id),
+    onSuccess: (snapshot: WritingSnapshot, project) => {
+      queryClient.setQueryData(['writing-projects'], snapshot);
+      onNotice(`已删除《${project.title}》。`);
+    },
+    onError: (reason) => onNotice(reason instanceof Error ? reason.message : String(reason)),
+  });
+
+  const { confirm: askConfirm, dialog: confirmDialog } = useWritingConfirm();
+
+  function askDelete(project: WritingProject): void {
+    askConfirm({
+      title: `删除《${project.title}》`,
+      detail: '正文、章节、节拍、设定和阅读都会一起删掉，不能撤销。只收起不进删除的请用「归档」。',
+      confirmLabel: '删除作品',
+      danger: true,
+      onConfirm: () => deleteMutation.mutate(project),
+    });
+  }
+
   const active = projects.filter((project) => !project.archivedAt);
   const archived = projects.filter((project) => project.archivedAt);
-  const busy = createMutation.isPending || archiveMutation.isPending;
+  const busy =
+    createMutation.isPending || archiveMutation.isPending || deleteMutation.isPending;
 
   function submit(): void {
     if (!title.trim()) {
@@ -219,19 +242,33 @@ export function WritingShelf({
               </span>
               <span className="writing-project-scenes">{project.sceneCount} 场</span>
             </button>
-            <button
-              type="button"
-              className="ghost small writing-project-archive"
-              title="归档：从书架收起，不删除；之后可在下方「归档」区移回"
-              onClick={() => {
-                if (window.confirm(`归档《${project.title}》？数据还在，可以再移出来。`)) {
-                  archiveMutation.mutate(project);
-                }
-              }}
-              disabled={busy}
-            >
-              归档
-            </button>
+            <div className="writing-project-actions">
+              <button
+                type="button"
+                className="ghost small writing-project-archive"
+                title="归档：从书架收起，不删除；之后可在下方「归档」区移回"
+                onClick={() => {
+                  askConfirm({
+                    title: `归档《${project.title}》`,
+                    detail: '归档只从书架收起，数据还在，之后可以在「归档」区移回。',
+                    confirmLabel: '归档',
+                    onConfirm: () => archiveMutation.mutate(project),
+                  });
+                }}
+                disabled={busy}
+              >
+                归档
+              </button>
+              <button
+                type="button"
+                className="danger small writing-project-archive"
+                title="删除：正文、章节、设定都会一起删掉，不能恢复"
+                onClick={() => askDelete(project)}
+                disabled={busy}
+              >
+                删除
+              </button>
+            </div>
           </article>
         ))}
       </div>
@@ -259,12 +296,22 @@ export function WritingShelf({
                   >
                     移出归档
                   </button>
+                  <button
+                    type="button"
+                    className="danger small"
+                    onClick={() => askDelete(project)}
+                    disabled={busy}
+                  >
+                    删除
+                  </button>
                 </li>
               ))}
             </ul>
           ) : null}
         </section>
       ) : null}
+
+      {confirmDialog}
     </div>
   );
 }

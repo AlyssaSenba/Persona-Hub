@@ -20,6 +20,7 @@ import { WritingAiPanel } from './WritingAiPanel';
 import {
   WritingProjectSettingsDialog,
   WritingTextDialog,
+  useWritingConfirm,
   type WritingProjectSettingsValues,
 } from './WritingDialogs';
 import { WritingCodexPanel } from './WritingCodexPanel';
@@ -34,7 +35,7 @@ type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'ai' | 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 type TreeEntity = 'part' | 'chapter' | 'scene';
 
-/** 写作工作区里用正式对话框收集输入的场景（替代 window.prompt）。 */
+/** 写作工作区里用正式对话框收集输入/确认的场景（替代 window.prompt/confirm）。 */
 type WritingDialog =
   | { kind: 'create-part' }
   | { kind: 'create-chapter'; partId: string | null }
@@ -91,6 +92,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [dialog, setDialog] = useState<WritingDialog | null>(null);
+  const { confirm: askConfirm, dialog: confirmDialog } = useWritingConfirm();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -408,13 +410,25 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function remove(
-    entity: 'part' | 'chapter' | 'scene',
-    id: string,
-    title: string,
-  ): Promise<void> {
-    if (!window.confirm(`删除「${title}」？删除后不能撤销。`)) return;
+  function askRemove(entity: TreeEntity, id: string, title: string): void {
+    const label = TREE_ENTITY_LABELS[entity];
+    askConfirm({
+      title: `删除${label}「${title}」`,
+      detail:
+        entity === 'part'
+          ? '卷里还有章时不能删；删卷不会连带删掉章。删除后不能撤销。'
+          : entity === 'chapter'
+            ? '章里还有场景时不能删；删除后不能撤销。'
+            : '场景正文会一起删掉，删除后不能撤销。',
+      confirmLabel: '删除',
+      danger: true,
+      onConfirm: () => void remove(entity, id),
+    });
+  }
+
+  async function remove(entity: 'part' | 'chapter' | 'scene', id: string): Promise<void> {
     setBusy('delete');
+    setError('');
     try {
       let next: WritingProjectDetail;
       if (entity === 'part') next = await window.lab.deleteWritingPart({ id });
@@ -553,16 +567,21 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
+  function askDeleteProject(): void {
+    if (!detail) return;
+    askConfirm({
+      title: `删除《${detail.project.title}》`,
+      detail: '正文、章节、节拍、设定和阅读都会一起删掉，不能撤销。',
+      confirmLabel: '删除作品',
+      danger: true,
+      onConfirm: () => void deleteProject(),
+    });
+  }
+
   async function deleteProject(): Promise<void> {
     if (!detail) return;
-    if (
-      !window.confirm(
-        `删除《${detail.project.title}》？正文、章节、节拍都会一起删掉，不能撤销。`,
-      )
-    ) {
-      return;
-    }
     setBusy('delete-project');
+    setError('');
     try {
       await flushSave();
       pending.current = null;
@@ -736,8 +755,8 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
               <button
                 type="button"
                 className="danger"
-                onClick={() => void deleteProject()}
-                disabled={busy === 'delete-project' }
+                onClick={askDeleteProject}
+                disabled={busy === 'delete-project'}
               >
                 删除作品
               </button>
@@ -770,7 +789,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
             onAddChapter={(partId) => setDialog({ kind: 'create-chapter', partId })}
             onAddScene={(chapterId) => setDialog({ kind: 'create-scene', chapterId })}
             onRename={(entity, id, current) => setDialog({ kind: 'rename', entity, id, current })}
-            onDelete={(entity, id, title) => void remove(entity, id, title)}
+            onDelete={askRemove}
             onReorder={(entity, ids, parentId) => void reorder(entity, ids, parentId)}
             onUpdateChapter={(id, patch) => updateChapterMeta(id, patch)}
             onUpdateScene={(id, patch) => updateSceneMeta(id, patch)}
@@ -999,6 +1018,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
         ) : null}
       </div>
 
+      {confirmDialog}
       {dialog?.kind === 'create-part' ? (
         <WritingTextDialog
           title="新建一卷"
