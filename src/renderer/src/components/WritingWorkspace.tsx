@@ -17,6 +17,11 @@ import {
 import { searchWritingDetail, type WritingSearchHit } from '@shared/writingSearch';
 import { WritingEditor, type WritingEditorHandle } from './WritingEditor';
 import { WritingAiPanel } from './WritingAiPanel';
+import {
+  WritingProjectSettingsDialog,
+  WritingTextDialog,
+  type WritingProjectSettingsValues,
+} from './WritingDialogs';
 import { WritingCodexPanel } from './WritingCodexPanel';
 import { WritingGlossary } from './WritingGlossaryPanel';
 import { WritingOutlinePanel } from './WritingOutlinePanel';
@@ -27,6 +32,22 @@ import { WritingTree } from './WritingTree';
 
 type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'ai' | 'notes';
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
+type TreeEntity = 'part' | 'chapter' | 'scene';
+
+/** 写作工作区里用正式对话框收集输入的场景（替代 window.prompt）。 */
+type WritingDialog =
+  | { kind: 'create-part' }
+  | { kind: 'create-chapter'; partId: string | null }
+  | { kind: 'create-scene'; chapterId: string }
+  | { kind: 'rename'; entity: TreeEntity; id: string; current: string }
+  | { kind: 'project-settings' }
+  | { kind: 'daily-goal' };
+
+const TREE_ENTITY_LABELS: Record<TreeEntity, string> = {
+  part: '卷',
+  chapter: '章',
+  scene: '场景',
+};
 
 interface Props {
   projectId: string;
@@ -69,6 +90,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [dialog, setDialog] = useState<WritingDialog | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -308,12 +330,11 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function createPart(): Promise<void> {
-    const title = window.prompt('卷名', '新的一卷');
-    if (title === null) return;
+  async function createPart(title: string): Promise<void> {
     setBusy('part');
+    setError('');
     try {
-      const next = await window.lab.createWritingPart({ projectId, title: title.trim() || '新的一卷' });
+      const next = await window.lab.createWritingPart({ projectId, title: title || '新的一卷' });
       setDetail(next);
       onNotice('已新建一卷。');
     } catch (reason) {
@@ -323,15 +344,14 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function createChapter(partId: string | null): Promise<void> {
-    const title = window.prompt('章名', '新的一章');
-    if (title === null) return;
+  async function createChapter(partId: string | null, title: string): Promise<void> {
     setBusy('chapter');
+    setError('');
     try {
       const next = await window.lab.createWritingChapter({
         projectId,
         partId,
-        title: title.trim() || '新的一章',
+        title: title || '新的一章',
       });
       setDetail(next);
       onNotice('已新建一章。');
@@ -342,15 +362,14 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function createScene(chapterId: string): Promise<void> {
-    const title = window.prompt('场景名', '新的场景');
-    if (title === null) return;
+  async function createScene(chapterId: string, title: string): Promise<void> {
     setBusy('scene');
+    setError('');
     try {
       const next = await window.lab.createWritingScene({
         projectId,
         chapterId,
-        title: title.trim() || '新的场景',
+        title: title || '新的场景',
       });
       setDetail(next);
       const scenes = next.scenes.filter((scene) => scene.chapterId === chapterId);
@@ -371,17 +390,16 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function rename(entity: 'part' | 'chapter' | 'scene', id: string, current: string): Promise<void> {
-    const title = window.prompt('改名', current);
-    if (title === null || !title.trim() || title.trim() === current) return;
+  async function applyRename(entity: TreeEntity, id: string, title: string): Promise<void> {
     setBusy('rename');
+    setError('');
     try {
-      if (entity === 'part') setDetail(await window.lab.updateWritingPart({ id, title: title.trim() }));
+      if (entity === 'part') setDetail(await window.lab.updateWritingPart({ id, title }));
       else if (entity === 'chapter') {
-        setDetail(await window.lab.updateWritingChapter({ id, title: title.trim() }));
+        setDetail(await window.lab.updateWritingChapter({ id, title }));
       } else {
-        setDetail(await window.lab.updateWritingScene({ id, title: title.trim() }));
-        if (id === activeSceneId) setSceneTitle(title.trim());
+        setDetail(await window.lab.updateWritingScene({ id, title }));
+        if (id === activeSceneId) setSceneTitle(title);
       }
     } catch (reason) {
       setError(errorText(reason));
@@ -481,22 +499,18 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function editProject(): Promise<void> {
+  async function saveProjectSettings(values: WritingProjectSettingsValues): Promise<void> {
     if (!detail) return;
-    const title = window.prompt('作品名', detail.project.title);
-    if (title === null) return;
-    const target = window.prompt('目标字数', String(detail.project.targetWords || 0));
-    if (target === null) return;
-    const daily = window.prompt('每日目标字数（0 = 不设）', String(detail.project.dailyGoal || 0));
-    if (daily === null) return;
     setBusy('project');
+    setError('');
     try {
       setDetail(
         await window.lab.updateWritingProject({
           id: detail.project.id,
-          title: title.trim() || detail.project.title,
-          targetWords: Math.max(0, Number(target) || 0),
-          dailyGoal: Math.max(0, Number(daily) || 0),
+          title: values.title,
+          targetWords: values.targetWords,
+          dailyGoal: values.dailyGoal,
+          summary: values.summary,
         }),
       );
       await queryClient.invalidateQueries({ queryKey: ['writing-stats', projectId] });
@@ -508,21 +522,23 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
     }
   }
 
-  async function editDailyGoal(): Promise<void> {
+  async function saveDailyGoal(value: string): Promise<void> {
     if (!detail) return;
-    const next = window.prompt('每日目标字数（0 = 不设）', String(detail.project.dailyGoal || 0));
-    if (next === null) return;
+    setBusy('daily-goal');
+    setError('');
     try {
       setDetail(
         await window.lab.updateWritingProject({
           id: detail.project.id,
-          dailyGoal: Math.max(0, Number(next) || 0),
+          dailyGoal: Math.max(0, Math.round(Number(value) || 0)),
         }),
       );
       await queryClient.invalidateQueries({ queryKey: ['writing-stats', projectId] });
       onNotice('每日目标已保存。');
     } catch (reason) {
       setError(errorText(reason));
+    } finally {
+      setBusy('');
     }
   }
 
@@ -570,6 +586,10 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
         : saveState === 'saving'
           ? '保存中…'
           : '保存失败';
+
+  const chapterDialog = dialog?.kind === 'create-chapter' ? dialog : null;
+  const sceneDialog = dialog?.kind === 'create-scene' ? dialog : null;
+  const renameDialog = dialog?.kind === 'rename' ? dialog : null;
 
   return (
     <div className={`writing-workspace ${focus ? 'is-focus' : ''} ${inspectorOpen ? 'is-inspector-open' : ''}`}>
@@ -695,7 +715,11 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           <details className="writing-more">
             <summary className="ghost small">更多</summary>
             <div className="writing-more-menu">
-              <button type="button" onClick={() => void editProject()} disabled={busy === 'project'}>
+              <button
+                type="button"
+                onClick={() => setDialog({ kind: 'project-settings' })}
+                disabled={busy === 'project'}
+              >
                 作品设置
               </button>
               <button
@@ -731,10 +755,10 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
               const scene = detail.scenes.find((item) => item.id === id);
               if (scene) selectScene(scene);
             }}
-            onAddPart={() => void createPart()}
-            onAddChapter={(partId) => void createChapter(partId)}
-            onAddScene={(chapterId) => void createScene(chapterId)}
-            onRename={(entity, id, current) => void rename(entity, id, current)}
+            onAddPart={() => setDialog({ kind: 'create-part' })}
+            onAddChapter={(partId) => setDialog({ kind: 'create-chapter', partId })}
+            onAddScene={(chapterId) => setDialog({ kind: 'create-scene', chapterId })}
+            onRename={(entity, id, current) => setDialog({ kind: 'rename', entity, id, current })}
             onDelete={(entity, id, title) => void remove(entity, id, title)}
             onReorder={(entity, ids) => void reorder(entity, ids)}
             onUpdateChapter={(id, patch) => updateChapterMeta(id, patch)}
@@ -862,8 +886,8 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                 className="primary"
                 onClick={() => {
                   const chapter = detail.chapters[0];
-                  if (chapter) void createScene(chapter.id);
-                  else void createChapter(null);
+                  if (chapter) setDialog({ kind: 'create-scene', chapterId: chapter.id });
+                  else setDialog({ kind: 'create-chapter', partId: null });
                 }}
               >
                 ＋ 新建场景
@@ -908,7 +932,11 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                   <p>{detail.project.summary || '还没有作品简介。'}</p>
                   <p className="muted">
                     每日目标：{detail.project.dailyGoal ? `${detail.project.dailyGoal} 字` : '未设置'}
-                    <button type="button" className="ghost small" onClick={() => void editDailyGoal()}>
+                    <button
+                      type="button"
+                      className="ghost small"
+                      onClick={() => setDialog({ kind: 'daily-goal' })}
+                    >
                       改
                     </button>
                   </p>
@@ -959,6 +987,90 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
           </aside>
         ) : null}
       </div>
+
+      {dialog?.kind === 'create-part' ? (
+        <WritingTextDialog
+          title="新建一卷"
+          label="卷名"
+          description="卷是章的上层；短篇可以一直不分卷。"
+          defaultValue="新的一卷"
+          confirmLabel="新建"
+          onConfirm={(value) => {
+            setDialog(null);
+            void createPart(value);
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
+      {chapterDialog ? (
+        <WritingTextDialog
+          title="新建一章"
+          label="章名"
+          description={chapterDialog.partId ? '加在所选卷的末尾。' : '加在「未分卷」下。'}
+          defaultValue="新的一章"
+          confirmLabel="新建"
+          onConfirm={(value) => {
+            setDialog(null);
+            void createChapter(chapterDialog.partId, value);
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
+      {sceneDialog ? (
+        <WritingTextDialog
+          title="新建场景"
+          label="场景名"
+          description="场景是正文的最小单位；建好后直接落笔。"
+          defaultValue="新的场景"
+          confirmLabel="新建"
+          onConfirm={(value) => {
+            setDialog(null);
+            void createScene(sceneDialog.chapterId, value);
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
+      {renameDialog ? (
+        <WritingTextDialog
+          title={`重命名${TREE_ENTITY_LABELS[renameDialog.entity]}`}
+          label={`${TREE_ENTITY_LABELS[renameDialog.entity]}名`}
+          defaultValue={renameDialog.current}
+          confirmLabel="保存"
+          onConfirm={(value) => {
+            setDialog(null);
+            if (value !== renameDialog.current) {
+              void applyRename(renameDialog.entity, renameDialog.id, value);
+            }
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.kind === 'project-settings' ? (
+        <WritingProjectSettingsDialog
+          project={detail.project}
+          onConfirm={(values) => {
+            setDialog(null);
+            void saveProjectSettings(values);
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.kind === 'daily-goal' ? (
+        <WritingTextDialog
+          title="每日目标"
+          label="每日目标字数（0 = 不设）"
+          description={`当前 ${detail.project.dailyGoal || 0} 字；只影响今天的进度和连续天数。`}
+          defaultValue={String(detail.project.dailyGoal || 0)}
+          numeric
+          allowEmpty
+          confirmLabel="保存"
+          onConfirm={(value) => {
+            setDialog(null);
+            void saveDailyGoal(value);
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
     </div>
   );
 }

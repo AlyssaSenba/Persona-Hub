@@ -1851,3 +1851,59 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 正式对话框（新建/改名/作品设置/每日目标），替代 window.prompt */
+.writing-dialog {
+  width: min(480px, 94vw);
+}
+
+.writing-dialog .modal-body {
+  gap: 14px;
+  padding: 18px 24px 22px;
+}
+
+.writing-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.writing-dialog-field input,
+.writing-dialog-field textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.writing-dialog-field textarea {
+  min-height: 84px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.writing-dialog-field input:focus,
+.writing-dialog-field textarea:focus {
+  border-color: var(--line-strong);
+  outline: none;
+}
+
+.writing-dialog-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.writing-dialog .modal-foot {
+  padding: 12px 24px;
+}
+
+.writing-dialog .modal-foot .hint {
+  font-size: 11px;
+}
