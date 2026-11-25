@@ -18,6 +18,7 @@ import type {
   LanguageState,
 } from '@shared/types';
 import { InputPanel } from './language/InputPanel';
+import { FuriganaText } from './FuriganaText';
 import { OutputPanel } from './language/OutputPanel';
 import { ReviewPanel } from './language/ReviewPanel';
 import { IeltsReviewPanel } from './language/IeltsReviewPanel';
@@ -1316,7 +1317,11 @@ export function LanguageRoom({ onNotice }: Props) {
                             🔊
                           </button>
                         </div>
-                        {current.example ? <p className="lang-example">{current.example}</p> : null}
+                        {current.example ? (
+                          <p className="lang-example">
+                            <FuriganaText text={current.example} />
+                          </p>
+                        ) : null}
                       </>
                     ) : (
                       <>
@@ -1328,7 +1333,11 @@ export function LanguageRoom({ onNotice }: Props) {
                             {current.romaji || '—'}
                           </p>
                         ) : null}
-                        {current.example ? <p className="lang-example">{current.example}</p> : null}
+                        {current.example ? (
+                          <p className="lang-example">
+                            <FuriganaText text={current.example} />
+                          </p>
+                        ) : null}
                       </>
                     )}
                     <div className="lang-rating">

@@ -1,0 +1,8193 @@
+{
+  "description": "OpenJLPT N5 全量 674 词；中文释义来自日中词库（缺 97 条时回退英文），例句来自 Tatoeba/OpenJLPT，词频来自 Kanjium 维基统计。",
+  "source": "OpenJLPT (CC BY-SA 4.0), Japanese-Chinese-thesaurus (Unlicense), Kanjium (CC BY-SA 4.0)",
+  "missingChinese": [
+    "熱い",
+    "あの",
+    "あびる",
+    "いただきます",
+    "いちばん",
+    "入口",
+    "いろいろ",
+    "お祖父さん",
+    "おばあさん",
+    "伯母さん",
+    "おはよう",
+    "おまわりさん",
+    "降りる",
+    "終る",
+    "買い物",
+    "かかる",
+    "かける",
+    "カレンダー",
+    "かわいい",
+    "聞く",
+    "キロ",
+    "ください",
+    "靴下",
+    "ごちそうさま",
+    "この",
+    "コピーする",
+    "こんにちは",
+    "こんばんは",
+    "さようなら",
+    "七",
+    "閉まる",
+    "閉める",
+    "じゃ",
+    "しょうゆ",
+    "白",
+    "すぐに",
+    "ストーブ",
+    "ズボン",
+    "すみません",
+    "スリッパ",
+    "する",
+    "せっけん",
+    "背広",
+    "ゼロ",
+    "その",
+    "そば",
+    "たいへん",
+    "たて",
+    "誰",
+    "茶色",
+    "ちゃわん",
+    "つける",
+    "できる",
+    "出口",
+    "では",
+    "戸",
+    "どうぞ",
+    "どうぞよろしく",
+    "どうも",
+    "十日",
+    "どなた",
+    "どの",
+    "鶏肉",
+    "鳴く",
+    "など",
+    "七日",
+    "並べる",
+    "寝る",
+    "登る",
+    "はく",
+    "はじめまして",
+    "走る",
+    "二十日",
+    "晩御飯",
+    "一月",
+    "昼御飯",
+    "ふろ",
+    "ほか",
+    "ほんとう",
+    "曲る",
+    "丸い",
+    "万年筆",
+    "三日",
+    "六日",
+    "メートル",
+    "持つ",
+    "もっと",
+    "やる",
+    "昨夜",
+    "ゆっくりと",
+    "八日",
+    "四日",
+    "読む",
+    "ラジカセ",
+    "りっぱ",
+    "零",
+    "レコード"
+  ],
+  "words": [
+    {
+      "lemma": "する",
+      "kana": "する",
+      "romaji": "suru",
+      "meaning": "to do",
+      "example": "{父|ちち}がもっと{長生|ながい}きしていたらなあ。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "いる",
+      "kana": "いる",
+      "romaji": "iru",
+      "meaning": "【自动2】（人、动物）有；存在",
+      "example": "すっかり{食|た}べ{終|お}わってはいない。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "年",
+      "kana": "とし",
+      "romaji": "toshi",
+      "meaning": "名词 年龄，岁数",
+      "example": "{今年|ことし}もよい{年|とし}でありますように。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "なる",
+      "kana": "なる",
+      "romaji": "naru",
+      "meaning": "名词 结（果实）",
+      "example": "{日|ひ}がだんだん{長|なが}くなってきています。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "ある",
+      "kana": "ある",
+      "romaji": "aru",
+      "meaning": "接续词 某，某个",
+      "example": "{話|はなし}があったら{電話|でんわ}をかけて{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "できる",
+      "kana": "できる",
+      "romaji": "dekiru",
+      "meaning": "to be able to",
+      "example": "あの{二人|ふたり}はどうもできているらしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "これ",
+      "kana": "これ",
+      "romaji": "kore",
+      "meaning": "这（事物近己方）",
+      "example": "これは{兄|あに}です。かっこいいですね。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "人",
+      "kana": "ひと",
+      "romaji": "hito",
+      "meaning": "【名】人；别人；人手",
+      "example": "どんな{人|ひと}でもいないよりはましだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "使う",
+      "kana": "つかう",
+      "romaji": "tsukau",
+      "meaning": "【他动1】使用",
+      "example": "フラッシュを{使|つか}ってもいいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "それ",
+      "kana": "それ",
+      "romaji": "sore",
+      "meaning": "那（事物近对方）",
+      "example": "わたしはそれを{見|み}てぎょっとした。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "持つ",
+      "kana": "もつ",
+      "romaji": "motsu",
+      "meaning": "to hold",
+      "example": "コートを{持|も}ちましょうか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "多い",
+      "kana": "おおい",
+      "romaji": "ooi",
+      "meaning": "【イ形】多的",
+      "example": "この{学校|がっこう}は{男子|だんし}よりも{女子|じょし}が{多|おお}い。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "呼ぶ",
+      "kana": "よぶ",
+      "romaji": "yobu",
+      "meaning": "【他动1】叫；呼唤",
+      "example": "あなたをケパと{呼|よ}ぶことにします。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "時間",
+      "kana": "じかん",
+      "romaji": "jikan",
+      "meaning": "【名】时间，工夫",
+      "example": "いつだって{読書|どくしょ}の{時間|じかん}は{見|み}つけられる。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "前",
+      "kana": "まえ",
+      "romaji": "mae",
+      "meaning": "【名】（空间）前面；（时间）之前",
+      "example": "外へ出る前に靴を磨きなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "中",
+      "kana": "なか",
+      "romaji": "naka",
+      "meaning": "里面，中间",
+      "example": "テントの{中|なか}ではなくて{外|そと}で{食|た}べよう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "テレビ",
+      "kana": "テレビ",
+      "romaji": "terebi",
+      "meaning": "【名】电视机",
+      "example": "あなたはどこでテレビを{見|み}ますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "言う",
+      "kana": "いう",
+      "romaji": "iu",
+      "meaning": "【他动1】说话；告诉；叫作",
+      "example": "さんざん{小言|こごと}をいってやる。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "問題",
+      "kana": "もんだい",
+      "romaji": "mondai",
+      "meaning": "【名】问题；麻烦事",
+      "example": "{問題|もんだい}はお{金|かね}がないということです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "高い",
+      "kana": "たかい",
+      "romaji": "takai",
+      "meaning": "【イ形】（高度、地位等）高的；（价格）贵的",
+      "example": "{二|ふた}つのうちでどちらが{高|たか}いですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "次",
+      "kana": "つぎ",
+      "romaji": "tsugi",
+      "meaning": "【名】下一个，下面",
+      "example": "{次|つぎ}はいつ{来|く}ればいいのでしょうか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "後",
+      "kana": "あと",
+      "romaji": "ato",
+      "meaning": "【名】之后，以后；今后，将来",
+      "example": "{雨天|うてん}の{後|あと}には{晴天|せいてん}が{来|く}る。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "音楽",
+      "kana": "おんがく",
+      "romaji": "ongaku",
+      "meaning": "【名】音乐",
+      "example": "この{音楽|おんがく}を{聞|き}いてくつろぎなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "見る",
+      "kana": "みる",
+      "romaji": "miru",
+      "meaning": "【他动2】看，观看",
+      "example": "わたしはそれを{見|み}てぎょっとした。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "ニュース",
+      "kana": "ニュース",
+      "romaji": "nyuusu",
+      "meaning": "新闻",
+      "example": "そのニュースはラジオで{聞|き}いたよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "上",
+      "kana": "うえ",
+      "romaji": "ue",
+      "meaning": "【名】（方位）上；（年龄）大",
+      "example": "テーブルの{上|うえ}にリンゴがあります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "映画",
+      "kana": "えいが",
+      "romaji": "eiga",
+      "meaning": "【名】电影",
+      "example": "その{映画|えいが}をもう{一度|いちど}{見|み}たいな。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "始まる",
+      "kana": "はじまる",
+      "romaji": "hajimaru",
+      "meaning": "【自动1】开始",
+      "example": "{今|いま}コンサートが{始|はじ}まろうとしている。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "会社",
+      "kana": "かいしゃ",
+      "romaji": "kaisha",
+      "meaning": "【名】公司",
+      "example": "ビルは{三年|さんねん}{前|#1392580}にこの{会社|かいしゃ}に{入|はい}った。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "一つ",
+      "kana": "ひとつ",
+      "romaji": "hitotsu",
+      "meaning": "【名】一个；一岁",
+      "example": "{車|くるま}にはハンドルが{一|ひと}つある。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "意味",
+      "kana": "いみ",
+      "romaji": "imi",
+      "meaning": "【名】意思",
+      "example": "その{語|ご}にはいくつかの{意味|いみ}がある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "大きい",
+      "kana": "おおきい",
+      "romaji": "ookii",
+      "meaning": "【イ形】（规模、年龄等）大的",
+      "example": "もっと{大|おお}きいサイズはありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "作る",
+      "kana": "つくる",
+      "romaji": "tsukuru",
+      "meaning": "【他动1】做，制作；创作",
+      "example": "たまごを{割|わ}らずにオムレツは{作|つく}れない。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "入る",
+      "kana": "はいる",
+      "romaji": "hairu",
+      "meaning": "【自动1】进入",
+      "example": "{入|はい}る{前|#1392580}にドアをノックして{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "知る",
+      "kana": "しる",
+      "romaji": "shiru",
+      "meaning": "【他动1】知道，懂得；认识",
+      "example": "ぼくは{知|し}らないし、{気|き}にもしない。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "名前",
+      "kana": "なまえ",
+      "romaji": "namae",
+      "meaning": "【名】名字",
+      "example": "あなたの{名前|なまえ}はリストからはずされた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "電話",
+      "kana": "でんわ",
+      "romaji": "denwa",
+      "meaning": "【名·自动3】电话；打电话",
+      "example": "ブラウンさんから{電話|でんわ}のようです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ラジオ",
+      "kana": "ラジオ",
+      "romaji": "rajio",
+      "meaning": "【名】收音机，广播",
+      "example": "そのニュースはラジオで{聞|き}いたよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ほか",
+      "kana": "ほか",
+      "romaji": "hoka",
+      "meaning": "other；the rest",
+      "example": "ほかの{女|おんな}の{子|こ}たちはどこにいるの。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "出る",
+      "kana": "でる",
+      "romaji": "deru",
+      "meaning": "【自动2】出去，出来；显现",
+      "example": "{電話|でんわ}には{出|で}なかったからメールしておきました。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "スポーツ",
+      "kana": "スポーツ",
+      "romaji": "supootsu",
+      "meaning": "【名】运动",
+      "example": "ビリーはスポーツがうまいです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "少ない",
+      "kana": "すくない",
+      "romaji": "sukunai",
+      "meaning": "〔人〕少，少［ひとが～］［人が～］",
+      "example": "{読書|どくしょ}の{時間|じかん}がますます{少|すく}なくなっている。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "ここ",
+      "kana": "ここ",
+      "romaji": "koko",
+      "meaning": "～近～，最近～",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "新しい",
+      "kana": "あたらしい",
+      "romaji": "atarashii",
+      "meaning": "【イ形】新的；新鲜的",
+      "example": "{先生|せんせい}は{新|あたら}しい{車|くるま}が{気|き}に{入|い}っている。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "強い",
+      "kana": "つよい",
+      "romaji": "tsuyoi",
+      "meaning": "【イ形】强的；强壮的",
+      "example": "トラとライオンとどちらが{強|つよ}いか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "書く",
+      "kana": "かく",
+      "romaji": "kaku",
+      "meaning": "【他动1】写",
+      "example": "すぐに{書|か}かなければなりませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "自分",
+      "kana": "じぶん",
+      "romaji": "jibun",
+      "meaning": "【名·代】自己，本身",
+      "example": "{自分|じぶん}でそれをしなければならない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "本",
+      "kana": "ほん",
+      "romaji": "hon",
+      "meaning": "【名】书",
+      "example": "{本|ほん}をさかさまに{入|い}れないで{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "クラス",
+      "kana": "クラス",
+      "romaji": "kurasu",
+      "meaning": "【名】班级；等级",
+      "example": "このクラスには{何人|なんにん}の{男|おとこ}の{子|こ}がいますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "出す",
+      "kana": "だす",
+      "romaji": "dasu",
+      "meaning": "【他动1】拿出；伸出；提出",
+      "example": "ここではおいしい{食|た}べ{物|もの}が{出|だ}されます。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "いくつ",
+      "kana": "いくつ",
+      "romaji": "ikutsu",
+      "meaning": "几个",
+      "example": "あなたのお{父|とう}さんはおいくつですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "取る",
+      "kana": "とる",
+      "romaji": "toru",
+      "meaning": "【他动1】拿；取得",
+      "example": "そのお{金|かね}はいざというときのために{取|と}っておくよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "一",
+      "kana": "いち",
+      "romaji": "ichi",
+      "meaning": "【数】一",
+      "example": "これは{東京|とうきょう}{一|いち}のインドレストランです。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "声",
+      "kana": "こえ",
+      "romaji": "koe",
+      "meaning": "【名】（人或动物发出的）声音",
+      "example": "あなたの{声|こえ}が{聞|き}けてうれしいわ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "番号",
+      "kana": "ばんごう",
+      "romaji": "bangou",
+      "meaning": "【名】号码",
+      "example": "{番号|ばんごう}をまちがえじゃありませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "国",
+      "kana": "くに",
+      "romaji": "kuni",
+      "meaning": "【名】国家；故乡",
+      "example": "あなたの{国|くに}では{何語|なにご}を{話|はな}しますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "置く",
+      "kana": "おく",
+      "romaji": "oku",
+      "meaning": "【自他动1】放置，放；留下",
+      "example": "それをテーブルの{上|うえ}に{置|お}きなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "レコード",
+      "kana": "レコード",
+      "romaji": "rekoodo",
+      "meaning": "record",
+      "example": "ＣＤはすっかりレコードに{取|と}って{代|か}わった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "大学",
+      "kana": "だいがく",
+      "romaji": "daigaku",
+      "meaning": "大学",
+      "example": "{大学|だいがく}で{何|なに}をするつもりですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "外",
+      "kana": "そと",
+      "romaji": "soto",
+      "meaning": "【名】外面",
+      "example": "{外|そと}に{出|だ}してやってくれませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "違う",
+      "kana": "ちがう",
+      "romaji": "chigau",
+      "meaning": "【自动1】不一致；错误",
+      "example": "ライオンとヒョウの{違|ちが}いは{何|なに}ですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "雑誌",
+      "kana": "ざっし",
+      "romaji": "zasshi",
+      "meaning": "【名】杂志",
+      "example": "その{雑誌|ざっし}はどこで{買|か}えますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "バス",
+      "kana": "バス",
+      "romaji": "basu",
+      "meaning": "公车，巴士",
+      "example": "バス通学と積極的差別是正措置などが論争の多い話題だった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "六",
+      "kana": "ろく",
+      "romaji": "roku",
+      "meaning": "【数】六",
+      "example": "私は毎朝六時に起きます。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "手",
+      "kana": "て",
+      "romaji": "te",
+      "meaning": "【名】手；手腕",
+      "example": "ここに{手|て}のないナベがある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "低い",
+      "kana": "ひくい",
+      "romaji": "hikui",
+      "meaning": "【イ形】（高度、地位等）低的",
+      "example": "ラジオの{音|おと}を{低|ひく}くして{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "英語",
+      "kana": "えいご",
+      "romaji": "eigo",
+      "meaning": "【名】英语",
+      "example": "アメリカでは{英語|えいご}を{話|はな}します。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "カメラ",
+      "kana": "カメラ",
+      "romaji": "kamera",
+      "meaning": "【名】照相机",
+      "example": "おじさんがぼくにカメラをくれました。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "今",
+      "kana": "いま",
+      "romaji": "ima",
+      "meaning": "现在",
+      "example": "{今|いま}のアナウンスは{何|なに}だったのですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "つける",
+      "kana": "つける",
+      "romaji": "tsukeru",
+      "meaning": "to turn on",
+      "example": "テレビをつけて。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "目",
+      "kana": "め",
+      "romaji": "me",
+      "meaning": "【名】眼睛；眼神",
+      "example": "{彼女|かのじょ}はきれいな{目|め}をしている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "話",
+      "kana": "はなし",
+      "romaji": "hanashi",
+      "meaning": "【名】话，说话，讲话",
+      "example": "{話|はなし}を{聞|き}かせてくれ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "かける",
+      "kana": "かける",
+      "romaji": "kakeru",
+      "meaning": "to call by phone",
+      "example": "１０{円|えん}で{電話|でんわ}がかけられますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "ノート",
+      "kana": "ノート",
+      "romaji": "nooto",
+      "meaning": "笔记本",
+      "example": "これらの{語|ご}をノートに{書|か}きなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "方",
+      "kana": "かた",
+      "romaji": "kata",
+      "meaning": "名 方，方面",
+      "example": "こちらはあなたがお{話|はな}しになるお{方|かた}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "広い",
+      "kana": "ひろい",
+      "romaji": "hiroi",
+      "meaning": "【イ形】宽广的；广泛的",
+      "example": "この{通|とお}りは{広|ひろ}いが、あまり{長|なが}くない。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "物",
+      "kana": "もの",
+      "romaji": "mono",
+      "meaning": "【名】物品",
+      "example": "どちらのかばんがあなたの{物|もの}ですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "長い",
+      "kana": "ながい",
+      "romaji": "nagai",
+      "meaning": "【イ形】长的；久远的",
+      "example": "だんだん{日|ひ}が{長|なが}くなっています。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "行く",
+      "kana": "いく",
+      "romaji": "iku",
+      "meaning": "【自动1】去，到",
+      "example": "お母さん、泳ぎに行ってもいい？",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "西",
+      "kana": "にし",
+      "romaji": "nishi",
+      "meaning": "名词 西面，西，西方",
+      "example": "{列車|れっしゃ}は{西|にし}へ{走|はし}っていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "見せる",
+      "kana": "みせる",
+      "romaji": "miseru",
+      "meaning": "【他动2】让（别人）看，展示",
+      "example": "パスポートを{見|み}せてくれませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "有名",
+      "kana": "ゆうめい",
+      "romaji": "yuumei",
+      "meaning": "【名·ナ形】有名",
+      "example": "そのホテルは{食事|しょくじ}で{有名|ゆうめい}である。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "何",
+      "kana": "なん",
+      "romaji": "nan",
+      "meaning": "什么",
+      "example": "「ユリ」を{英語|えいご}で{何|なん}といいますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "毎週",
+      "kana": "まいしゅう",
+      "romaji": "maishuu",
+      "meaning": "【名】每周",
+      "example": "{父|ちち}は{毎週|まいしゅう}{日曜日|にちようび}にゴルフをします。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "二",
+      "kana": "に",
+      "romaji": "ni",
+      "meaning": "【数】二",
+      "example": "このホールには人が二千人入れる。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "三",
+      "kana": "さん",
+      "romaji": "san",
+      "meaning": "【数】三",
+      "example": "二、三デメリットがありますね。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "入れる",
+      "kana": "いれる",
+      "romaji": "ireru",
+      "meaning": "【他动2】装进，放入；收进",
+      "example": "それは{引|ひ}き{出|だ}しに{入|い}れておきました。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "近い",
+      "kana": "ちかい",
+      "romaji": "chikai",
+      "meaning": "【イ形】（距离、时间等）近的；关系亲近的",
+      "example": "クリスマスが{近|ちか}くなってきた。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "一人",
+      "kana": "ひとり",
+      "romaji": "hitori",
+      "meaning": "【名】一个人",
+      "example": "どうしてあなたは{一人|ひとり}になったの？",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ページ",
+      "kana": "ページ",
+      "romaji": "peeji",
+      "meaning": "名词 页，页码",
+      "example": "もう３ページ{残|のこ}っている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "十",
+      "kana": "じゅう",
+      "romaji": "juu",
+      "meaning": "【数】十",
+      "example": "その会は十時に終わった。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "カップ",
+      "kana": "カップ",
+      "romaji": "kappu",
+      "meaning": "名词 杯子，茶杯，咖啡杯",
+      "example": "テーブルの{上|うえ}にカップがある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "写真",
+      "kana": "しゃしん",
+      "romaji": "shashin",
+      "meaning": "相片",
+      "example": "なんてキレイな{写真|しゃしん}なんでしょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "上げる",
+      "kana": "あげる",
+      "romaji": "ageru",
+      "meaning": "动2 提高，抬高",
+      "example": "{左手|ひだりて}を{上|あ}げなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "下",
+      "kana": "した",
+      "romaji": "shita",
+      "meaning": "【名】（方位）下；（年龄）小",
+      "example": "クッキーはテーブルの{下|した}にいる。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "色",
+      "kana": "いろ",
+      "romaji": "iro",
+      "meaning": "【名】颜色",
+      "example": "カメレオンはどんな{色|いろ}にでもなれる。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "空",
+      "kana": "そら",
+      "romaji": "sora",
+      "meaning": "【名】天空；天气",
+      "example": "{空|そら}はすっかりもやがかかっていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "言葉",
+      "kana": "ことば",
+      "romaji": "kotoba",
+      "meaning": "【名】话，语言；说法，措辞",
+      "example": "{言葉|ことば}が{出|で}てこなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "学校",
+      "kana": "がっこう",
+      "romaji": "gakkou",
+      "meaning": "【名】学校",
+      "example": "この{学校|がっこう}はたくさんの{生徒|せいと}がいます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "そこ",
+      "kana": "そこ",
+      "romaji": "soko",
+      "meaning": "那里，那个地方",
+      "example": "バスでそこまで２{時間|じかん}かかります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ボタン",
+      "kana": "ボタン",
+      "romaji": "botan",
+      "meaning": "【名】纽扣；按钮",
+      "example": "ボタンがコートから{外|はず}れている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "自動車",
+      "kana": "じどうしゃ",
+      "romaji": "jidousha",
+      "meaning": "【名】汽车",
+      "example": "{自動車|じどうしゃ}にひかれたのではないですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "万",
+      "kana": "まん",
+      "romaji": "man",
+      "meaning": "【数】万",
+      "example": "このテープレコーダーは４万円しました。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "かかる",
+      "kana": "かかる",
+      "romaji": "kakaru",
+      "meaning": "to take time or money",
+      "example": "それはほとんど{終|お}わりかかっています。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "立つ",
+      "kana": "たつ",
+      "romaji": "tatsu",
+      "meaning": "【自动1】站立；出发，离开",
+      "example": "{立|た}っているのは、みんな{男|おとこ}だった。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "来る",
+      "kana": "くる",
+      "romaji": "kuru",
+      "meaning": "【自动3】来，到来",
+      "example": "１０{時|じ}までに{来|き}ます。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "金曜日",
+      "kana": "きんようび",
+      "romaji": "kin'youbi",
+      "meaning": "【名】星期五",
+      "example": "あなたは{金曜日|きんようび}に{何|なに}をするつもりですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "開く",
+      "kana": "あく",
+      "romaji": "aku",
+      "meaning": "【自他动1】开；打开；开张；召开",
+      "example": "ぐいと{押|お}すとドアは{開|あ}いた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "テスト",
+      "kana": "テスト",
+      "romaji": "tesuto",
+      "meaning": "名词 考试，测验，测试",
+      "example": "そのテストはむずかしかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "どちら",
+      "kana": "どちら",
+      "romaji": "dochira",
+      "meaning": "哪边（自二选一）",
+      "example": "{二|ふた}つのうちでどちらが{高|たか}いですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "歌う",
+      "kana": "うたう",
+      "romaji": "utau",
+      "meaning": "【他动1】唱",
+      "example": "ジョンはステージで{何|なに}を{歌|うた}いましたか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "走る",
+      "kana": "はしる",
+      "romaji": "hashiru",
+      "meaning": "to run",
+      "example": "あの{走|はし}ってる{少年|しょうねん}をごらんなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "こちら",
+      "kana": "こちら",
+      "romaji": "kochira",
+      "meaning": "这边（“ここ”的礼貌形）",
+      "example": "{今|いま}のところこちらだけになります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "小さい",
+      "kana": "ちいさい",
+      "romaji": "chiisai",
+      "meaning": "【イ形】（规模、年龄等）小的",
+      "example": "もっと{小|ちい}さいサイズがありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "生まれる",
+      "kana": "うまれる",
+      "romaji": "umareru",
+      "meaning": "【自动2】出生，诞生；产生",
+      "example": "どんぐりからオークが{生|う}まれる。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "土曜日",
+      "kana": "どようび",
+      "romaji": "doyoubi",
+      "meaning": "【名】星期六",
+      "example": "{私|わたし}は{土曜日|どようび}からここにいます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "夜",
+      "kana": "よる",
+      "romaji": "yoru",
+      "meaning": "【名】晚上",
+      "example": "あなたは{夜|よる}よく{寝|ね}れませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ギター",
+      "kana": "ギター",
+      "romaji": "gitaa",
+      "meaning": "【名】吉他",
+      "example": "どちらがあなたのギターですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "夏",
+      "kana": "なつ",
+      "romaji": "natsu",
+      "meaning": "【名】夏季",
+      "example": "アリは{夏|なつ}じゅうせっせとはたらく。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "二人",
+      "kana": "ふたり",
+      "romaji": "futari",
+      "meaning": "【名】两个人",
+      "example": "{二人|ふたり}は{何|なに}をしているところですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "赤",
+      "kana": "あか",
+      "romaji": "aka",
+      "meaning": "【名】红色",
+      "example": "{赤|あか}インクで{書|か}いてはいけない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "男",
+      "kana": "おとこ",
+      "romaji": "otoko",
+      "meaning": "【名】男性，男子",
+      "example": "その{男|おとこ}とつきあってはいけないよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "南",
+      "kana": "みなみ",
+      "romaji": "minami",
+      "meaning": "【名】南，南边",
+      "example": "フランスは{英国|えいこく}の{南|みなみ}にある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "短い",
+      "kana": "みじかい",
+      "romaji": "mijikai",
+      "meaning": "【イ形】短的；短暂的",
+      "example": "{日|ひ}がだんだん{短|みじか}くなっている。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "読む",
+      "kana": "よむ",
+      "romaji": "yomu",
+      "meaning": "to read",
+      "example": "{本|ほん}を{読|よ}む{時間|じかん}がほとんどないんだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "早い",
+      "kana": "はやい",
+      "romaji": "hayai",
+      "meaning": "【イ形】早的",
+      "example": "{時|とき}のたつのは{早|はや}いものだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "車",
+      "kana": "くるま",
+      "romaji": "kuruma",
+      "meaning": "【名】车，汽车",
+      "example": "{車|くるま}のわきの{男|おとこ}の{子|こ}をごらんなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "先",
+      "kana": "さき",
+      "romaji": "saki",
+      "meaning": "名词 最前端，尖儿，前面",
+      "example": "もうちょっと{先|さき}までいってください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "並ぶ",
+      "kana": "ならぶ",
+      "romaji": "narabu",
+      "meaning": "【自动1】排列，排队",
+      "example": "あんた、なぜに{並|なら}んでいるのだい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "百",
+      "kana": "ひゃく",
+      "romaji": "hyaku",
+      "meaning": "【数】百",
+      "example": "百年後にはみな同じになる。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "左",
+      "kana": "ひだり",
+      "romaji": "hidari",
+      "meaning": "【名】左边，左侧",
+      "example": "アラビア{語|ご}は{右|みぎ}から{左|ひだり}へ{書|か}きます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "難しい",
+      "kana": "むずかしい",
+      "romaji": "muzukashii",
+      "meaning": "【イ形】难的，困难的",
+      "example": "{外国人|がいこくじん}が{日本語|にほんご}を{学|まな}ぶのは{難|むずか}しい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "漢字",
+      "kana": "かんじ",
+      "romaji": "kanji",
+      "meaning": "【名】汉字",
+      "example": "この{漢字|かんじ}はどういう{意味|いみ}ですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "日曜日",
+      "kana": "にちようび",
+      "romaji": "nichiyoubi",
+      "meaning": "【名】星期天",
+      "example": "ちょうど{日曜日|にちようび}にぶつかりますね。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "電車",
+      "kana": "でんしゃ",
+      "romaji": "densha",
+      "meaning": "电车",
+      "example": "{電車|でんしゃ}の{中|なか}ですりにやられちゃったんだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "やる",
+      "kana": "やる",
+      "romaji": "yaru",
+      "meaning": "to do",
+      "example": "５ドルをやる。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "黒",
+      "kana": "くろ",
+      "romaji": "kuro",
+      "meaning": "名词 黑色，黑",
+      "example": "{黒|くろ}に{黒|くろ}をたしても{白|しろ}にはならぬ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "テープ",
+      "kana": "テープ",
+      "romaji": "teepu",
+      "meaning": "【名】磁带，录音带",
+      "example": "{君|きみ}はそのコンサートをテープにとったか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "春",
+      "kana": "はる",
+      "romaji": "haru",
+      "meaning": "【名】春季",
+      "example": "カッコウは{春|はる}にここにやってくる。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "北",
+      "kana": "きた",
+      "romaji": "kita",
+      "meaning": "专有词 北",
+      "example": "その{町|まち}はロンドンのすぐ{北|きた}にある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "誰",
+      "kana": "だれ",
+      "romaji": "dare",
+      "meaning": "who",
+      "example": "{誰|だれ}がこれをしたのかはわからない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "右",
+      "kana": "みぎ",
+      "romaji": "migi",
+      "meaning": "【名】右边，右侧",
+      "example": "アラビア{語|ご}は{右|みぎ}から{左|ひだり}へ{書|か}きます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "渡る",
+      "kana": "わたる",
+      "romaji": "wataru",
+      "meaning": "【自动1】渡，过",
+      "example": "{一行|いっこう}はアメリカへ{渡|わた}った。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "白",
+      "kana": "しろ",
+      "romaji": "shiro",
+      "meaning": "white",
+      "example": "{黒|くろ}に{黒|くろ}をたしても{白|しろ}にはならぬ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "押す",
+      "kana": "おす",
+      "romaji": "osu",
+      "meaning": "【他动1】压，按；推",
+      "example": "シャッターを{押|お}してくれますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "電気",
+      "kana": "でんき",
+      "romaji": "denki",
+      "meaning": "【名】电流，电气；电灯",
+      "example": "{電気|でんき}シェーバーから{火|ひ}が{出|で}ました。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "水",
+      "kana": "みず",
+      "romaji": "mizu",
+      "meaning": "【名】水，凉水",
+      "example": "ひざに{水|みず}がたまっているようです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "四",
+      "kana": "し",
+      "romaji": "shi",
+      "meaning": "【数】四",
+      "example": "列車でならここからたった四分だ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "東",
+      "kana": "ひがし",
+      "romaji": "higashi",
+      "meaning": "【名】东，东方",
+      "example": "その{市|し}はロンドンの{東|ひがし}にある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "悪い",
+      "kana": "わるい",
+      "romaji": "warui",
+      "meaning": "【イ形】坏的",
+      "example": "これは{悪|わる}い{話|はなし}ではないでしょう？",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "毎年",
+      "kana": "まいねん",
+      "romaji": "mainen",
+      "meaning": "名词 每年",
+      "example": "毎年ここに来なきゃ。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "分かる",
+      "kana": "わかる",
+      "romaji": "wakaru",
+      "meaning": "【自动1】明白，懂得",
+      "example": "ボブがいつ{来日|らいにち}したか{分|わ}からない。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "いい",
+      "kana": "いい",
+      "romaji": "ii",
+      "meaning": "好（咖啡）［コーヒーが～］",
+      "example": "もう２、３ページ{読|よ}みさえすればいい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "起きる",
+      "kana": "おきる",
+      "romaji": "okiru",
+      "meaning": "【自动2】起床，起身",
+      "example": "お{子|こ}さんはまだ{起|お}きているのですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "歌",
+      "kana": "うた",
+      "romaji": "uta",
+      "meaning": "歌曲，歌",
+      "example": "{歌|うた}がうまければいいのになあ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "月曜日",
+      "kana": "げつようび",
+      "romaji": "getsuyoubi",
+      "meaning": "【名】星期一",
+      "example": "{月曜日|げつようび}までにここに{来|き}ています。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "朝",
+      "kana": "あさ",
+      "romaji": "asa",
+      "meaning": "【名】早晨",
+      "example": "{朝|あさ}のラッシュは{今|いま}がピークだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "体",
+      "kana": "からだ",
+      "romaji": "karada",
+      "meaning": "【名】身体；体格，身材",
+      "example": "とりわけ{体|からだ}に{気|き}をつけなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "近く",
+      "kana": "ちかく",
+      "romaji": "chikaku",
+      "meaning": "【名】附近",
+      "example": "スミスさんはすぐ{近|ちか}くにいます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "フィルム",
+      "kana": "フィルム",
+      "romaji": "firumu",
+      "meaning": "【名】（相机）胶卷；影片；薄膜",
+      "example": "カラーフィルムを{一本|いっぽん}ください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "木",
+      "kana": "き",
+      "romaji": "ki",
+      "meaning": "【名】树；木头",
+      "example": "その{木|き}には{実|み}がたわわになっていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "聞く",
+      "kana": "きく",
+      "romaji": "kiku",
+      "meaning": "to hear；to listen to；to ask",
+      "example": "ニューススタンドで{聞|き}いて{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "秋",
+      "kana": "あき",
+      "romaji": "aki",
+      "meaning": "【名】秋季",
+      "example": "{秋|あき}はもうすぐそこまで{来|き}ている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "午後",
+      "kana": "ごご",
+      "romaji": "gogo",
+      "meaning": "【名】下午，午后",
+      "example": "{午後|ごご}{何時|なんじ}ごろうかがいましょうか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "横",
+      "kana": "よこ",
+      "romaji": "yoko",
+      "meaning": "【名】横，横向；旁边",
+      "example": "{母親|ははおや}は{赤|あか}ん{坊|ぼう}をベッドに{横|よこ}にした。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "花",
+      "kana": "はな",
+      "romaji": "hana",
+      "meaning": "【名】花",
+      "example": "テーブルの{上|うえ}に{花|はな}が{一本|いっぽん}あります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "青",
+      "kana": "あお",
+      "romaji": "ao",
+      "meaning": "名 蓝色",
+      "example": "{信号|しんごう}が{青|あお}に{変|か}わったわよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "質問",
+      "kana": "しつもん",
+      "romaji": "shitsumon",
+      "meaning": "【名·自动3】问题；提问，询问",
+      "example": "あの{先生|せんせい}に{質問|しつもん}してもいいですよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "木曜日",
+      "kana": "もくようび",
+      "romaji": "mokuyoubi",
+      "meaning": "【名】星期四",
+      "example": "やあ、フレッド。{木曜日|もくようび}にバドミントンはどう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "学生",
+      "kana": "がくせい",
+      "romaji": "gakusei",
+      "meaning": "【名】学生",
+      "example": "{学生|がくせい}の{半数|はんすう}が{休|やす}んでいた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "二つ",
+      "kana": "ふたつ",
+      "romaji": "futatsu",
+      "meaning": "【名】两个；两岁",
+      "example": "{二|ふた}つのうちでどちらが{高|たか}いですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "遅い",
+      "kana": "おそい",
+      "romaji": "osoi",
+      "meaning": "【イ形】（速度）慢的；（时间）晚的",
+      "example": "{遅|おそ}くなっても{何|なに}もないよりはまし。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "返す",
+      "kana": "かえす",
+      "romaji": "kaesu",
+      "meaning": "【他动1】归还；送回",
+      "example": "{車|くるま}はいつ{返|かえ}したらいいでしょうか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "千",
+      "kana": "せん",
+      "romaji": "sen",
+      "meaning": "千",
+      "example": "このホールには人が二千人入れる。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "乗る",
+      "kana": "のる",
+      "romaji": "noru",
+      "meaning": "【自动1】乘坐",
+      "example": "ほら、あなたの{乗|の}る{電車|でんしゃ}が{来|き}たわ。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "仕事",
+      "kana": "しごと",
+      "romaji": "shigoto",
+      "meaning": "【名】工作，职业",
+      "example": "{仕事|しごと}をサボったからクビになった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "テーブル",
+      "kana": "テーブル",
+      "romaji": "teeburu",
+      "meaning": "【名】饭桌，桌子",
+      "example": "このテーブルを{頼|たの}んだのではない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "夕方",
+      "kana": "ゆうがた",
+      "romaji": "yuugata",
+      "meaning": "【名】黄昏，傍晚",
+      "example": "ひょっとすると{夕方|ゆうがた}{前|#1392580}に{雨|あめ}になるかもしれない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "好き",
+      "kana": "すき",
+      "romaji": "suki",
+      "meaning": "【ナ形】喜欢的",
+      "example": "あなたのそんなところが{好|す}きです。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "待つ",
+      "kana": "まつ",
+      "romaji": "matsu",
+      "meaning": "【他动1】等，等待",
+      "example": "ちょっと{待|ま}っていてもらえますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "ゼロ",
+      "kana": "ゼロ",
+      "romaji": "zero",
+      "meaning": "zero",
+      "example": "{私|わたし}たちは{商売|しょうばい}をゼロから{始|はじ}めなければならなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "所",
+      "kana": "ところ",
+      "romaji": "tokoro",
+      "meaning": "【名】场所，地方",
+      "example": "どんな{所|ところ}でアルバイトできるの。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "今日",
+      "kana": "きょう",
+      "romaji": "kyou",
+      "meaning": "【名】今天",
+      "example": "{今日|きょう}は{何|なに}をしたいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "八",
+      "kana": "はち",
+      "romaji": "hachi",
+      "meaning": "【数】八",
+      "example": "そのハイキングは八時間もかかるでしょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "冬",
+      "kana": "ふゆ",
+      "romaji": "fuyu",
+      "meaning": "【名】冬季",
+      "example": "まもなく{冬|ふゆ}だ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "古い",
+      "kana": "ふるい",
+      "romaji": "furui",
+      "meaning": "【イ形】旧的；古老的",
+      "example": "{時|とき}は{金|かね}なりと{古|ふる}いことわざにもある。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "九",
+      "kana": "きゅう",
+      "romaji": "kyuu",
+      "meaning": "【数】九",
+      "example": "彼は「九時だ」と言った。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "子供",
+      "kana": "こども",
+      "romaji": "kodomo",
+      "meaning": "【名】孩子，儿童",
+      "example": "あなたには何人子供がいますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "水曜日",
+      "kana": "すいようび",
+      "romaji": "suiyoubi",
+      "meaning": "【名】星期三",
+      "example": "{今度|こんど}の{水曜日|すいようび}ならいいですよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "新聞",
+      "kana": "しんぶん",
+      "romaji": "shinbun",
+      "meaning": "【名】报纸",
+      "example": "ジョンのことが{新聞|しんぶん}に{出|で}ていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "火曜日",
+      "kana": "かようび",
+      "romaji": "kayoubi",
+      "meaning": "【名】星期二",
+      "example": "{火曜日|かようび}に{国会|こっかい}が{開|ひら}かれる。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "銀行",
+      "kana": "ぎんこう",
+      "romaji": "ginkou",
+      "meaning": "【名】银行",
+      "example": "{銀行|ぎんこう}にどれだけお{金|かね}がありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "死ぬ",
+      "kana": "しぬ",
+      "romaji": "shinu",
+      "meaning": "【自动1】死亡",
+      "example": "その{少年|しょうねん}は{死|し}んだものとしてあきらめられた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "風",
+      "kana": "かぜ",
+      "romaji": "kaze",
+      "meaning": "专有词 风",
+      "example": "カーテンが{風|かぜ}になびいた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "海",
+      "kana": "うみ",
+      "romaji": "umi",
+      "meaning": "【名】海洋",
+      "example": "{海|うみ}までは、たった１マイルです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "駅",
+      "kana": "えき",
+      "romaji": "eki",
+      "meaning": "【名】车站",
+      "example": "グランド・セントラル{駅|えき}までやってください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "切る",
+      "kana": "きる",
+      "romaji": "kiru",
+      "meaning": "【他动1】切，切开；断绝",
+      "example": "トランプをよく{切|き}ってください。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "メートル",
+      "kana": "メートル",
+      "romaji": "meetoru",
+      "meaning": "metre",
+      "example": "前の人から1メートル離れて並んでください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "一緒",
+      "kana": "いっしょ",
+      "romaji": "issho",
+      "meaning": "【名·ナ形】一起，一同",
+      "example": "「ご{一緒|いっしょ}してもいいですか」「もちろんです」",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "消す",
+      "kana": "けす",
+      "romaji": "kesu",
+      "meaning": "【他动1】消除；关（电源、灯等）",
+      "example": "{寝|ね}る{前|#1392580}に{電気|でんき}を{消|け}してください。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "午前",
+      "kana": "ごぜん",
+      "romaji": "gozen",
+      "meaning": "【名】上午",
+      "example": "その{電車|でんしゃ}は{午前|ごぜん}９{時|じ}にここを{出発|しゅっぱつ}します。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "七",
+      "kana": "しち",
+      "romaji": "shichi",
+      "meaning": "seven",
+      "example": "どういっても七時までにいかないと。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "どこ",
+      "kana": "どこ",
+      "romaji": "doko",
+      "meaning": "【代】哪里，哪个地方",
+      "example": "あなたはどこでテレビを{見|み}ますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ペット",
+      "kana": "ペット",
+      "romaji": "petto",
+      "meaning": "名词 宠物",
+      "example": "あなたはペットの{世話|せわ}ができない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "初め",
+      "kana": "はじめ",
+      "romaji": "hajime",
+      "meaning": "开始",
+      "example": "{旅行|りょこう}の{初|はじ}めの{二日間|ふつかかん}は{雨降|あめふ}りだった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "買う",
+      "kana": "かう",
+      "romaji": "kau",
+      "meaning": "【他动1】买，购买",
+      "example": "{買|か}うかどうかはあなたしだいです。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "五",
+      "kana": "ご",
+      "romaji": "go",
+      "meaning": "【数】五",
+      "example": "どこかは今五時だろう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "ドア",
+      "kana": "ドア",
+      "romaji": "doa",
+      "meaning": "门",
+      "example": "{入|はい}る{前|#1392580}にドアをノックして{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "住む",
+      "kana": "すむ",
+      "romaji": "sumu",
+      "meaning": "【自动1】住，居住",
+      "example": "どうしてアメリカに{住|す}んでいたの？",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "毎日",
+      "kana": "まいにち",
+      "romaji": "mainichi",
+      "meaning": "【名】每天",
+      "example": "{毎日|まいにち}うっとうしくていやですね。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "家",
+      "kana": "いえ",
+      "romaji": "ie",
+      "meaning": "名 家",
+      "example": "{木立|こだち}の{間|あいだ}に{家|いえ}が{見|み}える。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "私",
+      "kana": "わたくし",
+      "romaji": "watakushi",
+      "meaning": "【代】我",
+      "example": "{私|わたくし}は{泳|およ}げません。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "女",
+      "kana": "おんな",
+      "romaji": "onna",
+      "meaning": "【名】女性，女子",
+      "example": "{人|ひと}は{男|おとこ}か{女|おんな}のどちらかである。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "足",
+      "kana": "あし",
+      "romaji": "ashi",
+      "meaning": "【名】脚；腿；脚步",
+      "example": "また{足|あし}がしびれた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "働く",
+      "kana": "はたらく",
+      "romaji": "hataraku",
+      "meaning": "【自动1】工作；起作用",
+      "example": "スイッチは{時間通|じかんどお}りに{働|はたら}かなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "頭",
+      "kana": "あたま",
+      "romaji": "atama",
+      "meaning": "【名】头；头脑；首领",
+      "example": "アリスは{頭|あたま}に{花|はな}をさしています。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "先生",
+      "kana": "せんせい",
+      "romaji": "sensei",
+      "meaning": "【名】老师；医生；律师",
+      "example": "{校長|こうちょう}が{先生|せんせい}の{後|うし}ろから{入|はい}ってきた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "飛ぶ",
+      "kana": "とぶ",
+      "romaji": "tobu",
+      "meaning": "【自动1】飞；吹走，刮跑",
+      "example": "ヒューズが{飛|と}んだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "重い",
+      "kana": "おもい",
+      "romaji": "omoi",
+      "meaning": "【イ形】（物品）重的；（心情）沉重的；（程度）严重的",
+      "example": "トムはジャックよりも１０ポンド{重|おも}い。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "売る",
+      "kana": "うる",
+      "romaji": "uru",
+      "meaning": "【他动1】卖，售卖",
+      "example": "トムはメアリーにバイクを{売|う}った。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "兄弟",
+      "kana": "きょうだい",
+      "romaji": "kyoudai",
+      "meaning": "【名】兄弟姐妹",
+      "example": "あの{人|ひと}はトムの{兄弟|きょうだい}にちがいない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "半分",
+      "kana": "はんぶん",
+      "romaji": "hanbun",
+      "meaning": "【名】一半",
+      "example": "ケーキのどちらの{半分|はんぶん}でもとりなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "答える",
+      "kana": "こたえる",
+      "romaji": "kotaeru",
+      "meaning": "【自动2】回答，应答；解答",
+      "example": "「はい、ありません」とジョーダンさんは{答|こた}えた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "生徒",
+      "kana": "せいと",
+      "romaji": "seito",
+      "meaning": "【名】（初、高中）学生",
+      "example": "この{学校|がっこう}はたくさんの{生徒|せいと}がいます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "道",
+      "kana": "みち",
+      "romaji": "michi",
+      "meaning": "【名】道路",
+      "example": "{二本|にほん}の{道|みち}はそこでクロスしている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "止まる",
+      "kana": "とまる",
+      "romaji": "tomaru",
+      "meaning": "【自动1】停止，停下来",
+      "example": "ちょうどその{時|とき}バスが{止|と}まった。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "速い",
+      "kana": "はやい",
+      "romaji": "hayai",
+      "meaning": "形1 快",
+      "example": "ショットはとても{速|はや}いものもある。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "家族",
+      "kana": "かぞく",
+      "romaji": "kazoku",
+      "meaning": "【名】家人；家庭，家族",
+      "example": "あなたの{家族|かぞく}はきっと{親切|しんせつ}でしょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "結婚",
+      "kana": "けっこん",
+      "romaji": "kekkon",
+      "meaning": "【名·自动3】结婚",
+      "example": "ジョンはジェーンと{結婚|けっこん}していた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "毎月",
+      "kana": "まいげつ",
+      "romaji": "maigetsu",
+      "meaning": "【名】每个月",
+      "example": "毎月のガス代はいくらですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "渡す",
+      "kana": "わたす",
+      "romaji": "watasu",
+      "meaning": "【他动1】交给，转交",
+      "example": "わたしを{川|かわ}のむこうに{渡|わた}してください。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "全部",
+      "kana": "ぜんぶ",
+      "romaji": "zenbu",
+      "meaning": "【名·副】全部",
+      "example": "トッピングは{全部|ぜんぶ}のせて{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "引く",
+      "kana": "ひく",
+      "romaji": "hiku",
+      "meaning": "【他动1】拉，拽；引起；吸引",
+      "example": "カーテンがゆっくり{引|ひ}かれた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "消える",
+      "kana": "きえる",
+      "romaji": "kieru",
+      "meaning": "【自动2】消失；熄灭",
+      "example": "{火|ひ}が{消|き}えないようにしてください。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "門",
+      "kana": "もん",
+      "romaji": "mon",
+      "meaning": "名 城门，门，大门",
+      "example": "ジョンは{門|もん}のところまで{出|で}てきた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "昼",
+      "kana": "ひる",
+      "romaji": "hiru",
+      "meaning": "【名】中午；白天",
+      "example": "{昼|ひる}はホットドッグを{食|た}べたんだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "緑",
+      "kana": "みどり",
+      "romaji": "midori",
+      "meaning": "【名】绿色",
+      "example": "{東京|とうきょう}ミッドタウンは{緑|みどり}がいっぱい！",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "若い",
+      "kana": "わかい",
+      "romaji": "wakai",
+      "meaning": "【イ形】年轻的",
+      "example": "「{彼女|かのじょ}は{若|わか}いですか」「はい」",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "並べる",
+      "kana": "ならべる",
+      "romaji": "naraberu",
+      "meaning": "to line up；to set up",
+      "example": "メイドはテーブルにナイフとフォークを{並|なら}べた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "病院",
+      "kana": "びょういん",
+      "romaji": "byouin",
+      "meaning": "【名】医院",
+      "example": "この{近|ちか}くに{病院|びょういん}はありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "弱い",
+      "kana": "よわい",
+      "romaji": "yowai",
+      "meaning": "【イ形】弱的；脆弱的",
+      "example": "そのひもはとても{弱|よわ}い。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "建物",
+      "kana": "たてもの",
+      "romaji": "tatemono",
+      "meaning": "【名】建筑物",
+      "example": "{建物|たてもの}がとっても{小|ちい}さく{見|み}えるよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "天気",
+      "kana": "てんき",
+      "romaji": "tenki",
+      "meaning": "【名】天气",
+      "example": "{一日|いちにち}いい{天気|てんき}になりそうですよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "後ろ",
+      "kana": "うしろ",
+      "romaji": "ushiro",
+      "meaning": "【名】（空间）后面",
+      "example": "{校長|こうちょう}が{先生|せんせい}の{後|うし}ろから{入|はい}ってきた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "薄い",
+      "kana": "うすい",
+      "romaji": "usui",
+      "meaning": "【イ形】薄的；淡的",
+      "example": "コーヒーは{薄|うす}いのが{好|す}きです。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "動物",
+      "kana": "どうぶつ",
+      "romaji": "doubutsu",
+      "meaning": "名词 动物",
+      "example": "{私|わたし}はその{動物|どうぶつ}の{名前|なまえ}を{知|し}っている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "マッチ",
+      "kana": "マッチ",
+      "romaji": "matchi",
+      "meaning": "【名·自动3】火柴；相称",
+      "example": "マッチを{持|も}っていますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "教える",
+      "kana": "おしえる",
+      "romaji": "oshieru",
+      "meaning": "【他动2】教，教导；告诉",
+      "example": "{生年月日|せいねんがっぴ}を{教|おし}えてくださいますか？",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "部屋",
+      "kana": "へや",
+      "romaji": "heya",
+      "meaning": "房间",
+      "example": "マユコは{部屋|へや}に{入|はい}った。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "赤い",
+      "kana": "あかい",
+      "romaji": "akai",
+      "meaning": "【イ形】红色的",
+      "example": "{彼女|かのじょ}は{赤|あか}いスカートをはいていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "着る",
+      "kana": "きる",
+      "romaji": "kiru",
+      "meaning": "【他动2】穿（衣服等）",
+      "example": "このセーターを{着|き}てごらんなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "帽子",
+      "kana": "ぼうし",
+      "romaji": "boushi",
+      "meaning": "【名】帽子",
+      "example": "この{帽子|ぼうし}は１０００{円|えん}なら{安|やす}い。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "猫",
+      "kana": "ねこ",
+      "romaji": "neko",
+      "meaning": "【名】猫",
+      "example": "{猫|ねこ}はにゃーにゃーいいつづけた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "妹",
+      "kana": "いもうと",
+      "romaji": "imouto",
+      "meaning": "【名】妹妹",
+      "example": "{男|おとこ}の{子|こ}は{妹|いもうと}を{見下|みお}ろしがちである。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "黄色",
+      "kana": "きいろ",
+      "romaji": "kiiro",
+      "meaning": "【名】黄色",
+      "example": "{木|こ}の{葉|は}は{秋|あき}には{黄色|きいろ}になる。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "店",
+      "kana": "みせ",
+      "romaji": "mise",
+      "meaning": "【名】店，商店",
+      "example": "{店|みせ}はたたまれ、それっきりだった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "安い",
+      "kana": "やすい",
+      "romaji": "yasui",
+      "meaning": "【イ形】便宜的",
+      "example": "もっと{安|やす}いものを{見|み}せてください。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "紙",
+      "kana": "かみ",
+      "romaji": "kami",
+      "meaning": "【名】纸",
+      "example": "{紙|かみ}は{木|き}から{作|つく}られる。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "話す",
+      "kana": "はなす",
+      "romaji": "hanasu",
+      "meaning": "【他动1】说话，谈论",
+      "example": "{英語|えいご}はカナダで{話|はな}されている。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "絵",
+      "kana": "え",
+      "romaji": "e",
+      "meaning": "【名】画，图画",
+      "example": "{絵|え}がテーブルの{上|うえ}にかかっている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "外国人",
+      "kana": "がいこくじん",
+      "romaji": "gaikokujin",
+      "meaning": "名 外国人",
+      "example": "その{外国人|がいこくじん}はかなりうまく{日本語|にほんご}を{話|はな}す。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "パーティー",
+      "kana": "パーティー",
+      "romaji": "paatii",
+      "meaning": "舞会，餐会（～をします：办舞会）",
+      "example": "パーティーはたのしかったですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "どれ",
+      "kana": "どれ",
+      "romaji": "dore",
+      "meaning": "哪个",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "町",
+      "kana": "まち",
+      "romaji": "machi",
+      "meaning": "【名】城镇；地区",
+      "example": "その{町|まち}はロンドンのすぐ{北|きた}にある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "兄",
+      "kana": "あに",
+      "romaji": "ani",
+      "meaning": "（我）哥哥",
+      "example": "これは{兄|あに}です。かっこいいですね。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "雨",
+      "kana": "あめ",
+      "romaji": "ame",
+      "meaning": "雨，下雨",
+      "example": "{木|き}のおかげで{雨|あめ}にぬれずにすんだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "軽い",
+      "kana": "かるい",
+      "romaji": "karui",
+      "meaning": "轻",
+      "example": "{軽|かる}く{食|た}べましょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "狭い",
+      "kana": "せまい",
+      "romaji": "semai",
+      "meaning": "【イ形】狭窄的；狭隘的",
+      "example": "オランダは{狭|せま}い{国|くに}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "食べる",
+      "kana": "たべる",
+      "romaji": "taberu",
+      "meaning": "【他动2】吃",
+      "example": "ちょうど{食|た}べたかったものでした。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "あなた",
+      "kana": "あなた",
+      "romaji": "anata",
+      "meaning": "你，妳",
+      "example": "どちらの{本|ほん}があなたのものですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "文章",
+      "kana": "ぶんしょう",
+      "romaji": "bunshou",
+      "meaning": "【名】文章",
+      "example": "ヘミングウェイの{文章|ぶんしょう}は{悪文|あくぶん}だった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "村",
+      "kana": "むら",
+      "romaji": "mura",
+      "meaning": "【名】村庄，村",
+      "example": "{町|まち}は{村|むら}よりも{大|おお}きい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "山",
+      "kana": "やま",
+      "romaji": "yama",
+      "meaning": "【名】山",
+      "example": "その{山|やま}はどれくらいの{高|たか}さですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "飛行機",
+      "kana": "ひこうき",
+      "romaji": "hikouki",
+      "meaning": "【名】飞机",
+      "example": "あなたは{飛行機|ひこうき}で{旅行|りょこう}したことがありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "覚える",
+      "kana": "おぼえる",
+      "romaji": "oboeru",
+      "meaning": "【他动2】记住；学会，掌握",
+      "example": "{日本語|にほんご}は{外人|がいじん}にとって{覚|おぼ}えにくい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "撮る",
+      "kana": "とる",
+      "romaji": "toru",
+      "meaning": "【他动1】拍照，摄像",
+      "example": "{外|そと}からなら{撮|と}ってもかまいません。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "病気",
+      "kana": "びょうき",
+      "romaji": "byouki",
+      "meaning": "【名】疾病；毛病，缺点",
+      "example": "ボブはいったい{病気|びょうき}なのだろうか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "帰る",
+      "kana": "かえる",
+      "romaji": "kaeru",
+      "meaning": "【自动1】回来,回去",
+      "example": "「{帰|かえ}ろ」「マックよってかない？」",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "公園",
+      "kana": "こうえん",
+      "romaji": "kouen",
+      "meaning": "【名】公园",
+      "example": "この{公園|こうえん}はすべての{人|ひと}に{公開|こうかい}されている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "大人",
+      "kana": "おとな",
+      "romaji": "otona",
+      "meaning": "【名】成年人，大人",
+      "example": "{大人|おとな}だけこの{映画|えいが}が{見|み}える。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "貼る",
+      "kana": "はる",
+      "romaji": "haru",
+      "meaning": "【他动1】粘，贴",
+      "example": "その{写真|しゃしん}はアルバムに{貼|は}ったほうがよい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "練習",
+      "kana": "れんしゅう",
+      "romaji": "renshuu",
+      "meaning": "【名·他动3】练习，训练",
+      "example": "あなたはいつピアノの{練習|れんしゅう}をしますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "開ける",
+      "kana": "あける",
+      "romaji": "akeru",
+      "meaning": "【他动2】打开，拉开",
+      "example": "ドアはジムによって{開|あ}けられます。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "女の子",
+      "kana": "おんなのこ",
+      "romaji": "onnanoko",
+      "meaning": "【名】女孩子",
+      "example": "{女|おんな}の{子|こ}はほとんどみんなやさしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "外国",
+      "kana": "がいこく",
+      "romaji": "gaikoku",
+      "meaning": "【名】外国",
+      "example": "あなたは{外国|がいこく}の{本|ほん}を{持|も}っていますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "パン",
+      "kana": "パン",
+      "romaji": "pan",
+      "meaning": "【名】面包",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "忘れる",
+      "kana": "わすれる",
+      "romaji": "wasureru",
+      "meaning": "【他动2】忘记，遗忘",
+      "example": "{電話|でんわ}するのを{忘|わす}れてごめんなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "弟",
+      "kana": "おとうと",
+      "romaji": "otouto",
+      "meaning": "（我）弟弟",
+      "example": "{弟|おとうと}のことなんかほっときなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "角",
+      "kana": "かど",
+      "romaji": "kado",
+      "meaning": "【名】角；拐弯，拐角",
+      "example": "{角|かど}のテーブルがいいのですが。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "フォーク",
+      "kana": "フォーク",
+      "romaji": "fooku",
+      "meaning": "名词 餐叉，叉子",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "旅行",
+      "kana": "りょこう",
+      "romaji": "ryokou",
+      "meaning": "【名·自动3】旅行",
+      "example": "いつ{旅行|りょこう}においでになりますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "家庭",
+      "kana": "かてい",
+      "romaji": "katei",
+      "meaning": "名词 家庭，家",
+      "example": "{食事|しょくじ}は{家庭|かてい}で{食|た}べますか、{外食|がいしょく}ですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "勤める",
+      "kana": "つとめる",
+      "romaji": "tsutomeru",
+      "meaning": "动2 工作，做事",
+      "example": "{父|ちち}は{銀行|ぎんこう}に{勤|つと}めています。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "遠い",
+      "kana": "とおい",
+      "romaji": "tooi",
+      "meaning": "远",
+      "example": "それはホテルから{遠|とお}くありません。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "欲しい",
+      "kana": "ほしい",
+      "romaji": "hoshii",
+      "meaning": "【イ形】想要的；希望的",
+      "example": "{友人|ゆうじん}はマイカーを{欲|ほ}しがっている。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "両親",
+      "kana": "りょうしん",
+      "romaji": "ryoushin",
+      "meaning": "【名】父母，双亲",
+      "example": "{両親|りょうしん}は{二人|ふたり}ともまだ{生|い}きています。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "会う",
+      "kana": "あう",
+      "romaji": "au",
+      "meaning": "【自动1】见面；遇上",
+      "example": "もうスミスさんに{会|あ}われましたね。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "一日",
+      "kana": "いちにち",
+      "romaji": "ichinichi",
+      "meaning": "【名】（每个月的）一号",
+      "example": "{一日|いちにち}で５００ドルつかってしまった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "遊ぶ",
+      "kana": "あそぶ",
+      "romaji": "asobu",
+      "meaning": "【自动1】玩耍",
+      "example": "ビルはよく{一人|ひとり}でおもちゃで{遊|あそ}ぶ。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "みんな",
+      "kana": "みんな",
+      "romaji": "minna",
+      "meaning": "全部，全体",
+      "example": "{女|おんな}の{子|こ}はほとんどみんなやさしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "青い",
+      "kana": "あおい",
+      "romaji": "aoi",
+      "meaning": "【イ形】蓝色的；绿色的",
+      "example": "お{前|まえ}はまだ「{青|あお}い」な。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "歩く",
+      "kana": "あるく",
+      "romaji": "aruku",
+      "meaning": "【自动1】走路，步行",
+      "example": "{歩|ある}きながら{本|ほん}を{読|よ}んではいけない。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "便利",
+      "kana": "べんり",
+      "romaji": "benri",
+      "meaning": "【名·ナ形】方便，便利",
+      "example": "そりゃ{便利|べんり}だね。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "ホテル",
+      "kana": "ホテル",
+      "romaji": "hoteru",
+      "meaning": "【名】（西式）宾馆，酒店",
+      "example": "あなたはこのホテルのお{客|きゃく}ですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "料理",
+      "kana": "りょうり",
+      "romaji": "ryouri",
+      "meaning": "【名·他动3】菜肴；做菜",
+      "example": "これらのりんごは{料理|りょうり}{用|よう}にもってこいだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "犬",
+      "kana": "いぬ",
+      "romaji": "inu",
+      "meaning": "【名】狗",
+      "example": "その{犬|いぬ}はかみついたりしませんよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ズボン",
+      "kana": "ズボン",
+      "romaji": "zubon",
+      "meaning": "trousers",
+      "example": "このズボンはひざが{出|で}やすい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "半",
+      "kana": "はん",
+      "romaji": "han",
+      "meaning": "半",
+      "example": "{半|はん}{時間|じかん}したら{彼|かれ}はここに{来|く}るでしょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "口",
+      "kana": "くち",
+      "romaji": "kuchi",
+      "meaning": "名词 嘴，口",
+      "example": "{口|くち}にものをほおばってしゃべるな。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ポスト",
+      "kana": "ポスト",
+      "romaji": "posuto",
+      "meaning": "【名】邮筒，信箱",
+      "example": "この{辺|あた}りにポストはありません。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "いつ",
+      "kana": "いつ",
+      "romaji": "itsu",
+      "meaning": "什么时候",
+      "example": "いつ{旅行|りょこう}においでになりますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "授業",
+      "kana": "じゅぎょう",
+      "romaji": "jugyou",
+      "meaning": "【名·自动3】授课，上课",
+      "example": "それは{授業|じゅぎょう}の{終|お}わりだった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "友達",
+      "kana": "ともだち",
+      "romaji": "tomodachi",
+      "meaning": "【名】朋友",
+      "example": "よい{友達|ともだち}がたくさんいてうれしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "明るい",
+      "kana": "あかるい",
+      "romaji": "akarui",
+      "meaning": "【イ形】明亮的；开朗的",
+      "example": "{外|そと}はだんだん{明|あか}るくなっていく。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "窓",
+      "kana": "まど",
+      "romaji": "mado",
+      "meaning": "【名】窗户，窗子",
+      "example": "ぬれたぞうきんで{窓|まど}をふきなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "姉",
+      "kana": "あね",
+      "romaji": "ane",
+      "meaning": "【名】姐姐",
+      "example": "{先月|せんげつ}、{姉|あね}は６ポンドの{男|おとこ}の{子|こ}を{生|う}んだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "教室",
+      "kana": "きょうしつ",
+      "romaji": "kyoushitsu",
+      "meaning": "【名】教室；课堂",
+      "example": "ＬＬ{教室|きょうしつ}を{使|つか}ってもよいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "白い",
+      "kana": "しろい",
+      "romaji": "shiroi",
+      "meaning": "【イ形】白色的",
+      "example": "{白|しろ}いベルトがついてるのがいいな。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "誕生日",
+      "kana": "たんじょうび",
+      "romaji": "tanjoubi",
+      "meaning": "【名】生日",
+      "example": "{誕生日|たんじょうび}とは{人|ひと}が{生|う}まれた{日|ひ}のことだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "黒い",
+      "kana": "くろい",
+      "romaji": "kuroi",
+      "meaning": "【イ形】黑色的",
+      "example": "ナンシーはヘレンよりもほんのすこし{色|いろ}が{黒|くろ}い。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "隣",
+      "kana": "となり",
+      "romaji": "tonari",
+      "meaning": "隔壁，旁边",
+      "example": "いいですよ。プラザデパートの{隣|となり}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "耳",
+      "kana": "みみ",
+      "romaji": "mimi",
+      "meaning": "【名】耳朵",
+      "example": "なぜ、あなたの{耳|みみ}はそんなに{大|おお}きいの？",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "暗い",
+      "kana": "くらい",
+      "romaji": "kurai",
+      "meaning": "昏暗",
+      "example": "あたりがもう{暗|くら}くなっていることに{気|き}がついた。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "あまり",
+      "kana": "あまり",
+      "romaji": "amari",
+      "meaning": "【副·ナ形】（不）太，（不）怎么样；过分",
+      "example": "この{手|て}の{本|ほん}はあまり{読|よ}まない。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "座る",
+      "kana": "すわる",
+      "romaji": "suwaru",
+      "meaning": "【自动1】坐",
+      "example": "{父|ちち}と{母|はは}は{木|き}の{下|した}に{座|すわ}っていました。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "地下鉄",
+      "kana": "ちかてつ",
+      "romaji": "chikatetsu",
+      "meaning": "【名】地铁",
+      "example": "{地下鉄|ちかてつ}から{出|で}るのに{私|わたし}はもがいた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "手紙",
+      "kana": "てがみ",
+      "romaji": "tegami",
+      "meaning": "【名】书信",
+      "example": "{書|か}かねばならない{手紙|てがみ}があります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "降りる",
+      "kana": "おりる",
+      "romaji": "oriru",
+      "meaning": "to get off；to descend",
+      "example": "ここで{降|お}りましょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "辞書",
+      "kana": "じしょ",
+      "romaji": "jisho",
+      "meaning": "【名】辞典，字典",
+      "example": "それはどの{辞書|じしょ}にもでています。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "背",
+      "kana": "せ",
+      "romaji": "se",
+      "meaning": "【名】后背；身高",
+      "example": "トムはジャックと{背|せ}が{同|おな}じくらいだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "地図",
+      "kana": "ちず",
+      "romaji": "chizu",
+      "meaning": "【名】地图",
+      "example": "この{大|おお}きなアメリカの{地図|ちず}を{見|み}て。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ポケット",
+      "kana": "ポケット",
+      "romaji": "poketto",
+      "meaning": "【名】口袋",
+      "example": "ポケットに{何|なに}を{持|も}っていますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "雪",
+      "kana": "ゆき",
+      "romaji": "yuki",
+      "meaning": "【名】雪",
+      "example": "ひどい{雪|ゆき}のため{外出|がいしゅつ}できなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "借りる",
+      "kana": "かりる",
+      "romaji": "kariru",
+      "meaning": "【他动2】借入；借助",
+      "example": "この{本|ほん}をお{借|か}りしてもよろしいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "キロ",
+      "kana": "キロ",
+      "romaji": "kiro",
+      "meaning": "kilometre；kilogram",
+      "example": "この{車|くるま}は{時速|じそく}６０キロで{走|はし}っている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "鳥",
+      "kana": "とり",
+      "romaji": "tori",
+      "meaning": "【名】鸟，鸟类",
+      "example": "なんてきれいな{鳥|とり}なんだろう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "コート",
+      "kana": "コート",
+      "romaji": "kooto",
+      "meaning": "【名】大衣，外套",
+      "example": "このコートいいですね。{試着|しちゃく}してもいいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "飲む",
+      "kana": "のむ",
+      "romaji": "nomu",
+      "meaning": "【他动１】喝",
+      "example": "コーラはみんな{飲|の}んでしまったの。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "橋",
+      "kana": "はし",
+      "romaji": "hashi",
+      "meaning": "【名】桥",
+      "example": "その{橋|はし}はどれくらいの{長|なが}さですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "大切",
+      "kana": "たいせつ",
+      "romaji": "taisetsu",
+      "meaning": "【ナ形】重要的，贵重的；珍惜的",
+      "example": "{本|ほん}を{読|よ}むことは{大切|たいせつ}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "甘い",
+      "kana": "あまい",
+      "romaji": "amai",
+      "meaning": "【イ形】（味道）甜的；（想法）乐观的",
+      "example": "メアリーにはつい{甘|あま}くなってしまう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "弾く",
+      "kana": "ひく",
+      "romaji": "hiku",
+      "meaning": "【他动1】弹奏（乐器等）",
+      "example": "ギターをひくのはおもしろい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "熱い",
+      "kana": "あつい",
+      "romaji": "atsui",
+      "meaning": "hot to the touch",
+      "example": "{熱|あつ}いコーヒーを{入|い}れてあげましょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "たくさん",
+      "kana": "たくさん",
+      "romaji": "takusan",
+      "meaning": "【名·副】很多",
+      "example": "なすべきことがまだたくさんある。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "夏休み",
+      "kana": "なつやすみ",
+      "romaji": "natsuyasumi",
+      "meaning": "名 暑假",
+      "example": "{学校|がっこう}より{夏休|なつやす}みのほうがいいです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "肉",
+      "kana": "にく",
+      "romaji": "niku",
+      "meaning": "【名】肉，肉类",
+      "example": "{肉|にく}にはウジがわいていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "三つ",
+      "kana": "みっつ",
+      "romaji": "mittsu",
+      "meaning": "【名】三个；三岁",
+      "example": "コーヒー{三|みっ}つおねがいします。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "コーヒー",
+      "kana": "コーヒー",
+      "romaji": "koohii",
+      "meaning": "【名】咖啡",
+      "example": "そのコーヒーはいいにおいがする。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "服",
+      "kana": "ふく",
+      "romaji": "fuku",
+      "meaning": "【名】衣服",
+      "example": "この{服|ふく}はわたしにはもったいない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "太い",
+      "kana": "ふとい",
+      "romaji": "futoi",
+      "meaning": "【イ形】粗的；胖的",
+      "example": "{彼|かれ}は{太|ふと}い{首|くび}をしている。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "はく",
+      "kana": "はく",
+      "romaji": "haku",
+      "meaning": "to wear；to put on trousers",
+      "example": "この{靴|くつ}はきつすぎてはけない。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "明日",
+      "kana": "あした",
+      "romaji": "ashita",
+      "meaning": "【名】明天；将来",
+      "example": "あしたは{一日中|いちにちじゅう}ひまです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "カレンダー",
+      "kana": "カレンダー",
+      "romaji": "karendaa",
+      "meaning": "calendar",
+      "example": "{彼|かれ}はカレンダーをめくった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "歯",
+      "kana": "は",
+      "romaji": "ha",
+      "meaning": "【名】牙齿",
+      "example": "その{赤|あか}ちゃんは{歯|は}が{生|は}えはじめている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "時計",
+      "kana": "とけい",
+      "romaji": "tokei",
+      "meaning": "【名】时钟，钟表",
+      "example": "あなたの{時計|とけい}では{何時|なんじ}ですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "図書館",
+      "kana": "としょかん",
+      "romaji": "toshokan",
+      "meaning": "【名】图书馆",
+      "example": "{図書館|としょかん}の{中|なか}で{話|はなし}をしてはいけない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "プール",
+      "kana": "プール",
+      "romaji": "puuru",
+      "meaning": "游泳池",
+      "example": "サウナとプールがあります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "レストラン",
+      "kana": "レストラン",
+      "romaji": "resutoran",
+      "meaning": "【名】饭店",
+      "example": "あのレストランはサービスがよい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "映画館",
+      "kana": "えいがかん",
+      "romaji": "eigakan",
+      "meaning": "名词 电影院",
+      "example": "その{映画館|えいがかん}は{人々|ひとびと}でいっぱいだった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "薬",
+      "kana": "くすり",
+      "romaji": "kusuri",
+      "meaning": "【名】药，药物",
+      "example": "４{時間|じかん}おきにこの{薬|くすり}をのみなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "静か",
+      "kana": "しずか",
+      "romaji": "shizuka",
+      "meaning": "【ナ形】安静的；文静的",
+      "example": "キャプテンは{静|しず}かにするように{命|めい}じた。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "自転車",
+      "kana": "じてんしゃ",
+      "romaji": "jitensha",
+      "meaning": "【名】自行车",
+      "example": "ぼくの{自転車|じてんしゃ}はパンクしている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "そちら",
+      "kana": "そちら",
+      "romaji": "sochira",
+      "meaning": "那里",
+      "example": "これとそちらとの{違|ちが}いは{何|なに}だい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "そば",
+      "kana": "そば",
+      "romaji": "soba",
+      "meaning": "near；beside",
+      "example": "ガレージは{家|いえ}のそばにあります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "勉強",
+      "kana": "べんきょう",
+      "romaji": "benkyou",
+      "meaning": "【名·自他动3】学习",
+      "example": "あなたは{何時間|なんじかん}{勉強|べんきょう}していますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "大勢",
+      "kana": "おおぜい",
+      "romaji": "oozei",
+      "meaning": "【名·副】众多（人）",
+      "example": "大ぜいの人たちがいた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "エレベーター",
+      "kana": "エレベーター",
+      "romaji": "erebeetaa",
+      "meaning": "【名】升降电梯，直梯",
+      "example": "{私|わたし}はエレベーターで{下|した}におりた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "川",
+      "kana": "かわ",
+      "romaji": "kawa",
+      "meaning": "【名】河流",
+      "example": "その{川|かわ}はあまりきれいではなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "楽しい",
+      "kana": "たのしい",
+      "romaji": "tanoshii",
+      "meaning": "【イ形】高兴的，快乐的",
+      "example": "あなたと{一緒|いっしょ}にいて{楽|たの}しかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "厚い",
+      "kana": "あつい",
+      "romaji": "atsui",
+      "meaning": "【イ形】厚的",
+      "example": "それは４ｃｍの{厚|あつ}さです。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "アパート",
+      "kana": "アパート",
+      "romaji": "apaato",
+      "meaning": "【名】公寓",
+      "example": "{兄|あに}はアパートをさがしています。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "困る",
+      "kana": "こまる",
+      "romaji": "komaru",
+      "meaning": "【自动1】为难；难受；不行",
+      "example": "{時間|じかん}がなくてたいへん{困|こま}っている。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "タクシー",
+      "kana": "タクシー",
+      "romaji": "takushii",
+      "meaning": "【名】出租车",
+      "example": "そのタクシーはいきなり{左|ひだり}に{曲|ま}がった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "着く",
+      "kana": "つく",
+      "romaji": "tsuku",
+      "meaning": "【自动1】到达，抵达",
+      "example": "シカゴに{着|つ}いたらすぐ{電話|でんわ}します。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "出口",
+      "kana": "でぐち",
+      "romaji": "deguchi",
+      "meaning": "exit",
+      "example": "B2{出口|でぐち}から{地上|ちじょう}に{出|で}てください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "箱",
+      "kana": "はこ",
+      "romaji": "hako",
+      "meaning": "【名】箱子",
+      "example": "その{箱|はこ}はほとんどいっぱいでした。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "降る",
+      "kana": "ふる",
+      "romaji": "furu",
+      "meaning": "【自动1】下（雨、雪等）",
+      "example": "シカゴのあたりでは{雨|あめ}が{降|ふ}っていました。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "細い",
+      "kana": "ほそい",
+      "romaji": "hosoi",
+      "meaning": "形1 小，细长，纤细",
+      "example": "{彼|かれ}は{太|ふと}っているくせに{声|こえ}は{細|ほそ}い。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "階段",
+      "kana": "かいだん",
+      "romaji": "kaidan",
+      "meaning": "【名】台阶，楼梯",
+      "example": "その階段を上ってはいけません。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "元気",
+      "kana": "げんき",
+      "romaji": "genki",
+      "meaning": "【名·ナ形】精神，活力；健康",
+      "example": "こんにちは、ロジャー。とっても{元気|げんき}よ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "卵",
+      "kana": "たまご",
+      "romaji": "tamago",
+      "meaning": "【名】鸡蛋",
+      "example": "{卵|たまご}を{食|た}べるとじんましんが{出|で}ます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "牛肉",
+      "kana": "ぎゅうにく",
+      "romaji": "gyuuniku",
+      "meaning": "名 牛肉",
+      "example": "{日本人|にほんじん}はイギリス{人|じん}より{牛肉|ぎゅうにく}を{食|た}べる。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "スカート",
+      "kana": "スカート",
+      "romaji": "sukaato",
+      "meaning": "【名】裙子",
+      "example": "スカートを{見|み}せていただけませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "大使館",
+      "kana": "たいしかん",
+      "romaji": "taishikan",
+      "meaning": "大使馆",
+      "example": "日本大使館はどこにありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "頼む",
+      "kana": "たのむ",
+      "romaji": "tanomu",
+      "meaning": "【他动1】请求，拜托；委托",
+      "example": "あなたに{頼|たの}んでもよろしいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "入口",
+      "kana": "いりぐち",
+      "romaji": "iriguchi",
+      "meaning": "entrance",
+      "example": "{数人|すうにん}の{人|ひと}が{入|い}り{口|ぐち}でぶらついていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "いろいろ",
+      "kana": "いろいろ",
+      "romaji": "iroiro",
+      "meaning": "various",
+      "example": "{先生|せんせい}といってもいろいろある。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "今年",
+      "kana": "ことし",
+      "romaji": "kotoshi",
+      "meaning": "【名】今年",
+      "example": "{今年|ことし}もよい{年|とし}でありますように。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "吸う",
+      "kana": "すう",
+      "romaji": "suu",
+      "meaning": "【他动1】吸，吸入",
+      "example": "この{紙|かみ}はインクを{吸|す}わない。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "眼鏡",
+      "kana": "めがね",
+      "romaji": "megane",
+      "meaning": "【名】眼镜",
+      "example": "{私|わたし}はメガネがなくては{読|よ}めない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "シャワー",
+      "kana": "シャワー",
+      "romaji": "shawaa",
+      "meaning": "【名】淋浴",
+      "example": "シャワーの{水|みず}が{出|で}ません。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ペン",
+      "kana": "ペン",
+      "romaji": "pen",
+      "meaning": "名词 笔，钢笔．自来水笔",
+      "example": "リンゴと{本|ほん}の{間|あいだ}にペンがあります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "痛い",
+      "kana": "いたい",
+      "romaji": "itai",
+      "meaning": "【イ形】疼的,痛的",
+      "example": "ほかに{痛|いた}いところはありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "警官",
+      "kana": "けいかん",
+      "romaji": "keikan",
+      "meaning": "【名】警察，警官",
+      "example": "{二人|ふたり}の{警官|けいかん}もへとへとになった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "咲く",
+      "kana": "さく",
+      "romaji": "saku",
+      "meaning": "【自动1】开（花）",
+      "example": "チューリップがみごとに{咲|さ}いた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "食べ物",
+      "kana": "たべもの",
+      "romaji": "tabemono",
+      "meaning": "【名】食物",
+      "example": "{食|た}べ{物|もの}はすべてなくなってしまった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "吹く",
+      "kana": "ふく",
+      "romaji": "fuku",
+      "meaning": "【自他动1】吹；吹奏",
+      "example": "あの{日|ひ}は{強|つよ}い{風|かぜ}が{吹|ふ}いていました。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "零",
+      "kana": "れい",
+      "romaji": "rei",
+      "meaning": "zero",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "トイレ",
+      "kana": "トイレ",
+      "romaji": "toire",
+      "meaning": "【名】洗手间",
+      "example": "トイレの{水|みず}が{止|と}まりません。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "晴れる",
+      "kana": "はれる",
+      "romaji": "hareru",
+      "meaning": "【自动2】（天气）放晴；（疑惑）消散",
+      "example": "あした{晴|は}れてくれるといいなあ。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "ベッド",
+      "kana": "ベッド",
+      "romaji": "beddo",
+      "meaning": "【名】床",
+      "example": "どんなベッドでもないよりはよい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お金",
+      "kana": "おかね",
+      "romaji": "okane",
+      "meaning": "钱",
+      "example": "どうやってそのお{金|かね}を{手|て}に{入|い}れたんですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "辛い",
+      "kana": "からい",
+      "romaji": "karai",
+      "meaning": "形容词 难受，痛苦，难过；艰苦；为难",
+      "example": "このカレーは{辛|から}すぎて{食|た}べられない。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "グラム",
+      "kana": "グラム",
+      "romaji": "guramu",
+      "meaning": "【量】（重量单位）克",
+      "example": "プログラムをいただけますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "机",
+      "kana": "つくえ",
+      "romaji": "tsukue",
+      "meaning": "【名】桌子",
+      "example": "{机|つくえ}の{上|うえ}にペンが{一本|いっぽん}もありません。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "カレー",
+      "kana": "カレー",
+      "romaji": "karee",
+      "meaning": "【名】咖喱",
+      "example": "このレストランのカレーはうまいよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "牛乳",
+      "kana": "ぎゅうにゅう",
+      "romaji": "gyuunyuu",
+      "meaning": "牛奶（ミルク）",
+      "example": "{牛乳|ぎゅうにゅう}はバターやチーズになります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "交差点",
+      "kana": "こうさてん",
+      "romaji": "kousaten",
+      "meaning": "【名】十字路口",
+      "example": "あの{交差点|こうさてん}で{何|なに}が{起|お}こったのか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ナイフ",
+      "kana": "ナイフ",
+      "romaji": "naifu",
+      "meaning": "名词 刀子，小刀，餐刀，水果刀",
+      "example": "すみません、ナイフを{落|お}としてしまいました。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "荷物",
+      "kana": "にもつ",
+      "romaji": "nimotsu",
+      "meaning": "【名】行李",
+      "example": "これ{荷物|にもつ}を{上|うえ}にあげてもよろしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "いくら",
+      "kana": "いくら",
+      "romaji": "ikura",
+      "meaning": "多少钱",
+      "example": "このハンカチはいくらですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "嫌",
+      "kana": "いや",
+      "romaji": "iya",
+      "meaning": "形容动词 讨厌，厌烦",
+      "example": "{毎日|まいにち}うっとうしくていやですね。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "冷たい",
+      "kana": "つめたい",
+      "romaji": "tsumetai",
+      "meaning": "【イ形】冰冷的；冷淡的",
+      "example": "もう{手|て}が{冷|つめ}たくって。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "デパート",
+      "kana": "デパート",
+      "romaji": "depaato",
+      "meaning": "【名】商场",
+      "example": "あのデパートで{新|あたら}しいコートを{買|か}いたい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "無くす",
+      "kana": "なくす",
+      "romaji": "nakusu",
+      "meaning": "【他动1】丢失，丢掉；消灭，去掉",
+      "example": "{私|わたし}は{前日|ぜんじつ}{無|な}くした{本|ほん}を{見|み}つけた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "晩",
+      "kana": "ばん",
+      "romaji": "ban",
+      "meaning": "名 晚上",
+      "example": "{晩|ばん}までにはおそらく{雨|あめ}になるだろう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "休む",
+      "kana": "やすむ",
+      "romaji": "yasumu",
+      "meaning": "【自动1】休息；请假",
+      "example": "{父|ちち}はまだ{休|やす}んでいる。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "ラジカセ",
+      "kana": "ラジカセ",
+      "romaji": "rajikase",
+      "meaning": "radio cassette player",
+      "example": "確かに今の日本では、「ラジカセ」はもう古い言葉なのかもしれない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "泳ぐ",
+      "kana": "およぐ",
+      "romaji": "oyogu",
+      "meaning": "【自动1】游泳",
+      "example": "トムはすぐに{泳|およ}げるようになるよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "切手",
+      "kana": "きって",
+      "romaji": "kitte",
+      "meaning": "【名】邮票",
+      "example": "{切手|きって}の{上|うえ}からサインをしてください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "塩",
+      "kana": "しお",
+      "romaji": "shio",
+      "meaning": "【名】食盐",
+      "example": "このスープは{塩|しお}が{少|すこ}し{足|た}りない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "締める",
+      "kana": "しめる",
+      "romaji": "shimeru",
+      "meaning": "动2 系，束，系紧；结算",
+      "example": "いつもシートベルトを{締|し}めなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "郵便局",
+      "kana": "ゆうびんきょく",
+      "romaji": "yuubinkyoku",
+      "meaning": "【名】邮局",
+      "example": "あの～{郵便局|ゆうびんきょく}はどちらでしょうか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "四つ",
+      "kana": "よっつ",
+      "romaji": "yottsu",
+      "meaning": "【名】四个；四岁",
+      "example": "その{紙|かみ}を{四|よっ}つ{折|お}りにしなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "傘",
+      "kana": "かさ",
+      "romaji": "kasa",
+      "meaning": "【名】伞",
+      "example": "タクシーに{傘|かさ}を{忘|わす}れてしまった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "喫茶店",
+      "kana": "きっさてん",
+      "romaji": "kissaten",
+      "meaning": "【名】咖啡馆，茶馆",
+      "example": "{私|わたし}たちは{喫茶店|きっさてん}で{昼食|ちゅうしょく}をとった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "寝る",
+      "kana": "ねる",
+      "romaji": "neru",
+      "meaning": "to go to bed；to sleep",
+      "example": "{本|ほん}を{読|よ}んでるうちに{寝|ね}てしまった。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "鼻",
+      "kana": "はな",
+      "romaji": "hana",
+      "meaning": "【名】鼻子",
+      "example": "{鼻|はな}が{出|で}ているよ。かみなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "あれ",
+      "kana": "あれ",
+      "romaji": "are",
+      "meaning": "那（事物在远方）",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "終る",
+      "kana": "おわる",
+      "romaji": "owaru",
+      "meaning": "to finish",
+      "example": "そのコンサートは十時に終わった。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "戸",
+      "kana": "と",
+      "romaji": "to",
+      "meaning": "Japanese style door",
+      "example": "{誰|だれ}かが{戸|と}をやかましくノックしている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "習う",
+      "kana": "ならう",
+      "romaji": "narau",
+      "meaning": "【他动1】学习，练习（某种技能）",
+      "example": "{車|くるま}の{運転|うんてん}を{習|なら}っています。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "登る",
+      "kana": "のぼる",
+      "romaji": "noboru",
+      "meaning": "to climb",
+      "example": "{木|き}は{高|たか}ければ{高|たか}いほど{登|のぼ}りにくい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "下手",
+      "kana": "へた",
+      "romaji": "heta",
+      "meaning": "形2 不高明，水平低",
+      "example": "いいわけをするのがとても{下手|へた}。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "丸い",
+      "kana": "まるい",
+      "romaji": "marui",
+      "meaning": "round；circular",
+      "example": "ボールは{丸|まる}い。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "暖かい",
+      "kana": "あたたかい",
+      "romaji": "atatakai",
+      "meaning": "形1 热乎，温暖",
+      "example": "だんだん{暖|あたた}かくなります。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "池",
+      "kana": "いけ",
+      "romaji": "ike",
+      "meaning": "【名】池塘，水池",
+      "example": "その{池|いけ}にはほとんど{水|みず}がない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "貸す",
+      "kana": "かす",
+      "romaji": "kasu",
+      "meaning": "【他动1】借出，借给",
+      "example": "ホッチキスを{貸|か}してくれませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "疲れる",
+      "kana": "つかれる",
+      "romaji": "tsukareru",
+      "meaning": "【自动2】疲倦，累",
+      "example": "とても{疲|つか}れているように{見|み}えます。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "磨く",
+      "kana": "みがく",
+      "romaji": "migaku",
+      "meaning": "【他动1】磨；刷",
+      "example": "そのなべを{磨|みが}いていただけませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "上着",
+      "kana": "うわぎ",
+      "romaji": "uwagi",
+      "meaning": "名词 上衣",
+      "example": "ドアのそばのかぎに{上着|うわぎ}をかけなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "おいしい",
+      "kana": "おいしい",
+      "romaji": "oishii",
+      "meaning": "【イ形】好吃的，美味的",
+      "example": "おいしい{食事|しょくじ}をありがとう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "嫌い",
+      "kana": "きらい",
+      "romaji": "kirai",
+      "meaning": "【名·ナ形】讨厌，厌恶；有⋯⋯之嫌",
+      "example": "ジムくんは{行|い}き{過|す}ぎの{嫌|きら}いがある。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "魚",
+      "kana": "さかな",
+      "romaji": "sakana",
+      "meaning": "【名】鱼",
+      "example": "{日本人|にほんじん}は{魚|さかな}をたくさん{食|た}べますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "休み",
+      "kana": "やすみ",
+      "romaji": "yasumi",
+      "meaning": "【名】休息；请假",
+      "example": "{学校|がっこう}はクリスマスで{休|やす}みになった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "忙しい",
+      "kana": "いそがしい",
+      "romaji": "isogashii",
+      "meaning": "【イ形】忙碌的",
+      "example": "{忙|いそが}しくてそれどころじゃないよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "風邪",
+      "kana": "かぜ",
+      "romaji": "kaze",
+      "meaning": "【名】感冒",
+      "example": "ただの{風邪|かぜ}でしょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "上手",
+      "kana": "じょうず",
+      "romaji": "jouzu",
+      "meaning": "【名·ナ形】擅长，拿手",
+      "example": "マイクは{日本語|にほんご}を{話|はな}すのが{上手|じょうず}だ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "大好き",
+      "kana": "だいすき",
+      "romaji": "daisuki",
+      "meaning": "形2 非常喜欢",
+      "example": "ロジャーはパーティーが{大好|だいす}きだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "たばこ",
+      "kana": "たばこ",
+      "romaji": "tabako",
+      "meaning": "香烟",
+      "example": "{男|おとこ}はライターでたばこに{火|ひ}をつけた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "晴れ",
+      "kana": "はれ",
+      "romaji": "hare",
+      "meaning": "【名】晴天",
+      "example": "ロンドンの{天気|てんき}は{晴|は}れです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "辺",
+      "kana": "へん",
+      "romaji": "hen",
+      "meaning": "名词 一带，附近",
+      "example": "この{辺|へん}にホテルはありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "医者",
+      "kana": "いしゃ",
+      "romaji": "isha",
+      "meaning": "【名】医生",
+      "example": "{医者|いしゃ}になるつもりだったのですが。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "男の子",
+      "kana": "おとこのこ",
+      "romaji": "otokonoko",
+      "meaning": "【名】男孩子",
+      "example": "あのハンサムな{男|おとこ}の{子|こ}を{見|み}て。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "買い物",
+      "kana": "かいもの",
+      "romaji": "kaimono",
+      "meaning": "shopping",
+      "example": "ジェーンは{買|か}い{物|もの}に{出|で}かけている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "きれい",
+      "kana": "きれい",
+      "romaji": "kirei",
+      "meaning": "【ナ形】漂亮的，美丽的；干净的",
+      "example": "その{川|かわ}はあまりきれいではなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "玄関",
+      "kana": "げんかん",
+      "romaji": "genkan",
+      "meaning": "【名】玄关，门口",
+      "example": "{玄関|げんかん}のカギはどうなっていますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "砂糖",
+      "kana": "さとう",
+      "romaji": "satou",
+      "meaning": "【名】糖，砂糖",
+      "example": "ポットにはあまり{砂糖|さとう}がなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "脱ぐ",
+      "kana": "ぬぐ",
+      "romaji": "nugu",
+      "meaning": "【他动1】脱掉，摘掉",
+      "example": "ここで{靴|くつ}を{脱|ぬ}がなければなりませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "二日",
+      "kana": "ふつか",
+      "romaji": "futsuka",
+      "meaning": "【名】（每个月的）二号；两天",
+      "example": "このミルクは{二日|ふつか}はもつ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "野菜",
+      "kana": "やさい",
+      "romaji": "yasai",
+      "meaning": "【名】蔬菜",
+      "example": "その{店|みせ}は{野菜|やさい}を{売|う}っている。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "シャツ",
+      "kana": "シャツ",
+      "romaji": "shatsu",
+      "meaning": "衬衫",
+      "example": "シャツにアイロンをかけてください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "テープレコーダー",
+      "kana": "テープレコーダー",
+      "romaji": "teepurekoodaa",
+      "meaning": "录音机",
+      "example": "このテープレコーダーは{新|あたら}しくない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "暇",
+      "kana": "ひま",
+      "romaji": "hima",
+      "meaning": "【名·ナ形】空闲",
+      "example": "ジョンはひどく{急|いそ}いでいたので{話|はなし}をする{暇|ひま}もなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "留学生",
+      "kana": "りゅうがくせい",
+      "romaji": "ryuugakusei",
+      "meaning": "留学生",
+      "example": "{留学生|りゅうがくせい}も{入|い}れるのかしら。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "洗う",
+      "kana": "あらう",
+      "romaji": "arau",
+      "meaning": "【他动1】洗，清洗",
+      "example": "いつこの{車|くるま}は{洗|あら}われましたか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "いす",
+      "kana": "いす",
+      "romaji": "isu",
+      "meaning": "椅子",
+      "example": "ちょっと{椅子|いす}をずらしてくれない？",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "いちばん",
+      "kana": "いちばん",
+      "romaji": "ichiban",
+      "meaning": "best；first",
+      "example": "このリンゴがいちばんおいしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "おもしろい",
+      "kana": "おもしろい",
+      "romaji": "omoshiroi",
+      "meaning": "有趣，有意思",
+      "example": "これはとってもおもしろい{本|ほん}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "かわいい",
+      "kana": "かわいい",
+      "romaji": "kawaii",
+      "meaning": "cute",
+      "example": "ルーシーはかわいい{女|おんな}の{子|こ}だ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "黄色い",
+      "kana": "きいろい",
+      "romaji": "kiiroi",
+      "meaning": "形容词 黄色",
+      "example": "その{黄色|きいろ}いのをいただきましょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "昨日",
+      "kana": "きのう",
+      "romaji": "kinou",
+      "meaning": "【名】昨天",
+      "example": "きのう先生は今日テストをすると言った。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "今週",
+      "kana": "こんしゅう",
+      "romaji": "konshuu",
+      "meaning": "【名】这周，本周",
+      "example": "{今週|こんしゅう}はどちらにいらしゃいましたか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "差す",
+      "kana": "さす",
+      "romaji": "sasu",
+      "meaning": "【自他动1】照射；撑着，打着",
+      "example": "{彼|かれ}は{雨|あめ}の{中|なか}を{傘|かさ}もささずに{歩|ある}きつづけた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "閉まる",
+      "kana": "しまる",
+      "romaji": "shimaru",
+      "meaning": "to close；to be closed",
+      "example": "あいにく{店|みせ}は{閉|し}まっていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "茶色",
+      "kana": "ちゃいろ",
+      "romaji": "chairo",
+      "meaning": "brown",
+      "example": "その{犬|いぬ}は{茶色|ちゃいろ}で{小|ちい}さくて、やせています。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "まずい",
+      "kana": "まずい",
+      "romaji": "mazui",
+      "meaning": "【イ形】难吃的",
+      "example": "あ！まずい！ガソリンが{切|き}れてきた。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "皆さん",
+      "kana": "みなさん",
+      "romaji": "minasan",
+      "meaning": "【名】大家",
+      "example": "{皆|みな}さんじっとしていてください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "来年",
+      "kana": "らいねん",
+      "romaji": "rainen",
+      "meaning": "【名】明年",
+      "example": "あなたは{来年|らいねん}この{本|ほん}を{読|よ}むことが{出来|でき}るでしょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "危ない",
+      "kana": "あぶない",
+      "romaji": "abunai",
+      "meaning": "【イ形】危险的",
+      "example": "{間一髪|かんいっぱつ}！{危|あぶ}ないところでした。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "おまわりさん",
+      "kana": "おまわりさん",
+      "romaji": "omawarisan",
+      "meaning": "friendly term for policeman",
+      "example": "おまわりさんに{道|みち}を{尋|たず}ねなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "去年",
+      "kana": "きょねん",
+      "romaji": "kyonen",
+      "meaning": "【名】去年",
+      "example": "ビルは{去年|きょねん}の{秋|あき}に{私|わたし}に{会|あ}いに{来|き}た。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "果物",
+      "kana": "くだもの",
+      "romaji": "kudamono",
+      "meaning": "【名】水果",
+      "example": "{父|ちち}はそんなに{果物|くだもの}を{食|た}べないんです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "曇る",
+      "kana": "くもる",
+      "romaji": "kumoru",
+      "meaning": "【自动1】阴天",
+      "example": "{蒸気|じょうき}でメガネが{曇|くも}ってしまった。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "閉める",
+      "kana": "しめる",
+      "romaji": "shimeru",
+      "meaning": "to close something",
+      "example": "どうかドアを{閉|し}めてくれませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "食堂",
+      "kana": "しょくどう",
+      "romaji": "shokudou",
+      "meaning": "【名】食堂",
+      "example": "{食堂|しょくどう}はセルフサービスでした。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "つまらない",
+      "kana": "つまらない",
+      "romaji": "tsumaranai",
+      "meaning": "【イ形】无聊的，没意思的",
+      "example": "あの{新|あたら}しい{映画|えいが}は、つまらんかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "どっち",
+      "kana": "どっち",
+      "romaji": "dotchi",
+      "meaning": "代词 哪边，哪里",
+      "example": "この{本|ほん}とあの{本|ほん}とどっちがやさしい？",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "七つ",
+      "kana": "ななつ",
+      "romaji": "nanatsu",
+      "meaning": "【名】七个；七岁",
+      "example": "７つの{海|うみ}って{何|なに}ですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "朝ごはん",
+      "kana": "あさごはん",
+      "romaji": "asagohan",
+      "meaning": "早餐",
+      "example": "{朝|あさ}ご{飯|はん}に{何|なに}を{食|た}べますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "あさって",
+      "kana": "あさって",
+      "romaji": "asatte",
+      "meaning": "【名】后天",
+      "example": "あさって{彼|かれ}にここへ{来|き}てもらうつもりです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "あそこ",
+      "kana": "あそこ",
+      "romaji": "asoko",
+      "meaning": "那里，那个地方",
+      "example": "{先生|せんせい}、アソコがかゆいんです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "あちら",
+      "kana": "あちら",
+      "romaji": "achira",
+      "meaning": "那边（“あちら”的礼貌形）",
+      "example": "こっちの{本|ほん}はあっちの{本|ほん}よりやさしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "暑い",
+      "kana": "あつい",
+      "romaji": "atsui",
+      "meaning": "形1 （天气）热",
+      "example": "どうして、こんなに{暑|あつ}いのですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "あっち",
+      "kana": "あっち",
+      "romaji": "atchi",
+      "meaning": "代词 那边，那里",
+      "example": "こっちの{本|ほん}はあっちの{本|ほん}よりやさしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "あの",
+      "kana": "あの",
+      "romaji": "ano",
+      "meaning": "that over there",
+      "example": "あのおいしいワインをなぜ{飲|の}まないんだい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "あびる",
+      "kana": "あびる",
+      "romaji": "abiru",
+      "meaning": "to bathe；to shower",
+      "example": "その{時|とき}はシャワーを{浴|あ}びていた。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "飴",
+      "kana": "あめ",
+      "romaji": "ame",
+      "meaning": "【名】糖果",
+      "example": "{息子|むすこ}は{箱|はこ}から{飴|あめ}を{一|ひと}つ{取|と}った。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ありがとう",
+      "kana": "ありがとう",
+      "romaji": "arigatou",
+      "meaning": "惯用语 谢谢",
+      "example": "はるばる{来|き}てくれてありがとう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "いいえ",
+      "kana": "いいえ",
+      "romaji": "iie",
+      "meaning": "不，不是",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "いかが",
+      "kana": "いかが",
+      "romaji": "ikaga",
+      "meaning": "【副】怎么样，怎么办",
+      "example": "コンタクトを{入|い}れるというのはいかがでしょう？",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "いただきます",
+      "kana": "いただきます",
+      "romaji": "itadakimasu",
+      "meaning": "expression of gratitude before meals",
+      "example": "８ドル５０セントいただきます。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "五日",
+      "kana": "いつか",
+      "romaji": "itsuka",
+      "meaning": "【副】不知不觉；迟早，总有一天；曾经",
+      "example": "{五日|いつか}{待|ま}ってくれ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "五つ",
+      "kana": "いつつ",
+      "romaji": "itsutsu",
+      "meaning": "【名】五个；五岁",
+      "example": "この{箱|はこ}にはリンゴが{五|いつ}つ{入|はい}っている。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "いつも",
+      "kana": "いつも",
+      "romaji": "itsumo",
+      "meaning": "总是",
+      "example": "あの{子|こ}はいつもニコニコしている。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "要る",
+      "kana": "いる",
+      "romaji": "iru",
+      "meaning": "【自动1】需要",
+      "example": "{今|いま}のところお{金|かね}はいらない。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "煩い",
+      "kana": "うるさい",
+      "romaji": "urusai",
+      "meaning": "【イ形】吵闹的；厌烦的；爱唠叨的",
+      "example": "あの{子|こ}はなんてうるさい{子|こ}だろう。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "ええ",
+      "kana": "ええ",
+      "romaji": "ee",
+      "meaning": "是，嗯（表赞同）",
+      "example": "「テニスをしましょうか」「ええ」",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "鉛筆",
+      "kana": "えんぴつ",
+      "romaji": "enpitsu",
+      "meaning": "【名】铅笔",
+      "example": "えんぴつであなたの{名前|なまえ}を{書|か}きなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "大きな",
+      "kana": "おおきな",
+      "romaji": "ookina",
+      "meaning": "连 大的",
+      "example": "それらはとても{大|おお}きなりんごです。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "お母さん",
+      "kana": "おかあさん",
+      "romaji": "okaasan",
+      "meaning": "（他人的）母亲",
+      "example": "お{母|かあ}さんに{口答|くちごた}えしてはいけませんよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お菓子",
+      "kana": "おかし",
+      "romaji": "okashi",
+      "meaning": "名 点心",
+      "example": "もうすこしお{菓子|かし}を{食|た}べませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "奥さん",
+      "kana": "おくさん",
+      "romaji": "okusan",
+      "meaning": "【名】（您的）太太",
+      "example": "{奥|おく}さんがどこかに{出|で}かけているらしいから。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お酒",
+      "kana": "おさけ",
+      "romaji": "osake",
+      "meaning": "名 酒，酒类",
+      "example": "マイクはお{酒|さけ}をやめたの？",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お皿",
+      "kana": "おさら",
+      "romaji": "osara",
+      "meaning": "名 盘子",
+      "example": "スープを{入|い}れるくぼんだお{皿|さら}がありますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お祖父さん",
+      "kana": "おじいさん",
+      "romaji": "ojiisan",
+      "meaning": "grandfather；male senior citizen",
+      "example": "おじいさんはとてもゆっくりと{話|はな}す。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お茶",
+      "kana": "おちゃ",
+      "romaji": "ocha",
+      "meaning": "茶道",
+      "example": "３{時|じ}はお{茶|ちゃ}にしよう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お手洗い",
+      "kana": "おてあらい",
+      "romaji": "otearai",
+      "meaning": "【名】洗手间",
+      "example": "お{手洗|てあら}いはどこですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お父さん",
+      "kana": "おとうさん",
+      "romaji": "otousan",
+      "meaning": "名词 父亲，爸爸",
+      "example": "お{父|とう}さんからことづけがあります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "一昨日",
+      "kana": "おととい",
+      "romaji": "ototoi",
+      "meaning": "【名】前天",
+      "example": "{一昨日|おととい}、{彼|かれ}は{学校|がっこう}を{休|やす}んだかもしれない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "一昨年",
+      "kana": "おととし",
+      "romaji": "ototoshi",
+      "meaning": "【名】前年",
+      "example": "彼女は、一昨年よりもはるかに暮らし向きがよい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "おなか",
+      "kana": "おなか",
+      "romaji": "onaka",
+      "meaning": "肚子",
+      "example": "ううん、もういいよ。お{腹|なか}いっぱい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "同じ",
+      "kana": "おなじ",
+      "romaji": "onaji",
+      "meaning": "【连体】相同，同样",
+      "example": "この{木|き}はあの{木|き}とほぼ{同|おな}じ{高|たか}さだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "お兄さん",
+      "kana": "おにいさん",
+      "romaji": "oniisan",
+      "meaning": "（他人的）哥哥",
+      "example": "{私|わたし}はあなたのお{兄|にい}さんより{年上|としうえ}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お姉さん",
+      "kana": "おねえさん",
+      "romaji": "oneesan",
+      "meaning": "名词 姐姐",
+      "example": "あなたのお{姉|ねえ}さんは{今|いま}{何|なに}をしているの？",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お願いします",
+      "kana": "おねがいします",
+      "romaji": "onegaishimasu",
+      "meaning": "熟语 拜托了",
+      "example": "ファーストクラスでお{願|ねが}いします。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "おばあさん",
+      "kana": "おばあさん",
+      "romaji": "obaasan",
+      "meaning": "grandmother；female senior-citizen",
+      "example": "トムのおばあさんは{元気|げんき}そうですよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "伯母さん",
+      "kana": "おばさん",
+      "romaji": "obasan",
+      "meaning": "aunt",
+      "example": "{叔母|おば}さんを{訪|たず}ねた{時|とき}はすごいごちそうだったね。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "おはよう",
+      "kana": "おはよう",
+      "romaji": "ohayou",
+      "meaning": "(abbreviation) Good morning",
+      "example": "おはよう。ご{飯|はん}をよそっても{良|よ}いかしら？",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "お風呂",
+      "kana": "おふろ",
+      "romaji": "ofuro",
+      "meaning": "名 澡堂，浴室",
+      "example": "{私|わたし}はほとんど{毎日|まいにち}お{風呂|ふろ}に{入|はい}ります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "お弁当",
+      "kana": "おべんとう",
+      "romaji": "obentou",
+      "meaning": "名 盒饭",
+      "example": "彼は今日、お弁当を持って来た。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "かぎ",
+      "kana": "かぎ",
+      "romaji": "kagi",
+      "meaning": "钥匙",
+      "example": "{車|くるま}のカギをなくしちゃった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "かばん",
+      "kana": "かばん",
+      "romaji": "kaban",
+      "meaning": "【名】包",
+      "example": "これはジェーンさんのかばんです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "花瓶",
+      "kana": "かびん",
+      "romaji": "kabin",
+      "meaning": "名词 花瓶",
+      "example": "テーブルの{上|うえ}に{花瓶|かびん}がある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "汚い",
+      "kana": "きたない",
+      "romaji": "kitanai",
+      "meaning": "【イ形】脏的；卑鄙的",
+      "example": "ジャックは{私|わたし}に{汚|きたな}いいたずらをした。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "切符",
+      "kana": "きっぷ",
+      "romaji": "kippu",
+      "meaning": "【名】票",
+      "example": "この{切符|きっぷ}で{二人|ふたり}{入|い}れるよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ください",
+      "kana": "ください",
+      "romaji": "kudasai",
+      "meaning": "please",
+      "example": "ニューススタンドで{聞|き}いて{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "靴",
+      "kana": "くつ",
+      "romaji": "kutsu",
+      "meaning": "【名】鞋子",
+      "example": "{靴|くつ}のほこりをはけではらいなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "靴下",
+      "kana": "くつした",
+      "romaji": "kutsushita",
+      "meaning": "socks",
+      "example": "この{靴下|くつした}はちぐはぐだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "曇り",
+      "kana": "くもり",
+      "romaji": "kumori",
+      "meaning": "【名】阴天",
+      "example": "{曇|くも}りの{日|ひ}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "今朝",
+      "kana": "けさ",
+      "romaji": "kesa",
+      "meaning": "【名】今天早晨",
+      "example": "{今朝|けさ}はとても{寒|さむ}かった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "結構",
+      "kana": "けっこう",
+      "romaji": "kekkou",
+      "meaning": "形容动词 很好，优秀；足够；不必",
+      "example": "いや{結構|けっこう}です。たくさんいただきました。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "紅茶",
+      "kana": "こうちゃ",
+      "romaji": "koucha",
+      "meaning": "【名】红茶",
+      "example": "{紅茶|こうちゃ}かコーヒーはいかがですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "交番",
+      "kana": "こうばん",
+      "romaji": "kouban",
+      "meaning": "名词 派出所；交替",
+      "example": "{向|む}こうの{交番|こうばん}で{聞|き}いてください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "九日",
+      "kana": "ここのか",
+      "romaji": "kokonoka",
+      "meaning": "【名】九号；九天",
+      "example": "スピーチコンテストは１１月９日に行われた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "九つ",
+      "kana": "ここのつ",
+      "romaji": "kokonotsu",
+      "meaning": "【名】九个；九岁",
+      "example": "{私|わたし}たちの{学校|がっこう}にはクラスが９つある。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "ごちそうさま",
+      "kana": "ごちそうさま",
+      "romaji": "gochisousama",
+      "meaning": "feast",
+      "example": "コーヒー、ごちそうさまでした。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "こっち",
+      "kana": "こっち",
+      "romaji": "kotchi",
+      "meaning": "名词 这边，这里",
+      "example": "こっちへ{来|こ}い、ぐずぐずしないで。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "コップ",
+      "kana": "コップ",
+      "romaji": "koppu",
+      "meaning": "【名】玻璃杯，杯子",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "この",
+      "kana": "この",
+      "romaji": "kono",
+      "meaning": "this",
+      "example": "このコップをミルクで{満|み}たした。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "御飯",
+      "kana": "ごはん",
+      "romaji": "gohan",
+      "meaning": "餐，米饭",
+      "example": "ご{飯|はん}とパンどちらがいいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "コピーする",
+      "kana": "コピーする",
+      "romaji": "kopiisuru",
+      "meaning": "to copy",
+      "example": "コピーするページに{付箋|ふせん}をつけておいてください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ごめんなさい",
+      "kana": "ごめんなさい",
+      "romaji": "gomennasai",
+      "meaning": "惯用语 不好意思",
+      "example": "お{話|はな}し{中|ちゅう}、ごめんなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "今月",
+      "kana": "こんげつ",
+      "romaji": "kongetsu",
+      "meaning": "【名】本月，这个月",
+      "example": "{今月|こんげつ}の{売|う}り{上|あ}げはよくない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "こんな",
+      "kana": "こんな",
+      "romaji": "konna",
+      "meaning": "形容动词 这样的",
+      "example": "こんな{本|ほん}を{読|よ}んで{何|なに}になるのか。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "こんにちは",
+      "kana": "こんにちは",
+      "romaji": "konnichiwa",
+      "meaning": "hello；good day (daytime greeting, id)",
+      "example": "こんにちはジョージ、どう？",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "今晩",
+      "kana": "こんばん",
+      "romaji": "konban",
+      "meaning": "今天晚上",
+      "example": "{今晩|こんばん}はパーティーがあるのかなあ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "こんばんは",
+      "kana": "こんばんは",
+      "romaji": "konbanwa",
+      "meaning": "good evening",
+      "example": "シカゴのみなさん、こんばんは。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "さあ",
+      "kana": "さあ",
+      "romaji": "saa",
+      "meaning": "好啦（提议做某事时用）",
+      "example": "みんな。さあ{聞|き}きなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "財布",
+      "kana": "さいふ",
+      "romaji": "saifu",
+      "meaning": "【名】钱包",
+      "example": "サイフがないのにふと{気|き}がついた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "作文",
+      "kana": "さくぶん",
+      "romaji": "sakubun",
+      "meaning": "【名】作文",
+      "example": "{作文|さくぶん}は{書|か}いてしまいましたか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "寒い",
+      "kana": "さむい",
+      "romaji": "samui",
+      "meaning": "寒冷",
+      "example": "{寒|さむ}いからコートを{着|き}るべきだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "さようなら",
+      "kana": "さようなら",
+      "romaji": "sayounara",
+      "meaning": "good-bye",
+      "example": "では{今晩|こんばん}またね、さようなら。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "再来年",
+      "kana": "さらいねん",
+      "romaji": "sarainen",
+      "meaning": "【名】后年",
+      "example": "{祖父|そふ}は、{再来年|さらいねん}{引退|いんたい}する{予定|よてい}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "散歩",
+      "kana": "さんぽ",
+      "romaji": "sanpo",
+      "meaning": "【名·自动3】散步",
+      "example": "{散歩|さんぽ}に{出|で}かけてもよろしいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "しかし",
+      "kana": "しかし",
+      "romaji": "shikashi",
+      "meaning": "【接续】可是，不过",
+      "example": "しかしこの{本|ほん}をしまっておきなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "字引",
+      "kana": "じびき",
+      "romaji": "jibiki",
+      "meaning": "【名】字典",
+      "example": "ジョンソンさんはまるで{生|い}き{字引|じびき}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "じゃ",
+      "kana": "じゃ",
+      "romaji": "ja",
+      "meaning": "well then…",
+      "example": "じゃまた{後|あと}から{来|き}ます。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "宿題",
+      "kana": "しゅくだい",
+      "romaji": "shukudai",
+      "meaning": "【名】作业",
+      "example": "{宿題|しゅくだい}はもうやってしまいましたか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "丈夫",
+      "kana": "じょうぶ",
+      "romaji": "joubu",
+      "meaning": "【ナ形】（身体等）健康的；（物品等）结实的，耐用的",
+      "example": "{彼|かれ}は{丈夫|じょうぶ}だったそうです。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "しょうゆ",
+      "kana": "しょうゆ",
+      "romaji": "shouyu",
+      "meaning": "soy sauce",
+      "example": "{同社|どうしゃ}は{醤油|しょうゆ}その{他|ほか}の{食品|しょくひん}を{生産|せいさん}する。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "すぐ",
+      "kana": "すぐ",
+      "romaji": "sugu",
+      "meaning": "【副】立刻，马上",
+      "example": "「{雨|あめ}がすぐあがるでしょうか」「あがらないと{思|おも}うよ」",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "すぐに",
+      "kana": "すぐに",
+      "romaji": "suguni",
+      "meaning": "instantly",
+      "example": "すぐに{書|か}かなければなりませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "少し",
+      "kana": "すこし",
+      "romaji": "sukoshi",
+      "meaning": "【副】少许，稍微",
+      "example": "{少|すこ}しテレビを{見|み}てもいいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "涼しい",
+      "kana": "すずしい",
+      "romaji": "suzushii",
+      "meaning": "凉",
+      "example": "{日増|ひま}しに{涼|すず}しくなっていく。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "ストーブ",
+      "kana": "ストーブ",
+      "romaji": "sutoobu",
+      "meaning": "heater",
+      "example": "{私|わたし}は{古|ふる}いストーブに１０ドルの{値|あたい}をつけた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "スプーン",
+      "kana": "スプーン",
+      "romaji": "supuun",
+      "meaning": "【名】汤匙，勺子",
+      "example": "スプーンをいただけますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "すみません",
+      "kana": "すみません",
+      "romaji": "sumimasen",
+      "meaning": "sorry；excuse me",
+      "example": "すみません、この{席|せき}あいていますか。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "スリッパ",
+      "kana": "スリッパ",
+      "romaji": "surippa",
+      "meaning": "slippers",
+      "example": "スリッパでロビーに{降|お}りたらだめだよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "セーター",
+      "kana": "セーター",
+      "romaji": "seetaa",
+      "meaning": "毛衣",
+      "example": "このセーターは{気|き}に{入|い}らない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "せっけん",
+      "kana": "せっけん",
+      "romaji": "sekken",
+      "meaning": "economy",
+      "example": "せっけんだらけの{手|て}で{私|わたし}にさわらないで。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "背広",
+      "kana": "せびろ",
+      "romaji": "sebiro",
+      "meaning": "business suit",
+      "example": "{私|わたし}は{新|あたら}しい{背広|せびろ}を{買|か}った。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "先月",
+      "kana": "せんげつ",
+      "romaji": "sengetsu",
+      "meaning": "上个月",
+      "example": "{先月|せんげつ}は、ほとんど{雨|あめ}が{降|ふ}らなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "先週",
+      "kana": "せんしゅう",
+      "romaji": "senshuu",
+      "meaning": "【名】上个星期",
+      "example": "あの{人|ひと}は{先週|せんしゅう}ここにいた{人|ひと}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "洗濯",
+      "kana": "せんたく",
+      "romaji": "sentaku",
+      "meaning": "【名·他动3】洗，洗衣服",
+      "example": "{洗濯|せんたく}はいつやってもいいですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "掃除",
+      "kana": "そうじ",
+      "romaji": "souji",
+      "meaning": "【名·他动3】扫除，清扫",
+      "example": "{父|ちち}はガレージを{掃除|そうじ}している。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "そうして",
+      "kana": "そうして",
+      "romaji": "soushite",
+      "meaning": "【接续】然后，于是；而且",
+      "example": "そうしてくれて{君|きみ}は{親切|しんせつ}ですね。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "そっち",
+      "kana": "そっち",
+      "romaji": "sotchi",
+      "meaning": "代词 那边，那里",
+      "example": "そっちの{天気|てんき}は？",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "その",
+      "kana": "その",
+      "romaji": "sono",
+      "meaning": "that",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "それから",
+      "kana": "それから",
+      "romaji": "sorekara",
+      "meaning": "【接续】然后；还有",
+      "example": "それからすっきりきれいにしてくれ。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "それでは",
+      "kana": "それでは",
+      "romaji": "soredewa",
+      "meaning": "【接续】那么",
+      "example": "それでは、あなたは{来|こ}ないということですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "大丈夫",
+      "kana": "だいじょうぶ",
+      "romaji": "daijoubu",
+      "meaning": "【ナ形】没关系的；可靠的，牢固的",
+      "example": "いや、{大丈夫|だいじょうぶ}だ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "台所",
+      "kana": "だいどころ",
+      "romaji": "daidokoro",
+      "meaning": "名词 厨房",
+      "example": "ルーシーは{今|いま}{台所|だいどころ}にいるでしょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "たいへん",
+      "kana": "たいへん",
+      "romaji": "taihen",
+      "meaning": "very",
+      "example": "この{本|ほん}はたいへんおもしろい。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "たて",
+      "kana": "たて",
+      "romaji": "tate",
+      "meaning": "length；height",
+      "example": "テーブルを{縦|たて}{一列|いちれつ}に{並|なら}べなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "たぶん",
+      "kana": "たぶん",
+      "romaji": "tabun",
+      "meaning": "大概，可能",
+      "example": "{君|きみ}にはたぶんみんなわかっていることでしょう。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "だんだん",
+      "kana": "だんだん",
+      "romaji": "dandan",
+      "meaning": "【副】逐渐，慢慢地",
+      "example": "{日|ひ}がだんだん{長|なが}くなってきています。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "小さな",
+      "kana": "ちいさな",
+      "romaji": "chiisana",
+      "meaning": "【连体】小的",
+      "example": "{小|ちい}さなことでくよくよするな。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "ちゃわん",
+      "kana": "ちゃわん",
+      "romaji": "chawan",
+      "meaning": "rice bowl",
+      "example": "テーブルの{上|うえ}に{茶碗|ちゃわん}があります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ちょうど",
+      "kana": "ちょうど",
+      "romaji": "choudo",
+      "meaning": "【副】正好，恰好",
+      "example": "ちょうど{食|た}べたかったものでした。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "ちょっと",
+      "kana": "ちょっと",
+      "romaji": "chotto",
+      "meaning": "副词 哎，劳驾；有点，稍微；有点儿… ，不太…",
+      "example": "もうほんのちょっと{気|き}をつけねば。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "出かける",
+      "kana": "でかける",
+      "romaji": "dekakeru",
+      "meaning": "【自动2】出发，出门",
+      "example": "{出|で}かけるよりもじっとしていたい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "では",
+      "kana": "では",
+      "romaji": "dewa",
+      "meaning": "with that...",
+      "example": "では{今晩|こんばん}またね、さようなら。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "でも",
+      "kana": "でも",
+      "romaji": "demo",
+      "meaning": "【接续】但是，可是",
+      "example": "どんな{人|ひと}でもいないよりはましだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "どう",
+      "kana": "どう",
+      "romaji": "dou",
+      "meaning": "怎样",
+      "example": "",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "どうして",
+      "kana": "どうして",
+      "romaji": "doushite",
+      "meaning": "【副】为什么",
+      "example": "どうしてあなたは{一人|ひとり}になったの？",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "どうぞ",
+      "kana": "どうぞ",
+      "romaji": "douzo",
+      "meaning": "please",
+      "example": "{写真|しゃしん}をどうぞ{見|み}せて{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "どうぞよろしく",
+      "kana": "どうぞよろしく",
+      "romaji": "douzoyoroshiku",
+      "meaning": "pleased to meet you",
+      "example": "ご{家族|かぞく}の{皆|みな}さんにどうぞよろしく。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "どうも",
+      "kana": "どうも",
+      "romaji": "doumo",
+      "meaning": "thanks",
+      "example": "あの{二人|ふたり}はどうもできているらしい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "十日",
+      "kana": "とおか",
+      "romaji": "tooka",
+      "meaning": "ten days；the tenth day",
+      "example": "ジャックは８月１０日に生まれた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "時々",
+      "kana": "ときどき",
+      "romaji": "tokidoki",
+      "meaning": "时常，有时",
+      "example": "ジェーンはときどき{学校|がっこう}まで{走|はし}っていく。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "とても",
+      "kana": "とても",
+      "romaji": "totemo",
+      "meaning": "【副】非常，很",
+      "example": "この{雨|あめ}の{中|なか}を{外出|がいしゅつ}することはとてもできないことです。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "どなた",
+      "kana": "どなた",
+      "romaji": "donata",
+      "meaning": "who",
+      "example": "「どなたですか」「お{母|かあ}さんよ」",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "どの",
+      "kana": "どの",
+      "romaji": "dono",
+      "meaning": "which",
+      "example": "これはほかのどの{木|き}よりも{高|たか}い。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "鶏肉",
+      "kana": "とりにく",
+      "romaji": "toriniku",
+      "meaning": "chicken meat",
+      "example": "{鶏肉|とりにく}を３ポンド{分|ぶん}ください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "鳴く",
+      "kana": "なく",
+      "romaji": "naku",
+      "meaning": "to make a sound (of an animal)；to cry；to chirp；to sing (of birds)",
+      "example": "カエルが{鳴|な}いたら{帰|かえ}ろう。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "なぜ",
+      "kana": "なぜ",
+      "romaji": "naze",
+      "meaning": "副词 为什么，为何，何故",
+      "example": "あなたはなぜ{働|はたら}いているの。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "など",
+      "kana": "など",
+      "romaji": "nado",
+      "meaning": "et cetera",
+      "example": "ぬくもりなどどこにも{見|み}つからない。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "七日",
+      "kana": "なのか",
+      "romaji": "nanoka",
+      "meaning": "seven days；the seventh day",
+      "example": "{一週間|いっしゅうかん}は{七日|なのか}です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "賑やか",
+      "kana": "にぎやか",
+      "romaji": "nigiyaka",
+      "meaning": "【ナ形】热闹的，繁华的；极其开朗的",
+      "example": "この{通|とお}りは{賑|にぎ}やかだ。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "庭",
+      "kana": "にわ",
+      "romaji": "niwa",
+      "meaning": "【名】院子，庭园",
+      "example": "その{庭|にわ}にはバラがまったくなかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "温い",
+      "kana": "ぬるい",
+      "romaji": "nurui",
+      "meaning": "【イ形】微温的；温和的，不严厉的",
+      "example": "このコーヒーはぬるいです。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "ネクタイ",
+      "kana": "ネクタイ",
+      "romaji": "nekutai",
+      "meaning": "【名】领带",
+      "example": "このネクタイはいくらですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "飲み物",
+      "kana": "のみもの",
+      "romaji": "nomimono",
+      "meaning": "【名】饮料",
+      "example": "なにかおいしい{飲|の}み{物|もの}をください。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "はい",
+      "kana": "はい",
+      "romaji": "hai",
+      "meaning": "是，对",
+      "example": "はい、{外出|がいしゅつ}しませんでした。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "灰皿",
+      "kana": "はいざら",
+      "romaji": "haizara",
+      "meaning": "【名】烟灰缸",
+      "example": "{灰皿|はいざら}を{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "葉書",
+      "kana": "はがき",
+      "romaji": "hagaki",
+      "meaning": "明信片",
+      "example": "この{店|みせ}に{葉書|はがき}がたくさんある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "はし",
+      "kana": "はし",
+      "romaji": "hashi",
+      "meaning": "筷子",
+      "example": "パーカーさんは{箸|はし}で{食|た}べてみました。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "初めて",
+      "kana": "はじめて",
+      "romaji": "hajimete",
+      "meaning": "第一次",
+      "example": "{初|はじ}めてドリアンを{食|た}べました。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "はじめまして",
+      "kana": "はじめまして",
+      "romaji": "hajimemashite",
+      "meaning": "How do you do?；I am glad to meet you",
+      "example": "{初|はじ}めましてケン。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "バター",
+      "kana": "バター",
+      "romaji": "bataa",
+      "meaning": "名词 黄油",
+      "example": "バターはミルクから{出来|でき}る。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "二十歳",
+      "kana": "はたち",
+      "romaji": "hatachi",
+      "meaning": "【名】二十岁",
+      "example": "ムーリエルは２０歳になりました。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "二十日",
+      "kana": "はつか",
+      "romaji": "hatsuka",
+      "meaning": "twenty days；twentieth",
+      "example": "{私|わたし}は{二十日|はつか}までに{帰|かえ}るつもりです。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ハンカチ",
+      "kana": "ハンカチ",
+      "romaji": "hankachi",
+      "meaning": "【名】手帕，手绢",
+      "example": "{私|わたし}はハンカチにアイロンをかけた。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "晩御飯",
+      "kana": "ばんごはん",
+      "romaji": "bangohan",
+      "meaning": "evening meal",
+      "example": "おいしい{晩御飯|ばんごはん}をありがとうございました。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "一月",
+      "kana": "ひとつき",
+      "romaji": "hitotsuki",
+      "meaning": "one month",
+      "example": "{金|かね}がなくなる{頃|ころ}にはもうひと{月|つき}ある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "昼御飯",
+      "kana": "ひるごはん",
+      "romaji": "hirugohan",
+      "meaning": "midday meal",
+      "example": "{昼|ひる}ご{飯|はん}を{食|た}べに{外|そと}に{出|で}ませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "封筒",
+      "kana": "ふうとう",
+      "romaji": "fuutou",
+      "meaning": "【名】信封",
+      "example": "だれがこの{封筒|ふうとう}を{破|やぶ}って{開|あ}けたのか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "豚肉",
+      "kana": "ぶたにく",
+      "romaji": "butaniku",
+      "meaning": "名词 猪肉",
+      "example": "この{豚肉|ぶたにく}は１キロいくらですか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ふろ",
+      "kana": "ふろ",
+      "romaji": "furo",
+      "meaning": "bath",
+      "example": "{私|わたし}は{一日|いちにち}おきにふろに{入|はい}ります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ボールペン",
+      "kana": "ボールペン",
+      "romaji": "boorupen",
+      "meaning": "【名】圆珠笔",
+      "example": "ボールペンで{書|か}いていただけませんか？",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "本棚",
+      "kana": "ほんだな",
+      "romaji": "hondana",
+      "meaning": "名 书架",
+      "example": "{私|わたし}は{本棚|ほんだな}の{本|ほん}をすべて{読|よ}んだわけではない。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ほんとう",
+      "kana": "ほんとう",
+      "romaji": "hontou",
+      "meaning": "truth",
+      "example": "{本当|ほんとう}のマンションではありません。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "毎朝",
+      "kana": "まいあさ",
+      "romaji": "maiasa",
+      "meaning": "【名】每天早晨",
+      "example": "{毎朝|まいあさ}ジョギングすることにした。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "毎晩",
+      "kana": "まいばん",
+      "romaji": "maiban",
+      "meaning": "【名】每天晚上",
+      "example": "{私|わたし}は{毎晩|まいばん}{家|いえ}にいます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "曲る",
+      "kana": "まがる",
+      "romaji": "magaru",
+      "meaning": "to turn；to bend",
+      "example": "２ブロック先まで歩き、左へ曲がりなさい。",
+      "tags": [
+        "ja",
+        "n5",
+        "verb"
+      ]
+    },
+    {
+      "lemma": "また",
+      "kana": "また",
+      "romaji": "mata",
+      "meaning": "连接词 另外．又．再．也",
+      "example": "ジムもまたパーティーに{来|き}ます。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "まだ",
+      "kana": "まだ",
+      "romaji": "mada",
+      "meaning": "【副】还，仍然",
+      "example": "まだたっぷり{時間|じかん}がありますよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "まっすぐ",
+      "kana": "まっすぐ",
+      "romaji": "massugu",
+      "meaning": "【名·ナ形·副】笔直；直接；正直",
+      "example": "まっすぐ{前|#1392580}を{見|み}てください。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "万年筆",
+      "kana": "まんねんひつ",
+      "romaji": "mannenhitsu",
+      "meaning": "fountain pen",
+      "example": "{新|あたら}しい{万年筆|まんねんひつ}をなくしてしまった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "三日",
+      "kana": "みっか",
+      "romaji": "mikka",
+      "meaning": "three days；third day of the month",
+      "example": "１０月３日です。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "六日",
+      "kana": "むいか",
+      "romaji": "muika",
+      "meaning": "six days；sixth day of the month",
+      "example": "４月５日か６日に会っていただけませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "向こう",
+      "kana": "むこう",
+      "romaji": "mukou",
+      "meaning": "【名】对面；对方",
+      "example": "その{男|おとこ}の{子|こ}は{向|む}こうにいます。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "六つ",
+      "kana": "むっつ",
+      "romaji": "muttsu",
+      "meaning": "【名】六个；六岁",
+      "example": "{彼|かれ}は６{行|ぎょう}のうちに６つまちがいをした。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "もう",
+      "kana": "もう",
+      "romaji": "mou",
+      "meaning": "已经",
+      "example": "もうそろそろ{帰|かえ}る{時間|じかん}だ。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "もう一度",
+      "kana": "もういちど",
+      "romaji": "mouichido",
+      "meaning": "副 再一次",
+      "example": "もう{一度|いちど}ゆっくりお{話|はな}しください。",
+      "tags": [
+        "ja",
+        "n5",
+        "expression"
+      ]
+    },
+    {
+      "lemma": "もっと",
+      "kana": "もっと",
+      "romaji": "motto",
+      "meaning": "more",
+      "example": "{父|ちち}がもっと{長生|ながい}きしていたらなあ。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "八百屋",
+      "kana": "やおや",
+      "romaji": "yaoya",
+      "meaning": "【名】蔬菜店，水果店",
+      "example": "その{八百屋|やおや}は{客|きゃく}にとても{親切|しんせつ}だ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "易しい",
+      "kana": "やさしい",
+      "romaji": "yasashii",
+      "meaning": "简单",
+      "example": "もっと{易|やさ}しい{事|こと}を{聞|き}いて{下|くだ}さい。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "八つ",
+      "kana": "やっつ",
+      "romaji": "yattsu",
+      "meaning": "【名】八个；八岁",
+      "example": "そこに{八|やっ}つの{小石|こいし}があった。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "夕飯",
+      "kana": "ゆうはん",
+      "romaji": "yuuhan",
+      "meaning": "名词 晚饭，晚餐",
+      "example": "夕飯はもう食べましたか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "昨夜",
+      "kana": "ゆうべ",
+      "romaji": "yuube",
+      "meaning": "last night",
+      "example": "{昨夜|ゆうべ}はよく{眠|ねむ}れましたか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ゆっくりと",
+      "kana": "ゆっくりと",
+      "romaji": "yukkurito",
+      "meaning": "slowly",
+      "example": "おじいさんはとてもゆっくりと{話|はな}す。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "八日",
+      "kana": "ようか",
+      "romaji": "youka",
+      "meaning": "eight days；eighth day of the month",
+      "example": "学校は４月８日から始まります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "洋服",
+      "kana": "ようふく",
+      "romaji": "youfuku",
+      "meaning": "【名】西服，西装",
+      "example": "お{前|まえ}に{新|あたら}しい{洋服|ようふく}を{作|つく}ってあげよう。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "よく",
+      "kana": "よく",
+      "romaji": "yoku",
+      "meaning": "副词 竟能，居然；好好地；常常",
+      "example": "ジャック、よく{来|き}てくれたね。",
+      "tags": [
+        "ja",
+        "n5",
+        "adverb"
+      ]
+    },
+    {
+      "lemma": "四日",
+      "kana": "よっか",
+      "romaji": "yokka",
+      "meaning": "four days；fouth day of the month",
+      "example": "長くても４日しか待てませんよ。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "より",
+      "kana": "より",
+      "romaji": "yori",
+      "meaning": "【副】更，更加",
+      "example": "もうこれよりほかに{手|て}はない。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "来月",
+      "kana": "らいげつ",
+      "romaji": "raigetsu",
+      "meaning": "【名】下个月",
+      "example": "{来月|らいげつ}タクシー{料金|りょうきん}があがります。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "来週",
+      "kana": "らいしゅう",
+      "romaji": "raishuu",
+      "meaning": "【名】下周",
+      "example": "{来週|らいしゅう}はうちへいらしゃいませんか。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "りっぱ",
+      "kana": "りっぱ",
+      "romaji": "rippa",
+      "meaning": "splendid",
+      "example": "{彼|かれ}は{大学|だいがく}の{学業|がくぎょう}をりっぱにやっている。",
+      "tags": [
+        "ja",
+        "n5",
+        "other"
+      ]
+    },
+    {
+      "lemma": "冷蔵庫",
+      "kana": "れいぞうこ",
+      "romaji": "reizouko",
+      "meaning": "【名】冰箱",
+      "example": "{冷蔵庫|れいぞうこ}の{中|なか}にバターが２ポンドある。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "廊下",
+      "kana": "ろうか",
+      "romaji": "rouka",
+      "meaning": "【名】走廊，过道",
+      "example": "{廊下|ろうか}の{突|つ}き{当|あ}たりで{火事|かじ}が{起|お}きました。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    },
+    {
+      "lemma": "ワイシャツ",
+      "kana": "ワイシャツ",
+      "romaji": "waishatsu",
+      "meaning": "【名】男士衬衫",
+      "example": "{母|はは}はワイシャツのしわをアイロンでのばすのにいそがしかった。",
+      "tags": [
+        "ja",
+        "n5",
+        "noun"
+      ]
+    }
+  ]
+}

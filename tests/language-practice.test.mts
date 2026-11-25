@@ -60,6 +60,8 @@ test('日语：内置 N5 词表带假名/罗马音，显示方式可保存', () 
   const f = fixture();
   try {
     f.store.saveSettings(configured({ deck: 'ja-n5', dailyNew: 3 }));
+    const deck = f.store.decks().find((item) => item.id === 'ja-n5');
+    assert.match(deck?.description ?? '', /674/);
     const settings = f.store.settings();
     assert.equal(settings.language, 'ja');
     assert.equal(settings.jaDisplay, 'kanji');
@@ -67,6 +69,8 @@ test('日语：内置 N5 词表带假名/罗马音，显示方式可保存', () 
     assert.equal(queue.length, 3);
     assert.ok(queue.every((card) => card.language === 'ja'));
     assert.ok(queue.every((card) => card.kana.length > 0 && card.romaji.length > 0));
+    assert.ok(queue.every((card) => card.meaning.length > 0));
+    assert.ok(f.store.decks().some((item) => item.id === 'ja-n5' && item.state === 'active'));
     const saved = f.store.saveSettings({ ...settings, jaDisplay: 'romaji' });
     assert.equal(saved.jaDisplay, 'romaji');
     assert.equal(f.store.settings().jaDisplay, 'romaji');

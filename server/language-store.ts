@@ -852,7 +852,10 @@ export class LanguageStore {
     if (!deck) return 0;
     // 只灌一次：否则用户删掉的词会在下次 queue/plan 时被重新插回来；
     // 内置词表真有新增词时，把 v1 升成 v2 即可补灌（已有词仍 insert or ignore）。
-    const marker = `seeded:v1:${deck.id}`;
+    // 内置词表真有新增词时，把 v1 升成 v2 即可补灌（已有词仍 insert or ignore）。
+    // 2.166 起日语从 60 词小样扩到 OpenJLPT N5 674 词，只给日语换 v2，其他词表保持 v1。
+    const seedVersion = deck.id === 'ja-n5' ? 'v2' : 'v1';
+    const marker = `seeded:${seedVersion}:${deck.id}`;
     const seeded = this.memory.connection
       .prepare('select value from language_meta where key = ?')
       .get(marker);
