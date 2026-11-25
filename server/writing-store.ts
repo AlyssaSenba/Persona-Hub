@@ -1503,7 +1503,36 @@ export class WritingStore {
 
   exportProject(input: WritingExportInput): WritingExportResult {
     const projectId = input.projectId;
-    const detail = this.getProject(projectId);
+    const full = this.getProject(projectId);
+    const scope = input.scope ?? { kind: 'all' as const };
+    let detail = full;
+    let scopeSuffix = '';
+    let scopeLine = '整本';
+    if (scope.kind === 'chapter') {
+      const chapter = full.chapters.find((item) => item.id === scope.id);
+      if (!chapter) throw new Error('要导出的章不属于这本作品。');
+      detail = {
+        ...full,
+        parts: full.parts.filter((part) => part.id === chapter.partId),
+        chapters: [chapter],
+        scenes: full.scenes.filter((scene) => scene.chapterId === chapter.id),
+      };
+      scopeSuffix = `-${safeFileName(chapter.title, '节选')}`;
+      scopeLine = chapter.title;
+    } else if (scope.kind === 'scene') {
+      const scene = full.scenes.find((item) => item.id === scope.id);
+      if (!scene) throw new Error('要导出的场景不属于这本作品。');
+      const chapter = full.chapters.find((item) => item.id === scene.chapterId);
+      if (!chapter) throw new Error('场景所属的章不存在。');
+      detail = {
+        ...full,
+        parts: full.parts.filter((part) => part.id === chapter.partId),
+        chapters: [chapter],
+        scenes: [scene],
+      };
+      scopeSuffix = `-${safeFileName(scene.title, '节选')}`;
+      scopeLine = `${chapter.title} / ${scene.title}`;
+    }
     const format: WritingExportFormat =
       input.format === 'markdown-single' || input.format === 'txt'
         ? input.format
@@ -1511,7 +1540,7 @@ export class WritingStore {
     const root = path.join(this.dataDir, 'exports', 'writing');
     fs.mkdirSync(root, { recursive: true });
     const base = safeFileName(detail.project.title, '未命名作品');
-    const dir = path.join(root, `${base}-${stamp()}`);
+    const dir = path.join(root, `${base}${scopeSuffix}-${stamp()}`);
     fs.mkdirSync(dir, { recursive: true });
     const files: string[] = [];
 
@@ -1535,6 +1564,7 @@ export class WritingStore {
         `- 类型：${detail.project.kind}`,
         `- 状态：${detail.project.status}`,
         `- 字数：${detail.project.wordCount}`,
+        `- 范围：${scopeLine}`,
         `- 导出时间：${new Date().toLocaleString('zh-CN')}`,
         '',
         '## 目录',
@@ -1607,7 +1637,7 @@ export class WritingStore {
         }
       }
     }
-    const filePath = path.join(dir, `${base}.${format === 'txt' ? 'txt' : 'md'}`);
+    const filePath = path.join(dir, `${base}${scopeSuffix}.${format === 'txt' ? 'txt' : 'md'}`);
     fs.writeFileSync(filePath, `${lines.join('\n').trim()}\n`, 'utf8');
     files.push(filePath);
     return { path: dir, files, format };

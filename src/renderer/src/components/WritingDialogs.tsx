@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   WritingExportFormat,
   WritingExportResult,
+  WritingExportScope,
   WritingProject,
 } from '@shared/types';
 
@@ -369,24 +370,36 @@ const EXPORT_FORMATS: Array<{ value: WritingExportFormat; label: string; hint: s
 
 type ExportPhase = 'idle' | 'running' | 'done' | 'error';
 
+interface ExportScopeTarget {
+  id: string;
+  title: string;
+}
+
 interface ExportDialogProps {
   projectTitle: string;
   sceneCount: number;
   wordCount: number;
+  /** 当前打开的章/场；没有时对应范围不可选。 */
+  scopeTargets: { chapter: ExportScopeTarget | null; scene: ExportScopeTarget | null };
   /** 由调用方负责先 flush 自动保存，再把结果/异常抛回对话框。 */
-  onExport: (format: WritingExportFormat) => Promise<WritingExportResult>;
+  onExport: (
+    format: WritingExportFormat,
+    scope: WritingExportScope,
+  ) => Promise<WritingExportResult>;
   onClose: () => void;
 }
 
-/** 导出：选格式 → 导出中 → 显示落盘路径与文件数；失败可在框内重试。 */
+/** 导出：选格式/范围 → 导出中 → 显示落盘路径与文件数；失败可在框内重试。 */
 export function WritingExportDialog({
   projectTitle,
   sceneCount,
   wordCount,
+  scopeTargets,
   onExport,
   onClose,
 }: ExportDialogProps) {
   const [format, setFormat] = useState<WritingExportFormat>('markdown-dir');
+  const [scopeKind, setScopeKind] = useState<WritingExportScope['kind']>('all');
   const [phase, setPhase] = useState<ExportPhase>('idle');
   const [result, setResult] = useState<WritingExportResult | null>(null);
   const [error, setError] = useState('');
@@ -395,8 +408,14 @@ export function WritingExportDialog({
     if (phase === 'running') return;
     setPhase('running');
     setError('');
+    const scope: WritingExportScope =
+      scopeKind === 'chapter' && scopeTargets.chapter
+        ? { kind: 'chapter', id: scopeTargets.chapter.id }
+        : scopeKind === 'scene' && scopeTargets.scene
+          ? { kind: 'scene', id: scopeTargets.scene.id }
+          : { kind: 'all' };
     try {
-      const next = await onExport(format);
+      const next = await onExport(format, scope);
       setResult(next);
       setPhase('done');
     } catch (reason) {
@@ -483,6 +502,73 @@ export function WritingExportDialog({
                 </span>
               </label>
             ))}
+          </div>
+          <p className="writing-export-label">导出范围</p>
+          <div className="writing-export-options">
+            <label
+              className={`writing-export-option ${scopeKind === 'all' ? 'is-active' : ''}`}
+            >
+              <input
+                type="radio"
+                name="writing-export-scope"
+                value="all"
+                checked={scopeKind === 'all'}
+                onChange={() => setScopeKind('all')}
+                disabled={running}
+              />
+              <span>
+                <b>整本</b>
+                <small>全部章节和场景，适合备份。</small>
+              </span>
+            </label>
+            <label
+              className={`writing-export-option ${
+                scopeKind === 'chapter' ? 'is-active' : ''
+              } ${scopeTargets.chapter ? '' : 'is-disabled'}`}
+            >
+              <input
+                type="radio"
+                name="writing-export-scope"
+                value="chapter"
+                checked={scopeKind === 'chapter'}
+                onChange={() => setScopeKind('chapter')}
+                disabled={running || !scopeTargets.chapter}
+              />
+              <span>
+                <b>
+                  当前章
+                  {scopeTargets.chapter ? `：${scopeTargets.chapter.title}` : ''}
+                </b>
+                <small>
+                  {scopeTargets.chapter
+                    ? '只导出这一章的场景，方便单独发出去。'
+                    : '先打开一个场景。'}
+                </small>
+              </span>
+            </label>
+            <label
+              className={`writing-export-option ${
+                scopeKind === 'scene' ? 'is-active' : ''
+              } ${scopeTargets.scene ? '' : 'is-disabled'}`}
+            >
+              <input
+                type="radio"
+                name="writing-export-scope"
+                value="scene"
+                checked={scopeKind === 'scene'}
+                onChange={() => setScopeKind('scene')}
+                disabled={running || !scopeTargets.scene}
+              />
+              <span>
+                <b>
+                  当前场景
+                  {scopeTargets.scene ? `：${scopeTargets.scene.title}` : ''}
+                </b>
+                <small>
+                  {scopeTargets.scene ? '只导出当前这一场。' : '先打开一个场景。'}
+                </small>
+              </span>
+            </label>
           </div>
           {error ? <p className="writing-error">导出失败：{error}</p> : null}
         </>

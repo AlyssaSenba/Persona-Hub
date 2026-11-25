@@ -285,6 +285,51 @@ test('写作：卷/章/场景删除守卫，以及 Markdown 导出', () => {
     const txt = writing.exportProject({ projectId: detail.project.id, format: 'txt' });
     assert.match(fs.readFileSync(txt.files[0]!, 'utf8'), /正文第一段/);
     assert.ok(fs.existsSync(path.join(dir, 'exports', 'writing')));
+
+    // 范围导出（2.154）：章范围只写这一章的场；场景范围只写一场。
+    const chapterScoped = writing.exportProject({
+      projectId: detail.project.id,
+      format: 'markdown-dir',
+      scope: { kind: 'chapter', id: chapter.id },
+    });
+    assert.ok(chapterScoped.path.includes(chapter.title));
+    assert.equal(
+      chapterScoped.files.filter((file) => file.endsWith('.md') && !file.endsWith('index.md')).length,
+      1,
+    );
+    const indexText = fs.readFileSync(path.join(chapterScoped.path, 'index.md'), 'utf8');
+    assert.match(indexText, /范围：/);
+    assert.match(indexText, new RegExp(chapter.title));
+    assert.doesNotMatch(indexText, /卷内的一章/);
+
+    const sceneScoped = writing.exportProject({
+      projectId: detail.project.id,
+      format: 'markdown-single',
+      scope: { kind: 'scene', id: scene.id },
+    });
+    assert.equal(sceneScoped.files.length, 1);
+    assert.ok(sceneScoped.path.includes(scene.title));
+    assert.match(fs.readFileSync(sceneScoped.files[0]!, 'utf8'), /正文第二段/);
+
+    const other = writing.createProject({ title: '别的书' });
+    assert.throws(
+      () =>
+        writing.exportProject({
+          projectId: detail.project.id,
+          format: 'txt',
+          scope: { kind: 'chapter', id: other.chapters[0]!.id },
+        }),
+      /不属于这本作品/,
+    );
+    assert.throws(
+      () =>
+        writing.exportProject({
+          projectId: detail.project.id,
+          format: 'txt',
+          scope: { kind: 'scene', id: 'missing-scene' },
+        }),
+      /场景/,
+    );
   });
 });
 

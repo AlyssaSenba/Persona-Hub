@@ -1797,9 +1797,16 @@ export interface WritingReorderInput {
   parentId?: string | null;
 }
 
+export type WritingExportScope =
+  | { kind: 'all' }
+  | { kind: 'chapter'; id: string }
+  | { kind: 'scene'; id: string };
+
 export interface WritingExportInput {
   projectId: string;
   format: WritingExportFormat;
+  /** 不传 = 整本；chapter/scene 只导出当前节选（2.154）。 */
+  scope?: WritingExportScope;
 }
 
 export interface WritingExportResult {
