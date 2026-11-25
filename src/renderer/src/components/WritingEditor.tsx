@@ -10,6 +10,14 @@ import {
   placeholder,
 } from '@codemirror/view';
 import type { WritingFontRange } from '@shared/types';
+import {
+  parseWritingType,
+  writingTypeCssVars,
+  WRITING_LINE_HEIGHTS,
+  WRITING_PARA_SCALES,
+  type WritingFontKey,
+  type WritingTypePrefs,
+} from '@shared/writingType';
 
 export interface WritingEditorHandle {
   /** 有选区时只改选区；没有选区时返回 global，由调用方改全局字号。 */
@@ -131,8 +139,28 @@ export const WritingEditor = forwardRef<WritingEditorHandle, Props>(function Wri
   });
   const [selectionSize, setSelectionSize] = useState<number | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
+  const [typePrefs, setTypePrefs] = useState<WritingTypePrefs>(() => {
+    try {
+      return parseWritingType(window.localStorage.getItem('writing-type-prefs'));
+    } catch {
+      return parseWritingType(null);
+    }
+  });
   changeRef.current = onChange;
   saveRef.current = onSaveShortcut;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('writing-type-prefs', JSON.stringify(typePrefs));
+    } catch {
+      // localStorage 不可用时只影响本次会话。
+    }
+    const host = hostRef.current;
+    if (!host) return;
+    for (const [name, value] of Object.entries(writingTypeCssVars(typePrefs))) {
+      host.style.setProperty(name, value);
+    }
+  }, [typePrefs]);
 
   useEffect(() => {
     try {
@@ -260,6 +288,65 @@ export const WritingEditor = forwardRef<WritingEditorHandle, Props>(function Wri
             ))}
           </select>
         </label>
+        <details className="writing-type-pop">
+          <summary>排版</summary>
+          <div className="writing-type-panel">
+            <label>
+              行距
+              <select
+                value={typePrefs.lineHeight}
+                onChange={(event) =>
+                  setTypePrefs({ ...typePrefs, lineHeight: Number(event.target.value) })
+                }
+              >
+                {WRITING_LINE_HEIGHTS.map((value) => (
+                  <option key={value} value={value}>
+                    {value} 倍
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              段距
+              <select
+                value={typePrefs.paraScale}
+                onChange={(event) =>
+                  setTypePrefs({ ...typePrefs, paraScale: Number(event.target.value) })
+                }
+              >
+                {WRITING_PARA_SCALES.map((value) => (
+                  <option key={value} value={value}>
+                    {value === 0.5 ? '紧凑' : value === 1 ? '标准' : '宽松'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              段首缩进
+              <input
+                type="checkbox"
+                checked={typePrefs.indent}
+                onChange={(event) =>
+                  setTypePrefs({ ...typePrefs, indent: event.target.checked })
+                }
+              />
+            </label>
+            <label>
+              字体
+              <select
+                value={typePrefs.font}
+                onChange={(event) =>
+                  setTypePrefs({ ...typePrefs, font: event.target.value as WritingFontKey })
+                }
+              >
+                <option value="serif">宋体</option>
+                <option value="sans">黑体</option>
+                <option value="mono">等宽</option>
+              </select>
+            </label>
+            <p className="hint">只改显示，不写进正文；换设备不同步。</p>
+          </div>
+        </details>
       </div>
       <div className="writing-editor-host" ref={hostRef} />
     </div>
