@@ -486,6 +486,46 @@ test('写作：AI 上下文只含当前作品/场景', () => {
   });
 });
 
+test('写作：AI 多轮历史只带最近 6 条，坏 role/空内容被丢掉', () => {
+  withStores((writing) => {
+    const a = writing.createProject({ title: '多轮作品' });
+    const scene = a.scenes[0];
+    assert.ok(scene);
+    const history: Array<{ role: string; content: string }> = [
+      { role: 'system', content: '不该出现' },
+      { role: 'user', content: '第一问' },
+      { role: 'assistant', content: '' },
+      { role: 'user', content: '第二问' },
+      { role: 'assistant', content: '第二答' },
+      { role: 'user', content: '第三问' },
+      { role: 'assistant', content: '第三答' },
+      { role: 'user', content: '第四问' },
+      { role: 'assistant', content: '第四答' },
+      { role: 'user', content: '第五问' },
+      { role: 'assistant', content: 'x'.repeat(2500) },
+    ];
+    const messages = buildWritingAiMessages(
+      writing.getProject(a.project.id),
+      writing.codexSnapshot(a.project.id),
+      {
+        projectId: a.project.id,
+        sceneId: scene.id,
+        mode: 'review',
+        prompt: '继续',
+        history: history as never,
+      },
+    );
+    assert.deepEqual(
+      messages.map((message) => message.role),
+      ['system', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user'],
+    );
+    assert.equal(messages[1]?.content, '第三问');
+    assert.equal(messages.at(-2)?.content.length, 2001);
+    assert.ok(messages.at(-2)?.content.endsWith('…'));
+    assert.doesNotMatch(messages.map((message) => message.content).join('\n'), /不该出现/);
+  });
+});
+
 test('写作：每日汇总进 rooms/writing，同作品同日只更新一张', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-writing-memory-'));
   const memory = new MemoryStore(dir);
