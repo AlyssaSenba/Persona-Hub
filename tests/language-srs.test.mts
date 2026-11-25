@@ -55,7 +55,7 @@ test('复习：正确会拉长间隔，忘记降级并增加 lapse', () => {
 test('可提取性随时间下降；评分越差难度越高、间隔越短', () => {
   assert.ok(retrievability(0, 5) > 0.99);
   assert.ok(retrievability(5, 5) < retrievability(2, 5));
-  assert.ok(retrievability(100, 5) < 0.5);
+  assert.ok(retrievability(100, 5) < 0.7);
 
   const base = fresh({
     state: 'review',
@@ -79,9 +79,24 @@ test('“正确”按 FSRS Good 计算，不再乘 Easy bonus', () => {
     lastReviewAt: new Date(NOW.getTime() - 3 * 86_400_000).toISOString(),
   });
   const good = scheduleReview(base, 3, NOW);
-  // FSRS-5 Good 公式的手算值；旧实现额外乘 W[16]≈2.99，会得到 52 天左右。
-  assert.ok(Math.abs(good.stability - 17.41496903957328) < 1e-9);
-  assert.equal(good.scheduledDays, 17);
+  // FSRS-6 默认参数下的 Good 公式值。
+  assert.ok(Math.abs(good.stability - 18.377203342862977) < 1e-9);
+  assert.equal(good.scheduledDays, 18);
+});
+
+test('FSRS-6：同日复习走短期稳定性，Good 不降低、Again 降低', () => {
+  const base = fresh({
+    state: 'review',
+    reps: 3,
+    stability: 5,
+    difficulty: 5,
+    lastReviewAt: new Date(NOW.getTime() - 60 * 60_000).toISOString(),
+  });
+  const good = scheduleReview(base, 3, NOW);
+  const again = scheduleReview(base, 1, NOW);
+  assert.equal(good.stability, 5);
+  assert.ok(again.stability < 5);
+  assert.equal(again.state, 'relearning');
 });
 
 test('间隔有上下限，过期再复习也不会算出负天', () => {
