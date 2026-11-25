@@ -6,7 +6,6 @@ import {
   hainanVocabDeckId,
   type HainanWeek,
 } from '../src/shared/hainan.ts';
-import { JA_N5_WORDS } from './decks/ja-n5.ts';
 import { PHRASEBANK_WORDS } from './decks/phrasebank.ts';
 
 export interface DeckWord {
@@ -77,6 +76,45 @@ function readIeltsDeck(): { description: string; words: DeckWord[] } {
 }
 
 const IELTS_DECK = readIeltsDeck();
+
+interface JapaneseDeckFile {
+  description?: string;
+  words?: Array<{
+    lemma?: string;
+    kana?: string;
+    romaji?: string;
+    meaning?: string;
+    example?: string;
+    tags?: string[];
+  }>;
+}
+
+/** 日语 N5 词表：`scripts/build-ja-n5.mts` 从 OpenJLPT/日中词库/Kanjium 生成。 */
+function readJapaneseDeck(): { description: string; words: DeckWord[] } {
+  try {
+    const raw = fs.readFileSync(new URL('./decks/ja-n5.json', import.meta.url), 'utf8');
+    const data = JSON.parse(raw) as JapaneseDeckFile;
+    const words = (data.words ?? [])
+      .map((word) => ({
+        lemma: String(word.lemma ?? '').trim(),
+        phonetic: '',
+        kana: String(word.kana ?? '').trim(),
+        romaji: String(word.romaji ?? '').trim(),
+        meaning: String(word.meaning ?? '').trim(),
+        example: String(word.example ?? '').trim(),
+        tags: Array.isArray(word.tags) ? word.tags.map(String) : ['ja', 'n5'],
+      }))
+      .filter((word) => word.lemma && word.meaning);
+    return {
+      description: data.description || `日语 N5 词库（${words.length} 词）`,
+      words,
+    };
+  } catch {
+    return { description: '日语 N5 词库数据缺失，请重新安装。', words: [] };
+  }
+}
+
+const JAPANESE_DECK = readJapaneseDeck();
 
 /**
  * 海南 EAP/ACW 每周词汇直接复用现有词表/FSRS 体系：一周一个内置词表，
@@ -171,17 +209,9 @@ export const LANGUAGE_DECKS: LanguageDeckDef[] = [
   {
     id: 'ja-n5',
     name: '日语 N5',
-    description: `JLPT N5 常见词小样（${JA_N5_WORDS.length} 个）；支持汉字/假名/罗马音切换。`,
+    description: JAPANESE_DECK.description,
     language: 'ja',
-    words: JA_N5_WORDS.map((word) => ({
-      lemma: word.kanji,
-      phonetic: '',
-      kana: word.kana,
-      romaji: word.romaji,
-      meaning: word.meaning,
-      example: '',
-      tags: ['ja', 'n5'],
-    })),
+    words: JAPANESE_DECK.words,
   },
   ...buildHainanDecks(),
 ];

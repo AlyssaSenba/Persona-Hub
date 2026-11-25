@@ -305,6 +305,12 @@
   overflow-wrap: anywhere;
 }
 
+.lang-example ruby rt {
+  color: var(--faint);
+  font-size: 0.62em;
+  font-weight: 400;
+}
+
 .lang-rating {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
