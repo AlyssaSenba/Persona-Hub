@@ -35,6 +35,7 @@ import { LibraryPanel, TodayPanel } from './language/TodayPanel';
 import { errorText, speak } from './language/shared';
 import { PhrasebankRoom } from './PhrasebankRoom';
 import { resolveLanguageView } from './languageView';
+import { appendDueLearningCards } from '@shared/languageQueue';
 
 interface Props {
   onNotice: (text: string) => void;
@@ -182,6 +183,8 @@ export function LanguageRoom({ onNotice }: Props) {
   /** 本轮点过“还不熟/忘记”的卡：id → 10 分钟后的到期时间。 */
   const [learningDue, setLearningDue] = useState<Record<string, string>>({});
   const [clock, setClock] = useState(() => Date.now());
+  const queueRef = useRef<LanguageCard[]>([]);
+  const indexRef = useRef(0);
 
   const [form, setForm] = useState<LanguageSettings | null>(null);
   const [lemma, setLemma] = useState('');
@@ -448,6 +451,46 @@ export function LanguageRoom({ onNotice }: Props) {
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [learningCount]);
+
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
+
+  /**
+   * 学习步到期自动接回：每 15 秒问一次服务端有没有到期的 learning 卡。
+   * 只把“当前游标之后还没出现”的卡追加到队尾，不打断正在看的卡；
+   * 如果这一组已经看完（游标越界），追加后当前卡自然变成第一张学习卡。
+   */
+  useEffect(() => {
+    if (!snapshot?.settings.configured || roomTab !== 'practice' || activeTab !== 'vocab') return;
+    if (queueMode === 'review' || queueMode === 'weak') return;
+    let cancelled = false;
+    const pullLearning = async () => {
+      try {
+        const result = await window.lab.getLanguageQueue('learning');
+        if (cancelled || !result.cards.length) return;
+        const nextQueue = appendDueLearningCards(
+          queueRef.current,
+          indexRef.current,
+          result.cards,
+        );
+        const added = nextQueue.length - queueRef.current.length;
+        if (!added) return;
+        setQueue(nextQueue);
+        onNotice(`有 ${added} 张学习卡到期，已接回队尾。`);
+      } catch {
+        // 后台轮询失败不打扰用户；手动“刷新学习卡”仍可用。
+      }
+    };
+    const timer = window.setInterval(() => void pullLearning(), 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeTab, snapshot?.settings.configured, onNotice, queueMode, roomTab]);
 
   const learningWaitSec = nextLearningAt
     ? Math.max(0, Math.ceil((Date.parse(nextLearningAt) - clock) / 1000))
