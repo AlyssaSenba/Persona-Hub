@@ -1,6 +1,6 @@
 {
-  "description": "OpenJLPT N5–N3 语法 280 点；中文解释由日中词库 + AI 初译补全（待校对），例句带振假名。",
-  "source": "OpenJLPT (CC BY-SA 4.0), Japanese-Chinese-thesaurus (Unlicense)；缺中文解释由 AI 初译（待校对）",
+  "description": "OpenJLPT N5–N3 语法 280 点；中文解释由日中词库 + AI 初译补全（待校对），例句带振假名。2026-11-26 已抽查 40 个语法点并修正明显错误，仍不是全量人工审校。",
+  "source": "OpenJLPT (CC BY-SA 4.0), Japanese-Chinese-thesaurus (Unlicense)；缺中文解释由 AI 初译（待校对）；2026-11-26 抽查修正",
   "points": [
     {
       "id": "wa",
@@ -697,7 +697,7 @@
       "level": "N5",
       "pattern": "〜より",
       "romaji": "yori",
-      "meaningZh": "【副】更，更加",
+      "meaningZh": "比较助词：比……（比较基准）；也可表示起点“从……”。",
       "meaningEn": "than (the standard of comparison)",
       "formation": "Noun + より",
       "examples": [
@@ -1495,7 +1495,7 @@
       "level": "N5",
       "pattern": "〜なくてもいい",
       "romaji": "nakute mo ii",
-      "meaningZh": "不必要“不必…/可以不…”。",
+      "meaningZh": "表示不必要：“不必……/也可以不……”。",
       "meaningEn": "don't have to; need not",
       "formation": "Verb-nai stem + なくてもいい",
       "examples": [
@@ -1683,7 +1683,7 @@
       "level": "N5",
       "pattern": "〜前に",
       "romaji": "mae ni",
-      "meaningZh": "副 以前",
+      "meaningZh": "表示“在……之前”，接动词辞书形或名词＋の。",
       "meaningEn": "before (doing); before (an event); ago",
       "formation": "Verb-dict + 前に / Noun + の + 前に",
       "examples": [
@@ -1715,7 +1715,7 @@
       "level": "N5",
       "pattern": "〜後で",
       "romaji": "ato de",
-      "meaningZh": "副 过会儿",
+      "meaningZh": "表示“在……之后”，接动词た形或名词＋の。",
       "meaningEn": "after (doing); after (an event)",
       "formation": "Verb-ta + 後で / Noun + の + 後で",
       "examples": [
@@ -2186,7 +2186,7 @@
       "level": "N5",
       "pattern": "〜だけ",
       "romaji": "dake",
-      "meaningZh": "只～，仅～",
+      "meaningZh": "只……，仅……；表示限定。",
       "meaningEn": "only; just",
       "formation": "Noun + だけ / Verb-dict + だけ",
       "examples": [
@@ -2249,7 +2249,7 @@
       "level": "N5",
       "pattern": "〜ごろ",
       "romaji": "goro",
-      "meaningZh": "左右（用于时间)",
+      "meaningZh": "表示大致的时间点：“……左右/大约……”。",
       "meaningEn": "around; about (a point in time)",
       "formation": "Noun + ごろ",
       "examples": [
@@ -2943,7 +2943,7 @@
       "level": "N4",
       "pattern": "〜間 / 〜間に",
       "romaji": "aida / aida ni",
-      "meaningZh": "[名＋]の／[动(简体形)]＋間：表示在某行为或事态持续的时间段； \\n[名＋]の／[动(简体形)]＋間に：表示某行为或事态发生或完成的时间范围。",
+      "meaningZh": "「間」表示在某行为或事态持续的时间段；「間に」表示某行为或事态发生或完成的时间范围。",
       "meaningEn": "while; during (the whole time); at some point during",
       "formation": "Verb-te + いる / Verb-dict / Noun + の + 間（に）",
       "examples": [
@@ -3166,7 +3166,7 @@
       "level": "N4",
       "pattern": "〜方",
       "romaji": "kata",
-      "meaningZh": "～方式",
+      "meaningZh": "动词ます形去ます＋方，表示做……的方法。",
       "meaningEn": "how to; way of doing",
       "formation": "Verb-stem + 方",
       "examples": [
@@ -3198,7 +3198,7 @@
       "level": "N4",
       "pattern": "〜中",
       "romaji": "chuu / juu",
-      "meaningZh": "～之中，～当中",
+      "meaningZh": "接名词表示“在……之中/期间”；读じゅう时可表示“整个……”。",
       "meaningEn": "in the middle of; during (ちゅう); throughout; all over (じゅう)",
       "formation": "Noun + 中",
       "examples": [
@@ -3261,7 +3261,7 @@
       "level": "N4",
       "pattern": "〜予定",
       "romaji": "yotei",
-      "meaningZh": "【名·他动3】预订，计划",
+      "meaningZh": "表示预定、计划：“打算……/预计……”。",
       "meaningEn": "plan to; be scheduled to",
       "formation": "Verb-dict + 予定 / Noun + の + 予定",
       "examples": [
@@ -3706,7 +3706,7 @@
       "level": "N4",
       "pattern": "〜たら",
       "romaji": "tara",
-      "meaningZh": "假定完了的条件\\n②意外的发现\\n③继起\\n④完了\\n「～たら（どうですか）」：提议、建议",
+      "meaningZh": "表示假定条件“如果……的话”；也可表示“……之后、一……就……”的发现或继起；「～たらどうですか」用于提议。",
       "meaningEn": "if; when; after",
       "formation": "Verb-ta + ら / i-Adj stem + かったら / na-Adj + だったら / Noun + だったら",
       "examples": [
@@ -4149,7 +4149,7 @@
       "level": "N4",
       "pattern": "〜てほしい",
       "romaji": "te hoshii",
-      "meaningZh": "[动]てほしい 表示对他人的愿望，希望他人做某事 \\n当动作主体是自然、客观的事物时，主体后用助词“が” \\n直接提出要求的表达方式，礼貌程度较低，不能直接对长辈和上级使用。",
+      "meaningZh": "表示希望别人做某事：“希望……做……”。礼貌程度较低，不宜直接对长辈或上级使用。",
       "meaningEn": "want someone to do",
       "formation": "Verb-te + ほしい / Verb-nai + で + ほしい",
       "examples": [
@@ -4527,7 +4527,7 @@
       "level": "N4",
       "pattern": "〜しか〜ない",
       "romaji": "shika ... nai",
-      "meaningZh": "【動詞基本形】＋しかない",
+      "meaningZh": "表示别无选择：“只能……/只好……”。",
       "meaningEn": "only; nothing but",
       "formation": "Noun + しか + Verb-nai",
       "examples": [
@@ -4719,7 +4719,7 @@
       "level": "N4",
       "pattern": "〜出す",
       "romaji": "dasu",
-      "meaningZh": "【他动1】拿出；伸出；提出",
+      "meaningZh": "动词ます形去ます＋出す，表示突然开始做……或……出来。",
       "meaningEn": "suddenly start doing; burst out",
       "formation": "Verb-stem + 出す",
       "examples": [
@@ -4810,7 +4810,7 @@
       "level": "N4",
       "pattern": "〜ずつ",
       "romaji": "zutsu",
-      "meaningZh": "每～，各～",
+      "meaningZh": "表示等量分配：“每……/各……”。",
       "meaningEn": "each; at a time; little by little",
       "formation": "Noun (quantity) + ずつ",
       "examples": [
@@ -4968,7 +4968,7 @@
       "level": "N4",
       "pattern": "〜させてください",
       "romaji": "sasete kudasai",
-      "meaningZh": "动（さ）せてください：请求别人允许自己做某事。 \\n提示：一般说话人不出现在句子中。",
+      "meaningZh": "表示请求别人允许自己做某事：“请让我……”。",
       "meaningEn": "please let me (do)",
       "formation": "Verb-nai stem + せてください (Group 1) / Verb-nai stem + させてください (Group 2)",
       "examples": [
@@ -5436,7 +5436,7 @@
       "level": "N4",
       "pattern": "〜目",
       "romaji": "me",
-      "meaningZh": "【名】眼睛；眼神",
+      "meaningZh": "接数量词后表示序数“第……”；也可表示“大约……”。",
       "meaningEn": "-th (ordinal: first, second, third ...)",
       "formation": "Noun (number + counter) + 目",
       "examples": [
@@ -5658,7 +5658,7 @@
       "level": "N3",
       "pattern": "〜わけだ",
       "romaji": "wake da",
-      "meaningZh": "表示自然推理的结论",
+      "meaningZh": "表示由前提自然得出的结论：“难怪……/也就是说……”。",
       "meaningEn": "no wonder; that's why; it follows that",
       "formation": "Verb-plain / i-Adj / na-Adj + な / Noun + という + わけだ",
       "examples": [
@@ -5722,7 +5722,7 @@
       "level": "N3",
       "pattern": "〜わけがない",
       "romaji": "wake ga nai",
-      "meaningZh": "否定 语气强",
+      "meaningZh": "表示强烈否定推测：“不可能……/绝不会……”。",
       "meaningEn": "there's no way that; cannot possibly",
       "formation": "Verb-plain / i-Adj / na-Adj + な / Noun + の + わけがない",
       "examples": [
@@ -5915,7 +5915,7 @@
       "level": "N3",
       "pattern": "〜ことだ",
       "romaji": "koto da",
-      "meaningZh": "忠告 口语",
+      "meaningZh": "表示忠告或应然：“最好……/应该……”。",
       "meaningEn": "should; the best thing is to (advice)",
       "formation": "Verb-dict / Verb-nai + ことだ",
       "examples": [
@@ -5946,7 +5946,7 @@
       "level": "N3",
       "pattern": "〜ことはない",
       "romaji": "koto wa nai",
-      "meaningZh": "不会，不可能",
+      "meaningZh": "表示没有必要：“不必……/用不着……”。",
       "meaningEn": "there's no need to; don't have to",
       "formation": "Verb-dict + ことはない",
       "examples": [
@@ -6109,7 +6109,7 @@
       "level": "N3",
       "pattern": "〜ようとする",
       "romaji": "you to suru",
-      "meaningZh": "打算……",
+      "meaningZh": "表示正打算做某事或即将发生：“想要……/正要……”。",
       "meaningEn": "try to; attempt to; be about to",
       "formation": "Verb-volitional + とする",
       "examples": [
@@ -6174,7 +6174,7 @@
       "level": "N3",
       "pattern": "〜一方だ",
       "romaji": "ippou da",
-      "meaningZh": "消极",
+      "meaningZh": "表示某状态一直朝一个方向变化：“越来越……/不断……”。",
       "meaningEn": "keep on -ing; more and more (change in one direction)",
       "formation": "Verb-dict + 一方だ",
       "examples": [
@@ -6270,7 +6270,7 @@
       "level": "N3",
       "pattern": "〜について",
       "romaji": "ni tsuite",
-      "meaningZh": "关于～",
+      "meaningZh": "表示话题：“关于……/就……”。",
       "meaningEn": "about; concerning; regarding",
       "formation": "Noun + について / Noun + についての + Noun",
       "examples": [
@@ -6524,7 +6524,7 @@
       "level": "N3",
       "pattern": "〜的",
       "romaji": "teki",
-      "meaningZh": "～的",
+      "meaningZh": "接名词构成な形容词，表示“具有……性质的/……方面的”。",
       "meaningEn": "-ic; -al; in terms of",
       "formation": "Noun + 的な + Noun / Noun + 的に",
       "examples": [
@@ -6621,7 +6621,7 @@
       "level": "N3",
       "pattern": "〜に違いない",
       "romaji": "ni chigai nai",
-      "meaningZh": "推测 非确信",
+      "meaningZh": "表示有把握的推测：“一定是……/肯定……”。",
       "meaningEn": "must be; surely; no doubt",
       "formation": "Verb-plain / i-Adj / na-Adj / Noun + に違いない",
       "examples": [
@@ -6653,7 +6653,7 @@
       "level": "N3",
       "pattern": "〜に決まっている",
       "romaji": "ni kimatte iru",
-      "meaningZh": "【小句（简体形式）】＋に決まっている\\n【二类形容词／名词】＋に決まっている\\n表示说话人很确定、很有自信的判断",
+      "meaningZh": "表示说话人非常确定的判断：“一定是……/肯定……”。",
       "meaningEn": "certainly; is bound to; of course",
       "formation": "Verb-plain / i-Adj / na-Adj / Noun + に決まっている",
       "examples": [
@@ -6686,7 +6686,7 @@
       "level": "N3",
       "pattern": "〜気がする",
       "romaji": "ki ga suru",
-      "meaningZh": "名词 感觉，觉得，好像",
+      "meaningZh": "表示说话人的感觉或直觉：“觉得……/好像……”。",
       "meaningEn": "have a feeling that; feel like",
       "formation": "Verb-plain / i-Adj / na-Adj + な + 気がする / Verb-plain / Noun + の + ような + 気がする",
       "examples": [
@@ -6783,7 +6783,7 @@
       "level": "N3",
       "pattern": "〜うちに",
       "romaji": "uchi ni",
-      "meaningZh": "【连体形】＋うちに",
+      "meaningZh": "表示在某状态持续期间做某事：“趁着……/在……期间”。",
       "meaningEn": "while (before it changes); before it's too late; in the course of",
       "formation": "Verb-dict / Verb-te + いる / Verb-nai / i-Adj / na-Adj + な / Noun + の + うちに",
       "examples": [
@@ -6846,7 +6846,7 @@
       "level": "N3",
       "pattern": "〜ば〜ほど",
       "romaji": "ba ... hodo",
-      "meaningZh": "“越……越……” 某性质的程度与其相关的动作、性质，成正比例关系。\\n有五种接续方式",
+      "meaningZh": "表示“越……越……”：某性质的程度与其相关的动作、性质成正比例变化。",
       "meaningEn": "the more ... the more",
       "formation": "Verb-ba + Verb-dict + ほど / i-Adj stem + ければ + i-Adj + ほど / na-Adj + なら + na-Adj + な + ほど",
       "examples": [
@@ -6879,7 +6879,7 @@
       "level": "N3",
       "pattern": "〜ほど",
       "romaji": "hodo",
-      "meaningZh": "强调程度 书面",
+      "meaningZh": "表示程度：“到……的地步/像……那么”；也可表大致数量。",
       "meaningEn": "to the extent that; so ... that",
       "formation": "Verb-plain / i-Adj / na-Adj + な / Noun + ほど",
       "examples": [
@@ -6942,7 +6942,7 @@
       "level": "N3",
       "pattern": "〜さえ",
       "romaji": "sae",
-      "meaningZh": "极端",
+      "meaningZh": "举出极端例子：“连……也/甚至……”。",
       "meaningEn": "even",
       "formation": "Noun + さえ / Noun + でさえ / Noun + にさえ",
       "examples": [
@@ -6973,7 +6973,7 @@
       "level": "N3",
       "pattern": "〜さえ〜ば",
       "romaji": "sae ... ba",
-      "meaningZh": "条件 最低",
+      "meaningZh": "表示只要满足某条件就足够：“只要……就……”。",
       "meaningEn": "if only; as long as; provided that",
       "formation": "Noun + さえ + Verb-ba / Verb-stem + さえ + すれば / Verb-te + さえ + いれば",
       "examples": [
@@ -7005,7 +7005,7 @@
       "level": "N3",
       "pattern": "〜こそ",
       "romaji": "koso",
-      "meaningZh": "强调",
+      "meaningZh": "强调前面的词：“正是……/才是……”。",
       "meaningEn": "precisely; it is ... that; (strong emphasis)",
       "formation": "Noun + こそ",
       "examples": [
@@ -7321,7 +7321,7 @@
       "level": "N3",
       "pattern": "〜につれて",
       "romaji": "ni tsurete",
-      "meaningZh": "和「～にしたがって」意思相近，有时可以互换。\\n但「にしたがって」倾向于因果关系，「につれて」倾向于自然而然的变化。",
+      "meaningZh": "表示随着前项变化，后项也自然变化：“随着……”。与「にしたがって」相近，但更强调自然变化。",
       "meaningEn": "as (one thing changes, another changes too)",
       "formation": "Verb-dict / Noun + につれて",
       "examples": [
@@ -7418,7 +7418,7 @@
       "level": "N3",
       "pattern": "〜ごとに",
       "romaji": "goto ni",
-      "meaningZh": "每……",
+      "meaningZh": "表示“每……”：接名词或动词辞书形，表频率或单位。",
       "meaningEn": "every; each; at intervals of",
       "formation": "Noun + ごとに / Verb-dict + ごとに",
       "examples": [
@@ -7482,7 +7482,7 @@
       "level": "N3",
       "pattern": "〜ついでに",
       "romaji": "tsuide ni",
-      "meaningZh": "【副】顺便，顺手",
+      "meaningZh": "表示“顺便……”：做某事时顺带做另一件事。",
       "meaningEn": "while (at it); on the occasion of; since one is doing it anyway",
       "formation": "Verb-dict / Verb-ta / Noun + の + ついでに",
       "examples": [
@@ -7839,7 +7839,7 @@
       "level": "N3",
       "pattern": "〜ばいい",
       "romaji": "ba ii",
-      "meaningZh": "建议",
+      "meaningZh": "表示建议或“只要……就行”：“……就好/可以……”。",
       "meaningEn": "should; all you need to do is; I hope (with のに/けど: I wish)",
       "formation": "Verb-ba + いい / i-Adj stem + ければ + いい",
       "examples": [
@@ -8160,7 +8160,7 @@
       "level": "N3",
       "pattern": "〜くせに",
       "romaji": "kuse ni",
-      "meaningZh": "含有对对方不满的语气。\\n【连体形】＋くせに",
+      "meaningZh": "表示带不满或责备的逆接：“明明……却……”。",
       "meaningEn": "even though; despite (critical, reproachful)",
       "formation": "Verb-plain / i-Adj / na-Adj + な / Noun + の + くせに",
       "examples": [
@@ -8192,7 +8192,7 @@
       "level": "N3",
       "pattern": "〜から〜にかけて",
       "romaji": "kara ... ni kakete",
-      "meaningZh": "时间或空间的大致范围",
+      "meaningZh": "表示时间或空间的大致范围：“从……到……”。",
       "meaningEn": "from ... through; over (a period or area)",
       "formation": "Noun + から + Noun + にかけて",
       "examples": [
@@ -8224,7 +8224,7 @@
       "level": "N3",
       "pattern": "〜ぶり",
       "romaji": "buri",
-      "meaningZh": "表示动作进展的状况，前接部分名词或动词。\\n常见「話しぶり、働きぶり、仕事ぶり、食べっぷり、飲みっぷり」等",
+      "meaningZh": "表示经过一段时间后再次做某事：“时隔……之后”；也可表示做事的样态。",
       "meaningEn": "for the first time in (a period); manner, way of doing",
       "formation": "Noun + ぶり / Verb-stem + ぶり",
       "examples": [
@@ -8415,7 +8415,7 @@
       "level": "N3",
       "pattern": "〜気味",
       "romaji": "gimi",
-      "meaningZh": "名词 有点～，觉得～",
+      "meaningZh": "接名词或动词ます形去ます，表示“有点……/稍稍……”。",
       "meaningEn": "a touch of; slightly; somewhat (in that condition)",
       "formation": "Noun / Verb-stem + 気味",
       "examples": [
@@ -8448,7 +8448,7 @@
       "level": "N3",
       "pattern": "〜だらけ",
       "romaji": "darake",
-      "meaningZh": "总是～，净是～，满是～",
+      "meaningZh": "接名词，表示“满是……/净是……”，多带负面色彩。",
       "meaningEn": "full of; covered with; riddled with",
       "formation": "Noun + だらけ",
       "examples": [
@@ -8544,7 +8544,7 @@
       "level": "N3",
       "pattern": "〜合う",
       "romaji": "au",
-      "meaningZh": "【自动1】合适，一致；协调，相称",
+      "meaningZh": "动词ます形去ます＋合う，表示“互相……/一起……”。",
       "meaningEn": "do to each other; do together",
       "formation": "Verb-stem + 合う",
       "examples": [
@@ -8576,7 +8576,7 @@
       "level": "N3",
       "pattern": "〜直す",
       "romaji": "naosu",
-      "meaningZh": "【接尾】重新⋯⋯",
+      "meaningZh": "接动词ます形去ます，表示“重新做……/改正……”。",
       "meaningEn": "redo; do over again (to fix or improve)",
       "formation": "Verb-stem + 直す",
       "examples": [
@@ -8704,7 +8704,7 @@
       "level": "N3",
       "pattern": "〜しかない",
       "romaji": "shika nai (no choice)",
-      "meaningZh": "【動詞基本形】＋しかない",
+      "meaningZh": "表示别无选择：“只能……/只好……”。",
       "meaningEn": "have no choice but to; can only",
       "formation": "Verb-dict + しかない",
       "examples": [
