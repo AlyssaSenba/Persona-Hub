@@ -33,9 +33,9 @@ const grammar = JSON.parse(
   fs.readFileSync('src/shared/ja-grammar-n5n3.json', 'utf8'),
 ) as Grammar;
 
-test('日语 N5 词库：674 词、664 例句、主题标签完整且每题一个主题', () => {
+test('日语 N5 词库：674 词、674 例句、主题标签完整且每题一个主题', () => {
   assert.equal(deck.words.length, 674);
-  assert.equal(deck.words.filter((word) => word.example).length, 664);
+  assert.equal(deck.words.filter((word) => word.example).length, 674);
   assert.match(deck.description, /AI 初译/);
   assert.match(deck.source, /CC BY-SA 4\.0/);
   for (const word of deck.words) {
