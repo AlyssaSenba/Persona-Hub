@@ -328,6 +328,7 @@ test('新词学习步：第一次还不熟只算今天新学，不计复习数/�
   try {
     // dailyReview=0 也不影响 10 分钟学习步：它不占复习额度。
     f.store.saveSettings(configured({ dailyNew: 2, dailyReview: 0 }));
+    f.store.setDeckPlan({ id: 'cet4', state: 'active', weight: 1 });
     const queue = f.store.queue();
     const first = queue[0];
     const result = f.store.review(first.id, 1);
@@ -341,6 +342,11 @@ test('新词学习步：第一次还不熟只算今天新学，不计复习数/�
     const again = f.store.queue(later)[0];
     assert.equal(again.id, first.id);
     assert.equal(again.state, 'learning');
+    assert.deepEqual(
+      f.store.queue(later, 'learning').map((card) => card.id),
+      [first.id],
+    );
+    assert.equal(f.store.plan(later).learning?.count, 1);
   } finally {
     f.close();
   }

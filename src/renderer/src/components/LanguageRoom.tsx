@@ -381,11 +381,13 @@ export function LanguageRoom({ onNotice }: Props) {
                 ? '还没有卡点词；先学一组新词，或做几次输出。'
                 : mode === 'review'
                   ? '还没有背过的词；先学一组新词。'
-                  : mode === 'extra'
-                    ? result.stats.newCount > 0
-                      ? '新词都在往期分组里；去“复习往期”继续。'
-                      : '词表里的新词都学完了；可以换词表或导入更多。'
-                    : '暂时没有要复习的词。',
+                  : mode === 'learning'
+                    ? '还没有到期的学习卡；再等一会儿。'
+                    : mode === 'extra'
+                      ? result.stats.newCount > 0
+                        ? '新词都在往期分组里；去“复习往期”继续。'
+                        : '词表里的新词都学完了；可以换词表或导入更多。'
+                      : '暂时没有要复习的词。',
           );
         }
       } catch (reason) {
@@ -1518,7 +1520,7 @@ export function LanguageRoom({ onNotice }: Props) {
                     <button
                       type="button"
                       className="primary"
-                      onClick={() => void loadQueue('due', true)}
+                      onClick={() => void loadQueue('learning', true)}
                       disabled={!learningReady || busy}
                     >
                       {learningReady ? '刷新学习卡' : '学习卡还没到期'}

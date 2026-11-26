@@ -679,7 +679,7 @@ export type LanguageCardState = 'new' | 'learning' | 'review' | 'relearning';
 /** 1 忘记 / 2 模糊 / 3 正确。 */
 export type LanguageRating = 1 | 2 | 3;
 /** due 正常队列；extra 加练；review 复习已学；weak 只练卡点。 */
-export type LanguageQueueMode = 'due' | 'extra' | 'review' | 'weak';
+export type LanguageQueueMode = 'due' | 'extra' | 'review' | 'weak' | 'learning';
 /** 日语词卡正面显示：汉字 / 假名 / 罗马音。 */
 export type LanguageJaDisplay = 'kanji' | 'kana' | 'romaji';
 /** 英语聊天纠错：关闭 / 只给自然改写 / 每轮小结 / 严格逐条。 */
@@ -738,6 +738,8 @@ export interface LanguagePlan {
   newWords: { total: number; segments: LanguagePlanSegment[] };
   /** 课程词表（EAP/ACW 本周），单独上限，不占主目标权重。 */
   course: LanguagePlanSegment[];
+  /** 还没毕业的 learning 卡（10 分钟学习步），不占复习额度。 */
+  learning?: { count: number; nextDueAt: string | null };
   today: { reviewed: number; newWords: number; accuracy: number; streakDays: number };
   activeDecks: LanguageDeckId[];
   /** 每个在学词表今天的余额（到期/未学），给“分表进度”用。 */

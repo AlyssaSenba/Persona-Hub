@@ -1035,6 +1035,31 @@ export class LanguageStore {
         : '';
     const reviewTotal = reviewSegments.reduce((sum, segment) => sum + segment.count, 0);
     const newTotal = newSegments.reduce((sum, segment) => sum + segment.count, 0);
+    const activeIds = active.map((deck) => deck.id);
+    const learningRow = activeIds.length
+      ? (this.memory.connection
+          .prepare(
+            `select count(*) as count, min(due_at) as next_due
+             from language_cards
+             where deck in (${activeIds.map(() => '?').join(',')}) and state = 'learning'`,
+          )
+          .get(...activeIds) as { count?: number; next_due?: string | null } | undefined)
+      : undefined;
+    const learning = {
+      count: Number(learningRow?.count) || 0,
+      nextDueAt: learningRow?.next_due ?? null,
+    };
+    const learningText =
+      learning.count > 0
+        ? `还有 ${learning.count} 张学习卡${
+            learning.nextDueAt
+              ? `，最早 ${new Date(learning.nextDueAt).toLocaleTimeString('zh-CN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })} 到期`
+              : ''
+          }`
+        : '';
     const reviewText =
       reviewTotal > 0
         ? `今天到期 ${reviewTotal} 张${byDeck(reviewSegments)}`
@@ -1043,14 +1068,17 @@ export class LanguageStore {
       newTotal > 0 ? `新词 ${newTotal} 个${byDeck(newSegments)}` : '新词已经学完';
     const narration =
       reviewTotal > 0 || newTotal > 0
-        ? `${reviewText}。${newText}。`
-        : '今天的卡都清完了，想加练就去各技能页。';
+        ? `${reviewText}。${newText}。${learningText ? `${learningText}。` : ''}`
+        : learningText
+          ? `${learningText}，到点后点“复习”继续。`
+          : '今天的卡都清完了，想加练就去各技能页。';
 
     return {
       narration,
       review: { total: reviewTotal, segments: reviewSegments },
       newWords: { total: newTotal, segments: newSegments },
       course,
+      learning,
       today: { reviewed: today.reviewed, newWords: today.newWords, accuracy: this.stats(now, active[0]?.id).accuracy, streakDays: this.stats(now, active[0]?.id).streakDays },
       activeDecks: active.map((deck) => deck.id),
       decks: ordered.map((deck) => {
@@ -1243,6 +1271,17 @@ export class LanguageStore {
         )
         .all(deck, limit) as unknown as CardRow[];
       return weak.map((row) => this.rowToCard(row));
+    }
+
+    if (mode === 'learning') {
+      const rows = this.memory.connection
+        .prepare(
+          `select * from language_cards
+           where deck = ? and state = 'learning' and due_at <= ?
+           order by due_at asc, rowid asc limit 50`,
+        )
+        .all(deck, now.toISOString()) as unknown as CardRow[];
+      return rows.map((row) => this.rowToCard(row));
     }
 
     if (mode === 'review') {
@@ -2179,8 +2218,11 @@ export class LanguageStore {
     const fresh = this.memory.connection
       .prepare("select count(*) as count from language_cards where deck = ? and state = 'new'")
       .get(deck) as { count?: number };
+    // “已学”只算毕业后的卡；learning 还在学习步里，不提前算已学。
     const learned = this.memory.connection
-      .prepare('select count(*) as count from language_cards where deck = ? and reps > 0')
+      .prepare(
+        "select count(*) as count from language_cards where deck = ? and state in ('review', 'relearning')",
+      )
       .get(deck) as { count?: number };
     const today = this.memory.connection
       .prepare(

@@ -88,6 +88,19 @@ export function TodayPanel({
           </div>
         )}
 
+        {plan.learning?.count ? (
+          <p className="lang-plan-learning">
+            还有 {plan.learning.count} 张学习卡
+            {plan.learning.nextDueAt
+              ? `，最早 ${new Date(plan.learning.nextDueAt).toLocaleTimeString('zh-CN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })} 到期`
+              : ''}
+            ；到点后点“复习”继续。
+          </p>
+        ) : null}
+
         {hasCourse ? (
           <div className="lang-plan-course">
             <span>
