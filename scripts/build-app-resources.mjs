@@ -29,6 +29,11 @@ copyDir('server', 'server');
 copyDir(path.join('src', 'shared'), path.join('src', 'shared'));
 copyDir(path.join('out', 'renderer'), 'renderer');
 copyFileSync(persona, path.join(appDir, 'persona.md'));
+// 关于页指向这份声明；安装包内要能直接看到，不能只在仓库根目录。
+copyFileSync(
+  path.join(root, 'THIRD_PARTY_NOTICES.md'),
+  path.join(appDir, 'THIRD_PARTY_NOTICES.md'),
+);
 
 // 服务端运行时依赖目前只有 zod（其余都是 Node 内置）；打包时必须一起带上，
 // 否则发布版 sidecar 启动就会 Cannot find package 'zod'。

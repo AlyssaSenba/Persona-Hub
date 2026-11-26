@@ -8,6 +8,7 @@ import type {
 } from '@shared/types';
 import { CHAT_RETENTION_OPTIONS, familyRolesFor, isFamilyRoleAllowed } from '@shared/types';
 import type { ThemeSettings } from '../theme';
+import { AboutSettings } from './AboutSettings';
 import { AppearanceSettings } from './AppearanceSettings';
 import { CycleSettings } from './CycleSettings';
 import { LearningSettings } from './LearningSettings';
@@ -48,7 +49,8 @@ export type SettingsSection =
   | 'learning'
   | 'memory'
   | 'debug'
-  | 'files';
+  | 'files'
+  | 'about';
 
 const NAV: Array<{ id: SettingsSection; label: string; hint: string }> = [
   { id: 'persona', label: '人设', hint: '名字、关系、称呼' },
@@ -61,6 +63,7 @@ const NAV: Array<{ id: SettingsSection; label: string; hint: string }> = [
   { id: 'memory', label: '记忆', hint: '收件箱/浏览' },
   { id: 'debug', label: '调试', hint: '安全词' },
   { id: 'files', label: '文件', hint: '数据路径' },
+  { id: 'about', label: '关于', hint: '第三方许可与署名' },
 ];
 
 export function SettingsModal(props: Props) {
@@ -559,6 +562,8 @@ export function SettingsModal(props: Props) {
               </section>
             ) : null}
 
+            {active === 'about' ? <AboutSettings /> : null}
+
             {active === 'files' ? (
               <section className="form-section">
                 <h3>文件与数据</h3>
@@ -667,13 +672,15 @@ export function SettingsModal(props: Props) {
           <span className="hint">
             {active === 'learning'
               ? '磨合里的动作即时生效，不需要保存。'
-              : '人设/模型点“保存”；天气/提醒有单独保存，外观即时生效。'}
+              : active === 'about'
+                ? '关于页只读，不需要保存。'
+                : '人设/模型点“保存”；天气/提醒有单独保存，外观即时生效。'}
           </span>
           <div className="modal-foot-right">
             <button type="button" className="ghost" onClick={props.onClose}>
-              {active === 'learning' ? '关闭' : '取消'}
+              {active === 'learning' || active === 'about' ? '关闭' : '取消'}
             </button>
-            {active === 'learning' ? null : (
+            {active === 'learning' || active === 'about' ? null : (
               <button type="button" className="primary" onClick={props.onSave} disabled={saving}>
                 {saving ? '保存中…' : '保存'}
               </button>

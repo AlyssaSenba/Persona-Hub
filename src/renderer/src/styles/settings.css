@@ -339,4 +339,90 @@
 [data-theme='light'] .place-item:hover {
   background: color-mix(in srgb, var(--accent) 9%, transparent);
 }
+
+/* ---- settings: about / third-party credits ---- */
+.about-settings h4 {
+  margin: 18px 0 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.about-privacy {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.about-privacy strong {
+  font-size: 12px;
+}
+
+.about-privacy p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.about-credits {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-credits li {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 3%, transparent);
+}
+
+.about-credit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.about-credit-head strong {
+  font-size: 12.5px;
+}
+
+.about-credit-head span {
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.about-credits p {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.about-credit-links {
+  display: flex;
+  gap: 12px;
+}
+
+.about-credit-links a {
+  color: var(--accent);
+  font-size: 11.5px;
+  text-decoration: none;
+}
+
+.about-credit-links a:hover {
+  text-decoration: underline;
+}
+
+.about-settings code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  font-size: 11.5px;
+}
 
