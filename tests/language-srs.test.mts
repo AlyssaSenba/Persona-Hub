@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AGAIN_MINUTES, retrievability, scheduleReview, type SrsState } from '../server/language-srs.ts';
+import {
+  AGAIN_MINUTES,
+  GRADUATING_INTERVAL_DAYS,
+  retrievability,
+  scheduleReview,
+  type SrsState,
+} from '../server/language-srs.ts';
 
 const NOW = new Date('2026-11-06T10:00:00.000Z');
 
@@ -17,7 +23,7 @@ function fresh(overrides: Partial<SrsState> = {}): SrsState {
   };
 }
 
-test('新卡：忘记进 10 分钟学习步，模糊/正确给出至少 1 天间隔', () => {
+test('新卡：忘记进 10 分钟学习步，记住了按 1 天毕业', () => {
   const again = scheduleReview(fresh(), 1, NOW);
   assert.equal(again.state, 'learning');
   assert.equal(again.reps, 1);
@@ -28,11 +34,26 @@ test('新卡：忘记进 10 分钟学习步，模糊/正确给出至少 1 天间
   const good = scheduleReview(fresh(), 3, NOW);
   assert.equal(good.state, 'review');
   assert.equal(hard.state, 'review');
-  assert.ok(good.scheduledDays >= 1);
-  assert.ok(hard.scheduledDays >= 1);
-  assert.ok(hard.scheduledDays <= good.scheduledDays);
+  assert.equal(good.scheduledDays, GRADUATING_INTERVAL_DAYS);
+  assert.equal(hard.scheduledDays, GRADUATING_INTERVAL_DAYS);
   assert.ok(good.stability > hard.stability);
   assert.ok(good.difficulty >= 1 && good.difficulty <= 10);
+});
+
+test('学习步：再点还不熟仍是 learning，点记住了才 1 天后毕业', () => {
+  const learning = scheduleReview(fresh(), 1, NOW);
+  const later = new Date(NOW.getTime() + AGAIN_MINUTES * 60_000);
+
+  const again = scheduleReview({ ...learning }, 1, later);
+  assert.equal(again.state, 'learning');
+  assert.equal(again.scheduledDays, AGAIN_MINUTES / 1440);
+  assert.equal(again.lapses, 0);
+
+  const graduated = scheduleReview({ ...learning }, 3, later);
+  assert.equal(graduated.state, 'review');
+  assert.equal(graduated.scheduledDays, GRADUATING_INTERVAL_DAYS);
+  assert.equal(graduated.lapses, 0);
+  assert.equal(graduated.dueAt, new Date(later.getTime() + GRADUATING_INTERVAL_DAYS * 86_400_000).toISOString());
 });
 
 test('复习：正确会拉长间隔，忘记降级并增加 lapse', () => {

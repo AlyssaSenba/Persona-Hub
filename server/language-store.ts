@@ -933,7 +933,7 @@ export class LanguageStore {
     const row = this.memory.connection
       .prepare(
         `select
-           sum(case when r.state_before != 'new' then 1 else 0 end) as reviewed,
+           sum(case when r.state_before not in ('new', 'learning') then 1 else 0 end) as reviewed,
            sum(case when r.state_before = 'new' then 1 else 0 end) as fresh
          from language_reviews r
          where r.reviewed_at >= ?`,
@@ -1270,13 +1270,24 @@ export class LanguageStore {
       return rows.map((row) => this.rowToCard(row));
     }
 
+    // 学习步的卡不占每日复习额度：即使 dailyReview=0，10 分钟到了也应该能再看到。
+    rows.push(
+      ...(this.memory.connection
+        .prepare(
+          `select * from language_cards
+           where deck = ? and state = 'learning' and due_at <= ?
+           order by due_at asc, rowid asc limit 50`,
+        )
+        .all(deck, now.toISOString()) as unknown as CardRow[]),
+    );
+
     const reviewLimit = Math.max(0, settings.dailyReview - stats.todayReviewed);
     if (reviewLimit > 0) {
       rows.push(
         ...(this.memory.connection
           .prepare(
             `select * from language_cards
-             where deck = ? and state != 'new' and due_at <= ?
+             where deck = ? and state not in ('new', 'learning') and due_at <= ?
              order by due_at asc, rowid asc limit ?`,
           )
           .all(deck, now.toISOString(), reviewLimit) as unknown as CardRow[]),
@@ -1318,7 +1329,9 @@ export class LanguageStore {
   }
 
   review(cardId: string, rating: LanguageRating, now = new Date()): LanguageReviewResult {
-    if (!RATINGS.includes(rating)) throw new Error('评分只能是 1（忘记）/ 2（模糊）/ 3（正确）。');
+    if (!RATINGS.includes(rating)) {
+      throw new Error('评分只能是 1（忘记/还不熟）/ 2（模糊）/ 3（正确/记住了）。');
+    }
     const row = this.getRow(cardId);
     if (!row) throw new Error('没有找到这张词卡，可能已经被删除了。');
     const current: SrsState = {
@@ -2016,8 +2029,9 @@ export class LanguageStore {
     start.setHours(0, 0, 0, 0);
     const reviews = this.memory.connection
       .prepare(
-        `select count(*) as total,
-                sum(case when r.rating >= 2 then 1 else 0 end) as ok,
+        `select
+                sum(case when r.state_before not in ('new', 'learning') then 1 else 0 end) as total,
+                sum(case when r.state_before not in ('new', 'learning') and r.rating >= 2 then 1 else 0 end) as ok,
                 sum(case when r.state_before = 'new' then 1 else 0 end) as fresh
          from language_reviews r
          join language_cards c on c.id = r.card_id
@@ -2046,7 +2060,8 @@ export class LanguageStore {
       .prepare(
         `select r.reviewed_at from language_reviews r
          join language_cards c on c.id = r.card_id
-         where c.language = ? and r.reviewed_at >= ?`,
+         where c.language = ? and r.reviewed_at >= ?
+           and r.state_before not in ('new', 'learning')`,
       )
       .all(language, start.toISOString()) as unknown as Array<{ reviewed_at: string }>;
     const countByDay = new Map<string, number>();
@@ -2170,7 +2185,7 @@ export class LanguageStore {
     const today = this.memory.connection
       .prepare(
         `select
-           sum(case when r.state_before != 'new' then 1 else 0 end) as reviewed,
+           sum(case when r.state_before not in ('new', 'learning') then 1 else 0 end) as reviewed,
            sum(case when r.state_before = 'new' then 1 else 0 end) as fresh,
            count(*) as total
          from language_reviews r
@@ -2182,7 +2197,8 @@ export class LanguageStore {
       .prepare(
         `select count(*) as total,
                 sum(case when rating >= 2 then 1 else 0 end) as ok
-         from language_reviews where reviewed_at >= ?`,
+         from language_reviews
+         where reviewed_at >= ? and state_before not in ('new', 'learning')`,
       )
       .get(new Date(now.getTime() - 30 * 86_400_000).toISOString()) as {
       total?: number;

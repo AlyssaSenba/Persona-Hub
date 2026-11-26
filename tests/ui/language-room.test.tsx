@@ -210,7 +210,7 @@ describe('LanguageRoom', () => {
     expect(await screen.findByText('abandon')).toBeTruthy();
     const todayCalls = lab.getLanguageToday.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '显示答案' }));
-    fireEvent.click(await screen.findByRole('button', { name: /正确/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /记住了/ }));
     expect(await screen.findByText('absorb')).toBeTruthy();
     expect(lab.reviewLanguageCard).toHaveBeenCalledWith({ cardId: 'c1', rating: 3 });
     await waitFor(() => expect(lab.getLanguageToday.mock.calls.length).toBeGreaterThan(todayCalls));
@@ -289,12 +289,50 @@ describe('LanguageRoom', () => {
 
     // 翻到第二张日语卡：开关回来，切“假名”后正面跟着换成假名。
     fireEvent.click(screen.getByRole('button', { name: '显示答案' }));
-    fireEvent.click(await screen.findByRole('button', { name: /正确/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /记住了/ }));
     expect(await screen.findByText('漢字')).toBeTruthy();
     const toggle = await screen.findByRole('group', { name: '日语显示方式' });
     expect(toggle).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '假名' }));
     expect(await screen.findByText('かんじ')).toBeTruthy();
+  });
+
+  it('新词只给「还不熟 / 记住了」两键，点还不熟后不在本轮立即重塞', async () => {
+    const newCard = card('new-1', 'お金', { deck: 'cet4', state: 'new', reps: 0 });
+    state = { ...makeState(true), cards: [newCard], queue: [newCard] };
+    queue = [newCard];
+    renderRoom();
+    fireEvent.click(await screen.findByRole('tab', { name: '练习' }));
+    fireEvent.click(await screen.findByRole('button', { name: '显示答案' }));
+
+    expect(screen.getByRole('button', { name: /还不熟/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /记住了/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /忘记/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /模糊/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /还不熟/ }));
+    await waitFor(() =>
+      expect(lab.reviewLanguageCard).toHaveBeenCalledWith({ cardId: 'new-1', rating: 1 }),
+    );
+    expect(await screen.findByText(/还有 1 张学习卡/)).toBeTruthy();
+  });
+
+  it('复习卡仍给「忘记 / 模糊 / 正确」三键', async () => {
+    const reviewCard = card('review-1', 'abandon', {
+      deck: 'cet4',
+      state: 'review',
+      reps: 2,
+    });
+    state = { ...makeState(true), cards: [reviewCard], queue: [reviewCard] };
+    queue = [reviewCard];
+    renderRoom();
+    fireEvent.click(await screen.findByRole('tab', { name: '练习' }));
+    fireEvent.click(await screen.findByRole('button', { name: '显示答案' }));
+
+    expect(screen.getByRole('button', { name: /忘记/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /模糊/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /正确/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /还不熟/ })).toBeNull();
   });
 
   it('日语词库可按主题筛选：显示主题计数、过滤列表并标出卡片主题', async () => {

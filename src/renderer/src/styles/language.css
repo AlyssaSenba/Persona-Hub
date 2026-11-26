@@ -318,6 +318,11 @@
   margin-top: auto;
 }
 
+/* 新词/学习步只有两键，别留一个空的三列格子。 */
+.lang-rating.is-learning {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .lang-rating-btn {
   display: grid;
   gap: 2px;

@@ -53,6 +53,12 @@ const RATING_LABEL: Record<LanguageRating, string> = {
   3: '正确',
 };
 
+/** 新词/学习步只有两档，不和复习的三档混用。 */
+const LEARNING_LABEL: Record<1 | 3, string> = {
+  1: '还不熟',
+  3: '记住了',
+};
+
 /** 日语 N5 词库的主题标签；与 `scripts/fill-ja-content.mts` 的 THEMES 保持一致。 */
 const JA_THEME_TAGS = ['旅行', '日常', '校园', '工作', '情感', '自然', '食物', '其他'] as const;
 type JaThemeTag = (typeof JA_THEME_TAGS)[number];
@@ -173,8 +179,9 @@ export function LanguageRoom({ onNotice }: Props) {
   const [query, setQuery] = useState('');
   /** 日语词库的主题筛选；空串表示全部。 */
   const [themeFilter, setThemeFilter] = useState<JaThemeTag | ''>('');
-  // 本轮“忘记”后重新塞回队尾的次数；到上限就不再追加，避免队列无限增长。
-  const requeuedRef = useRef(0);
+  /** 本轮点过“还不熟/忘记”的卡：id → 10 分钟后的到期时间。 */
+  const [learningDue, setLearningDue] = useState<Record<string, string>>({});
+  const [clock, setClock] = useState(() => Date.now());
 
   const [form, setForm] = useState<LanguageSettings | null>(null);
   const [lemma, setLemma] = useState('');
@@ -363,7 +370,6 @@ export function LanguageRoom({ onNotice }: Props) {
         setGroupsOpen(false);
         setIndex(0);
         setRevealed(false);
-        requeuedRef.current = 0;
         queryClient.setQueryData<LanguageState>(['language-state'], (previous) =>
           previous ? { ...previous, stats: result.stats } : previous,
         );
@@ -419,13 +425,33 @@ export function LanguageRoom({ onNotice }: Props) {
     setGroups(next.groups);
     setIndex(0);
     setRevealed(false);
-    requeuedRef.current = 0;
   }, [stateQuery.data, stateQuery.isFetchedAfterMount]);
 
-  // 切词表后旧主题可能在新词表里不存在，直接清空筛选，避免出现“空词库”。
+  // 切词表后旧主题可能在新词表里不存在，直接清空筛选，避免出现“空词库”；
+  // 学习卡的待到期时间也属于旧词表，一起清掉。
   useEffect(() => {
     setThemeFilter('');
+    setLearningDue({});
   }, [snapshot?.settings.deck]);
+
+  const learningCount = Object.keys(learningDue).length;
+  const nextLearningAt = useMemo(() => {
+    const times = Object.values(learningDue).sort();
+    return times[0] ?? null;
+  }, [learningDue]);
+
+  // 只在有学习卡时走秒，给完成页显示“还有多久到期”。
+  useEffect(() => {
+    if (!learningCount) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [learningCount]);
+
+  const learningWaitSec = nextLearningAt
+    ? Math.max(0, Math.ceil((Date.parse(nextLearningAt) - clock) / 1000))
+    : 0;
+  // 客户端比服务端早 1 秒也可能点空；多等 1 秒再允许刷新。
+  const learningReady = nextLearningAt !== null && Date.parse(nextLearningAt) + 1000 <= clock;
 
   const themeCounts = useMemo(() => {
     const counts = new Map<JaThemeTag, number>();
@@ -546,22 +572,31 @@ export function LanguageRoom({ onNotice }: Props) {
 
   async function rate(rating: LanguageRating): Promise<void> {
     if (!current) return;
+    const card = current;
     setBusy(true);
     setError('');
     try {
-      const result = await window.lab.reviewLanguageCard({ cardId: current.id, rating });
+      const result = await window.lab.reviewLanguageCard({ cardId: card.id, rating });
       queryClient.setQueryData<LanguageState>(['language-state'], (previous) =>
         previous ? { ...previous, stats: result.stats } : previous,
       );
-      setQueue((previous) => {
-        const next = [...previous];
-        // 忘记：放进本轮队尾，过一会儿再考一次；本轮最多追加 8 次，防止队列无限长。
-        if (rating === 1 && requeuedRef.current < 8) {
-          requeuedRef.current += 1;
-          next.push(result.card);
-        }
-        return next;
-      });
+      if (rating === 1) {
+        // 不在本轮立即塞回队尾：按服务端的 10 分钟学习步到期后再出现。
+        setLearningDue((previous) => ({ ...previous, [card.id]: result.card.dueAt }));
+        setClock(Date.now());
+        onNotice(
+          card.state === 'new' || card.state === 'learning'
+            ? '还不熟：10 分钟后会再出现；到点后点“刷新学习卡”。'
+            : '忘记：10 分钟后会再出现；到点后点“刷新学习卡”。',
+        );
+      } else {
+        setLearningDue((previous) => {
+          if (!(card.id in previous)) return previous;
+          const next = { ...previous };
+          delete next[card.id];
+          return next;
+        });
+      }
       setIndex((previous) => previous + 1);
       setRevealed(false);
       void refreshToday();
@@ -811,6 +846,10 @@ export function LanguageRoom({ onNotice }: Props) {
   const configured = snapshot?.settings.configured ?? false;
   const loadError = stateQuery.error ? errorText(stateQuery.error) : '';
   const front = current ? cardFront(current, form?.jaDisplay ?? 'kanji') : null;
+  /** 新词与 learning 状态的卡是学习步，只给「还不熟 / 记住了」；复习卡才给三档。 */
+  const learningMode = Boolean(
+    current && (current.reps === 0 || current.state === 'new' || current.state === 'learning'),
+  );
   const selectedCount = importPreview
     ? importPreview.rows.filter((row) => row.status === 'ok' && selectedLines.has(row.line)).length
     : 0;
@@ -1399,21 +1438,36 @@ export function LanguageRoom({ onNotice }: Props) {
                         ) : null}
                       </>
                     )}
-                    <div className="lang-rating">
-                      {([1, 2, 3] as LanguageRating[]).map((rating) => (
-                        <button
-                          key={rating}
-                          type="button"
-                          className={`lang-rating-btn is-${rating}`}
-                          onClick={() => void rate(rating)}
-                          disabled={busy}
-                        >
-                          {RATING_LABEL[rating]}
-                          <small>
-                            {rating === 1 ? '10 分钟后' : rating === 2 ? '短一点' : '长一点'}
-                          </small>
-                        </button>
-                      ))}
+                    <div className={`lang-rating${learningMode ? ' is-learning' : ''}`}>
+                      {learningMode ? (
+                        ([1, 3] as const).map((rating) => (
+                          <button
+                            key={rating}
+                            type="button"
+                            className={`lang-rating-btn is-${rating}`}
+                            onClick={() => void rate(rating)}
+                            disabled={busy}
+                          >
+                            {LEARNING_LABEL[rating]}
+                            <small>{rating === 1 ? '10 分钟后' : '1 天后复习'}</small>
+                          </button>
+                        ))
+                      ) : (
+                        ([1, 2, 3] as LanguageRating[]).map((rating) => (
+                          <button
+                            key={rating}
+                            type="button"
+                            className={`lang-rating-btn is-${rating}`}
+                            onClick={() => void rate(rating)}
+                            disabled={busy}
+                          >
+                            {RATING_LABEL[rating]}
+                            <small>
+                              {rating === 1 ? '10 分钟后' : rating === 2 ? '短一点' : '长一点'}
+                            </small>
+                          </button>
+                        ))
+                      )}
                     </div>
                   </>
                 ) : (
@@ -1446,7 +1500,30 @@ export function LanguageRoom({ onNotice }: Props) {
                             snapshot?.settings.dailyNew ?? 0
                           }），还剩 ${stats?.newCount ?? 0} 个新词。再来一组会超过每日上限。`}
                 </p>
+                {nextLearningAt ? (
+                  <p className="muted">
+                    还有 {learningCount} 张学习卡，最早{' '}
+                    {new Date(nextLearningAt).toLocaleTimeString('zh-CN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    到期
+                    {learningReady
+                      ? '，现在可以刷新。'
+                      : `（约 ${Math.max(1, Math.ceil(learningWaitSec / 60))} 分钟后）。`}
+                  </p>
+                ) : null}
                 <div className="lang-done-actions">
+                  {nextLearningAt ? (
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => void loadQueue('due', true)}
+                      disabled={!learningReady || busy}
+                    >
+                      {learningReady ? '刷新学习卡' : '学习卡还没到期'}
+                    </button>
+                  ) : null}
                   {activeGroup ? (
                     <>
                       <button

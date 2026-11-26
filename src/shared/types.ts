@@ -798,7 +798,7 @@ export interface LanguageStats {
   learnedCount: number;
   todayReviewed: number;
   todayNew: number;
-  /** 最近 30 天“模糊/正确”占全部复习的比例（0–1）。 */
+  /** 最近 30 天“模糊/正确”占真正复习的比例（0–1）；新词/学习步不计入。 */
   accuracy: number;
   streakDays: number;
   totalReviews: number;
