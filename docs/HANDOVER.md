@@ -1,17 +1,17 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-26 05:40（Asia/Shanghai）
-> 状态：2.131–2.170；工作区干净、`main` 本地领先未 push；**写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框（含范围/打开目录）+ 大纲板拖拽 + AI 流式（真实 Key + 多轮历史）+ 窄屏布局 + 排版偏好 + 结尾篇/番外 + 记忆 P2 + 称呼修正 + 外语 FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 分级输出 + 数据补齐 + 聊天归档基准** 已完成并热更新到安装版，三本作品在真实库。下一步：主题筛选 UI/人工校对 AI 初译，或写作 R18 独立开关/内容待确认。
+> 最后更新：2026-11-26 14:55（Asia/Shanghai）
+> 状态：2.131–2.171（2.171 为交接刷新）；`main` 本地领先未 push；**写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框（含范围/打开目录）+ 大纲板拖拽 + AI 流式（真实 Key + 多轮历史）+ 窄屏布局 + 排版偏好 + 结尾篇/番外 + 记忆 P2 + 称呼修正 + 外语 FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 分级输出 + 数据补齐 + 聊天归档基准** 已完成并热更新到安装版，三本作品在真实库。**日语学习模块（2.165–2.170）已整体完成**；下一步见 §0.4：日语收尾（署名/主题筛选/校对）、写作 R18 开关、内容确认。**注意：仓库根有一个未跟踪的 `初版图标.png`，不要删，等用户决定。**
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-26 05:40 交接版）
+## 0. 新会话入口（2026-11-26 14:55 交接版）
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：工作区干净，`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.170。`npm test` 279、`test:ui` 79、lint 252 文件、typecheck/build 全过。切新对话先读 **§0.15 完整交接快照**。
+**当前没有半成品代码**：`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.170。`npm test` 279、`test:ui` 79、lint 252 文件、typecheck/build 全过。**`git status` 不是完全干净：根目录有一个未跟踪的 `初版图标.png`（1,074,175 B，2026-10-28），不是本次产物；不要删除，先问用户要提交/移动/忽略。** 除此之外无改动。切新对话先读 **§0.15 + §0.16**。
 
 最近八轮：
 1. **2.131 大管家视角**（`6a456c3`）：聊天提示词能看到其他房间的 active 记忆（`rooms/*`，排除 chat/demo）和最近 8 条主动消息；private/sensitive/R18 仍不注入。
@@ -42,10 +42,10 @@
 26. **2.157 导出后打开目录**：`POST /api/open-path`（只允许 DATA_DIR 内路径）；导出完成区加「复制路径」「打开文件夹」；新增 1 条组件测试（`test:ui` 61）。
 
 **下一步（按顺序）**：
-1. 写作 Phase 1/2 打磨剩余（不阻塞）：写作专用 R18 独立开关（需要先定它控制什么：只影响侧栏 AI 评论/头脑风暴？还是正文敏感词提示？当前沿用全局 `r18Enabled`）。已完成：`window.prompt` → 正式对话框、作品简介编辑（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局断点（2.156）。
-2. 处理导入待确认项：灿烂千阳世界观/孙闻卿旧名/王屹辰发色/未导入番外矛盾；未命名第一、二章是否改用废稿更晚版本；无名之诗游戏名和设定细节。
-3. 记忆 P2（已完成 2.159）：情节归档 UI、查重“合并/归档候选”UI（忽略列表本机）。
-4. 旧待办已清（外语三个收尾、提醒投递顺序、归档解析性能）。
+1. 先读 §0.4（当前待办）与 §0.16（日语模块完整交接）。
+2. 2.158–2.170 的逐条摘要见 §0.3 表；其中 2.165–2.170 是本次日语改造。
+3. 写作 Phase 1/2 只剩 `R18` 独立开关（需拍板）；不要重做已完成的对话框/拖拽/导出/流式/多轮。
+4. 三本内容还有待确认项（王屹辰瞳色、魏淮安失去母亲的年龄、无名之诗设定），见 §0.13。
 
 几条别再问/别重复：
 - 校园网排查按用户 2026-11-19 指示**暂停**（§0.10 保留现场）。
@@ -63,10 +63,10 @@
 - **记忆**：M0/M1 卡片 + L1 情节（schema v3）；每轮注入有硬上限（core 24 + FTS 3 + 最近 5 + 他说过 3 + 房间 4 + 大管家其他房间 10 + 主动消息 8）；情节注入开关默认关。**P2 已完成（2.159）**：情节可归档/恢复（不进提示词、可恢复），设置里可查重合并/归档候选。
 - **写作**：三本已导入——未命名 13 章/37 场/26,809 字、灿烂千阳 **7 章/24 场/17,775 字**（含结尾篇《再见。》《0372》与番外《圣诞快乐》）、无名之诗 3 章/6 场/3,508 字；Codex 21/35/20 条；每本一条主线情节线。`writing_*` 表在 `memory.sqlite`，全部带 `project_id`；不做修订/插件。全局聊天只看作品名/字数/场景数。
 - **外语**：英语（四级/日常/雅思 1,625/句式/海南）+ 日语 N5 **674 词**（中文释义 674/674、例句中文 664/674、主题标签 674、振假名）；FSRS-6 调度，默认每天 10 新词；日语练习页已有 **词汇/五十音/汉字/语法/阅读/输入/输出/复盘**；输出可按 N5/N4/N3 选题，语法中文 280/280。
-- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比、2.145 目标/阅读、2.146 侧栏 AI、2.147 摘要/复盘、2.148 外语/归档、2.149 写作正式对话框、2.150 跨章/跨卷拖拽、2.151 书架删除/确认框统一、2.152 导出对话框、2.153 大纲板拖拽、2.154 导出范围、2.155 AI 流式、2.156 窄屏布局断点、2.157 导出后打开目录、2.158 灿烂结尾篇/番外导入、2.159 记忆 P2 归档/查重 UI、2.160 称呼与术语修正、2.161 排版偏好、2.162 AI 流式真实 Key 验收、2.163 AI 多轮历史、2.164 聊天归档基准、2.165 FSRS-6、2.166 日语 N5 674 词、2.167 五十音/汉字卡、2.168 N5–N3 语法/分级阅读、2.169 输出分级、2.170 数据补齐 + 默认 10 新词。
-- **基线（2026-11-26 05:40 实测）**：`npm test` 279 条、`test:ui` 79 条、lint 252 文件 0 告警、typecheck 与 build 通过；`git status` 干净。
+- **最近版本**：2.131 大管家、2.132 写作设计、2.133 写作 Phase 1、2.134 交接刷新、2.135 安装版验收 + 切作品回显修复、2.136 写作树 UX、2.137 聊天顺序修复、2.138 聊天可看写作元信息、2.139 三本导入 + Codex/情节线/大纲、2.140 选择支合并 + 顾清和、2.141 专注版心、2.142 真专注 + 字号、2.143 本作品搜索、2.144 人物澄清 + 版本对比、2.145 目标/阅读、2.146 侧栏 AI、2.147 摘要/复盘、2.148 外语/归档、2.149 写作正式对话框、2.150 跨章/跨卷拖拽、2.151 书架删除/确认框统一、2.152 导出对话框、2.153 大纲板拖拽、2.154 导出范围、2.155 AI 流式、2.156 窄屏布局断点、2.157 导出后打开目录、2.158 灿烂结尾篇/番外导入、2.159 记忆 P2 归档/查重 UI、2.160 称呼与术语修正、2.161 排版偏好、2.162 AI 流式真实 Key 验收、2.163 AI 多轮历史、2.164 聊天归档基准、2.165 FSRS-6、2.166 日语 N5 674 词、2.167 五十音/汉字卡、2.168 N5–N3 语法/分级阅读、2.169 输出分级、2.170 数据补齐 + 默认 10 新词、2.171 交接刷新。
+- **基线（2026-11-26 14:55 实测）**：`npm test` 279 条、`test:ui` 79 条、lint 252 文件 0 告警、typecheck 与 build 通过；`git status` 只有未跟踪的 `初版图标.png`。
 
-### 0.2 开工先跑（2026-11-26 05:40 实测）
+### 0.2 开工先跑（2026-11-26 14:55 实测）
 
 ```powershell
 git status --short      # 期望：空
@@ -145,22 +145,26 @@ npm run build           # 期望：LanguageRoom 约 536KB
 | 2.168 | **N5–N3 语法 + 分级阅读**：280 语法点（中文 62/280，其余 EN）、9 段原创 N5–N3 短文（振假名+中文）；日语练习页新增语法/阅读页签 | `scripts/build-ja-grammar.mts`、`src/shared/ja-grammar-n5n3.json`、`src/shared/ja-reading.ts`、`GrammarPanel.tsx`、`ReadingPanel.tsx`、`LanguageRoom.tsx`、`language.css`、`tests/ui/ja-grammar-reading.test.tsx` |
 | 2.169 | **输出分级**：N5/N4/N3 各 8 题（+原 30 通用）；API `level`；OutputPanel 等级选择器；批改按等级要求 | `server/language-output.ts`、`server/routes/language-ai.ts`、`types.ts`、`webLab.ts`、`OutputPanel.tsx`、`language.css`、`tests/language-practice.test.mts` |
 | 2.170 | **数据补齐**：词义 674/674、例句中文 664/674、语法中文 280/280、主题标签 674；元数据 v3；默认新词 10 | `scripts/fill-ja-content.mts`、`ja-n5.json`、`ja-grammar-n5n3.json`、`language-store.ts`、`tests/language-store.test.mts` |
+| 2.171 | **交接刷新**：补 §0.16 日语模块说明书、未跟踪图标/许可/AI 初译备注；无产品代码改动 | `docs/HANDOVER.md`、`docs/STATUS.md` |
 
-> 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表保留 2.131–2.170，避免新会话入口过长。
+> 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表保留 2.131–2.171，避免新会话入口过长。
 
 
 ### 0.4 下一步待办（按优先级）
 
-> 写作 Phase 1–3 已完成并验收；正式对话框（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局（2.156）、导出后打开目录（2.157）、结尾篇/番外导入（2.158）、记忆 P2（2.159）、称呼与术语修正（2.160）、排版偏好（2.161）、AI 流式真实 Key 验收（2.162）、AI 多轮历史（2.163）、聊天归档基准（2.164）与外语三项/归档缓存（2.148）已完成。下面是剩余项：1 需要拍板，3 是内容确认。
+> 日语学习模块 2.165–2.170 已完成（FSRS-6、674 词、五十音、汉字、语法、阅读、输出、数据补齐）。写作/记忆/外语既有完成项见 §0.3、§0.15、§0.16。下面只列还没做的。
 
-1. **写作 Phase 1/2 打磨（不阻塞）**：写作专用 R18 独立开关（需要先拍板它控制什么；当前沿用全局，未单独做）。已完成：`window.prompt` → 正式对话框、作品简介编辑（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局断点（2.156）、导出后打开目录（2.157）、结尾篇/番外导入（2.158）、记忆 P2（2.159）、称呼与术语修正（2.160）、排版偏好（2.161）、AI 流式真实 Key 验收（2.162）、AI 多轮历史（2.163）、聊天归档基准（2.164）。
-2. **记忆 P2（已完成 2.159）**：情节归档/恢复 UI、查重“合并/归档候选”UI（保留 A/B、合并、忽略）；忽略列表只在 `localStorage`。旧 `global/ai` 重归类**不做**（D141）。
-3. **三本导入内容待确认**：见 §0.13（《未命名》保持当前版本；灿烂王屹辰瞳色待定、魏淮安失去母亲的年龄约 5 岁待确认；0372/再见 已入「结尾 未完待续」章、圣诞快乐 已作番外导入（2.158）；称呼/术语修正见 2.160；无名之诗游戏名/设定待定）。
-4. **明确不做 / 暂停**：校园网排查（用户 11-19 暂停）、Windows 计划任务/系统通知、app updater（用户说做好再打）、push（除非明确授权）、写作第三方插件系统、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
-
-> 已修不再列：提醒投递顺序（2.57 先 append 后 ack）、外语三项与聊天归档缓存（2.148）。
-
-> 已完成（2026-11-23 01:45）：安装版热更新 + 写作 Phase 1 验收（新建三本、切场景/切作品、自动保存、Markdown 导出、重启后正文仍在、三本不串）；验收用数据已删。详见 STATUS 2.135。
+0. **先处理未跟踪文件（需用户决定，P0）**：仓库根的 `初版图标.png`（1,074,175 B，2026-10-28，紫色 orb 图标）不在 Git 里。不要删除；问用户是提交到仓库（如 `docs/assets/` 或 `build/`）、移动到别处，还是加 `.gitignore`。处理前不要宣称“工作区干净”。
+1. **日语收尾（P0/P1）**：
+   - **许可署名**：`THIRD_PARTY_NOTICES.md` 还没有 OpenJLPT / Kanjium / Tatoeba / JMdict / Japanese-Chinese-thesaurus；数据只写在 JSON description 和文档里。需要在第三方声明/关于页补 CC BY-SA 4.0、Unlicense、CC BY 2.0 FR 的来源与链接。
+   - **AI 初译抽查**：97 条词义、664 条例句中文、218 条语法解释、674 个主题标签由 `scripts/fill-ja-content.mts` 构建时调用 DeepSeek 生成，已标“AI 初译，待校对”；重点抽查语气、专有名词、例句翻译。
+   - **主题筛选 UI**：674 个词已有主题 tag（旅行/日常/校园/工作/情感/自然/食物/其他），但词库页还没有筛选/分组入口。
+   - **10 条无例句**：OpenJLPT 本身没有例句，当前 664/674 有例句中文；可后面手写补 10 条。
+   - **阅读**：目前 9 段原创 N5–N3；要扩容再写，不引入版权文本。
+2. **写作 R18 独立开关（需拍板）**：当前沿用全局 `r18Enabled`；用户已明确“只影响侧栏 AI 的评论/头脑风暴语气”，但说过先不做。做时只改 `writing-ai` 提示词，不动正文/记忆。
+3. **三本内容待确认**：见 §0.13；王屹辰瞳色、魏淮安失去母亲的年龄约 5 岁、无名之诗游戏名/设定仍未定；《未命名》保持当前版本，不要换废稿。
+4. **明确不做 / 暂停**：校园网排查（11-19 暂停）、Windows 计划任务/系统通知、app updater（做好再打）、push（除非明确授权）、写作第三方插件、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）、日语音频/听力/导入（本次范围外）。
+5. 旧待办已清：外语三项、聊天归档缓存、提醒投递顺序、记忆 P2。
 
 
 ### 0.5 这次动过的关键位置（按主题查）
@@ -189,6 +193,13 @@ npm run build           # 期望：LanguageRoom 约 536KB
 - **AI 流式真实 Key 验收（2.162）**：无代码；临时数据目录 + 复制 `data/.env`，一次 review 调用，用量记进临时库。
 - **AI 多轮历史（2.163）**：`types.ts`（`WritingAiTurn`/`history`）、`server/writing-ai.ts`（`writingAiHistoryMessages`，最近 6 条/截 2000 字）、`WritingAiPanel.tsx`（场景线程缓存 8 条、气泡、清空、停止保留半句）、`writing.css`（`.writing-ai-thread/-turn`）、`tests/writing.test.mts`、`tests/ui/writing-ai-panel.test.tsx`。
 - **聊天归档基准（2.164）**：`scripts/bench-chat-archive.mts` + `package.json` 的 `bench:chat-archive`；合成 5k/20k/100k 条，结论：当前真实 712 条无需优化，10 万级优先加“排序后数组缓存”。
+- **FSRS-6（2.165）**：`server/language-srs.ts`（21 权重、`DECAY=-W[20]`、同日 short-term、linear damping）；`tests/language-srs.test.mts`。
+- **日语词库（2.166）**：`scripts/build-ja-n5.mts`、`server/decks/ja-n5.json`（674 词；`example` 第一行振假名、第二行中文）、`server/language-decks.ts`（读 JSON）、`server/language-store.ts`（`seedDeck` 对 ja-n5 用 v2 marker）、`src/renderer/src/components/FuriganaText.tsx`、`LanguageRoom.tsx`、`language.css`、`tests/ui/furigana.test.tsx`。
+- **五十音/汉字（2.167）**：`src/shared/kana.ts`、`src/shared/ja-kanji-n5.json`、`language/KanaPanel.tsx`、`language/KanjiPanel.tsx`；`LanguageRoom` 的日语页签；`tests/ui/kana.test.tsx`。
+- **语法/阅读（2.168）**：`scripts/build-ja-grammar.mts`、`src/shared/ja-grammar-n5n3.json`（280 点）、`src/shared/ja-reading.ts`（9 段原创）、`language/GrammarPanel.tsx`、`language/ReadingPanel.tsx`、`tests/ui/ja-grammar-reading.test.tsx`。
+- **输出分级（2.169）**：`server/language-output.ts`（N5/N4/N3 各 8 题 + level 过滤）、`server/routes/language-ai.ts`（`level`）、`types.ts`/`webLab.ts`、`language/OutputPanel.tsx` 等级选择器。
+- **数据补齐（2.170）**：`scripts/fill-ja-content.mts`（构建时 AI 补译，**运行时不调用**）；`server/language-store.ts` 的 `syncBuiltinMetadata` v2→v3（同步 meaning/example/tags）；默认 `dailyNew=10`；真实配置 `data/config/language.json` 已设 10。
+- **日语数据构建注意**：`build-ja-n5.mts`/`build-ja-grammar.mts` 默认用 Node `fetch` 访问 GitHub，在这台机器上可能连接超时；可先用 PowerShell `Invoke-WebRequest` 下载到临时 cache（`n5.json`/`thesaurus.json`/`wikipedia_freq.txt`/`grammar-n5..n3.json`），再传 `--cache-dir=<dir>`。`fill-ja-content.mts` 读 `%LOCALAPPDATA%\PersonaHub\data\.env` 的 `DEEPSEEK_API_KEY`，只在构建时跑。
 - **大管家视角（2.131）**：`server/memory.ts`（`householdLines`）、`server/proactive.ts`（`promptLines`）、`server/persona.ts`（两段提示词）、`server/chat-stream.ts`（接线）、`tests/memory-prompt.test.mts`/`tests/memory-episodes.test.mts`。
 - **记忆纪要**：`server/memory-episodes.ts`（`buildEpisodeDigestPrompt` / `parseEpisodeDigest` / `validateEpisodeDigest` / `formatEpisodeDigest` / `episodeDraftFromDigest`、`summaryKind/digest`）；`server/routes/memory.ts`（`buildModelEpisodeDraft`、`extractChunk`、按段循环 + `force`、情节列表/原文/删除路由）；`server/memory.ts`（`migrateEpisodeColumns` v3、`insertEpisode`、`formatEpisode`、`splitChatSegments`/`pendingChatSegments`、`get/setExtractCursorAt`、`updateEpisodeDigest`、`episodeById`/`deleteEpisode`）。
 - **卡片与注入**：`server/memory.ts`（`speakerOf`/`claimOf`/`normalizeSpeakerClaim`、`promptLines` 三组、`coreCards` 排除他的立场、`crossRoomBriefLines`）；`src/shared/types.ts`（`MemorySpeaker`/`MemoryClaim`/`MemoryEpisodeView`）；`MemorySettings.tsx`（卡片元信息 + 情节纪要一节）。
@@ -541,7 +552,7 @@ npm run build           # 期望：LanguageRoom 约 536KB
 
 ### 0.14 新会话检查清单（照这个顺序接手）
 
-- [ ] 读 §0.15（完整快照）、§0.0–§0.5、§0.14；确认 `git status` 干净、`git log` 与 §0.3 对齐。
+- [ ] 读 §0.15（完整快照）、§0.16（日语）、§0.0–§0.5、§0.14；确认 `git status`（预期只有 `初版图标.png`，先问用户）、`git log` 与 §0.3 对齐。
 - [ ] 跑 §0.2 检查（typecheck / lint / test / test:ui / build）；失败先修再开工。
 - [ ] 从 §0.4 选 **1 项**，先给方案再改代码；一次只做一个逻辑变更。
 - [ ] 改完：typecheck → lint → test → test:ui → build；涉及渲染再 `build:app` + 按 §0.7 热更新安装版。
@@ -551,12 +562,12 @@ npm run build           # 期望：LanguageRoom 约 536KB
 
 ---
 
-### 0.15 2026-11-26 05:40 完整交接快照（上下文丢失时先读这节）
+### 0.15 2026-11-26 14:55 完整交接快照（上下文丢失时先读这节；2.171 仅刷新交接文档）
 
 #### 当前状态
 
-- 版本：2.170（写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框/范围/打开目录 + 大纲板拖拽 + AI 流式/多轮 + 窄屏布局 + 排版偏好 + 外语三项 + 归档缓存 + 灿烂结尾篇/番外 + 记忆 P2 + 称呼/术语 + 聊天归档基准 + FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 输出分级 + 数据补齐）。
-- 仓库：`git status` 干净；`main` 本地领先未 push；2.170 代码提交 `43cf5f2`+`90e6a4b`、2.169 代码 `583cec8`、2.168 代码 `44f28a7`，文档提交见 `git log -1`。
+- 版本：2.170（产品）；写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框/范围/打开目录 + 大纲板拖拽 + AI 流式/多轮 + 窄屏布局 + 排版偏好 + 外语三项 + 归档缓存 + 灿烂结尾篇/番外 + 记忆 P2 + 称呼/术语 + 聊天归档基准 + FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 输出分级 + 数据补齐。
+- 仓库：`main` 本地领先未 push；2.170 代码提交 `43cf5f2`+`90e6a4b`、2.169 代码 `583cec8`、2.168 代码 `44f28a7`。**`git status` 只有根目录未跟踪的 `初版图标.png`，不要删**。
 - 安装版：`%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe` 已热更新到 2.170（`app.prev-*` 是旧资源备份）；当前以正常模式运行，无 CDP 端口；具体 PID/端口以 `Get-Process` 和 `data/logs/sidecar.log` 为准。
 - 基线：`npm test` **279**、`npm run test:ui` **79**、typecheck、lint **252 文件**、`npm run build` 全过；`LanguageRoom 536.33KB`、`WritingRoom 362.60KB`。测试中 `[memory] broken.md: EISDIR` 是既有测试夹具警告，不是失败。
 
@@ -591,14 +602,14 @@ npm run build           # 期望：LanguageRoom 约 536KB
 - AI 边界：`POST /api/writing/ai` / `ai/stream` 只组当前 `project_id` 的当前场景正文（≤14k）、章/前场梗概、节拍、场景备注、相关 Codex + 本场最近 6 条对话（每条 ≤2000 字）；`max_tokens=1400`；不写正文/`memory_events`/`rooms/writing`；无 Key/演示/预算用完明确报错；用量 kind=`writing_ai`。
 - 记忆：`writing.daily` → `rooms/writing` candidate，同作品同日只更新一张；文本只含作品名/今日字数/总字数/连续/目标/章场名，不含正文。卡片需在 设置 → 记忆收件箱批准，默认 **不会**自动进大管家长期记忆。
 - 记忆 P2（2.159）：L1 情节可归档/恢复（`status=archived` 不进提示词/contextPack，可恢复）；设置 → 记忆有「重复候选」：同 speaker+claim 的 bigram Jaccard 候选，可保留 A/B（另一张归档）、合并文本（保留 A + 归档 B）、忽略（本机 localStorage）；**不自动合并**（D141）。
-- 外语：今天页「顺手做一段」按 `plan.decks`（IELTS/句式→听/读/写，日语→读/写，英语→听力）；复盘页 7 天复习柱图；练习页旧“今天的三件事”文案已清。日语 N5 已 674 词、FSRS-6；材料仍 40 段 N5 假名对话。
+- 外语：今天页「顺手做一段」按 `plan.decks`（IELTS/句式→听/读/写，日语→读/写，英语→听力）；复盘页 7 天复习柱图；练习页旧“今天的三件事”文案已清。日语 N5 674 词（词义/例句中文/主题标签已补）、FSRS-6、五十音/汉字/语法/阅读/输出分级都可用；输入库仍 40 段 N5 假名对话，另有 9 段原创分级阅读。
 - 归档：`ChatHistoryStore.readAllArchive()` 按 `(文件名, mtime, size)` 缓存解析；提醒投递顺序已确认为先 append 后 ack，无需再改。
-- 未做：写作专用 R18 独立开关（沿用全局）；字号区间导出到 DOCX/HTML（当前只影响编辑器显示）；排版偏好不跨设备、不改正文/导出；AI 多轮历史不持久化（进程退出即清）；重复候选合并固定“保留 A”、忽略列表只在本机；主题标签还没有筛选 UI；AI 初译需要人工抽查。
+- 未做：写作专用 R18 独立开关（沿用全局）；字号区间导出到 DOCX/HTML（当前只影响编辑器显示）；排版偏好不跨设备、不改正文/导出；AI 多轮历史不持久化（进程退出即清）；重复候选合并固定“保留 A”、忽略列表只在本机；日语主题筛选 UI、AI 初译校对、第三方署名还没做。详见 §0.16.7。
 
 #### 新对话开工顺序
 
-1. 先读 `docs/HANDOVER.md` §0.15、§0.4、§0.14，再读 `docs/STATUS.md` 2.164。
-2. `git status --short` 必须空；`git log --oneline -8` 对齐最新提交。
+1. 先读 `docs/HANDOVER.md` §0.15、§0.16、§0.4、§0.14，再读 `docs/STATUS.md` 2.170/2.171。
+2. `git status --short`：预期只有未跟踪的 `初版图标.png`；先问用户怎么处理，不要删。`git log --oneline -8` 对齐最新提交。
 3. 跑：
    ```powershell
    npm run typecheck
@@ -607,18 +618,18 @@ npm run build           # 期望：LanguageRoom 约 536KB
    npm run test:ui
    npm run build
    ```
-4. 选一个任务（见 §0.4）；先读相关 STATUS 小节和源码，不要凭记忆重做。
+4. 选一个任务（见 §0.4）；先读 §0.16 和相关 STATUS 小节，不要凭记忆重做。
 5. 改完按 typecheck → lint → test → test:ui → build → build:app → 停 app → 替换资源 → 正常启动 的顺序验收。
 6. 文档必须同步；本地 commit，**不 push**，不添加 AI co-author。
 
 #### 剩下要做（按优先级）
 
-1. **写作 Phase 1/2 打磨**：只剩写作专用 R18 独立开关（需要拍板）。已完成：`window.prompt` → 正式对话框、作品简介编辑（2.149）、跨章/跨卷拖拽（2.150）、书架删除/确认框统一（2.151）、导出对话框（2.152）、大纲板拖拽（2.153）、导出范围（2.154）、AI 流式（2.155）、窄屏布局断点（2.156）、导出后打开目录（2.157）、结尾篇/番外导入（2.158）、称呼与术语修正（2.160）、排版偏好（2.161）、AI 流式真实 Key 验收（2.162）、AI 多轮历史（2.163）、聊天归档基准（2.164）。
-2. **日语后续（按已确认方案）**：词库 674（2.166）、FSRS-6（2.165）、五十音/汉字（2.167）、N5–N3 语法/阅读（2.168）、输出分级（2.169）、数据补齐（2.170）已完成；剩余：主题标签筛选 UI、AI 初译人工抽查；不做音频/听力/导入。
-3. **记忆 P2（已完成 2.159）**：情节归档/恢复、查重合并/归档候选（保留 A/B、合并、忽略）；旧 `global/ai` 重归类不做（D141）。
-4. **三本内容待确认**：见上面“内容决定”；尤其王屹辰瞳色、魏淮安失去母亲的年龄、无名游戏名。
-5. **明确不做 / 暂停**：校园网排查（11-19 暂停）、Windows 计划任务/系统通知、app updater（做好再打）、push（除非明确授权）、写作第三方插件、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）。
-6. 旧待办已清：外语三项、聊天归档缓存、提醒投递顺序。
+1. **日语收尾（P0/P1）**：补 `THIRD_PARTY_NOTICES.md`/关于页署名（OpenJLPT/Kanjium/Tatoeba/JMdict/日中词库）；抽查 AI 初译；加主题筛选 UI；补 10 条无例句；阅读可继续扩容。详见 §0.16.7。
+2. **写作 Phase 1/2**：只剩写作专用 R18 独立开关（需拍板；用户说过先不做）。
+3. **三本内容待确认**：王屹辰瞳色、魏淮安失去母亲的年龄、无名之诗游戏名/设定；《未命名》不要换废稿。
+4. **未跟踪文件**：`初版图标.png` 等用户决定。
+5. **明确不做 / 暂停**：校园网排查（11-19 暂停）、Windows 计划任务/系统通知、app updater（做好再打）、push（除非明确授权）、写作第三方插件、写作修订 UI、跨作品共享 Codex（三本不是同一世界观）、日语音频/听力/导入（本次范围外）。
+6. 旧待办已清：外语三项、聊天归档缓存、提醒投递顺序、记忆 P2。
 
 #### 容易被后续对话误判的事
 
@@ -630,7 +641,109 @@ npm run build           # 期望：LanguageRoom 约 536KB
 - 不要拿导入原始报告当当前正文哈希：合并/改名后以 `merge-branches.json`/`rename-guqinghe.json` 和真实库为准。
 - 不要把 `rooms/writing` 的 candidate 说成已进大管家；需要用户批准。
 - 不要重新导入、不要用废稿替换《未命名》、不要把 0372/圣诞快乐/再见塞进正文；用户已明确分类。
+- 不要把日语 674 词当成“OpenJLPT 全量”：N5 只有 674；N4–N1 没做，也没有 7,811 全量。词义/例句/语法里有一部分是 **AI 初译**（97 词义/664 例句/218 语法/主题标签），已在 JSON 标“待校对”，不要当成人工审校内容。
+- 不要按旧版 60 词/85.6% 中文描述日语现状：2.170 后真实库是 674 张、中文词义 674、例句中文 664、主题 674、`builtin-metadata-version=3`；`config/language.json` 的 `dailyNew=10`。
+- 不要重复跑 `fill-ja-content.mts --only=all`：会再次调模型、覆盖现有译文；要补只跑单个 `--only=` 并先备份。
+- 不要忘了 `THIRD_PARTY_NOTICES.md` 还没写日语来源；这是当前最明确的合规缺口。
+- 根目录 `初版图标.png` 是未跟踪文件，不是本次代码产物；不要删、不要顺手 `git add .`。
 - 不要用 PowerShell `Set-Content` 改中文源码/文档（会写坏），用 `edit`/`write` 或 Node `fs.writeFileSync(...,'utf8')`。
+
+---
+
+### 0.16 日语学习模块完整交接（2.165–2.170，2026-11-26）
+
+> 这节是给下一次会话的“日语模块说明书”。2.165–2.170 全部已提交；不要重做已经完成的词库/五十音/汉字/语法/阅读/输出。
+
+#### 0.16.1 用户确认的范围
+
+- 起点：零基础（五十音未学完）；目标：看懂动漫/日剧、旅行/日常、先打基础；不设 JLPT 考试日期。
+- 词库：OpenJLPT N5 **674 词**（不是 7,811 全量，也不是 1,500 核心）；中文释义；例句 + 振假名；**不做音频、不做听力、不做导入**。
+- 模块：五十音图 + 认读 + 假名打字；N5 汉字卡；N5–N3 语法浏览；N5–N3 分级阅读；输出按等级出题/批改。
+- 排序：等级内按频率 + 主题/场景筛选（“1+4”）；**主题筛选 UI 还没做**，数据 tag 已有。
+- 默认每天 **10 个新词**；安装包增量控制在 +10MB 内；许可接受 CC BY-SA/CC BY + NOTICE。
+- FSRS：用户在 “FSRS-5 vs FSRS-6” 里拍板 **直接升级 FSRS-6**（不是保持 5）。
+
+#### 0.16.2 数据源与许可（重要）
+
+| 数据 | 用途 | 许可 | 备注 |
+|---|---|---|---|
+| [OpenJLPT](https://github.com/evanclan/OpenJLPT) N5 vocab/kanji/grammar | 674 词、84 汉字、280 语法点、Tatoeba 例句/振假名 | **CC BY-SA 4.0** | 数据 + 代码同许可；需署名 + 修改后数据同许可 |
+| [Japanese-Chinese-thesaurus](https://github.com/lxl66566/Japanese-Chinese-thesaurus) | 中文词义（577/674 原生覆盖） | **Unlicense（公有领域）** | 12,716 条；释义常带词性/读音，已清理 |
+| [Kanjium](https://github.com/mifunetoshiro/kanjium) `wikipedia_freq.txt` | N5 内词频排序 | **CC BY-SA 4.0** | 只用了词频；accents 未用 |
+| [Tatoeba](https://tatoeba.org/en/downloads) | 例句来源（OpenJLPT 已带） | **CC BY 2.0 FR**（部分 CC0） | 中文例句只覆盖 57/664；其余 AI 初译 |
+| AI 初译（DeepSeek `deepseek-flash`） | 97 条缺中文词义、664 例句中文、218 条语法中文、674 主题标签 | 本项目生成 | **标注“AI 初译，待校对”**；构建时一次，不运行时调用 |
+
+- **未完成的合规项**：`THIRD_PARTY_NOTICES.md` 目前**没有**上述日语来源（本次只写进了 JSON `description`/`source` 和 `STATUS`/`HANDOVER`）。新会话应优先补署名/关于页；CC BY-SA 还可能要求修改后的数据同许可，仓库里再分发这些 JSON 要保留声明。
+- 语料都**不是 JLPT 官方**（官方 2010 后不发布词表/语法表）；JLPT 等级来自 Waller/OpenJLPT 社区整理，只能当近似。
+
+#### 0.16.3 数据文件与构建脚本
+
+- `server/decks/ja-n5.json`（约 225,804 B）：674 词；字段 `lemma/kana/romaji/meaning/example/tags`。
+  - `example` 格式：**第一行是 `{汉字|假名}` 振假名的日文，第二行是中文翻译**（664/674 有；10 条 OpenJLPT 本来无例句）；`FuriganaText` 会把第一行渲染成 `<ruby>`，第二行保留为普通文本。
+  - `tags`：`ja`, `n5`, 词性（verb/noun/...）, 主题（旅行/日常/校园/工作/情感/自然/食物/其他）。
+  - `meaning`：674/674 中文（97 条由 AI 补）；`description` 已写明来源与 AI 初译。
+- `src/shared/ja-kanji-n5.json`（约 46KB）：OpenJLPT N5 84 字（音读/训读/英文释义/例词/画数/部首/频度）。
+- `src/shared/ja-grammar-n5n3.json`（约 403,725 B）：280 点（N5 81 / N4 98 / N3 101）；`meaningZh` 280/280（62 条来自日中词库，218 条 AI 初译）；`examples[].furigana` 已带。
+- `src/shared/ja-reading.ts`：原创 9 段（N5/N4/N3 各 3），正文 `{汉字|假名}`，配中文翻译；不收录版权文本。
+- `src/shared/kana.ts`：平/片假名各 46 基本 + 25 浊音/半浊音；罗马音别名判分；认读选项。
+- 构建脚本（都提交在 `scripts/`）：
+  - `build-ja-n5.mts`：OpenJLPT N5 + 日中词库 + Kanjium 维基词频 → `server/decks/ja-n5.json`。
+  - `build-ja-grammar.mts`：OpenJLPT grammar N5–N3 + 日中词库 → `src/shared/ja-grammar-n5n3.json`。
+  - `fill-ja-content.mts`：构建时 AI 补译/主题分类；`--only=words|examples|grammar|themes|all`；读 `%LOCALAPPDATA%\PersonaHub\data\.env` 的 `DEEPSEEK_API_KEY`。
+  - **网络坑**：Node `fetch` 访问 raw.githubusercontent.com 在这台机器上会 `ConnectTimeoutError`；用 PowerShell `Invoke-WebRequest` 下载到临时 cache，再传 `--cache-dir=<dir>`。所需文件名：`n5.json`、`thesaurus.json`、`wikipedia_freq.txt`、`grammar-n5.json/n4/n3`。
+
+#### 0.16.4 数据库 / 迁移 / 真实现状
+
+- 真实库 `%LOCALAPPDATA%\PersonaHub\data\memory.sqlite`：
+  - `language_cards where deck='ja-n5'` = **674** 张（source=builtin）。
+  - `meaning` 中文 **674/674**；`example` 含中文 **664/674**；主题 tag **674/674**。
+  - `language_meta['builtin-metadata-version'] = 3`。
+  - `config/language.json`：`language=ja`、`deck=ja-n5`、`dailyNew=10`、`dailyReview=30`、`jaDisplay=kanji`（用户真实设置）。
+- 迁移机制：
+  - `seedDeck('ja-n5')` 用 `seeded:v2:ja-n5` marker 补灌（2.166 从 60→674，实际 +617，清掉 3 张旧卡）。
+  - `syncBuiltinMetadata` 版本 2→3：启动时同步 `phonetic/kana/romaji/tags/meaning/example`，**保留 state/stability/difficulty/reps**；2.170 已在真实库跑过。
+  - 新装/新库：`seedDeck` 674 + `syncBuiltinMetadata` v3；不需要手工导入。
+- 备份（真实数据改动前）：
+  - `data/backups/manual-2026-11-26T04-15-52-before-ja-n5-674/`
+  - `data/backups/manual-2026-11-26T05-32-22-before-ja-metadata-v3/`
+  - 更早：`manual-2026-11-25T*`（写作/称呼）。
+- **不要删 `初版图标.png`**：根目录 1,074,175 B、2026-10-28，未跟踪；不是本次产物。等用户决定提交/移动/忽略。
+
+#### 0.16.5 UI / API 位置
+
+- 日语练习页签（`isJapanese` 时）：**词汇 / 五十音 / 汉字 / 语法 / 阅读 / 输入 / 输出 / 复盘**。
+- 组件：`src/renderer/src/components/language/KanaPanel.tsx`、`KanjiPanel.tsx`、`GrammarPanel.tsx`、`ReadingPanel.tsx`、`OutputPanel.tsx`；`FuriganaText.tsx` 是共享 ruby 渲染；`LanguageRoom.tsx` 负责页签、等级/描述、面板切换。
+- 词库 display：`cardFront()` 按 `jaDisplay` 切汉字/假名/罗马音；卡片例句已接 `FuriganaText`。
+- 输出分级：`LanguageOutputLevel = 'all'|'N5'|'N4'|'N3'`；`LanguageOutputPrompt.level`；`GET /api/language/output/prompt?level=N5`；`webLab.getLanguageOutputPrompt(language, variant, level)`；批改提示词按 level 约束。
+- 不做：日语音频/TTS 按钮、听力页签、Anki/Yomitan 导入。
+
+#### 0.16.6 测试 / 验证（当前值）
+
+- `npm test` **279**；`test:ui` **79**（21 文件，`maxWorkers=4`）；lint **252 文件**；typecheck/build 全过。
+- 关键测试：`tests/language-srs.test.mts`（FSRS-6 同日）、`tests/language-practice.test.mts`（674 词/输出分级）、`tests/language-store.test.mts`（v3 元数据）、`tests/ui/kana.test.tsx`、`tests/ui/furigana.test.tsx`、`tests/ui/ja-grammar-reading.test.tsx`。
+- 实测截图（临时目录）：`%TEMP%\ph-dialog-smoke\100-ja-kana.png`、`101-ja-kanji.png`、`110-ja-grammar.png`、`111-ja-reading.png`、`120-ja-output-levels.png`、`121-ja-output-n5.png`。
+- 安装版：`%LOCALAPPDATA%\PersonaHub\app` 已到 2.170（`LanguageRoom-EP9OCcKY.js`，536.33KB，gzip 161.81KB）。
+
+#### 0.16.7 剩余 / 风险（按优先级）
+
+1. **许可署名**（P0）：补 `THIRD_PARTY_NOTICES.md`/关于页；否则再分发数据不合规。
+2. **AI 初译校对**（P0）：97 词义、664 例句、218 语法、主题标签；尤其例句语气和专有名词。数据已标“待校对”，不要当权威。
+3. **主题筛选 UI**（P1）：数据 tag 已有，词库页还没有按主题筛选/分组。
+4. **10 条无例句**（P2）：OpenJLPT 原数据缺失，可手写补。
+5. **阅读只有 9 段**（P2）：要扩容就继续原创或找可再分发文本，不要用版权文本。
+6. **语法中文是 AI 初译**（P1）：280/280 但需要抽查；不要把“意思”当官方解释。
+7. **不做**：音频/听力/导入（用户明确范围外）；JLPT 模拟考、假名手写、笔顺动画都还没做。
+8. **未跟踪图标**：见 0.16.4 最后一条。
+
+#### 0.16.8 新会话接手日语的第一步
+
+1. `git status --short`：应只有 `初版图标.png`；先问用户怎么处理。
+2. 跑 typecheck/lint/test/test:ui/build，确认仍是 279/79/252。
+3. 读 §0.4，优先做“许可署名”或“AI 初译抽查”；不要重做词库/页面。
+4. 如果要改数据：改构建脚本 + 重新生成 JSON + 真实库迁移（停 app、备份、`seedDeck`/`syncBuiltinMetadata` 或直接 SQL），再 build/hot update。
+5. 文档同步 STATUS 新编号 + 本文件 §0；本地 commit，不 push。
+
+---
 
 ---
 
