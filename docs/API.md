@@ -725,7 +725,8 @@ interface NoteSnapshot {
   - `weak`（卡点重练）：只取 `reps > 0` 且 `lapses > 0` 或 `state='relearning'` 的卡，按 lapses 降序、上限 `dailyReview`（为 0 时按 20）；没有卡点时返回空数组。
   - 新词顺序：`balanceNew=true` 时按第一个标签分桶轮流取（雅思 11 个主题）；只有一种标签时按词长短/中/长分桶；`false` 时纯随机。每次点“重新取一组”会重新抽。
 - `GET /api/language/groups` → `{ groups, serverNow }`：当前词表的组列表，每组包含 `number / label（第一组…）/ deck / total / learned / due`；按组号升序。
-- `POST /api/language/review`：`{ cardId, rating }`，`rating` 只能是 `1 忘记 / 2 模糊 / 3 正确`。服务端用 FSRS-5 计算下一次（忘记固定 +10 分钟），写 `language_reviews`，返回 `{ card, stats, scheduledDays }`；非法评分/未知卡 400。**时间由服务端决定，请求里没有时间字段。**
+- `POST /api/language/review`：`{ cardId, rating }`，`rating` 只能是 `1（忘记/还不熟）/ 2（模糊）/ 3（正确/记住了）`。新词和 `learning` 状态是**学习步**：`1` → 10 分钟后仍在 learning，`3` → 1 天后毕业进入 review；复习卡仍走 FSRS-6（忘记 +10 分钟、模糊/正确按间隔），写 `language_reviews`，返回 `{ card, stats, scheduledDays }`；非法评分/未知卡 400。**时间由服务端决定，请求里没有时间字段。**
+  - 学习步的评分只算“今天新学”，不计入复习数/正确率；`stats.accuracy` 只统计真正复习（`state_before` 不是 `new`/`learning`）。
 - `POST /api/language/add`：`{ lemma, meaning, kana?, romaji?, phonetic?, example?, tags? }`；重复（忽略大小写）或空字段 400；返回最新 `LanguageSnapshot`。日语卡可以不带假名/罗马音，但 UI 会按当前词表语言显示对应输入框。
 - `POST /api/language/decks`：`{ name, description?, language? }`；新建自定义词表（名称 1–40 字、不能重名；`language=en|ja`，默认 en），返回 `{ deck, snapshot }`。自定义词表 id 形如 `custom-xxxxxxxx`。
 - `POST /api/language/decks/update`：`{ id, name?, description? }`；只允许自定义词表，名称仍去重；返回 `{ deck, snapshot }`。内置词表（含海南周词表）400。
