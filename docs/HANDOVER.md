@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-26 19:40（Asia/Shanghai）
-> 状态：2.131–2.176（2.172 日语抽查修正、2.173 许可/关于页、2.174 主题筛选 UI、2.175 新词两键学习步、2.176 提交图标源图）；`main` 本地领先未 push；**写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框（含范围/打开目录）+ 大纲板拖拽 + AI 流式（真实 Key + 多轮历史）+ 窄屏布局 + 排版偏好 + 结尾篇/番外 + 记忆 P2 + 称呼修正 + 外语 FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 分级输出 + 数据补齐 + 聊天归档基准** 已完成并热更新到安装版，三本作品在真实库。**日语学习模块（2.165–2.174）已整体完成**：词库/五十音/汉字/语法/阅读/输出、数据补齐、AI 初译抽查修正、第三方署名/关于页、主题筛选 UI。下一步见 §0.4：日语全量校对、10 条无例句、阅读扩容、写作 R18 开关、内容确认。**根目录 `初版图标.png` 已按用户决定提交（app/桌宠 2048×2048 源图），工作区干净。**
+> 最后更新：2026-11-26 20:00（Asia/Shanghai）
+> 状态：2.131–2.177（2.172 日语抽查修正、2.173 许可/关于页、2.174 主题筛选 UI、2.175 新词两键学习步、2.176 提交图标源图、2.177 图标等比裁剪）；`main` 本地领先未 push；**写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框（含范围/打开目录）+ 大纲板拖拽 + AI 流式（真实 Key + 多轮历史）+ 窄屏布局 + 排版偏好 + 结尾篇/番外 + 记忆 P2 + 称呼修正 + 外语 FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 分级输出 + 数据补齐 + 聊天归档基准** 已完成并热更新到安装版，三本作品在真实库。**日语学习模块（2.165–2.174）已整体完成**：词库/五十音/汉字/语法/阅读/输出、数据补齐、AI 初译抽查修正、第三方署名/关于页、主题筛选 UI。下一步见 §0.4：日语全量校对、10 条无例句、阅读扩容、写作 R18 开关、内容确认。**根目录 `初版图标.png` 已按用户决定提交（app/桌宠 2048×2048 源图），工作区干净。**
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -11,7 +11,7 @@
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.175。`npm test` 284、`test:ui` 83、lint 252 文件、typecheck/build 全过。**`git status` 已干净：根目录 `初版图标.png`（1,074,175 B，2026-10-28，app/桌宠源图）已在 2.176 提交，不要删。** 切新对话先读 **§0.15 + §0.16**。
+**当前没有半成品代码**：`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.175。`npm test` 284、`test:ui` 83、lint 252 文件、typecheck/build 全过。**`git status` 已干净：根目录 `初版图标.png` 已在 2.176 提交、2.177 等比裁到 1408×1408（app/桌宠源图），不要删。** 切新对话先读 **§0.15 + §0.16**。
 
 最近八轮：
 1. **2.131 大管家视角**（`6a456c3`）：聊天提示词能看到其他房间的 active 记忆（`rooms/*`，排除 chat/demo）和最近 8 条主动消息；private/sensitive/R18 仍不注入。
@@ -151,6 +151,7 @@ npm run build           # 期望：LanguageRoom 约 536KB
 | 2.174 | **日语主题筛选 UI**：日语词库右栏主题 chip（计数/过滤/卡片标签/空态/切表清空）；新增 `language-ja.css`；修复 `language.css` 历史 GBK 注释 | `LanguageRoom.tsx`、`styles/language-ja.css`（新）、`styles.css`、`language.css`、`tests/ui/language-room.test.tsx` |
 | 2.175 | **新词两键学习步**：新词/learning 只给「还不熟 / 记住了」，不熟 10 分钟后到期、记住 1 天毕业；复习卡保持三键；学习步骤不计复习数/正确率；完成页可刷新学习卡 | `language-srs.ts`、`language-store.ts`、`LanguageRoom.tsx`、`language.css`、`types.ts`、`tests/language-srs.test.mts`、`tests/language-store.test.mts`、`tests/language-practice.test.mts`、`tests/ui/language-room.test.tsx` |
 | 2.176 | **提交图标源图**：用户确认根目录 `初版图标.png` 是 app/桌宠图标；提交 2048×2048 源图，README 标注，工作区从此干净 | `初版图标.png`、`README.md`、`docs/STATUS.md`、`docs/HANDOVER.md` |
+| 2.177 | **图标等比裁剪**：原 2048 裁到 1408（alpha>96 内容 + 3% padding + 圆形羽化），去掉外侧透明雾、保留 orb/辉光；重新生成 icon/pet/ICO/ICNS/Square/Store/pet.webp | `初版图标.png`、`src-tauri/icons/*`、`src/renderer/src/assets/pet.webp`、`README.md`、`docs/*` |
 
 > 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表保留 2.131–2.176，避免新会话入口过长。
 
@@ -159,7 +160,7 @@ npm run build           # 期望：LanguageRoom 约 536KB
 
 > 日语学习模块 2.165–2.174 已完成（FSRS-6、674 词、五十音、汉字、语法、阅读、输出、数据补齐、AI 初译抽查、第三方署名/关于页、主题筛选）。写作/记忆/外语既有完成项见 §0.3、§0.15、§0.16。下面只列还没做的。
 
-0. ~~先处理未跟踪文件~~ **（已完成 2.176）**：仓库根的 `初版图标.png`（1,074,175 B，2026-10-28，2048×2048 紫色 orb）已按用户决定提交；它是 app/桌宠图标源图，`src-tauri/icons/` 下的 icon/pet/ICO/ICNS 由它导出。不要删；工作区现在干净。
+0. ~~先处理未跟踪文件~~ **（已完成 2.176/2.177）**：`初版图标.png` 已提交，并从 2048 等比裁到 **1408×1408**（去掉外侧透明雾，保留 orb/辉光，圆形羽化）；它是 app/桌宠图标源图，`src-tauri/icons/` 下的 icon/pet/ICO/ICNS 由它导出。不要删；工作区现在干净。
 1. **日语收尾（P1/P2，2.172–2.174 已做完主要项）**：
    - **许可署名（已完成 2.173）**：`THIRD_PARTY_NOTICES.md` 已补 OpenJLPT / Tatoeba / Japanese-Chinese-thesaurus / Kanjium / JMdict / AI 初译；设置 → 关于页可见主要来源与链接。
    - **AI 初译抽查（已完成 2.172）**：全量结构检查 + 40 词/40 语法抽样，修了 6 处 Tatoeba id、同音词义、例句误译、46 条语法中文和词性标签；`npm run ja:audit` 可复跑。**仍不是全量人工审校**，详见 [`docs/JA_CONTENT_REVIEW.md`](JA_CONTENT_REVIEW.md)。
@@ -650,7 +651,7 @@ npm run build           # 期望：LanguageRoom 约 536KB
 - 不要按旧版 60 词/85.6% 中文描述日语现状：2.170 后真实库是 674 张、中文词义 674、例句中文 664、主题 674、`builtin-metadata-version=4`（2.172 起）；`config/language.json` 的 `dailyNew=10`。
 - 不要重复跑 `fill-ja-content.mts --only=all`：会再次调模型、覆盖现有译文；要补只跑单个 `--only=` 并先备份。
 - 不要忘了 `THIRD_PARTY_NOTICES.md` 还没写日语来源；这是当前最明确的合规缺口。
-- 根目录 `初版图标.png` 已在 2.176 提交，是 app/桌宠图标源图（2048×2048）；不要删，也不要换成别的图而不重新导出 `src-tauri/icons/`。
+- 根目录 `初版图标.png` 已在 2.176 提交、2.177 裁到 1408×1408；是 app/桌宠图标源图，不要删，也不要换成别的图而不重新导出 `src-tauri/icons/` 和 `pet.webp`。
 - 不要用 PowerShell `Set-Content` 改中文源码/文档（会写坏），用 `edit`/`write` 或 Node `fs.writeFileSync(...,'utf8')`。
 
 ---
@@ -713,7 +714,7 @@ npm run build           # 期望：LanguageRoom 约 536KB
   - `data/backups/manual-2026-11-26T05-32-22-before-ja-metadata-v3/`
   - 2.172 只改仓库 JSON 与版本号，不改表结构；真实库下次启动自动 v3→v4。需要回滚时先备份 `memory.sqlite*`，再把 `builtin-metadata-version` 改回 3 并换回旧 JSON。
   - 更早：`manual-2026-11-25T*`（写作/称呼）。
-- **不要删 `初版图标.png`**：根目录 1,074,175 B、2026-10-28，2048×2048；2.176 已提交，是 app/桌宠图标源图。
+- **不要删 `初版图标.png`**：根目录，2026-10-28；2.176 提交 2048×2048，2.177 裁到 1408×1408，是 app/桌宠图标源图。
 
 #### 0.16.5 UI / API 位置
 
