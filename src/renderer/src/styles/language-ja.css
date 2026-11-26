@@ -1,0 +1,68 @@
+/* 日语词库主题筛选（独立文件，避免改到 language.css 的历史编码）。 */
+.lang-theme-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  margin: 8px 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.lang-theme-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.lang-theme-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.lang-theme-filter button span {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.lang-theme-filter button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+}
+
+.lang-theme-filter button.active {
+  border-color: rgba(var(--accent-rgb), 0.38);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+}
+
+.lang-theme-filter button.active span {
+  color: var(--accent);
+}
+
+.lang-theme-filter button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.lang-theme-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 1.6;
+}

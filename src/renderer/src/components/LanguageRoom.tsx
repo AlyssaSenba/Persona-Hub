@@ -53,6 +53,10 @@ const RATING_LABEL: Record<LanguageRating, string> = {
   3: '正确',
 };
 
+/** 日语 N5 词库的主题标签；与 `scripts/fill-ja-content.mts` 的 THEMES 保持一致。 */
+const JA_THEME_TAGS = ['旅行', '日常', '校园', '工作', '情感', '自然', '食物', '其他'] as const;
+type JaThemeTag = (typeof JA_THEME_TAGS)[number];
+
 function dueLabel(card: LanguageCard): string {
   const due = Date.parse(card.dueAt);
   if (!Number.isFinite(due)) return '';
@@ -167,6 +171,8 @@ export function LanguageRoom({ onNotice }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  /** 日语词库的主题筛选；空串表示全部。 */
+  const [themeFilter, setThemeFilter] = useState<JaThemeTag | ''>('');
   // 本轮“忘记”后重新塞回队尾的次数；到上限就不再追加，避免队列无限增长。
   const requeuedRef = useRef(0);
 
@@ -416,17 +422,40 @@ export function LanguageRoom({ onNotice }: Props) {
     requeuedRef.current = 0;
   }, [stateQuery.data, stateQuery.isFetchedAfterMount]);
 
+  // 切词表后旧主题可能在新词表里不存在，直接清空筛选，避免出现“空词库”。
+  useEffect(() => {
+    setThemeFilter('');
+  }, [snapshot?.settings.deck]);
+
+  const themeCounts = useMemo(() => {
+    const counts = new Map<JaThemeTag, number>();
+    for (const card of cards) {
+      for (const tag of card.tags) {
+        if (JA_THEME_TAGS.includes(tag as JaThemeTag)) {
+          const theme = tag as JaThemeTag;
+          counts.set(theme, (counts.get(theme) ?? 0) + 1);
+        }
+      }
+    }
+    return counts;
+  }, [cards]);
+
+  const themeCards = useMemo(
+    () => (themeFilter ? cards.filter((card) => card.tags.includes(themeFilter)) : cards),
+    [cards, themeFilter],
+  );
+
   const filteredCards = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return cards;
-    return cards.filter(
+    if (!needle) return themeCards;
+    return themeCards.filter(
       (card) =>
         card.lemma.toLowerCase().includes(needle) ||
         card.meaning.toLowerCase().includes(needle) ||
         card.kana.toLowerCase().includes(needle) ||
         card.romaji.toLowerCase().includes(needle),
     );
-  }, [cards, query]);
+  }, [themeCards, query]);
 
   // 词表可能上千条，列表只渲染前 200 条，避免一进房间就卡。
   const shownCards = useMemo(() => filteredCards.slice(0, 200), [filteredCards]);
@@ -1857,45 +1886,86 @@ export function LanguageRoom({ onNotice }: Props) {
         </div>
 
         <div className="lang-side-block lang-cards-block">
-          <h3>词库（{cards.length}）</h3>
+          <h3>
+            词库（{themeFilter ? `${filteredCards.length}/${cards.length}` : cards.length}）
+          </h3>
           <input
             className="lang-search"
             value={query}
             placeholder="搜单词、假名或释义"
             onChange={(event) => setQuery(event.target.value)}
           />
+          {isJapanese ? (
+            <fieldset className="lang-theme-filter">
+              <legend className="lang-theme-legend">按主题筛选日语词库</legend>
+              <button
+                type="button"
+                className={themeFilter === '' ? 'active' : ''}
+                aria-pressed={themeFilter === ''}
+                onClick={() => setThemeFilter('')}
+              >
+                全部<span>{cards.length}</span>
+              </button>
+              {JA_THEME_TAGS.map((theme) => {
+                const count = themeCounts.get(theme) ?? 0;
+                return (
+                  <button
+                    key={theme}
+                    type="button"
+                    className={themeFilter === theme ? 'active' : ''}
+                    aria-pressed={themeFilter === theme}
+                    disabled={!count}
+                    onClick={() => setThemeFilter(theme)}
+                  >
+                    {theme}
+                    <span>{count}</span>
+                  </button>
+                );
+              })}
+            </fieldset>
+          ) : null}
           {filteredCards.length > shownCards.length ? (
             <p className="muted lang-hint">只显示前 {shownCards.length} 个，用搜索缩小范围。</p>
           ) : null}
           <ul className="lang-card-list">
             {shownCards.length ? (
-              shownCards.map((card) => (
-                <li key={card.id}>
-                  <div className="lang-card-row">
-                    <div>
-                      <b>{card.lemma}</b>
-                      <small>
-                        {card.language === 'ja' && card.kana ? `${card.kana} · ` : ''}
-                        {card.meaning}
-                      </small>
+              shownCards.map((card) => {
+                const theme = card.tags.find((tag) => JA_THEME_TAGS.includes(tag as JaThemeTag));
+                return (
+                  <li key={card.id}>
+                    <div className="lang-card-row">
+                      <div>
+                        <b>{card.lemma}</b>
+                        <small>
+                          {theme ? <span className="lang-theme-tag">{theme}</span> : null}
+                          {card.language === 'ja' && card.kana ? `${card.kana} · ` : ''}
+                          {card.meaning}
+                        </small>
+                      </div>
+                      <div className="lang-card-meta">
+                        <span>{STATE_LABEL[card.state]}</span>
+                        <span>{dueLabel(card)}</span>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => void removeCard(card)}
+                          disabled={busy}
+                        >
+                          删除
+                        </button>
+                      </div>
                     </div>
-                    <div className="lang-card-meta">
-                      <span>{STATE_LABEL[card.state]}</span>
-                      <span>{dueLabel(card)}</span>
-                      <button
-                        type="button"
-                        className="ghost small"
-                        onClick={() => void removeCard(card)}
-                        disabled={busy}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              ))
+                  </li>
+                );
+              })
             ) : (
-              <li className="muted lang-empty">还没有词；先选词表，或在上面加一个。</li>
+              <li className="muted lang-empty">
+                {themeFilter
+                  ? `「${themeFilter}」主题下没有匹配的词；换个主题或点“全部”。`
+                  : query.trim()
+                    ? '没有匹配的词，换个关键词试试。'
+                    : '还没有词；先选词表，或在上面加一个。'}
+              </li>
             )}
           </ul>
         </div>

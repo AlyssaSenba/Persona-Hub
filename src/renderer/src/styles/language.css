@@ -3452,7 +3452,7 @@
   line-height: 1.6;
 }
 
-/* ÎåÊ®Òô / ºº×Ö */
+/* äº”åéŸ³ / æ±‰å­— */
 .lang-kana-panel,
 .lang-kanji-panel {
   display: flex;
@@ -3599,7 +3599,7 @@
   margin: 0 0 7px;
 }
 
-/* Óï·¨ / ·Ö¼¶ÔÄ¶Á */
+/* è¯­æ³• / åˆ†çº§é˜…è¯» */
 .lang-grammar-panel,
 .lang-reading-panel {
   display: flex;
@@ -3745,7 +3745,7 @@
   font-size: 13px;
 }
 
-/* Êä³ö·Ö¼¶ */
+/* è¾“å‡ºåˆ†çº§ */
 .lang-output-levels {
   display: flex;
   flex-wrap: wrap;
