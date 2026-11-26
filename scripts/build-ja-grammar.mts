@@ -4,6 +4,9 @@
  *   node --experimental-strip-types --no-warnings scripts/build-ja-grammar.mts [--cache-dir=...]
  *
  * 输出 src/shared/ja-grammar-n5n3.json；日中词库只覆盖一部分语法点，未命中时保留英文释义（UI 会标 EN）。
+ *
+ * 注意：仓库里的 ja-grammar-n5n3.json 已在 2.172 人工抽查修正 46 条中文；
+ * 直接重跑本脚本会覆盖这些修正，需要先备份并重放修正。
  */
 import fs from 'node:fs';
 import os from 'node:os';
