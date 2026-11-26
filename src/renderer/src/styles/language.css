@@ -3204,6 +3204,17 @@
   gap: 12px;
 }
 
+.lang-plan-learning {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 /* 两张动作卡：数字最大，其次标签，最后一句说明。 */
 .lang-plan-action {
   display: flex;

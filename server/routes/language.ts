@@ -81,7 +81,9 @@ export async function handleLanguageStoreRoute(
     const now = new Date();
     const rawMode = url.searchParams.get('mode') ?? 'due';
     const mode: LanguageQueueMode =
-      rawMode === 'extra' || rawMode === 'review' || rawMode === 'weak' ? rawMode : 'due';
+      rawMode === 'extra' || rawMode === 'review' || rawMode === 'weak' || rawMode === 'learning'
+        ? rawMode
+        : 'due';
     const rawGroup = Number(url.searchParams.get('group'));
     const group = Number.isFinite(rawGroup) && rawGroup > 0 ? rawGroup : undefined;
     const deck = url.searchParams.get('deck') ?? undefined;
