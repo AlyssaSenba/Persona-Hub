@@ -2072,7 +2072,8 @@
 - **拍板**：两键学习步；不熟 10 分钟后到期；记住了 1 天后第一次复习；learning 再出现仍两键；复习卡保持三键；所有 `reps=0` 的卡；学习步只算今天新学、不计正确率；不加设置；保持先藏释义；今天页“复习/新词”两个入口仍分开。
 - **调度**：`server/language-srs.ts` 增 `GRADUATING_INTERVAL_DAYS=1`；`isNew`/`isLearning` 分支；新词/学习卡 `rating=3` 1 天毕业，`rating=1` 10 分钟且不累计 lapse；复习卡仍 FSRS-6。
 - **统计**：`planToday/stats/weekly` 排除 `state_before in ('new','learning')`；新词第一次评分只计今天新学，learning 重看不算复习/正确率；learning 卡单独查询，不占 `dailyReview`（dailyReview=0 也能出现）。
-- **UI**：`LanguageRoom` 的 `learningMode` 两键；`learningDue` 记录待到期学习卡；`rate(1)` 不再立即塞回队尾；完成页显示“还有 N 张学习卡，XX:XX 到期”和“刷新学习卡”，到点（客户端多等 1 秒）可拉取；`.lang-rating.is-learning` 两列。
+- **接口**：`GET /api/language/queue?mode=learning` 只取到期 learning 卡；`LanguagePlan.learning` 返回待到期数量和最早时间，今天页显示。
+- **UI**：`LanguageRoom` 的 `learningMode` 两键；`learningDue` 记录待到期学习卡；`rate(1)` 不再立即塞回队尾；完成页显示“还有 N 张学习卡，XX:XX 到期”和“刷新学习卡”，到点（客户端多等 1 秒）用 `mode=learning` 拉取；`.lang-rating.is-learning` 两列。
 - **测试**：`language-srs` +1、`language-store` +1、`language-practice` 调整周报、`language-room` +2；`npm test` 282 → **284**、`test:ui` 81 → **83**；typecheck/lint/build 全过。
 - **边界**：学习卡不会自动弹回，需要点“刷新学习卡”/“重新取一组”；离开页面会丢待到期提示（卡仍在服务端）；复习“忘记”也不再立刻重塞，改成 10 分钟后；如想同一轮立刻重考需另加开关。
 

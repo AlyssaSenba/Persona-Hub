@@ -663,7 +663,7 @@ out/                       构建产物（git 忽略）
 - **流程**：`reps=0` 或 `state='new'` 的卡在“显示答案”后只给 **还不熟 / 记住了**；`state='learning'` 的卡仍只给这两键。`1` → `learning`，10 分钟后到期，不再塞回本轮队尾；`3` → 1 天后毕业进入 `review`。复习卡（`state='review'/'relearning'`）保持 **忘记/模糊/正确** 三档。
 - **调度**：`server/language-srs.ts` 增 `GRADUATING_INTERVAL_DAYS = 1`；新词/学习卡 `rating=3` 固定 1 天毕业，`rating=1` 固定 10 分钟；learning 状态的 `rating=1` 不累计 lapse、不改 state。复习卡分支保持 FSRS-6 原逻辑。
 - **统计**：`LanguageStore.planToday/stats/weekly` 把 `state_before in ('new','learning')` 排除出复习数/正确率；新词第一次评分只计 `todayNew`，10 分钟后的 learning 重看不再算复习。周报的 reviewed/accuracy 也只算真正复习。
-- **UI**：`LanguageRoom.rate()` 不再对 `rating=1` 立即 `next.push`；用 `learningDue`（id → dueAt）记录待到期学习卡，完成页显示最早到期时间和“刷新学习卡”，到点（客户端多等 1 秒）才可拉取。`learningMode` 按 `reps===0 || state=new/learning` 判断，两键布局用 `.lang-rating.is-learning`。
+- **UI**：`LanguageRoom.rate()` 不再对 `rating=1` 立即 `next.push`；用 `learningDue`（id → dueAt）记录待到期学习卡，完成页显示最早到期时间和“刷新学习卡”，到点（客户端多等 1 秒）后用 `queue?mode=learning` 只拉学习卡。`learningMode` 按 `reps===0 || state=new/learning` 判断，两键布局用 `.lang-rating.is-learning`；今天页用 `plan.learning` 显示待到期数量和最早时间。
 - **测试**：`tests/language-srs.test.mts` 新增学习步毕业用例；`tests/language-store.test.mts` 新增“还不熟只算今天新学”、更新正确率用例；`tests/ui/language-room.test.tsx` 新增“新词两键/复习三键”两条；`tests/language-practice.test.mts` 周报先毕业再复习。
 - **边界**：新词/复习入口仍分开（今天页“复习/新词”两张卡），练习页的 `due` 队列仍先到期复习再补新词；学习卡到期要用户点“刷新学习卡”或重新取队列，没有后台定时器；不加设置项，先按 10 分钟 + 1 天跑。
 

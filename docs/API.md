@@ -718,8 +718,8 @@ interface NoteSnapshot {
 - `GET /api/language/phrasebank` → `{ phrases: Array<{ id, section, fn, cue, pattern, example }> }`：52 条学术句式，`id` 是英文句式本身，`section` 是论文部分、`fn` 是写作功能；给“句式”工作台的面板/每日 4 题/路线图用，不涉及 FSRS 队列。
 - `GET /api/language/state` → `LanguageState`：在 snapshot 基础上一次返回 `queue`（due）、`groups`、`today`、`cards`（当前词表），供房间首屏一次加载；旧接口保留。
 - `POST /api/language/settings`：body `LanguageSettings`（`deck` 必须是存在的词表；`language` 由词表决定，服务端强制 `configured=true`；`jaDisplay=kanji|kana|romaji`；`chatCorrection=off|recast|summary|strict`；`balanceNew` 布尔）；返回最新 `LanguageSnapshot`。海南周词表不能作为当前词表（请在课程“词汇”页用）；`phrasebank` 可以选中，前端会显示句式工作台而不是词卡。切换词表只补该词表，不删旧词；各词表进度独立保存。
-- `GET /api/language/queue?mode=due|extra|review|weak&group=&deck=` → `{ cards, stats, serverNow }`：默认只取**当前词表**的卡；带 `deck=` 时按指定词表取队列和统计（海南课程“词汇”页签用它，不切换全局 `settings.deck`）。
-  - `due`（默认）：先取到期复习卡（`state != 'new' and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），再取新词。新词优先续完**最近一组没学完的组**（不另开组）；没有未完成组时抽 `dailyNew - 今日新词数` 个新词，并写成新的一组（第一组/第二组…）。
+- `GET /api/language/queue?mode=due|extra|review|weak|learning&group=&deck=` → `{ cards, stats, serverNow }`：默认只取**当前词表**的卡；带 `deck=` 时按指定词表取队列和统计（海南课程“词汇”页签用它，不切换全局 `settings.deck`）。`learning` 只取到期（10 分钟学习步）的 `state='learning'` 卡，不占 `dailyReview`，也不混入新词。
+  - `due`（默认）：先取到期的 `learning` 卡（不占复习额度），再取到期复习卡（`state not in ('new','learning') and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），最后取新词。新词优先续完**最近一组没学完的组**（不另开组）；没有未完成组时抽 `dailyNew - 今日新词数` 个新词，并写成新的一组（第一组/第二组…）。
   - `extra`（加练）：新词不受今日上限，按 `dailyNew` 再抽一组（新组）；到期的仍按剩余复习额度。
   - `review`（复习往期）：不带 `group` 时随机抽 `reps > 0` 的已学卡（上限 `dailyReview`，为 0 时按 20）；带 `group=N` 时取第 N 组的**全部卡片**（包括还没学的新词），用于整组复习。
   - `weak`（卡点重练）：只取 `reps > 0` 且 `lapses > 0` 或 `state='relearning'` 的卡，按 lapses 降序、上限 `dailyReview`（为 0 时按 20）；没有卡点时返回空数组。

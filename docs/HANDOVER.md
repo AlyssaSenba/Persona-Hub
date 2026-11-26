@@ -753,11 +753,12 @@ npm run build           # 期望：LanguageRoom 约 536KB
 - **用户拍板**：新词不再用「忘记/模糊/正确」；新词/learning 只给「还不熟 / 记住了」；不熟 10 分钟后再出现（不在本轮立即重塞）；记住了 1 天后第一次复习；复习卡保持三键；所有 `reps=0` 的卡适用（英语/日语/雅思/自定义/海南/加练）；学习步只算今天新学、不计正确率；不加设置项；仍先藏释义、点“显示答案”；今天页的“复习/新词”两个入口保持分开，用户自选顺序。
 - **代码**：
   - `server/language-srs.ts`：`GRADUATING_INTERVAL_DAYS=1`；`isNew` / `isLearning` 分支；learning 再点 1 仍 10 分钟且不累计 lapse；`rating=3` 毕业 1 天。
-  - `server/language-store.ts`：learning 卡单独查询，不占 `dailyReview` 额度；`planToday/stats/weekly` 把 `state_before in ('new','learning')` 排除出复习数/正确率；`todayNew` 仍按第一次新词评分。
-  - `src/renderer/src/components/LanguageRoom.tsx`：`learningMode` 两键；`learningDue` 记录 10 分钟到期时间；`rate(1)` 不再 `next.push`；完成页显示“还有 N 张学习卡，XX:XX 到期”和“刷新学习卡”（客户端多等 1 秒）；到点后 `loadQueue('due')` 拉取。
+  - `server/language-store.ts`：learning 卡单独查询，不占 `dailyReview` 额度；`GET /api/language/queue?mode=learning` 只取到期 learning 卡；`plan.learning` 给今天页返回学习卡数量和最早到期时间；`planToday/stats/weekly` 把 `state_before in ('new','learning')` 排除出复习数/正确率；`todayNew` 仍按第一次新词评分。
+  - `src/renderer/src/components/LanguageRoom.tsx`：`learningMode` 两键；`learningDue` 记录 10 分钟到期时间；`rate(1)` 不再 `next.push`；完成页显示“还有 N 张学习卡，XX:XX 到期”和“刷新学习卡”（客户端多等 1 秒）；到点后 `loadQueue('learning')` 只拉学习卡。
+  - `TodayPanel.tsx`：今天页显示 `plan.learning`（待到期学习卡数量和最早时间），不占“新词/复习”两张卡。
   - `src/renderer/src/styles/language.css`：`.lang-rating.is-learning` 两列。
 - **测试**：`language-srs.test.mts` 新卡/学习步；`language-store.test.mts` 学习步统计、dailyReview=0 也出现；`language-practice.test.mts` 周报先毕业再复习；`language-room.test.tsx` 新词两键 / 复习三键。`npm test` 284、`test:ui` 83。
-- **边界/风险**：学习卡到期后不会自动弹回，要用户点“刷新学习卡”或“重新取一组”；离开房间会丢 `learningDue` 提示（卡仍在服务端 10 分钟后到期）；复习卡“忘记”也不立即重塞，符合 10 分钟提示但用户可能想马上再考；如要“同一轮立刻重考”需另加开关。
+- **边界/风险**：学习卡到期后不会自动弹回，要用户点“刷新学习卡”或“重新取一组”；离开房间会丢 `learningDue` 倒计时，但今天页的 `plan.learning` 仍会显示数量和最早时间；复习卡“忘记”也不立即重塞，符合 10 分钟提示但用户可能想马上再考；如要“同一轮立刻重考”需另加开关。
 
 ---
 
