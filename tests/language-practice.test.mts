@@ -468,6 +468,8 @@ test('错误本与周复盘：错句入卡、weak 能抽到、周报统计输入
     assert.ok(weak.some((card) => card.id === added.card.id));
 
     f.store.review(added.card.id, 3, now);
+    // 新词第一次“记住了”只是毕业；第二次才是真正的复习，才进周报的 reviewed/accuracy。
+    f.store.review(added.card.id, 3, now);
     f.store.markMaterial(f.store.materials('en', now)[0].id, 2, now);
     f.store.saveOutput({
       id: 'out-weekly',

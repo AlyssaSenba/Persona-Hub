@@ -300,7 +300,7 @@ test('删除词卡：卡片消失但复习历史保留（统计不清零）', ()
   }
 });
 
-test('连续天数与正确率：按本地日期算，忘记不计入正确', () => {
+test('连续天数与正确率：新词学习步不计正确率，复习的忘记/正确才计入', () => {
   const f = fixture();
   try {
     f.store.saveSettings(configured({ dailyNew: 0 }));
@@ -308,14 +308,39 @@ test('连续天数与正确率：按本地日期算，忘记不计入正确', ()
     const today = new Date('2026-11-06T10:00:00');
     const yesterday = new Date('2026-11-05T10:00:00');
     const twoDaysAgo = new Date('2026-11-04T10:00:00');
+    const threeDaysAgo = new Date('2026-11-03T10:00:00');
+    // 新词毕业（state_before=new）不计正确率；之后复习的忘记/正确才计入。
+    f.store.review(card.id, 3, threeDaysAgo);
     f.store.review(card.id, 1, twoDaysAgo);
-    f.store.review(card.id, 2, yesterday);
-    f.store.review(card.id, 3, today);
+    f.store.review(card.id, 3, yesterday);
 
     const stats = f.store.stats(today);
     assert.equal(stats.streakDays, 3);
     assert.equal(stats.totalReviews, 3);
-    assert.equal(stats.accuracy, 0.67);
+    assert.equal(stats.accuracy, 0.5);
+  } finally {
+    f.close();
+  }
+});
+
+test('新词学习步：第一次还不熟只算今天新学，不计复习数/正确率', () => {
+  const f = fixture();
+  try {
+    // dailyReview=0 也不影响 10 分钟学习步：它不占复习额度。
+    f.store.saveSettings(configured({ dailyNew: 2, dailyReview: 0 }));
+    const queue = f.store.queue();
+    const first = queue[0];
+    const result = f.store.review(first.id, 1);
+    assert.equal(result.card.state, 'learning');
+    assert.equal(result.stats.todayNew, 1);
+    assert.equal(result.stats.todayReviewed, 0);
+    assert.equal(result.stats.accuracy, 0);
+
+    // 10 分钟后仍是学习步；UI 应该继续给两键。
+    const later = new Date(Date.parse(result.card.dueAt) + 1000);
+    const again = f.store.queue(later)[0];
+    assert.equal(again.id, first.id);
+    assert.equal(again.state, 'learning');
   } finally {
     f.close();
   }

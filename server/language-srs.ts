@@ -20,8 +20,10 @@ const MIN_STABILITY = 0.001;
 const MAX_INTERVAL_DAYS = 36500;
 /** 目标保持率：到期间隔按“还能记住 90%”算。 */
 const REQUEST_RETENTION = 0.9;
-/** “忘记”的学习步：10 分钟后再出现。 */
+/** “忘记/还不熟”的学习步：10 分钟后再出现。 */
 export const AGAIN_MINUTES = 10;
+/** 新词/学习卡点“记住了”后的第一次复习间隔（Anki 默认毕业间隔）。 */
+export const GRADUATING_INTERVAL_DAYS = 1;
 
 export interface SrsState {
   state: LanguageCardState;
@@ -133,6 +135,7 @@ export function scheduleReview(
     ? Math.max(0, (now.getTime() - last) / 86_400_000)
     : 0;
   const isNew = current.state === 'new' || current.reps === 0;
+  const isLearning = current.state === 'learning' && !isNew;
 
   let stability = isNew ? initStability(rating) : current.stability;
   let difficulty = isNew ? initDifficulty(rating) : current.difficulty;
@@ -142,13 +145,31 @@ export function scheduleReview(
   let scheduledDays: number;
 
   if (isNew) {
+    // 新词是“学习步”，不是复习：只有“还不熟 / 记住了”两种结果。
     if (rating === 1) {
       state = 'learning';
       dueAt = minutesLater(now, AGAIN_MINUTES);
       scheduledDays = AGAIN_MINUTES / 1440;
     } else {
       state = 'review';
-      scheduledDays = nextInterval(stability);
+      stability = initStability(rating);
+      difficulty = initDifficulty(rating);
+      scheduledDays = GRADUATING_INTERVAL_DAYS;
+      dueAt = daysLater(now, scheduledDays);
+    }
+  } else if (isLearning) {
+    // 学习步里的卡：不累计 lapse；再点“还不熟”仍留在 learning，点“记住了”才毕业。
+    const baseStability = Math.max(current.stability, MIN_STABILITY);
+    const baseDifficulty = current.difficulty || initDifficulty(rating);
+    stability = shortTermStability(baseStability, rating);
+    difficulty = nextDifficulty(baseDifficulty, rating);
+    if (rating === 1) {
+      state = 'learning';
+      dueAt = minutesLater(now, AGAIN_MINUTES);
+      scheduledDays = AGAIN_MINUTES / 1440;
+    } else {
+      state = 'review';
+      scheduledDays = GRADUATING_INTERVAL_DAYS;
       dueAt = daysLater(now, scheduledDays);
     }
   } else {
