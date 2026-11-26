@@ -33,8 +33,9 @@
       }
 
       .pet-image {
-        width: 92%;
-        height: 92%;
+        /* 留出浮动余量：200px 窗口里 88% = 176px，上下各有 12px 可动空间。 */
+        width: 88%;
+        height: 88%;
         background-image: url("pet.webp");
         background-repeat: no-repeat;
         background-position: center;
@@ -52,7 +53,8 @@
           transform: translateY(0) scale(1);
         }
         50% {
-          transform: translateY(-3px) scale(1.015);
+          /* 比原来的 3px 更明显；88% 尺寸下不会顶到窗口边缘。 */
+          transform: translateY(-8px) scale(1.02);
         }
       }
     </style>
