@@ -5,6 +5,9 @@
  *
  * 数据许可：OpenJLPT CC BY-SA 4.0；Japanese-Chinese-thesaurus Unlicense；Kanjium CC BY-SA 4.0。
  * 输出：server/decks/ja-n5.json（提交进仓库，运行时不联网）。
+ *
+ * 注意：仓库里的 ja-n5.json 已在 2.172 人工抽查修正（词义/例句翻译/标签）；
+ * 直接重跑本脚本会覆盖这些修正，需要先备份并重放修正，或先合并再生成。
  */
 import fs from 'node:fs';
 import os from 'node:os';

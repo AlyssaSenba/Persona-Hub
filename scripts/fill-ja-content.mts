@@ -8,6 +8,10 @@
  * - 日中词库没覆盖的 N5 词义；
  * - Tatoeba 中文只覆盖 57/674，剩余例句用模型翻译（标记 AI 初译）。
  * 输出会写回 server/decks/ja-n5.json / src/shared/ja-grammar-n5n3.json。
+ *
+ * 注意：这两个文件已在 2.172 人工抽查修正（词义/例句/语法/标签）。
+ * `--only=all` 或 examples/grammar 会重新调模型并覆盖修正，默认不要跑；
+ * 真要补译先用 `docs/JA_CONTENT_REVIEW.md` 里的方法备份和比对。
  */
 import fs from 'node:fs';
 import path from 'node:path';
