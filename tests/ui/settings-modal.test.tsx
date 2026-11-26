@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackupEntry, LabSettings, PublicSettings } from '@shared/types';
 import { SettingsModal } from '../../src/renderer/src/components/SettingsModal';
 
-function renderFiles(onNotice = vi.fn()) {
+function renderFiles(
+  initialSection: 'files' | 'about' = 'files',
+  onNotice = vi.fn(),
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: 0, gcTime: 0 } } });
   const props = {
     settings: {} as PublicSettings,
@@ -22,7 +25,7 @@ function renderFiles(onNotice = vi.fn()) {
     onRevert: vi.fn(),
     onActivate: vi.fn(),
     onClose: vi.fn(),
-    initialSection: 'files' as const,
+    initialSection,
   };
   render(
     <QueryClientProvider client={client}>
@@ -93,5 +96,17 @@ describe('SettingsModal files section', () => {
     fireEvent.click(screen.getByRole('button', { name: '恢复（重启后生效）' }));
     await waitFor(() => expect(lab.restoreBackup).toHaveBeenCalledWith('manual-20261109-2300'));
     expect(await screen.findByText(/退出并重新打开应用后生效/)).toBeTruthy();
+  });
+});
+
+describe('SettingsModal about section', () => {
+  it('列出日语第三方来源、许可和 AI 初译说明，且不显示保存按钮', async () => {
+    renderFiles('about');
+    expect(await screen.findByRole('heading', { name: '关于 AI伙伴' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '第三方数据与许可' })).toBeTruthy();
+    expect(screen.getByText('OpenJLPT')).toBeTruthy();
+    expect(screen.getByText('Japanese-Chinese-thesaurus')).toBeTruthy();
+    expect(screen.getByText(/97 条中文词义/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
   });
 });

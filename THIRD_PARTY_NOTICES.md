@@ -76,6 +76,53 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## 日语词库、汉字与语法（`server/decks/ja-n5.json`、`src/shared/ja-kanji-n5.json`、`src/shared/ja-grammar-n5n3.json`）
+
+- 用途：日语 N5 **674 词**（词形、假名、罗马音、英文释义、词性、例句、振假名、主题标签）、**84 个 N5 汉字**（音读/训读、英文释义、例词、画数/部首）、**280 个 N5–N3 语法点**（接续、英中释义、振假名例句）；用于日语词汇、汉字、语法、阅读和主题筛选页。
+- 数据不是 JLPT 官方内容：JLPT 2010 年后不公布官方词表/语法表，N5–N3 分级来自 OpenJLPT 等社区整理，只能当近似参考。
+
+### OpenJLPT
+
+- 来源：[evanclan/OpenJLPT](https://github.com/evanclan/OpenJLPT)
+- 许可：**CC BY-SA 4.0**（[许可说明](https://creativecommons.org/licenses/by-sa/4.0/)）；数据与项目代码同许可，版权归 OpenJLPT 贡献者
+- 用途：N5 词条（词形/读音/罗马音/英文释义/词性/例句/振假名）、84 个 N5 汉字、280 个 N5–N3 语法点
+- 修改说明：只抽取 N5 词条与 N5–N3 语法；并入日中词库的中文释义；按 Kanjium 词频排序后去掉频次字段；补中文释义、例句中文和主题标签；中文内容见下方“AI 初译”。未改写日文原句
+- 同许可要求：本仓库中由 OpenJLPT 数据衍生的 `server/decks/ja-n5.json`、`src/shared/ja-kanji-n5.json`、`src/shared/ja-grammar-n5n3.json` 继续按 **CC BY-SA 4.0** 提供；应用的其他代码未选择开源许可证，不在该许可范围内
+
+### Tatoeba
+
+- 来源：[Tatoeba](https://tatoeba.org/)（经 OpenJLPT 引入日文例句）
+- 许可：**CC BY 2.0 FR**（部分句子为 CC0；[许可说明](https://creativecommons.org/licenses/by/2.0/fr/)）
+- 用途：日语例句的日文原文
+- 修改说明：例句中文不是 Tatoeba 官方译文，而是本项目用 DeepSeek 生成的 AI 初译（标注“待校对”）；日文原句未改动
+
+### Japanese-Chinese-thesaurus
+
+- 来源：[lxl66566/Japanese-Chinese-thesaurus](https://github.com/lxl66566/Japanese-Chinese-thesaurus)
+- 许可：**Unlicense（公有领域）**（[许可说明](https://unlicense.org/)）
+- 用途：中文词义（674 词中 577 条原生覆盖）与部分语法中文解释
+- 修改说明：清理词性/读音标记、截断过长释义、与 AI 补译合并；未改动词义内容
+
+### Kanjium
+
+- 来源：[mifunetoshiro/kanjium](https://github.com/mifunetoshiro/kanjium) 的 `data/source_files/raw/wikipedia_freq.txt`
+- 许可：**CC BY-SA 4.0**
+- 用途：只用维基百科词频给 N5 词条排序；频次数值不随应用分发，导出/安装包里没有该文件
+
+### JMdict
+
+- 来源：[JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)（Electronic Dictionary Research and Development Group）
+- 许可：**CC BY-SA 4.0**
+- 用途：OpenJLPT 词条中的英文释义/词性包含源自 JMdict 的内容；本项目没有直接下载或再分发 JMdict 原文件
+- 说明：JMdict 由 EDRDG 维护，使用其内容需保留 EDRDG 与贡献者的署名；如再分发日语词条，请同时保留 OpenJLPT 与 JMdict 的许可说明
+
+### AI 初译（DeepSeek）
+
+- 生成方式：`scripts/fill-ja-content.mts` 在**构建时**调用 DeepSeek `deepseek-flash`，运行时不调用模型
+- 范围：97 条缺中文的词义、664 条例句中文、218 条语法中文解释、674 个主题标签
+- 标注：数据文件与 UI 都标注“AI 初译，待校对”；2026-11-26 已人工抽查 40 个词条与 40 个语法点并修正明显错误，**仍不是全量人工审校**
+- 许可：这些中文译文由本项目生成，不额外声明第三方许可；引用时请保留“AI 初译，待校对”的说明
+
 ## Academic Phrasebank 精选句式（`server/decks/phrasebank.ts`）
 
 - 来源：[University of Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/)
