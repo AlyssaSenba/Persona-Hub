@@ -11,7 +11,7 @@
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.175。`npm test` 284、`test:ui` 83、lint 252 文件、typecheck/build 全过。**`git status` 已干净：根目录 `初版图标.png` 已在 2.176 提交、2.177 等比裁到 1408×1408（app/桌宠源图），不要删。** 切新对话先读 **§0.15 + §0.16**。
+**当前没有半成品代码**：`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.175，并已用 2.177 新图标重建/安装 exe。`npm test` 284、`test:ui` 83、lint 252 文件、typecheck/build 全过。**`git status` 已干净：根目录 `初版图标.png` 已在 2.176 提交、2.177 等比裁到 1408×1408（app/桌宠源图），不要删。** 切新对话先读 **§0.15 + §0.16**。
 
 最近八轮：
 1. **2.131 大管家视角**（`6a456c3`）：聊天提示词能看到其他房间的 active 记忆（`rooms/*`，排除 chat/demo）和最近 8 条主动消息；private/sensitive/R18 仍不注入。
@@ -574,7 +574,7 @@ npm run build           # 期望：LanguageRoom 约 536KB
 
 - 版本：2.170（产品）；写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框/范围/打开目录 + 大纲板拖拽 + AI 流式/多轮 + 窄屏布局 + 排版偏好 + 外语三项 + 归档缓存 + 灿烂结尾篇/番外 + 记忆 P2 + 称呼/术语 + 聊天归档基准 + FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 输出分级 + 数据补齐。
 - 仓库：`main` 本地领先未 push；2.170 代码提交 `43cf5f2`+`90e6a4b`、2.169 代码 `583cec8`、2.168 代码 `44f28a7`；2.172–2.176 见 §0.3。**`git status` 为空**；`初版图标.png` 已提交，是 app/桌宠源图，不要删。
-- 安装版：`%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe` 已热更新到 2.175（`app.prev-*` 是旧资源备份；2026-11-26 18:50 替换资源，启动后 `/` 200）；当前以正常模式运行，无 CDP 端口；具体 PID/端口以 `Get-Process` 和 `data/logs/sidecar.log` 为准。
+- 安装版：`%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe` 已热更新到 2.175，并在 2026-11-26 20:03 用 2.177 新图标重新 `tauri build --no-bundle` + 安装（旧 exe 备份在 `%LOCALAPPDATA%\PersonaHub\build\release` 的构建产物里；`app.prev-*` 是旧资源备份）；启动后 `/` 200。新 exe SHA256 `27085F92926C8FC992F24BD66169445338258752EEF658E6A88BA9078BA41A8F`，安装目录 `PersonaHub.ico`/`pet.ico` 已是新图。
 - 基线：`npm test` **284**、`npm run test:ui` **83**、typecheck、lint **252 文件**、`npm run build` 全过；`LanguageRoom` chunk 约 537KB（以 build 输出为准），`WritingRoom 362.60KB`。测试中 `[memory] broken.md: EISDIR` 是既有测试夹具警告，不是失败。
 
 #### 真实库三本（不要重新导入）
@@ -729,7 +729,7 @@ npm run build           # 期望：LanguageRoom 约 536KB
 - `npm test` **284**；`test:ui` **83**（21 文件，`maxWorkers=4`）；lint **252 文件**；typecheck/build 全过。
 - 关键测试：`tests/ja-content.test.mts`（674 词/664 例句/280 语法/主题/振假名，3 条）、`tests/language-srs.test.mts`（FSRS-6 同日）、`tests/language-practice.test.mts`（674 词/输出分级）、`tests/language-store.test.mts`（v4 元数据）、`tests/ui/kana.test.tsx`、`tests/ui/furigana.test.tsx`、`tests/ui/ja-grammar-reading.test.tsx`、`tests/ui/language-room.test.tsx`（主题筛选）、`tests/ui/settings-modal.test.tsx`（关于页）。
 - 实测截图（临时目录）：`%TEMP%\ph-dialog-smoke\100-ja-kana.png`、`101-ja-kanji.png`、`110-ja-grammar.png`、`111-ja-reading.png`、`120-ja-output-levels.png`、`121-ja-output-n5.png`。
-- 安装版：`%LOCALAPPDATA%\PersonaHub\app` 已到 2.174（资源名以 build 输出为准）。
+- 安装版：`%LOCALAPPDATA%\PersonaHub\app` 已到 2.175 + 2.177 新图标（资源名以 build 输出为准）。
 
 #### 0.16.7 剩余 / 风险（按优先级）
 
@@ -1013,7 +1013,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1 
   Start-Process (Join-Path $install 'persona-hub.exe') -WindowStyle Hidden
   ```
   这也适用于 `npm run tauri build` 卡在 `Compiling persona-hub` 的情况（实测 rustc 可能长时间无进展）。
-- exe 期望 SHA256：`7F740A51D596DB2DA7296FA3822A7BC983DFCCAF7791A7B4A672821E3DC5FAF9`（18:40 构建，lib.rs 未改前不要期待它变化）。
+- exe 期望 SHA256：`27085F92926C8FC992F24BD66169445338258752EEF658E6A88BA9078BA41A8F`（2026-11-26 20:03 用 2.177 图标重建；只改 server/renderer 时仍走资源热更新，不必重编 exe）。
 
 ### 6.4 重打便携包（20:15 那份已过期）
 
