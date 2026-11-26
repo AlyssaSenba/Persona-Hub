@@ -20,13 +20,14 @@
       }
 
       .pet-shell {
+        position: relative;
         width: 100vw;
         height: 100vh;
         display: flex;
         align-items: center;
         justify-content: center;
-        cursor: pointer;
         background: transparent;
+        pointer-events: none;
         touch-action: none;
         user-select: none;
         -webkit-user-drag: none;
@@ -47,6 +48,22 @@
         animation: pet-breathe 3.8s ease-in-out infinite;
       }
 
+      /* 只有中间圆形区域接收点击/拖动；透明四角不再挡鼠标。 */
+      .pet-hit {
+        position: absolute;
+        left: 10%;
+        top: 10%;
+        width: 80%;
+        height: 80%;
+        border-radius: 50%;
+        clip-path: circle(50% at 50% 50%);
+        pointer-events: auto;
+        cursor: pointer;
+        touch-action: none;
+        -webkit-user-drag: none;
+        animation: pet-breathe 3.8s ease-in-out infinite;
+      }
+
       @keyframes pet-breathe {
         0%,
         100% {
@@ -60,15 +77,16 @@
     </style>
   </head>
   <body>
-    <div class="pet-shell" id="pet" title="点我聊天，拖动换位置" draggable="false">
+    <div class="pet-shell" id="pet" draggable="false">
       <div class="pet-image" aria-hidden="true"></div>
+      <div class="pet-hit" id="pet-hit" title="点我聊天，拖动换位置"></div>
     </div>
     <script>
       (() => {
         const internals = window.__TAURI_INTERNALS__;
         if (!internals) return;
         const invoke = internals.invoke.bind(internals);
-        const shell = document.getElementById('pet');
+        const hit = document.getElementById('pet-hit');
         let start = null;
         let dragged = false;
         let activePointer = null;
@@ -83,20 +101,20 @@
         document.addEventListener('dragover', stopNativeDrag, true);
         document.addEventListener('drop', stopNativeDrag, true);
 
-        shell.addEventListener('pointerdown', (event) => {
+        hit.addEventListener('pointerdown', (event) => {
           if (event.button !== 0) return;
           event.preventDefault();
           start = { x: event.screenX, y: event.screenY };
           dragged = false;
           activePointer = event.pointerId;
           try {
-            shell.setPointerCapture(event.pointerId);
+            hit.setPointerCapture(event.pointerId);
           } catch {
             // 指针捕获失败不影响后续点击/拖动。
           }
         });
 
-        shell.addEventListener('pointermove', (event) => {
+        hit.addEventListener('pointermove', (event) => {
           if (!start || dragged) return;
           event.preventDefault();
           const dx = event.screenX - start.x;
@@ -105,7 +123,7 @@
             dragged = true;
             if (activePointer !== null) {
               try {
-                shell.releasePointerCapture(activePointer);
+                hit.releasePointerCapture(activePointer);
               } catch {
                 // 已经失去捕获时忽略。
               }
@@ -118,7 +136,7 @@
         function finishPointer() {
           if (activePointer !== null) {
             try {
-              shell.releasePointerCapture(activePointer);
+              hit.releasePointerCapture(activePointer);
             } catch {
               // 已经失去捕获时忽略。
             }
@@ -128,12 +146,12 @@
           start = null;
         }
 
-        shell.addEventListener('pointerup', finishPointer);
+        hit.addEventListener('pointerup', finishPointer);
 
-        shell.addEventListener('pointercancel', () => {
+        hit.addEventListener('pointercancel', () => {
           if (activePointer !== null) {
             try {
-              shell.releasePointerCapture(activePointer);
+              hit.releasePointerCapture(activePointer);
             } catch {
               // 已经失去捕获时忽略。
             }
