@@ -594,13 +594,14 @@ export class LanguageStore {
    * 内置词表的“展示元数据”跟着版本升级：老库里已经灌过的雅思卡没有音标，
    * 也没有主题标签（新词均衡要用）。只同步 phonetic/kana/romaji/tags/meaning/example，
    * 不动复习状态；2.170 起日语补了中文释义与例句翻译，版本升到 3；
-   * 2.172 又修了振假名编号泄漏、主题/词义标签和语法中文，版本升到 4。
+   * 2.172 又修了振假名编号泄漏、主题/词义标签和语法中文，版本升到 4；
+   * 2.182 补了 10 条无例句并修“ここ”词义，版本升到 5。
    */
   private syncBuiltinMetadata(): void {
     const version = this.memory.connection
       .prepare("select value from language_meta where key = 'builtin-metadata-version'")
       .get() as { value?: string } | undefined;
-    if (version?.value === '4') return;
+    if (version?.value === '5') return;
     const update = this.memory.connection.prepare(
       `update language_cards
        set phonetic = ?, kana = ?, romaji = ?, tags = ?, meaning = ?, example = ?
@@ -623,7 +624,7 @@ export class LanguageStore {
       }
       this.memory.connection
         .prepare(
-          `insert into language_meta(key, value) values ('builtin-metadata-version', '4')
+          `insert into language_meta(key, value) values ('builtin-metadata-version', '5')
            on conflict(key) do update set value = excluded.value`,
         )
         .run();
