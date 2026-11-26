@@ -1,17 +1,17 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-26 19:40（Asia/Shanghai）
-> 状态：2.131–2.176（2.172 日语抽查修正、2.173 许可/关于页、2.174 主题筛选 UI、2.175 新词两键学习步、2.176 提交图标源图）；`main` 本地领先未 push；**写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框（含范围/打开目录）+ 大纲板拖拽 + AI 流式（真实 Key + 多轮历史）+ 窄屏布局 + 排版偏好 + 结尾篇/番外 + 记忆 P2 + 称呼修正 + 外语 FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 分级输出 + 数据补齐 + 聊天归档基准** 已完成并热更新到安装版，三本作品在真实库。**日语学习模块（2.165–2.174）已整体完成**：词库/五十音/汉字/语法/阅读/输出、数据补齐、AI 初译抽查修正、第三方署名/关于页、主题筛选 UI。下一步见 §0.4：日语全量校对、10 条无例句、阅读扩容、写作 R18 开关、内容确认。**根目录 `初版图标.png` 已按用户决定提交（app/桌宠 2048×2048 源图），工作区干净。**
+> 最后更新：2026-11-26 20:15（Asia/Shanghai）
+> 状态：2.131–2.178（2.172 日语抽查修正、2.173 许可/关于页、2.174 主题筛选 UI、2.175 新词两键学习步、2.176 提交图标源图；2.177 裁剪因效果不佳已回退，2.178 恢复 2048 原图）；`main` 本地领先未 push；**写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框（含范围/打开目录）+ 大纲板拖拽 + AI 流式（真实 Key + 多轮历史）+ 窄屏布局 + 排版偏好 + 结尾篇/番外 + 记忆 P2 + 称呼修正 + 外语 FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 分级输出 + 数据补齐 + 聊天归档基准** 已完成并热更新到安装版，三本作品在真实库。**日语学习模块（2.165–2.174）已整体完成**：词库/五十音/汉字/语法/阅读/输出、数据补齐、AI 初译抽查修正、第三方署名/关于页、主题筛选 UI。下一步见 §0.4：日语全量校对、10 条无例句、阅读扩容、写作 R18 开关、内容确认。**根目录 `初版图标.png` 已按用户决定提交（app/桌宠 2048×2048 源图），工作区干净。**
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-26 19:40 交接版）
+## 0. 新会话入口（2026-11-26 20:15 交接版）
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：`main` 本地领先未 push；三本作品在真实库，安装版已热更新到 2.175。`npm test` 284、`test:ui` 83、lint 252 文件、typecheck/build 全过。**`git status` 已干净：根目录 `初版图标.png`（1,074,175 B，2026-10-28，app/桌宠源图）已在 2.176 提交，不要删。** 切新对话先读 **§0.15 + §0.16**。
+**当前没有半成品代码**：`main` 本地领先未 push；三本作品在真实库，安装版已到 2.175 + 2.178 原图标。`npm test` 284、`test:ui` 83、lint 252 文件、typecheck/build 全过。**`git status` 已干净：根目录 `初版图标.png`（1,074,175 B，2026-10-28，2048×2048 app/桌宠源图）已在 2.176 提交，2.177 裁剪已回退，不要删。** 切新对话先读 **§0.15 + §0.16**。
 
 最近八轮：
 1. **2.131 大管家视角**（`6a456c3`）：聊天提示词能看到其他房间的 active 记忆（`rooms/*`，排除 chat/demo）和最近 8 条主动消息；private/sensitive/R18 仍不注入。
@@ -151,15 +151,17 @@ npm run build           # 期望：LanguageRoom 约 536KB
 | 2.174 | **日语主题筛选 UI**：日语词库右栏主题 chip（计数/过滤/卡片标签/空态/切表清空）；新增 `language-ja.css`；修复 `language.css` 历史 GBK 注释 | `LanguageRoom.tsx`、`styles/language-ja.css`（新）、`styles.css`、`language.css`、`tests/ui/language-room.test.tsx` |
 | 2.175 | **新词两键学习步**：新词/learning 只给「还不熟 / 记住了」，不熟 10 分钟后到期、记住 1 天毕业；复习卡保持三键；学习步骤不计复习数/正确率；完成页可刷新学习卡 | `language-srs.ts`、`language-store.ts`、`LanguageRoom.tsx`、`language.css`、`types.ts`、`tests/language-srs.test.mts`、`tests/language-store.test.mts`、`tests/language-practice.test.mts`、`tests/ui/language-room.test.tsx` |
 | 2.176 | **提交图标源图**：用户确认根目录 `初版图标.png` 是 app/桌宠图标；提交 2048×2048 源图，README 标注，工作区从此干净 | `初版图标.png`、`README.md`、`docs/STATUS.md`、`docs/HANDOVER.md` |
+| 2.177 | **图标裁剪（已回退）**：2048→1408，圆形羽化；用户反馈太丑，2.178 撤销 | `初版图标.png`、`src-tauri/icons/*`、`pet.webp` |
+| 2.178 | **恢复原图标**：回退 2.177，恢复 2048 源图与全部派生图标；重编译安装 exe | `初版图标.png`、`src-tauri/icons/*`、`pet.webp`、`docs/*` |
 
-> 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表保留 2.131–2.176，避免新会话入口过长。
+> 2.105–2.130 的历史细节见 `docs/STATUS.md` 对应小节；上表保留 2.131–2.178，避免新会话入口过长。
 
 
 ### 0.4 下一步待办（按优先级）
 
 > 日语学习模块 2.165–2.174 已完成（FSRS-6、674 词、五十音、汉字、语法、阅读、输出、数据补齐、AI 初译抽查、第三方署名/关于页、主题筛选）。写作/记忆/外语既有完成项见 §0.3、§0.15、§0.16。下面只列还没做的。
 
-0. ~~先处理未跟踪文件~~ **（已完成 2.176）**：仓库根的 `初版图标.png`（1,074,175 B，2026-10-28，2048×2048 紫色 orb）已按用户决定提交；它是 app/桌宠图标源图，`src-tauri/icons/` 下的 icon/pet/ICO/ICNS 由它导出。不要删；工作区现在干净。
+0. ~~先处理未跟踪文件~~ **（已完成 2.176）**：仓库根的 `初版图标.png`（1,074,175 B，2026-10-28，2048×2048 紫色 orb）已按用户决定提交；它是 app/桌宠图标源图，`src-tauri/icons/` 下的 icon/pet/ICO/ICNS 由它导出。**2.177 的裁剪（1408+圆形羽化）已被用户否掉，2.178 已回退到 2048 原图**；不要删；工作区现在干净。
 1. **日语收尾（P1/P2，2.172–2.174 已做完主要项）**：
    - **许可署名（已完成 2.173）**：`THIRD_PARTY_NOTICES.md` 已补 OpenJLPT / Tatoeba / Japanese-Chinese-thesaurus / Kanjium / JMdict / AI 初译；设置 → 关于页可见主要来源与链接。
    - **AI 初译抽查（已完成 2.172）**：全量结构检查 + 40 词/40 语法抽样，修了 6 处 Tatoeba id、同音词义、例句误译、46 条语法中文和词性标签；`npm run ja:audit` 可复跑。**仍不是全量人工审校**，详见 [`docs/JA_CONTENT_REVIEW.md`](JA_CONTENT_REVIEW.md)。
@@ -567,13 +569,13 @@ npm run build           # 期望：LanguageRoom 约 536KB
 
 ---
 
-### 0.15 2026-11-26 18:50 完整交接快照（上下文丢失时先读这节；2.175 为最新）
+### 0.15 2026-11-26 20:15 完整交接快照（上下文丢失时先读这节；2.178 为最新）
 
 #### 当前状态
 
 - 版本：2.170（产品）；写作 Phase 1–3 + 正式对话框 + 跨章/跨卷拖拽 + 书架删除/确认框 + 导出对话框/范围/打开目录 + 大纲板拖拽 + AI 流式/多轮 + 窄屏布局 + 排版偏好 + 外语三项 + 归档缓存 + 灿烂结尾篇/番外 + 记忆 P2 + 称呼/术语 + 聊天归档基准 + FSRS-6 + 日语 N5 674 词 + 五十音/汉字卡 + N5–N3 语法/分级阅读 + 输出分级 + 数据补齐。
-- 仓库：`main` 本地领先未 push；2.170 代码提交 `43cf5f2`+`90e6a4b`、2.169 代码 `583cec8`、2.168 代码 `44f28a7`；2.172–2.176 见 §0.3。**`git status` 为空**；`初版图标.png` 已提交，是 app/桌宠源图，不要删。
-- 安装版：`%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe` 已热更新到 2.175（`app.prev-*` 是旧资源备份；2026-11-26 18:50 替换资源，启动后 `/` 200）；当前以正常模式运行，无 CDP 端口；具体 PID/端口以 `Get-Process` 和 `data/logs/sidecar.log` 为准。
+- 仓库：`main` 本地领先未 push；2.170 代码提交 `43cf5f2`+`90e6a4b`、2.169 代码 `583cec8`、2.168 代码 `44f28a7`；2.172–2.178 见 §0.3。**`git status` 为空**；`初版图标.png` 已提交，是 app/桌宠源图，不要删。
+- 安装版：`%LOCALAPPDATA%\PersonaHub\app\persona-hub.exe` 已到 2.175 + 2.178 原图标；2026-11-26 20:12 用恢复后的图标重新 `tauri build --no-bundle` + 安装（新 exe SHA256 `7896E1A9381CB4C85E1D28640DE4A12AAB2F22C574A42C825034B047A7813AB8`），启动后 `/` 200；`PersonaHub.ico`/`pet.ico` 已恢复 2048 原图导出。当前以正常模式运行，无 CDP 端口；具体 PID/端口以 `Get-Process` 和 `data/logs/sidecar.log` 为准。
 - 基线：`npm test` **284**、`npm run test:ui` **83**、typecheck、lint **252 文件**、`npm run build` 全过；`LanguageRoom` chunk 约 537KB（以 build 输出为准），`WritingRoom 362.60KB`。测试中 `[memory] broken.md: EISDIR` 是既有测试夹具警告，不是失败。
 
 #### 真实库三本（不要重新导入）
@@ -728,7 +730,7 @@ npm run build           # 期望：LanguageRoom 约 536KB
 - `npm test` **284**；`test:ui` **83**（21 文件，`maxWorkers=4`）；lint **252 文件**；typecheck/build 全过。
 - 关键测试：`tests/ja-content.test.mts`（674 词/664 例句/280 语法/主题/振假名，3 条）、`tests/language-srs.test.mts`（FSRS-6 同日）、`tests/language-practice.test.mts`（674 词/输出分级）、`tests/language-store.test.mts`（v4 元数据）、`tests/ui/kana.test.tsx`、`tests/ui/furigana.test.tsx`、`tests/ui/ja-grammar-reading.test.tsx`、`tests/ui/language-room.test.tsx`（主题筛选）、`tests/ui/settings-modal.test.tsx`（关于页）。
 - 实测截图（临时目录）：`%TEMP%\ph-dialog-smoke\100-ja-kana.png`、`101-ja-kanji.png`、`110-ja-grammar.png`、`111-ja-reading.png`、`120-ja-output-levels.png`、`121-ja-output-n5.png`。
-- 安装版：`%LOCALAPPDATA%\PersonaHub\app` 已到 2.174（资源名以 build 输出为准）。
+- 安装版：`%LOCALAPPDATA%\PersonaHub\app` 已到 2.175 + 2.178 原图标（资源名以 build 输出为准）。
 
 #### 0.16.7 剩余 / 风险（按优先级）
 
@@ -1012,7 +1014,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1 
   Start-Process (Join-Path $install 'persona-hub.exe') -WindowStyle Hidden
   ```
   这也适用于 `npm run tauri build` 卡在 `Compiling persona-hub` 的情况（实测 rustc 可能长时间无进展）。
-- exe 期望 SHA256：`7F740A51D596DB2DA7296FA3822A7BC983DFCCAF7791A7B4A672821E3DC5FAF9`（18:40 构建，lib.rs 未改前不要期待它变化）。
+- exe 期望 SHA256：`7896E1A9381CB4C85E1D28640DE4A12AAB2F22C574A42C825034B047A7813AB8`（2026-11-26 20:12 用 2.176 原图标重新构建；只改 server/renderer 时仍走资源热更新）。
 
 ### 6.4 重打便携包（20:15 那份已过期）
 
