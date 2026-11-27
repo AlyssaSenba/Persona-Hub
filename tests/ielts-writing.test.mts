@@ -50,7 +50,10 @@ test('真题 Task 2 题库：C15–C19 与剑 20 Test2–4 有题面，剑 20 Te
     assert.equal(hasIeltsWritingPrompt(20, part), true, `20-${part} 缺 Task 2`);
   }
   assert.equal(hasIeltsWritingPrompt(20, 1), false);
-  assert.equal(ieltsWritingPrompt(15, 1, 1), null);
+  const task1 = ieltsWritingPrompt(15, 1, 1);
+  assert.ok(task1);
+  assert.equal(task1.task, 1);
+  assert.match(task1.prompt, /Task 1/);
   assert.match(ieltsWritingPrompt(15, 1, 2)?.prompt ?? '', /owning a home/);
   assert.equal(ieltsDraftKey(15, 1, 2), 'ielts-draft-15-1-2');
 });
@@ -91,6 +94,52 @@ test('真题 Task 2 批改：提示包含题面与作文，解析出四维分数
   assert.equal(review.fixes.length, 1);
   assert.equal(review.wordCount, SAMPLE_ESSAY.trim().split(/\s+/).length);
   assert.ok(review.createdAt);
+});
+
+test('真题 Task 1 批改：提示明确看不到题图，可选图表信息，解析为 Task 1', () => {
+  const info = ieltsWritingPrompt(15, 1, 1);
+  assert.ok(info);
+  const essay = [
+    'The chart shows the number of international students in three countries between 2010 and 2020.',
+    'Overall, Country A saw the strongest growth, while Country B remained stable and Country C declined after 2015.',
+    'In 2010, Country A had about 20,000 students, compared with 30,000 in Country B and 25,000 in Country C.',
+    'By 2020, the figure for Country A had risen to 45,000, whereas Country B stayed near 30,000 and Country C fell to 15,000.',
+  ].join(' ');
+  const prompt = ieltsWritingPromptForModel(info, essay, 'Country A rose from 20,000 to 45,000.');
+  assert.match(prompt.system, /Task 1/);
+  assert.match(prompt.system, /看不到题面图片/);
+  assert.match(prompt.system, /未提供图表数据/);
+  assert.match(prompt.user, /考生提供的图表信息：Country A rose/);
+  assert.match(prompt.user, /建议字数：150/);
+
+  const review = parseIeltsWritingReview(
+    JSON.stringify({
+      scores: { task: 6, coherence: 6.5, lexical: 7, grammar: 6 },
+      strengths: ['有清晰 overview'],
+      fixes: [
+        {
+          original: 'Country A had about 20,000 students',
+          suggestion: 'Country A had approximately 20,000 students',
+          reason: 'about 可以换成更正式的表达',
+        },
+      ],
+      rewritten: 'Overall, Country A saw the strongest growth, while Country B remained stable.',
+    }),
+    info,
+    essay,
+    ' Country A rose from 20,000 to 45,000. ',
+  );
+  assert.equal(review.task, 1);
+  assert.equal(review.promptTitle, 'Task 1 图表描述');
+  assert.equal(review.chartNotes, 'Country A rose from 20,000 to 45,000.');
+  assert.equal(review.overall, 6.5);
+});
+
+test('真题 Task 1 批改：不提供图表信息时也明确提示模型不要编数字', () => {
+  const info = ieltsWritingPrompt(16, 2, 1);
+  assert.ok(info);
+  const prompt = ieltsWritingPromptForModel(info, 'The chart shows a trend.');
+  assert.match(prompt.user, /（未提供；不要假设具体数字）/);
 });
 
 test('真题写作草稿：按 book/test/task 覆盖保存，清空即删除', async () => {

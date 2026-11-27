@@ -9,12 +9,15 @@
 export interface IeltsWritingPromptText {
   book: number;
   test: 1 | 2 | 3 | 4;
-  task: 2;
+  task: 1 | 2;
   /** 历史列表里用的短标题。 */
   title: string;
-  /** 与真题页一致的英文题面。 */
+  /** Task 2 是真题题面；Task 1 是图表题说明（模型看不到题面图片）。 */
   prompt: string;
 }
+
+const TASK1_PROMPT =
+  'Cambridge IELTS Academic Writing Task 1：根据题面图表、表格、地图或流程图，写一篇至少 150 词的描述。题面图片不在模型上下文中，不能假装看到具体数据。';
 
 const TASK2_PROMPTS: Record<string, { title: string; prompt: string }> = {
   '15-1': {
@@ -139,6 +142,16 @@ export function ieltsWritingPrompt(
   test: number,
   task: number,
 ): IeltsWritingPromptText | null {
+  if (task === 1) {
+    if (![15, 16, 17, 18, 19, 20].includes(book) || ![1, 2, 3, 4].includes(test)) return null;
+    return {
+      book,
+      test: test as 1 | 2 | 3 | 4,
+      task: 1,
+      title: 'Task 1 图表描述',
+      prompt: TASK1_PROMPT,
+    };
+  }
   if (task !== 2) return null;
   const item = TASK2_PROMPTS[`${book}-${test}`];
   if (!item) return null;
