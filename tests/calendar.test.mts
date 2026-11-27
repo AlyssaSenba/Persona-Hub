@@ -294,6 +294,30 @@ test('日历提醒 12 小时内迟到会补发，超过 12 小时才静默', () 
   }
 });
 
+test('日程提示词同时给出开始和结束时间', () => {
+  const f = fixture();
+  try {
+    const start = new Date();
+    start.setHours(8, 0, 0, 0);
+    const end = new Date();
+    end.setHours(9, 35, 0, 0);
+    f.store.create(
+      event({
+        title: '学术英语',
+        allDay: false,
+        startAt: start.toISOString(),
+        endAt: end.toISOString(),
+      }),
+    );
+
+    const summary = f.store.summaryLines().join('\n');
+    assert.match(summary, /08:00–09:35 学术英语/);
+    assert.match(f.store.contextLine(), /08:00–09:35/);
+  } finally {
+    f.close();
+  }
+});
+
 test('提前 5 天的提醒也会触发（扫描窗口覆盖最大 remindBefore）', () => {
   const f = fixture();
   try {

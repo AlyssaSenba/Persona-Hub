@@ -150,6 +150,21 @@ function timeText(value: string, allDay: boolean): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** 提示词里的日程时间必须带结束时间，否则模型会把“上到 9:35”记成只有 08:00。 */
+function eventTimeText(event: CalendarEvent): string {
+  if (event.allDay) return '全天';
+  const start = new Date(event.occurrenceStart);
+  const end = new Date(event.occurrenceEnd);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
+    return timeText(event.occurrenceStart, event.allDay);
+  }
+  const sameDay = start.toDateString() === end.toDateString();
+  const endTime = `${pad(end.getHours())}:${pad(end.getMinutes())}`;
+  return sameDay
+    ? `${timeText(event.occurrenceStart, false)}–${endTime}`
+    : `${timeText(event.occurrenceStart, false)}–${pad(end.getMonth() + 1)}/${pad(end.getDate())} ${endTime}`;
+}
+
 /** 提示词里标出重复节奏，模型才知道改/删时要问“哪一段”。 */
 function recurrenceText(recurrence: CalendarRecurrence): string {
   if (recurrence === 'daily') return '每天';
@@ -1041,7 +1056,7 @@ export class CalendarStore {
         .slice(0, 4)
         .map(
           (event) =>
-            `${timeText(event.occurrenceStart, event.allDay)} ${event.title}${
+            `${eventTimeText(event)} ${event.title}${
               event.recurrence === 'none' ? '' : `（${recurrenceText(event.recurrence)}）`
             }`,
         )
@@ -1057,7 +1072,7 @@ export class CalendarStore {
       .events.filter((event) => event.status !== 'cancelled');
     if (!events.length) return '今天没有日程。';
     const next = events[0];
-    return `今天 ${events.length} 个日程；最近 ${timeText(next.occurrenceStart, next.allDay)} ${next.title}${
+    return `今天 ${events.length} 个日程；最近 ${eventTimeText(next)} ${next.title}${
       next.recurrence === 'none' ? '' : `（${recurrenceText(next.recurrence)}）`
     }。`;
   }
