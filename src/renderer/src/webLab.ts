@@ -673,7 +673,13 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
-    gradeIeltsWriting: (input: { book: number; test: number; task: 2; text: string }) =>
+    gradeIeltsWriting: (input: {
+      book: number;
+      test: number;
+      task: 1 | 2;
+      text: string;
+      chartNotes?: string;
+    }) =>
       request<{ review: IeltsWritingReview }>('/api/ielts/writing/review', {
         method: 'POST',
         body: JSON.stringify(input),

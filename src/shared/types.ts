@@ -1172,12 +1172,12 @@ export interface IeltsWritingDraft {
   updatedAt: string;
 }
 
-/** 剑桥真题 Task 2 的四维批改记录。 */
+/** 剑桥真题 Task 1/2 的四维批改记录。 */
 export interface IeltsWritingReview {
   id: string;
   book: number;
   test: number;
-  task: 2;
+  task: 1 | 2;
   promptTitle: string;
   prompt: string;
   text: string;
@@ -1187,6 +1187,8 @@ export interface IeltsWritingReview {
   strengths: string[];
   fixes: LanguageWritingFix[];
   rewritten: string;
+  /** Task 1 批改时用户补充的图表信息；Task 2 没有。 */
+  chartNotes?: string;
   createdAt: string;
 }
 
@@ -2159,8 +2161,10 @@ export interface LabApi {
   gradeIeltsWriting(input: {
     book: number;
     test: number;
-    task: 2;
+    task: 1 | 2;
     text: string;
+    /** Task 1 可选：图表标题、趋势、关键数字等；不填也能批改。 */
+    chartNotes?: string;
   }): Promise<{ review: IeltsWritingReview }>;
   getIeltsWritingReviews(limit?: number): Promise<{ reviews: IeltsWritingReview[] }>;
   getIeltsWrong(): Promise<{ wrongs: IeltsWrongQuestion[] }>;

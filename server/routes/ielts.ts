@@ -284,22 +284,41 @@ export async function handleIeltsRoute(
       test?: unknown;
       task?: unknown;
       text?: unknown;
+      chartNotes?: unknown;
     };
     const book = Number(input.book);
     const test = Number(input.test);
+    const task = Number(input.task ?? 2);
     if (
       ![15, 16, 17, 18, 19, 20].includes(book) ||
       ![1, 2, 3, 4].includes(test) ||
-      Number(input.task ?? 2) !== 2
+      (task !== 1 && task !== 2)
     ) {
-      json(res, 400, { error: '只批改 Task 2，册号或 Test 号也不对。' });
+      json(res, 400, { error: '只批改 Task 1/2，册号或 Test 号也不对。' });
       return true;
     }
-    const info = ieltsWritingPrompt(book, test, 2);
+    const info = ieltsWritingPrompt(book, test, task);
     if (!info) {
-      json(res, 400, { error: '这套没有可批改的 Task 2 题面文字。' });
+      json(res, 400, { error: `这套没有可批改的 Task ${task} 题面。` });
       return true;
     }
+    if (task === 1) {
+      let hasPage = false;
+      try {
+        const testInfo = ctx.ieltsLibrary
+          .snapshot(false)
+          .books.flatMap((entry) => entry.tests)
+          .find((entry) => entry.book === book && entry.test === test);
+        hasPage = Boolean(testInfo?.writingPages.length);
+      } catch {
+        hasPage = false;
+      }
+      if (!hasPage) {
+        json(res, 400, { error: '这套没有定位到 Task 1 写作页，先扫描 PDF 再试。' });
+        return true;
+      }
+    }
+    const chartNotes = task === 1 ? clampText(input.chartNotes, 4000).trim() : '';
     const text = clampText(input.text, 20_000).trim();
     if (countEnglishWords(text) < 50) {
       json(res, 400, { error: '至少写 50 个英文单词再提交批改。' });
@@ -318,7 +337,7 @@ export async function handleIeltsRoute(
       return true;
     }
     try {
-      const modelPrompt = ieltsWritingPromptForModel(info, text);
+      const modelPrompt = ieltsWritingPromptForModel(info, text, chartNotes);
       const raw = await ctx.completeDeepSeek(
         key,
         [
@@ -327,7 +346,7 @@ export async function handleIeltsRoute(
         ],
         { jsonMode: true, maxTokens: 2400, temperature: 0.3, usageKind: 'language.ielts-writing' },
       );
-      const review = parseIeltsWritingReview(raw, info, text);
+      const review = parseIeltsWritingReview(raw, info, text, chartNotes);
       ctx.languageStore.saveIeltsWriting(review);
       json(res, 200, { review });
     } catch (error) {

@@ -2707,6 +2707,33 @@
   font-size: 12px;
 }
 
+.ielts-writing-notes {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-2) 45%, transparent);
+}
+
+.ielts-writing-notes label {
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.ielts-writing-notes p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ielts-chart-notes-input {
+  min-height: 96px;
+  resize: vertical;
+  font-size: 12.5px;
+}
+
 .ielts-writing-actions {
   display: flex;
   flex-wrap: wrap;

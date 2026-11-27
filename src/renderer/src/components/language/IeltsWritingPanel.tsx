@@ -62,6 +62,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
   const [grading, setGrading] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [savedAt, setSavedAt] = useState('');
+  const [chartNotes, setChartNotes] = useState('');
   const [error, setError] = useState('');
   const pendingRef = useRef<PendingDraft | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -131,6 +132,9 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     currentTest && task === 1 ? (currentTest.writingPages[0] ?? null) : currentTest ? (currentTest.writingPages[1] ?? null) : null;
   const task2Prompt = currentTest?.writingPromptTask2 ?? '';
   const task2Title = currentTest?.writingTitleTask2 ?? '';
+  const canGrade =
+    task === 1 ? Boolean(currentTest?.writingPages.length) : Boolean(task2Prompt);
+  const chartNotesKey = draftKey ? `ielts-chart-notes:${draftKey}` : '';
   const pdfUrl = currentTest?.pdfId
     ? `/api/ielts/pdf/${encodeURIComponent(currentTest.pdfId)}`
     : '';
@@ -143,6 +147,28 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
         : saveState === 'error'
           ? '保存失败'
           : '草稿会自动保存';
+
+  useEffect(() => {
+    if (!chartNotesKey) {
+      setChartNotes('');
+      return;
+    }
+    try {
+      setChartNotes(localStorage.getItem(chartNotesKey) ?? '');
+    } catch {
+      setChartNotes('');
+    }
+  }, [chartNotesKey]);
+
+  function updateChartNotes(value: string): void {
+    setChartNotes(value);
+    if (!chartNotesKey) return;
+    try {
+      localStorage.setItem(chartNotesKey, value);
+    } catch {
+      // 本地存储不可用时只保留当前会话；不影响批改。
+    }
+  }
 
   const flushDraft = useCallback(async () => {
     if (saveTimerRef.current) {
@@ -259,8 +285,12 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
 
   async function grade(): Promise<void> {
     if (!currentTest) return;
-    if (!currentTest.writingPromptTask2) {
+    if (task === 2 && !currentTest.writingPromptTask2) {
       setError('这套没有可批改的 Task 2 题面文字。');
+      return;
+    }
+    if (task === 1 && !currentTest.writingPages.length) {
+      setError('这套没有定位到 Task 1 写作页，先扫描 PDF 再试。');
       return;
     }
     if (words < 50) {
@@ -275,14 +305,15 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
       const response = await window.lab.gradeIeltsWriting({
         book: currentTest.book,
         test: currentTest.test,
-        task: 2,
+        task,
         text,
+        ...(task === 1 && chartNotes.trim() ? { chartNotes: chartNotes.trim() } : {}),
       });
       setReview(response.review);
       setReviews((previous) =>
         [response.review, ...previous.filter((item) => item.id !== response.review.id)].slice(0, 20),
       );
-      onNotice(`Task 2 批改完成：总分 ${response.review.overall}。`);
+      onNotice(`Task ${task} 批改完成：总分 ${response.review.overall}。`);
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -301,13 +332,13 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     void flushDraft();
     setBook(item.book);
     setActiveTest(targetTest);
-    setTask(2);
+    setTask(item.task === 1 ? 1 : 2);
     setReview(item);
     setRemaining(60 * 60);
     setRunning(false);
     setPagesError(false);
     setError('');
-    syncSaveIndicator(item.book, item.test, 2);
+    syncSaveIndicator(item.book, item.test, item.task === 1 ? 1 : 2);
   }
 
   return (
@@ -316,7 +347,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
         <div>
           <h3>雅思写作</h3>
           <p className="muted">
-            真题模式接剑 15–20 的 Writing 页，草稿自动保存；Task 2 可按任务完成/连贯/词汇/语法四维批改。练习模式保留生成题批改。
+            真题模式接剑 15–20 的 Writing 页，草稿自动保存；Task 1/2 都能四维批改。Task 1 的题图模型看不到，默认评语言/结构，粘贴图表信息后可核对数据。练习模式保留生成题批改。
           </p>
         </div>
         <div className="lang-skill-actions">
@@ -525,7 +556,26 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
                     </div>
                   </div>
 
-                  {task === 2 && task2Prompt ? (
+                  {task === 1 ? (
+                    <div className="ielts-writing-notes">
+                      <label htmlFor="ielts-chart-notes">图表信息（可选）</label>
+                      <textarea
+                        id="ielts-chart-notes"
+                        className="lang-writing-input ielts-chart-notes-input"
+                        rows={5}
+                        value={chartNotes}
+                        placeholder="例如：The chart shows the number of international students in three countries from 2010 to 2020. Country A rose from 20,000 to 45,000; Country B stayed around 30,000; Country C fell after 2015..."
+                        onChange={(event) => updateChartNotes(event.target.value)}
+                        maxLength={4000}
+                      />
+                      <p className="muted">
+                        AI 看不到题图。不填也能批改，但 Task Achievement 只按 overview、结构和自洽性评估；
+                        把标题、趋势和关键数字贴进来后，批改会额外核对数据准确性。
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {canGrade ? (
                     <div className="ielts-writing-actions">
                       <span className="muted">
                         批改会调用模型并计入每日预算；少于 50 词不能提交。
@@ -536,13 +586,13 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
                         onClick={() => void grade()}
                         disabled={grading || words < 50}
                       >
-                        {grading ? '批改中…' : 'AI 批改 Task 2'}
+                        {grading ? '批改中…' : `AI 批改 Task ${task}`}
                       </button>
                     </div>
                   ) : (
                     <p className="muted">
                       {task === 1
-                        ? 'Task 1 图表题暂不 AI 批改（模型看不到图表数据）；草稿仍会保存。'
+                        ? '这套没有定位到 Task 1 写作页，先扫描 PDF 再试。'
                         : '这套没有 Task 2 题面文字，暂时不能批改。'}
                     </p>
                   )}
@@ -559,7 +609,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
                 <div className="ielts-writing-review">
                   <div className="lang-skill-head">
                     <div>
-                      <h3>Task 2 批改</h3>
+                      <h3>Task {review.task} 批改</h3>
                       <p className="muted">
                         {review.promptTitle} · {review.wordCount} 词 · {timeLabel(review.createdAt)}
                       </p>
@@ -568,6 +618,14 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
                       收起
                     </button>
                   </div>
+
+                  {review.task === 1 ? (
+                    <p className="muted">
+                      {review.chartNotes
+                        ? '批改时参考了你提供的图表信息。'
+                        : '批改时没有图表数据：Task Achievement 仅按结构与自洽性评估。'}
+                    </p>
+                  ) : null}
 
                   <WritingFeedbackView
                     scores={review.scores}
@@ -596,7 +654,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
               <li key={item.id}>
                 <button type="button" onClick={() => openReview(item)}>
                   <span>
-                    剑 {item.book} · Test {item.test} · {item.promptTitle}
+                    剑 {item.book} · Test {item.test} · Task {item.task} · {item.promptTitle}
                   </span>
                   <span>
                     {item.overall} 分 · {item.wordCount} 词
