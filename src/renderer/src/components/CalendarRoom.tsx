@@ -527,6 +527,26 @@ export function CalendarRoom({ onNotice }: Props) {
     setTaskEditing(null);
   }
 
+  /**
+   * 切视图时以选中的日期为锚点。
+   *
+   * FullCalendar 的 `changeView(viewType)` 不带日期时会沿用内部 `currentDate`
+   * （初值是今天），在月视图里点选的日期会被丢掉，所以先 `gotoDate` 把
+   * `currentDate` 移到选中日，再切视图；之后 prev/next 也从这一天算起。
+   */
+  function switchView(next: CalendarView): void {
+    setView(next);
+    const api = calendarRef.current?.getApi();
+    if (!api) return;
+    api.gotoDate(selectedDate);
+    api.changeView(next);
+  }
+
+  function goToday(): void {
+    setSelectedDate(todayStr());
+    calendarRef.current?.getApi().today();
+  }
+
   function resetCatDraft(): void {
     setCategoryDraft(categories.map((category) => ({ ...category })));
     setCategoryOpen(true);
@@ -813,11 +833,7 @@ export function CalendarRoom({ onNotice }: Props) {
           >
             ‹
           </button>
-          <button
-            type="button"
-            className="cal-tool"
-            onClick={() => calendarRef.current?.getApi().today()}
-          >
+          <button type="button" className="cal-tool" onClick={goToday}>
             今天
           </button>
           <button
@@ -835,10 +851,7 @@ export function CalendarRoom({ onNotice }: Props) {
                 key={item}
                 type="button"
                 className={view === item ? 'on' : ''}
-                onClick={() => {
-                  setView(item);
-                  calendarRef.current?.getApi().changeView(item);
-                }}
+                onClick={() => switchView(item)}
               >
                 {VIEW_LABEL[item]}
               </button>
@@ -941,6 +954,12 @@ export function CalendarRoom({ onNotice }: Props) {
                   ? prev
                   : { start: nextStart, end: nextEnd },
               );
+              // 翻月/翻周/切视图后，选中的日期可能已经不在可见范围里；跟到新范围的
+              // 起点（月=当月 1 号、周=周一、日=当天），再切“日/周”时才不会跳回旧日期。
+              const selectedMarker = new Date(`${selectedDate}T12:00:00`);
+              if (selectedMarker < arg.start || selectedMarker >= arg.end) {
+                setSelectedDate(ymd(arg.view.currentStart));
+              }
               if (arg.view.type === 'timeGridWeek') {
                 publishHainanWeekForDate(arg.view.currentStart);
               }

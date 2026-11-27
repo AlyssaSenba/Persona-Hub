@@ -8,39 +8,59 @@ import type {
   ScheduleTask,
 } from '@shared/types';
 
+const { calendarApi } = vi.hoisted(() => ({
+  calendarApi: {
+    changeView: vi.fn(),
+    gotoDate: vi.fn(),
+    today: vi.fn(),
+  },
+}));
+
 vi.mock('@fullcalendar/react', () => ({
   default: (props: {
+    ref?: { current: { getApi: () => typeof calendarApi } | null };
     events?: Array<{ id: string; title: string }>;
     datesSet?: (arg: {
       start: Date;
       end: Date;
       view: { type: string; title: string; currentStart: Date };
     }) => void;
-  }) => (
-    <div data-testid="mock-calendar">
-      <button
-        type="button"
-        onClick={() =>
-          props.datesSet?.({
-            start: new Date('2026-12-01T00:00:00.000Z'),
-            end: new Date('2027-01-01T00:00:00.000Z'),
-            view: {
-              type: 'dayGridMonth',
-              title: '2026年12月',
-              currentStart: new Date('2026-12-01T00:00:00.000Z'),
-            },
-          })
-        }
-      >
-        mock-next-month
-      </button>
-      <ul>
-        {(props.events ?? []).map((event) => (
-          <li key={event.id}>{event.title}</li>
-        ))}
-      </ul>
-    </div>
-  ),
+    dateClick?: (arg: { dateStr: string; allDay: boolean }) => void;
+  }) => {
+    // CalendarRoom 通过 ref.current.getApi() 控制视图；React 19 允许函数组件直接拿 ref。
+    if (props.ref) props.ref.current = { getApi: () => calendarApi };
+    return (
+      <div data-testid="mock-calendar">
+        <button
+          type="button"
+          onClick={() =>
+            props.datesSet?.({
+              start: new Date('2026-12-01T00:00:00.000Z'),
+              end: new Date('2027-01-01T00:00:00.000Z'),
+              view: {
+                type: 'dayGridMonth',
+                title: '2026年12月',
+                currentStart: new Date('2026-12-01T00:00:00.000Z'),
+              },
+            })
+          }
+        >
+          mock-next-month
+        </button>
+        <button
+          type="button"
+          onClick={() => props.dateClick?.({ dateStr: '2026-11-02', allDay: true })}
+        >
+          mock-day-2026-11-02
+        </button>
+        <ul>
+          {(props.events ?? []).map((event) => (
+            <li key={event.id}>{event.title}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  },
 }));
 
 import { CalendarRoom } from '../../src/renderer/src/components/CalendarRoom';
@@ -96,6 +116,7 @@ let schedule: ScheduleSnapshot;
 let lab: Record<string, ReturnType<typeof vi.fn>>;
 
 beforeEach(() => {
+  vi.clearAllMocks();
   calendar = {
     events: [calendarEvent()],
     categories: [{ id: 'study', label: '学习', color: '#8ab4f8', sort: 1 }],
@@ -138,5 +159,23 @@ describe('CalendarRoom', () => {
     const [start, end] = lab.getCalendar.mock.calls[1] as [string, string];
     expect(start).toBe('2026-12-01T00:00:00.000Z');
     expect(end).toBe('2027-01-01T00:00:00.000Z');
+  });
+
+  it('切到“日”视图时按选中的日期定位，而不是今天', async () => {
+    renderCalendar();
+    fireEvent.click(await screen.findByRole('button', { name: 'mock-day-2026-11-02' }));
+    fireEvent.click(screen.getByRole('button', { name: '日' }));
+    expect(calendarApi.gotoDate).toHaveBeenCalledWith('2026-11-02');
+    expect(calendarApi.changeView).toHaveBeenCalledWith('timeGridDay');
+    expect(calendarApi.today).not.toHaveBeenCalled();
+  });
+
+  it('翻到别的月份后，选中日期跟到新范围起点，切“日”不再用旧日期', async () => {
+    renderCalendar();
+    fireEvent.click(await screen.findByRole('button', { name: 'mock-day-2026-11-02' }));
+    fireEvent.click(screen.getByRole('button', { name: 'mock-next-month' }));
+    await waitFor(() => expect(screen.getByText(/12月1日/)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '日' }));
+    expect(calendarApi.gotoDate).toHaveBeenLastCalledWith('2026-12-01');
   });
 });
