@@ -49,6 +49,8 @@
 | GET | `/api/memory/episodes/:id/messages` | `getMemoryEpisodeMessages` | — | `{ id, messages: ChatMessage[] }` |
 | POST | `/api/memory/episodes/:id/delete` | `deleteMemoryEpisode` | — | `{ ok: true }` |
 | POST | `/api/memory/episodes/:id/status` | `setMemoryEpisodeStatus` | `{ status: 'active'|'archived' }` | `{ ok: true, status }` |
+| GET | `/api/memory/rooms` | `getMemoryRooms` | — | `MemoryRoomsResponse`（房间 label/count/cards/摘要/stale） |
+| POST | `/api/memory/rooms/summarize` | `summarizeMemoryRoom` | `{ room }` | `MemoryRoomOverview`（模型摘要，缓存 config） |
 | GET | `/api/memory/duplicates` | `getMemoryDuplicates` | `?threshold=0.55` | `{ pairs: MemoryDuplicatePair[] }`（只读候选） |
 | POST | `/api/memory/extract` | `extractMemory` | `MemoryExtractInput` | `MemoryExtractResult` |
 | POST | `/api/memory/update` | `updateMemory` | `MemoryUpdateInput` | `MemorySnapshot` |
@@ -625,6 +627,8 @@ interface NoteSnapshot {
 - `GET /api/memory/episodes/:id/messages`：按 `sourceRefs` 从 `chat.json` + 归档里取回原文（按时间排序，最多 120 条），用于“展开原文”；找不到的 id 静默跳过。
 - `POST /api/memory/episodes/:id/delete`：只删 `memory_episodes` 里这一行；聊天原文仍在 `chat.json`/归档。不存在返回 404。
 - `POST /api/memory/episodes/:id/status`：`{ status: 'active'|'archived' }`；归档后不进提示词/contextPack，可恢复；不存在 404。
+- `GET /api/memory/rooms`：按 `rooms/*` 分组 active/visible/normal 卡，返回 `{ rooms: MemoryRoomOverview[] }`；`summary` 来自 `config/memory-summaries.json`，卡片条数/更新时间变化时 `stale=true`。
+- `POST /api/memory/rooms/summarize { room }`：需要真实 Key/非演示/未超预算；把该房间最多 20 条记忆送模型，生成 ≤160 字摘要并缓存；无 Key/演示/预算不足返回 400。敏感/隐藏/私密卡不进摘要。
 - `GET /api/memory/duplicates?threshold=0.55`：只读查重候选，同一 `speaker+claim` 下按去标点字符 bigram Jaccard 计算，返回 `{ pairs: MemoryDuplicatePair[] }`（含 score 与两张卡）；不自动合并/归档（D141）。忽略列表由前端存在 `localStorage`。
 - `POST /api/memory/rebuild`：按 Markdown 重建 SQLite/FTS；用户手改卡片后点“重新索引”。
 - 注入：`buildSystemPrompt` 末尾追加 `【记忆（只在相关时用）】`；core 每轮精简，其他按 FTS5 + 标签取 3–6 条；`sensitive`/`r18`/`archived`/`hidden` 不进普通；2026-11-29 起 `candidate` 写入也会直接变 `active`（旧 candidate 启动时自动收下，见 A45）检索。

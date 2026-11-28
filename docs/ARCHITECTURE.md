@@ -712,8 +712,25 @@ out/                       构建产物（git 忽略）
 - **记忆**：`rooms/plan` manifest + worker 三条事件（generated/completed/rolled）确定性摘要；目标写 goal 类卡。聊天提示词加 `planStore.summaryLines()`。
 - **UI**：日程房间顶部“今天 / 日历”两个页签；“今天”页展示长期目标、AI 生成草稿（逐条移除/确认）、计划条目与条件进度、手动完成/跳过；生成按钮在无 Key 时显示后端错误。
 - **房间聊天**：`ChatDock.tsx` 固定右下角入口（不设门槛），抽屉宽 400px、Esc 收起、窄屏全屏；**不新增页签、不挤压房间布局**。与主聊天共用 `App` 的 `messages`/`startRequest`，所以历史、流式、记忆、工具提议同一条线；`ChatMessage.room` + `roomLabel()` 在两边显示房间 chip；`/api/chat` 带 `room` 时提示词加“当前房间”一句。pending 操作显示“去对话页看看”。
-- **边界**：房间聊天内不渲染工具确认卡，只提示回对话页；写作房间暂时同时有 `WritingAiPanel` 和抽屉，侧栏合并未做；房间记忆的模型摘要（全局摘要/房间全量/房间标签）只完成了房间标签和 namespace 显示，模型摘要待做。
+- **边界**：房间聊天内不渲染工具确认卡，只提示回对话页；房间记忆摘要见 A47，写作助手见 A48。
 - **验证**：`tests/plan.test.mts` 3 条（草稿条件/自动完成/顺延）；`npm test` 305 → **309**；`test:ui` 85、lint 270 文件、typecheck/build 通过；headless Edge + CDP 验证“今天”页手动完成、抽屉发消息/房间 chip、0 console error。
+
+## A47. 房间记忆模型摘要（2026-11-29）
+
+- **服务**：`server/memory-rooms.ts` 按 `rooms/*` 分 group，只收 active+visible+normal 且非 R18；`label` 用 `roomLabel()`；`cards` 全量返回（供展开），摘要缓存到 `config/memory-summaries.json`（`{room:{summary,count,updatedAt}}`）。
+- **摘要**：`POST /api/memory/rooms/summarize {room}` 需要真实 Key/非演示/未超预算；送最多 20 条（每条截断 200 字）给模型，jsonMode 输出 `{summary}`，≤160 字；无 Key/演示/预算不足 400。卡片条数或最新 updatedAt 变化 → `stale=true`，只在用户点“刷新摘要”时重算。
+- **展示**：设置 → 记忆新增“房间记忆（摘要）”：全局只显示摘要 + 条数 + 标签，可展开看房间全部卡片（可改/归档/删）；“已生效”只留 `global/*`。`ChatDock` 打开时拉一次 `/api/memory`，显示“他记得这间房的 N 条”，展开卡片（最多 12 条）。
+- **隐私**：敏感/私密/R18/隐藏卡不进摘要，也不显示在房间列表。
+- **验证**：`tests/memory-rooms.test.mts` 3 条（分组、缓存+stale、无 Key 报错）；`npm test` 309 → **312**、lint 273；API 冒烟 日程 2 条/随记 1 条分组正常。
+- **边界**：房间内工具确认卡仍未做。
+
+## A48. 写作助手并入房间抽屉（2026-11-29）
+
+- **入口**：写作房间不再有“规划 → AI”侧栏；右下角 `ChatDock` 增加“聊天 / 写作助手”两个模式。写作助手直接渲染原 `WritingAiPanel`，保留评论/修改建议、头脑风暴、最近 6 条追问、场景+节拍+设定上下文，不写正文、不进全局聊天/记忆。
+- **上下文桥**：新增 `src/renderer/src/store/writingDock.ts`（useSyncExternalStore）；`WritingWorkspace` 在 projectId/sceneId 变化时 `setWritingDockContext`，卸载时清空；`ChatDock` 读取后传给 `WritingAiPanel`，全局抽屉不必知道写作房间内部状态。
+- **UI**：抽屉宽 400px（窄屏全屏）；写作模式下隐藏聊天消息/输入框/记忆块，只留写作面板；`.chat-dock-writing` 约束宽度/min-width，避免原侧栏在窄容器里横向溢出。
+- **边界**：写作助手仍是“建议”，不自动改正文；房间聊天的工具确认卡仍只提示回对话页。
+- **验证**：headless CDP 打开测试作品 → 抽屉切“写作助手” → 渲染“AI 写作搭档”（评论/修改建议、头脑风暴、发送），检查写作检查器已无 AI 页签，0 console error；typecheck/build 通过。
 
 ---
 
