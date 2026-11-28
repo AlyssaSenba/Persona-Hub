@@ -817,7 +817,7 @@ export function CalendarRoom({ onNotice }: Props) {
   ];
 
   return (
-    <div className={`calendar-room density-${density}`}>
+    <div className={`calendar-room density-${density}${roomTab === 'today' ? ' is-today' : ''}`}>
       <div className="calendar-toolbar">
         <div className="calendar-title">
           <h2>{viewTitle || '日历'}</h2>

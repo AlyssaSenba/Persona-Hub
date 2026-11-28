@@ -1108,3 +1108,6 @@
     flex-wrap: wrap;
   }
 }
+.calendar-room.is-today .calendar-toolbar {
+  display: none;
+}
