@@ -131,6 +131,20 @@ beforeEach(() => {
   lab = {
     getCalendar: vi.fn(async () => calendar),
     getSchedule: vi.fn(async () => schedule),
+    getPlanToday: vi.fn(async () => ({
+      date: '2026-11-29',
+      goals: [],
+      stages: [],
+      plan: null,
+      progress: {
+        focusMinutes: 0,
+        languageReviews: 0,
+        languageNew: 0,
+        byDeck: {},
+      },
+      capacity: null,
+      serverNow: new Date().toISOString(),
+    })),
   };
   Object.defineProperty(window, 'lab', { value: lab, configurable: true });
 });
@@ -152,6 +166,21 @@ describe('CalendarRoom', () => {
     expect(lab.getCalendar).toHaveBeenCalledTimes(1);
     const [start, end] = lab.getCalendar.mock.calls[0] as [string, string];
     expect(Date.parse(start)).toBeLessThan(Date.parse(end));
+  });
+
+  it('“今天”页签仍显示今天的日期标题', async () => {
+    renderCalendar();
+    fireEvent.click(await screen.findByRole('tab', { name: '今天' }));
+    const now = new Date();
+    expect(
+      await screen.findByText(new RegExp(`${now.getMonth() + 1}月${now.getDate()}日`)),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: new RegExp(`${now.getFullYear()}年${now.getMonth() + 1}月`),
+      }),
+    ).toBeTruthy();
   });
 
   it('datesSet 范围变化后切换 queryKey 并重新拉取新日期范围', async () => {
