@@ -2204,7 +2204,7 @@
 
 - **房间摘要**：新增 `server/memory-rooms.ts`。`GET /api/memory/rooms` 把 active+visible+normal 的 `rooms/*` 卡按房间分组，返回 label/count/cards/summary/stale；`POST /api/memory/rooms/summarize {room}` 用模型生成 ≤160 字摘要并缓存到 `config/memory-summaries.json`（只送最多 20 条、每条截断 200 字），无 Key/演示/预算不足直接 400。卡片条数或更新时间变化会标 `stale`，用户点“刷新摘要”才重算。
 - **全局记忆视图**：设置 → 记忆新增“房间记忆（摘要）”：每个房间只显示标签 + 条数 + 摘要，可“查看全部 N 条”展开该房间卡片（可改/归档/删）；原来“已生效”只留 `global/*`（关于你/核心），房间卡不再逐张铺在全局。
-- **房间内**：`ChatDock` 打开时拉一次记忆，显示“他记得这间房的 N 条”，展开列出该房间卡片（最多 12 条）；满足“全局摘要 / 房间全量 / 房间标签”的展示规则。
+- **房间内**：`ChatDock` 打开时拉一次记忆，显示“他记得这间房的 N 条”，展开列出该房间全部卡片（可滚动）；满足“全局摘要 / 房间全量 / 房间标签”的展示规则。
 - **写作侧栏并入抽屉**：写作房间“规划”里的 `AI` 页签已移除；`ChatDock` 在写作房间多一个“聊天 / 写作助手”切换，写作助手直接渲染原 `WritingAiPanel`，场景上下文由 `writingDock` 外部 store 从 `WritingWorkspace` 同步（projectId/sceneId），仍只读当前场景+节拍+设定，不写正文、不进全局聊天/记忆。
 - **未做**：房间聊天内的工具确认卡（目前提示回对话页）。
 - **验证**：`tests/memory-rooms.test.mts` 3 条（分组排除敏感/隐藏/归档、模型摘要缓存+stale、无 Key 报错）；`npm test` 309 → **312**；`test:ui` 85；lint 273 文件；typecheck/build 通过。API 冒烟：两条计划卡 + 一条随记卡分组为日程 2 条/随记 1 条，无 Key 摘要返回明确错误；headless CDP 实测写作抽屉“聊天/写作助手”切换、打开作品后渲染 `WritingAiPanel`、0 console error。

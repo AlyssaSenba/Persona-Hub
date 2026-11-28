@@ -719,7 +719,7 @@ out/                       构建产物（git 忽略）
 
 - **服务**：`server/memory-rooms.ts` 按 `rooms/*` 分 group，只收 active+visible+normal 且非 R18；`label` 用 `roomLabel()`；`cards` 全量返回（供展开），摘要缓存到 `config/memory-summaries.json`（`{room:{summary,count,updatedAt}}`）。
 - **摘要**：`POST /api/memory/rooms/summarize {room}` 需要真实 Key/非演示/未超预算；送最多 20 条（每条截断 200 字）给模型，jsonMode 输出 `{summary}`，≤160 字；无 Key/演示/预算不足 400。卡片条数或最新 updatedAt 变化 → `stale=true`，只在用户点“刷新摘要”时重算。
-- **展示**：设置 → 记忆新增“房间记忆（摘要）”：全局只显示摘要 + 条数 + 标签，可展开看房间全部卡片（可改/归档/删）；“已生效”只留 `global/*`。`ChatDock` 打开时拉一次 `/api/memory`，显示“他记得这间房的 N 条”，展开卡片（最多 12 条）。
+- **展示**：设置 → 记忆新增“房间记忆（摘要）”：全局只显示摘要 + 条数 + 标签，可展开看房间全部卡片（可改/归档/删）；“已生效”只留 `global/*`。`ChatDock` 打开时拉一次 `/api/memory`，显示“他记得这间房的 N 条”，展开卡片（全部，可滚动）。
 - **隐私**：敏感/私密/R18/隐藏卡不进摘要，也不显示在房间列表。
 - **验证**：`tests/memory-rooms.test.mts` 3 条（分组、缓存+stale、无 Key 报错）；`npm test` 309 → **312**、lint 273；API 冒烟 日程 2 条/随记 1 条分组正常。
 - **边界**：房间内工具确认卡仍未做。
