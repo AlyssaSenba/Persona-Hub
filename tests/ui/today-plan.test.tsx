@@ -1,0 +1,172 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PlanDraft, PlanToday } from '@shared/types';
+import { TodayPlanPanel } from '../../src/renderer/src/components/TodayPlanPanel';
+
+const capacity = {
+  date: '2026-11-29',
+  focusMinutes: 10,
+  languageReviews: 0,
+  languageNew: 0,
+  languages: [
+    {
+      deckId: 'ja-n5',
+      name: '日语 N5',
+      language: 'ja' as const,
+      total: 674,
+      learned: 5,
+      due: 0,
+      newCount: 663,
+      todayReviewed: 0,
+      todayNew: 0,
+      todayDue: 0,
+      todayNewPlanned: 3,
+      reviewRoom: 5,
+      newRoom: 3,
+    },
+  ],
+  recent: { days: 7, done: 3, total: 9, rolled: 1 },
+  serverNow: '2026-11-29T06:00:00.000Z',
+};
+
+const snapshot: PlanToday = {
+  date: '2026-11-29',
+  goals: [
+    {
+      id: 'g1',
+      title: '过完 N5 常用词，能读懂短句',
+      why: '日语基础',
+      horizon: '三个月内',
+      status: 'active',
+      source: 'chat',
+      createdAt: '2026-11-20T00:00:00.000Z',
+      updatedAt: '2026-11-20T00:00:00.000Z',
+    },
+    {
+      id: 'g2',
+      title: '三个月内独立读完一篇学术文章',
+      why: '',
+      horizon: '三个月内',
+      status: 'active',
+      source: 'chat',
+      createdAt: '2026-11-20T00:00:00.000Z',
+      updatedAt: '2026-11-20T00:00:00.000Z',
+    },
+  ],
+  stages: [
+    {
+      id: 's1',
+      goalId: 'g2',
+      index: 0,
+      title: '只读结构',
+      focus: '不逐字翻译',
+      startDate: '2026-11-01',
+      endDate: '2026-12-31',
+      status: 'active',
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 's2',
+      goalId: 'g2',
+      index: 1,
+      title: '精读段落',
+      focus: '每段一句概括',
+      startDate: '2027-01-01',
+      endDate: '2027-01-31',
+      status: 'active',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ],
+  plan: null,
+  progress: {
+    focusMinutes: 10,
+    languageReviews: 0,
+    languageNew: 0,
+    byDeck: { 'ja-n5': { reviewed: 0, newWords: 0 } },
+  },
+  capacity,
+  serverNow: '2026-11-29T06:00:00.000Z',
+};
+
+const draft: PlanDraft = {
+  date: '2026-11-29',
+  brief: '今天按真实容量练 N5 和学术阅读。',
+  source: 'model',
+  warnings: [
+    '「复习 30 张 N5 常用词卡片」不成立：日语 N5 今天最多只能复习 5 张，AI 写的 30 超出了真实进度，已移除。',
+  ],
+  capacity,
+  items: [
+    {
+      title: '复习 5 张 N5 已学词卡',
+      goalId: 'g1',
+      conditionType: 'language_reviews',
+      conditionTarget: 5,
+      conditionDeck: 'ja-n5',
+      basis: '日语 N5：已学 5 张，今天到期 0 张，今天最多可复习 5 张',
+    },
+  ],
+  stages: [
+    {
+      goalId: 'g1',
+      title: '只学常用词',
+      focus: '每天 3 个新词',
+      startDate: '2026-11-29',
+      endDate: '2026-12-31',
+    },
+  ],
+};
+
+let lab: Record<string, ReturnType<typeof vi.fn>>;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  lab = {
+    getPlanToday: vi.fn(async () => snapshot),
+    generatePlan: vi.fn(async () => draft),
+    confirmPlan: vi.fn(async () => snapshot),
+    createPlanStage: vi.fn(async () => snapshot),
+    deletePlanStage: vi.fn(async () => snapshot),
+    setPlanStageStatus: vi.fn(async () => snapshot),
+  };
+  Object.defineProperty(window, 'lab', { value: lab, configurable: true });
+});
+
+function renderPanel() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: 0, gcTime: 0 } } });
+  render(
+    <QueryClientProvider client={client}>
+      <TodayPlanPanel onNotice={vi.fn()} />
+    </QueryClientProvider>,
+  );
+}
+
+describe('TodayPlanPanel', () => {
+  it('显示服务端真实容量与当前阶段，而不是让模型自述', async () => {
+    renderPanel();
+    expect(await screen.findByText('AI 这次能看到的真实情况（服务端统计）')).toBeTruthy();
+    expect(screen.getByText(/已学 5 张，到期 0 张，今天最多可复习 5 张/)).toBeTruthy();
+    expect(screen.getByText(/过去 7 天计划：完成 3\/9 条，顺延 1 次/)).toBeTruthy();
+    expect(screen.getByText(/第 1\/2 阶段「只读结构」/)).toBeTruthy();
+  });
+
+  it('展开阶段后可以看阶段列表并加阶段', async () => {
+    renderPanel();
+    const buttons = await screen.findAllByRole('button', { name: '阶段' });
+    fireEvent.click(buttons[0]!);
+    expect(await screen.findByText(/第 1 阶段 · 只读结构/)).toBeTruthy();
+    expect(screen.getByPlaceholderText('阶段名，例如：只读结构、不逐字翻译')).toBeTruthy();
+  });
+
+  it('生成的草稿显示真实依据和被拦下的原因', async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: '让 AI 安排今天' }));
+    await waitFor(() => expect(lab.generatePlan).toHaveBeenCalled());
+    expect(await screen.findByText(/今天最多只能复习 5 张/)).toBeTruthy();
+    expect(screen.getByText(/依据：日语 N5：已学 5 张/)).toBeTruthy();
+    expect(screen.getByText(/AI 建议把目标拆成这些阶段/)).toBeTruthy();
+  });
+});

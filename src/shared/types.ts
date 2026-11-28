@@ -730,11 +730,13 @@ export interface FocusFinishResult {
   finished: FocusSession | null;
 }
 
-/** 每日计划：长期目标 → 每日待办 → 完成条件。 */
+/** 每日计划：长期目标 → 阶段 → 每日待办 → 完成条件。 */
 export type PlanGoalStatus = 'active' | 'paused' | 'done' | 'dropped';
 export type PlanGoalSource = 'chat' | 'manual';
-export type PlanConditionType = 'focus_minutes' | 'language_reviews' | 'manual';
+/** language_reviews/language_new 必须带 conditionDeck，按词表核对。 */
+export type PlanConditionType = 'focus_minutes' | 'language_reviews' | 'language_new' | 'manual';
 export type PlanItemStatus = 'open' | 'done' | 'skipped' | 'rolled';
+export type PlanStageStatus = 'active' | 'done';
 
 export interface PlanGoal {
   id: string;
@@ -748,15 +750,68 @@ export interface PlanGoal {
   updatedAt: string;
 }
 
+/** 长期目标下的阶段：只描述“这一阶段重点做什么”，日期决定哪个阶段是当前阶段。 */
+export interface PlanStage {
+  id: string;
+  goalId: string;
+  /** 0 起的顺序；按 startDate 再排一次，保证显示稳定。 */
+  index: number;
+  title: string;
+  focus: string;
+  /** YYYY-MM-DD。 */
+  startDate: string;
+  endDate: string;
+  status: PlanStageStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 单个词表今天真实可做的事；全部来自服务端统计，不是模型编的。 */
+export interface PlanLanguageCapacity {
+  deckId: string;
+  name: string;
+  language: LanguageId;
+  total: number;
+  /** 已学（review/relearning）张数。 */
+  learned: number;
+  /** 今天到期的张数。 */
+  due: number;
+  /** 还没学的新词数。 */
+  newCount: number;
+  todayReviewed: number;
+  todayNew: number;
+  /** 今天默认复习队列能出的张数（到期且没超过每日上限）。 */
+  todayDue: number;
+  /** 今天按词表权重还能分到的新词数。 */
+  todayNewPlanned: number;
+  /** 今天还能复习的张数（已学卡，最多 = 每日复习剩余额度）。 */
+  reviewRoom: number;
+  /** 今天还能学的新词数（= 剩余分配）。 */
+  newRoom: number;
+}
+
+export interface PlanCapacity {
+  date: string;
+  focusMinutes: number;
+  languageReviews: number;
+  languageNew: number;
+  languages: PlanLanguageCapacity[];
+  recent: { days: number; done: number; total: number; rolled: number };
+  serverNow: string;
+}
+
 export interface PlanItem {
   id: string;
   date: string;
   goalId?: string;
+  stageId?: string;
   title: string;
   notes: string;
   conditionType: PlanConditionType;
-  /** focus_minutes 用分钟；language_reviews 用张数；manual 为 0。 */
+  /** focus_minutes 用分钟；language_* 用张数；manual 为 0。 */
   conditionTarget: number;
+  /** language_* 必填：这条条件只核对这个词表。 */
+  conditionDeck?: string;
   status: PlanItemStatus;
   completionSource?: 'auto' | 'manual';
   /** 可选：放进日程后的任务 id。 */
@@ -778,9 +833,17 @@ export interface PlanDay {
 export interface PlanToday {
   date: string;
   goals: PlanGoal[];
+  stages: PlanStage[];
   plan: PlanDay | null;
-  /** 今天的自动条件进度：专注分钟（只算工作段）、外语复习张数。 */
-  progress: { focusMinutes: number; languageReviews: number };
+  /** 今天的自动条件进度；byDeck 是各词表分别的数字。 */
+  progress: {
+    focusMinutes: number;
+    languageReviews: number;
+    languageNew: number;
+    byDeck: Record<string, { reviewed: number; newWords: number }>;
+  };
+  /** 服务端算出来的“今天真实能做什么”，AI 生成与页面展示都用它。 */
+  capacity: PlanCapacity | null;
   serverNow: string;
 }
 
@@ -788,14 +851,33 @@ export interface PlanDraftItem {
   title: string;
   notes?: string;
   goalId?: string;
+  /** 现有阶段 id，或 `new:<goalId>`（本次一起新建的阶段）。 */
+  stageId?: string;
   conditionType: PlanConditionType;
   conditionTarget: number;
+  conditionDeck?: string;
+  /** 服务端按真实数据算的“为什么是这条”，不采信模型自述。 */
+  basis?: string;
+}
+
+export interface PlanDraftStage {
+  goalId: string;
+  title: string;
+  focus: string;
+  startDate: string;
+  endDate: string;
 }
 
 export interface PlanDraft {
   date: string;
   brief: string;
   items: PlanDraftItem[];
+  /** 这次一起建议的新阶段（只给还没有阶段的目标）。 */
+  stages?: PlanDraftStage[];
+  /** 被真实数据否掉/修正的条目说明；有内容时 UI 必须显示。 */
+  warnings?: string[];
+  capacity?: PlanCapacity;
+  availableMinutes?: number;
   /** model 表示模型生成；manual/fallback 用于无 Key 的兜底。 */
   source: 'model' | 'manual';
 }
@@ -810,6 +892,22 @@ export interface PlanGoalInput {
   title: string;
   why?: string;
   horizon?: string;
+}
+
+export interface PlanStageInput {
+  goalId: string;
+  title: string;
+  focus?: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface PlanStageUpdateInput {
+  id: string;
+  title?: string;
+  focus?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 /** 外语模块：英语/日语词汇；阅读/写作只做雅思。 */
@@ -2256,6 +2354,10 @@ export interface LabApi {
   schedulePlanItem(id: string): Promise<PlanToday>;
   createPlanGoal(input: PlanGoalInput): Promise<PlanToday>;
   setPlanGoalStatus(id: string, status: PlanGoalStatus): Promise<PlanToday>;
+  createPlanStage(input: PlanStageInput): Promise<PlanToday>;
+  updatePlanStage(input: PlanStageUpdateInput): Promise<PlanToday>;
+  deletePlanStage(id: string): Promise<PlanToday>;
+  setPlanStageStatus(id: string, status: PlanStageStatus): Promise<PlanToday>;
   getLanguage(): Promise<LanguageSnapshot>;
   getLanguageState(): Promise<LanguageState>;
   saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;

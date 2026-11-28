@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { PlanDraft, PlanDraftItem, PlanGoal, PlanToday } from '@shared/types';
+import type {
+  PlanCapacity,
+  PlanDraft,
+  PlanDraftItem,
+  PlanGoal,
+  PlanStage,
+  PlanToday,
+} from '@shared/types';
 
 interface Props {
   onNotice: (text: string) => void;
@@ -12,22 +19,65 @@ const HORIZON_LABEL: Record<string, string> = {
   long: '长期',
 };
 
+const AVAILABLE_OPTIONS = [30, 60, 90, 120, 180, 240];
+
 function horizonLabel(value: string): string {
   return HORIZON_LABEL[value] ?? value;
+}
+
+function dateKey(date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function shiftDate(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return dateKey(date);
 }
 
 function itemCondition(
   type: PlanDraftItem['conditionType'],
   target: number,
+  deckName?: string,
 ): { label: string; short: string } {
-  if (type === 'focus_minutes') return { label: `专注 ≥ ${target} 分钟`, short: `专注 ${target} 分钟` };
-  if (type === 'language_reviews')
-    return { label: `外语复习 ≥ ${target} 张`, short: `外语 ${target} 张` };
+  if (type === 'focus_minutes')
+    return { label: `专注 ≥ ${target} 分钟`, short: `专注 ${target} 分钟` };
+  if (type === 'language_reviews') {
+    const name = deckName ? `${deckName} ` : '';
+    return { label: `${name}复习 ≥ ${target} 张`, short: `${name}复习 ${target} 张` };
+  }
+  if (type === 'language_new') {
+    const name = deckName ? `${deckName} ` : '';
+    return { label: `${name}新词 ≥ ${target} 个`, short: `${name}新词 ${target} 个` };
+  }
   return { label: '手动勾选', short: '手动' };
 }
 
 function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
+}
+
+function currentStage(stages: PlanStage[], today: string): PlanStage | null {
+  const live = stages
+    .filter(
+      (stage) => stage.status === 'active' && stage.startDate <= today && stage.endDate >= today,
+    )
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return live.at(-1) ?? null;
+}
+
+function stageText(stages: PlanStage[], today: string): string {
+  if (!stages.length) return '还没分阶段';
+  const stage = currentStage(stages, today);
+  if (!stage) return '阶段都结束或还没开始；确认一下下一阶段';
+  const index = stages.findIndex((entry) => entry.id === stage.id) + 1;
+  return `第 ${index}/${stages.length} 阶段「${stage.title}」${stage.focus ? ` · ${stage.focus}` : ''} · 到 ${stage.endDate}`;
+}
+
+function capacityDeckName(capacity: PlanCapacity | null | undefined, deckId?: string): string | undefined {
+  if (!capacity || !deckId) return undefined;
+  return capacity.languages.find((entry) => entry.deckId === deckId)?.name;
 }
 
 export function TodayPlanPanel({ onNotice }: Props) {
@@ -39,14 +89,44 @@ export function TodayPlanPanel({ onNotice }: Props) {
   });
   const [draft, setDraft] = useState<PlanDraft | null>(null);
   const [note, setNote] = useState('');
+  const [available, setAvailable] = useState('');
   const [goalTitle, setGoalTitle] = useState('');
   const [goalHorizon, setGoalHorizon] = useState('week');
+  const [openStageGoal, setOpenStageGoal] = useState('');
+  const [stageForm, setStageForm] = useState({
+    title: '',
+    focus: '',
+    startDate: dateKey(),
+    endDate: shiftDate(30),
+  });
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
   const snapshot = query.data ?? null;
   const loadError = query.error ? errorText(query.error) : '';
   const displayError = error || loadError;
+  const today = snapshot?.date ?? dateKey();
+  const stagesOf = (goalId: string): PlanStage[] =>
+    (snapshot?.stages ?? [])
+      .filter((stage) => stage.goalId === goalId)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const draftStage = (goalId?: string): PlanStage | undefined => {
+    if (!goalId || !draft?.stages?.length) return undefined;
+    const proposal = draft.stages.find((stage) => stage.goalId === goalId);
+    if (!proposal) return undefined;
+    return {
+      id: `new:${goalId}`,
+      goalId,
+      index: 0,
+      title: proposal.title,
+      focus: proposal.focus,
+      startDate: proposal.startDate,
+      endDate: proposal.endDate,
+      status: 'active',
+      createdAt: '',
+      updatedAt: '',
+    };
+  };
 
   function apply(next: PlanToday): void {
     queryClient.setQueryData(['plan-today'], next);
@@ -61,7 +141,10 @@ export function TodayPlanPanel({ onNotice }: Props) {
     }
     setBusy('generate');
     try {
-      const next = await window.lab.generatePlan({ note: note.trim() || undefined });
+      const next = await window.lab.generatePlan({
+        note: note.trim() || undefined,
+        availableMinutes: available ? Number(available) : undefined,
+      });
       setDraft(next);
     } catch (reason) {
       setError(errorText(reason));
@@ -160,9 +243,68 @@ export function TodayPlanPanel({ onNotice }: Props) {
     }
   }
 
+  async function addStage(goalId: string): Promise<void> {
+    const title = stageForm.title.trim();
+    if (title.length < 2) {
+      setError('阶段名至少写 2 个字。');
+      return;
+    }
+    if (stageForm.startDate > stageForm.endDate) {
+      setError('阶段结束日不能早于开始日。');
+      return;
+    }
+    setBusy(`stage-${goalId}`);
+    setError('');
+    try {
+      apply(
+        await window.lab.createPlanStage({
+          goalId,
+          title,
+          focus: stageForm.focus.trim() || undefined,
+          startDate: stageForm.startDate,
+          endDate: stageForm.endDate,
+        }),
+      );
+      setStageForm({ title: '', focus: '', startDate: dateKey(), endDate: shiftDate(30) });
+      onNotice('阶段已添加。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function finishStage(stage: PlanStage): Promise<void> {
+    setBusy(stage.id);
+    setError('');
+    try {
+      apply(await window.lab.setPlanStageStatus(stage.id, 'done'));
+      onNotice('这个阶段已标完成。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function deleteStage(stage: PlanStage): Promise<void> {
+    if (!window.confirm(`删除阶段「${stage.title}」？这个阶段安排过的今日待办不会删。`)) return;
+    setBusy(stage.id);
+    setError('');
+    try {
+      apply(await window.lab.deletePlanStage(stage.id));
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
   if (query.isPending) {
     return <p className="hint">正在读取今日计划…</p>;
   }
+
+  const capacity = draft?.capacity ?? snapshot?.capacity ?? null;
 
   return (
     <div className="plan-panel">
@@ -170,42 +312,164 @@ export function TodayPlanPanel({ onNotice }: Props) {
         <header className="plan-head">
           <div>
             <h3>长期目标</h3>
-            <p className="muted">AI 按这些目标安排今天；也可以直接对他说“我想三个月内考到 6.5”。</p>
+            <p className="muted">
+              每个目标可以分阶段；AI 只按“当前阶段”安排今天。也可以直接对他说“我想三个月内考到 6.5”。
+            </p>
           </div>
         </header>
         {snapshot?.goals.length ? (
           <ul className="plan-goal-list">
-            {snapshot.goals.map((goal) => (
-              <li key={goal.id} className={`plan-goal ${goal.status}`}>
-                <div>
-                  <strong>{goal.title}</strong>
-                  <small>
-                    {horizonLabel(goal.horizon)}
-                    {goal.why ? ` · ${goal.why}` : ''}
-                    {goal.status === 'done' ? ' · 已完成' : goal.status === 'paused' ? ' · 暂停' : ''}
-                  </small>
-                </div>
-                {goal.status === 'active' ? (
-                  <button
-                    type="button"
-                    className="ghost small"
-                    disabled={busy === goal.id}
-                    onClick={() => void setGoalStatus(goal, 'done')}
-                  >
-                    完成
-                  </button>
-                ) : goal.status === 'done' ? (
-                  <button
-                    type="button"
-                    className="ghost small"
-                    disabled={busy === goal.id}
-                    onClick={() => void setGoalStatus(goal, 'active')}
-                  >
-                    恢复
-                  </button>
-                ) : null}
-              </li>
-            ))}
+            {snapshot.goals.map((goal) => {
+              const stages = stagesOf(goal.id);
+              const open = openStageGoal === goal.id;
+              return (
+                <li key={goal.id} className={`plan-goal ${goal.status}`}>
+                  <div className="plan-goal-main">
+                    <strong>{goal.title}</strong>
+                    <small>
+                      {horizonLabel(goal.horizon)}
+                      {goal.why ? ` · ${goal.why}` : ''}
+                      {goal.status === 'done' ? ' · 已完成' : goal.status === 'paused' ? ' · 暂停' : ''}
+                    </small>
+                    <small className="plan-stage-line">{stageText(stages, today)}</small>
+                  </div>
+                  <div className="plan-goal-actions">
+                    <button
+                      type="button"
+                      className="ghost small"
+                      aria-expanded={open}
+                      onClick={() => {
+                        setOpenStageGoal(open ? '' : goal.id);
+                        setStageForm({
+                          title: '',
+                          focus: '',
+                          startDate: today,
+                          endDate: shiftDate(30),
+                        });
+                      }}
+                    >
+                      {stages.length ? '阶段' : '分阶段'}
+                    </button>
+                    {goal.status === 'active' ? (
+                      <button
+                        type="button"
+                        className="ghost small"
+                        disabled={busy === goal.id}
+                        onClick={() => void setGoalStatus(goal, 'done')}
+                      >
+                        完成
+                      </button>
+                    ) : goal.status === 'done' ? (
+                      <button
+                        type="button"
+                        className="ghost small"
+                        disabled={busy === goal.id}
+                        onClick={() => void setGoalStatus(goal, 'active')}
+                      >
+                        恢复
+                      </button>
+                    ) : null}
+                  </div>
+                  {open ? (
+                    <div className="plan-stage-editor">
+                      {stages.length ? (
+                        <ul className="plan-stage-list">
+                          {stages.map((stage, index) => {
+                            const live = currentStage(stages, today);
+                            return (
+                              <li
+                                key={stage.id}
+                                className={`${stage.status}${live?.id === stage.id ? ' current' : ''}`}
+                              >
+                                <span>
+                                  第 {index + 1} 阶段 · {stage.title}
+                                  <small>
+                                    {stage.startDate}–{stage.endDate}
+                                    {stage.focus ? ` · ${stage.focus}` : ''}
+                                    {stage.status === 'done' ? ' · 已完成' : ''}
+                                    {live?.id === stage.id ? ' · 当前' : ''}
+                                  </small>
+                                </span>
+                                <span className="plan-stage-actions">
+                                  {stage.status === 'active' ? (
+                                    <button
+                                      type="button"
+                                      className="ghost small"
+                                      disabled={busy === stage.id}
+                                      onClick={() => void finishStage(stage)}
+                                    >
+                                      完成
+                                    </button>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    className="ghost small"
+                                    disabled={busy === stage.id}
+                                    onClick={() => void deleteStage(stage)}
+                                  >
+                                    删除
+                                  </button>
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : (
+                        <p className="muted">还没有阶段。可以现在手加，也可以让 AI 下次安排时一并建议。</p>
+                      )}
+                      <div className="plan-stage-form">
+                        <input
+                          type="text"
+                          value={stageForm.title}
+                          maxLength={40}
+                          placeholder="阶段名，例如：只读结构、不逐字翻译"
+                          onChange={(event) =>
+                            setStageForm((current) => ({ ...current, title: event.target.value }))
+                          }
+                        />
+                        <input
+                          type="text"
+                          value={stageForm.focus}
+                          maxLength={200}
+                          placeholder="这一阶段的重点（一句话）"
+                          onChange={(event) =>
+                            setStageForm((current) => ({ ...current, focus: event.target.value }))
+                          }
+                        />
+                        <div className="plan-stage-dates">
+                          <input
+                            type="date"
+                            value={stageForm.startDate}
+                            onChange={(event) =>
+                              setStageForm((current) => ({
+                                ...current,
+                                startDate: event.target.value,
+                              }))
+                            }
+                          />
+                          <span>到</span>
+                          <input
+                            type="date"
+                            value={stageForm.endDate}
+                            onChange={(event) =>
+                              setStageForm((current) => ({ ...current, endDate: event.target.value }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="ghost small"
+                            disabled={busy === `stage-${goal.id}`}
+                            onClick={() => void addStage(goal.id)}
+                          >
+                            加阶段
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="muted">还没有长期目标。先加一个，或者让 AI 帮你定。</p>
@@ -234,13 +498,41 @@ export function TodayPlanPanel({ onNotice }: Props) {
         </div>
       </section>
 
+      {capacity ? (
+        <details className="plan-facts" open={!snapshot?.plan}>
+          <summary>AI 这次能看到的真实情况（服务端统计）</summary>
+          <ul>
+            <li>今天已专注 {capacity.focusMinutes} 分钟。</li>
+            {capacity.languages.length ? (
+              capacity.languages.map((deck) => (
+                <li key={deck.deckId}>
+                  {deck.name}：已学 {deck.learned} 张，到期 {deck.due} 张，今天最多可复习{' '}
+                  {deck.reviewRoom} 张；今天还能学新词 {deck.newRoom} 个（未学 {deck.newCount} 个）；今天已复习{' '}
+                  {deck.todayReviewed} 张、学新词 {deck.todayNew} 个。
+                </li>
+              ))
+            ) : (
+              <li>没有在学的词汇表。</li>
+            )}
+            <li>
+              过去 {capacity.recent.days} 天计划：完成 {capacity.recent.done}/
+              {capacity.recent.total} 条，顺延 {capacity.recent.rolled} 次。
+            </li>
+          </ul>
+          <p className="muted">
+            这些数字会原样写进生成提示词。任务超出真实容量时，服务端会直接拦下并写明原因，不会保存一份做不到的计划。
+          </p>
+        </details>
+      ) : null}
+
       <section className="plan-today">
         <header className="plan-head">
           <div>
             <h3>今日计划 · {snapshot?.date}</h3>
             <p className="muted">
               今日专注 {snapshot?.progress.focusMinutes ?? 0} 分钟 · 外语复习{' '}
-              {snapshot?.progress.languageReviews ?? 0} 张
+              {snapshot?.progress.languageReviews ?? 0} 张 · 新词{' '}
+              {snapshot?.progress.languageNew ?? 0} 个
             </p>
           </div>
           {!draft ? (
@@ -259,12 +551,8 @@ export function TodayPlanPanel({ onNotice }: Props) {
           ) : null}
         </header>
 
-        {!draft && !snapshot?.plan ? (
-          <div className="plan-empty">
-            <p>今天还没有计划。</p>
-            <p className="muted">
-              让 AI 按长期目标、今天的日程和可用时间安排 3–5 件具体的事；生成后可以先改再保存。
-            </p>
+        {!draft ? (
+          <div className="plan-generate-row">
             <input
               type="text"
               value={note}
@@ -272,6 +560,26 @@ export function TodayPlanPanel({ onNotice }: Props) {
               placeholder="可选：补充今天的情况，例如“下午有课，只有晚上 2 小时”"
               onChange={(event) => setNote(event.target.value)}
             />
+            <label className="plan-available">
+              今天可用
+              <select value={available} onChange={(event) => setAvailable(event.target.value)}>
+                <option value="">不确定</option>
+                {AVAILABLE_OPTIONS.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes} 分钟
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : null}
+
+        {!draft && !snapshot?.plan ? (
+          <div className="plan-empty">
+            <p>今天还没有计划。</p>
+            <p className="muted">
+              让 AI 按长期目标的当前阶段、今天的日程和真实词卡容量安排 3–5 件具体的事；生成后可以先改再保存。
+            </p>
           </div>
         ) : null}
 
@@ -280,9 +588,22 @@ export function TodayPlanPanel({ onNotice }: Props) {
             <p className="plan-brief">{snapshot.plan.brief}</p>
             <ul className="plan-item-list">
               {snapshot.plan.items.map((item) => {
-                const condition = itemCondition(item.conditionType, item.conditionTarget);
+                const deck = capacityDeckName(capacity, item.conditionDeck);
+                const condition = itemCondition(item.conditionType, item.conditionTarget, deck);
                 const done = item.status === 'done';
                 const rolled = item.status === 'rolled';
+                const deckProgress = item.conditionDeck
+                  ? snapshot?.progress.byDeck[item.conditionDeck]
+                  : undefined;
+                const progressCount =
+                  item.conditionType === 'language_reviews'
+                    ? (deckProgress?.reviewed ?? snapshot?.progress.languageReviews ?? 0)
+                    : item.conditionType === 'language_new'
+                      ? (deckProgress?.newWords ?? snapshot?.progress.languageNew ?? 0)
+                      : 0;
+                const stage = item.stageId
+                  ? (snapshot?.stages.find((entry) => entry.id === item.stageId) ?? null)
+                  : null;
                 return (
                   <li key={item.id} className={`plan-item ${item.status}`}>
                     <div className="plan-item-main">
@@ -295,13 +616,13 @@ export function TodayPlanPanel({ onNotice }: Props) {
                           {condition.label}
                           {item.conditionType === 'focus_minutes'
                             ? ` · ${snapshot.progress.focusMinutes}/${item.conditionTarget}`
-                            : item.conditionType === 'language_reviews'
-                              ? ` · ${snapshot.progress.languageReviews}/${item.conditionTarget}`
+                            : item.conditionType === 'language_reviews' ||
+                                item.conditionType === 'language_new'
+                              ? ` · ${progressCount}/${item.conditionTarget}`
                               : ''}
-                          {item.rolloverCount
-                            ? ` · 顺延 ${item.rolloverCount} 次`
-                            : ''}
+                          {item.rolloverCount ? ` · 顺延 ${item.rolloverCount} 次` : ''}
                           {item.taskId ? ' · 已在日程' : ''}
+                          {stage ? ` · ${stage.title}` : ''}
                           {done
                             ? item.completionSource === 'auto'
                               ? ' · 自动判定完成'
@@ -358,6 +679,17 @@ export function TodayPlanPanel({ onNotice }: Props) {
                 placeholder="想重新安排？可以补一句今天的情况"
                 onChange={(event) => setNote(event.target.value)}
               />
+              <label className="plan-available">
+                今天可用
+                <select value={available} onChange={(event) => setAvailable(event.target.value)}>
+                  <option value="">不确定</option>
+                  {AVAILABLE_OPTIONS.map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {minutes} 分钟
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </>
         ) : null}
@@ -365,10 +697,40 @@ export function TodayPlanPanel({ onNotice }: Props) {
         {draft ? (
           <div className="plan-draft">
             <p className="plan-brief">{draft.brief}</p>
+            {draft.stages?.length ? (
+              <div className="plan-stage-proposal">
+                <strong>AI 建议把目标拆成这些阶段（保存计划时一起保存）</strong>
+                <ul>
+                  {draft.stages.map((stage) => {
+                    const goal = snapshot?.goals.find((entry) => entry.id === stage.goalId);
+                    return (
+                      <li key={`${stage.goalId}-${stage.startDate}`}>
+                        「{goal?.title ?? '目标'}」{stage.title} · {stage.startDate}–{stage.endDate}
+                        {stage.focus ? ` · ${stage.focus}` : ''}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+            {draft.warnings?.length ? (
+              <div className="plan-warnings" role="status">
+                <strong>已按真实数据拦下 / 调整：</strong>
+                <ul>
+                  {draft.warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <ul className="plan-item-list">
               {draft.items.map((item, index) => {
-                const condition = itemCondition(item.conditionType, item.conditionTarget);
+                const deck = capacityDeckName(capacity, item.conditionDeck);
+                const condition = itemCondition(item.conditionType, item.conditionTarget, deck);
                 const goal = snapshot?.goals.find((entry) => entry.id === item.goalId);
+                const stage =
+                  (item.stageId ? snapshot?.stages.find((entry) => entry.id === item.stageId) : null) ??
+                  draftStage(item.goalId);
                 return (
                   <li key={`${item.title}-${index}`} className="plan-item open">
                     <div className="plan-item-main">
@@ -377,9 +739,11 @@ export function TodayPlanPanel({ onNotice }: Props) {
                         <strong>{item.title}</strong>
                         <small>
                           {condition.label}
-                          {goal ? ` · ${goal.title}` : ''}
+                          {goal ? ` · ${goal.title}` : ' · 没有挂目标'}
+                          {stage ? ` · ${stage.title}` : ''}
                           {item.notes ? ` · ${item.notes}` : ''}
                         </small>
+                        {item.basis ? <small className="plan-basis">依据：{item.basis}</small> : null}
                       </div>
                     </div>
                     <button

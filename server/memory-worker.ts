@@ -358,6 +358,42 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       });
       return;
     }
+    if (event.kind === 'plan.stage') {
+      const goalTitle = String(payload.goalTitle ?? '').trim().slice(0, 80);
+      const title = String(payload.title ?? '').trim().slice(0, 60);
+      if (!goalTitle || !title) return;
+      const phase = payload.phase === 'done' ? 'done' : 'start';
+      const index = Math.max(0, Number(payload.index) || 0) + 1;
+      const startDate = String(payload.startDate ?? '').slice(0, 10);
+      const endDate = String(payload.endDate ?? '').slice(0, 10);
+      const focus = String(payload.focus ?? '').trim().slice(0, 160);
+      const range = startDate && endDate ? `（${startDate}–${endDate}）` : '';
+      store.addCard({
+        namespace: planModule.namespace,
+        module: planModule.id,
+        room: planModule.rooms[0],
+        sharePolicy: planModule.defaultShare,
+        origin: event.id,
+        layer: 'semantic',
+        kind: 'goal',
+        text:
+          phase === 'done'
+            ? `完成长期目标「${goalTitle}」的第 ${index} 阶段「${title}」。`
+            : `长期目标「${goalTitle}」进入第 ${index} 阶段「${title}」${range}${focus ? `：${focus}` : ''}。`,
+        subject: 'user',
+        tags: ['plan', 'stage', ...(phase === 'done' ? ['done'] : [])],
+        context: '来自长期目标的阶段变化',
+        confidence: 0.9,
+        sourceRefs: [event.id],
+        createdAt: event.occurredAt,
+        timeSource: 'event',
+        visibility: 'visible',
+        sensitivity: 'normal',
+        r18: false,
+        status: 'active',
+      });
+      return;
+    }
     if (event.kind === 'plan.completed') {
       const title = String(payload.title ?? '').trim().slice(0, 80);
       if (!title) return;
@@ -368,8 +404,10 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
         type === 'focus_minutes'
           ? `专注 ${target} 分钟`
           : type === 'language_reviews'
-            ? `外语练习 ${target} 张`
-            : '手动完成';
+            ? `外语复习 ${target} 张`
+            : type === 'language_new'
+              ? `外语新词 ${target} 个`
+              : '手动完成';
       store.addCard({
         namespace: planModule.namespace,
         module: planModule.id,

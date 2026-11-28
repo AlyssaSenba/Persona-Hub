@@ -1,13 +1,20 @@
-import type { PlanDraft, PlanGenerateInput, PlanGoal } from '../src/shared/types.ts';
-import { normalizePlanDraft, planDateKey } from './plan-store.ts';
+import type {
+  PlanCapacity,
+  PlanDraft,
+  PlanGenerateInput,
+  PlanGoal,
+  PlanStage,
+} from '../src/shared/types.ts';
+import { currentStageOf, normalizePlanDraft, planDateKey } from './plan-store.ts';
 
 interface PlanAiContext {
   goals: readonly PlanGoal[];
+  stages: readonly PlanStage[];
+  capacity: PlanCapacity;
   calendarLines: string[];
   taskLines: string[];
-  focusMinutes: number;
-  languageReviews: number;
   existing: string[];
+  now?: Date;
 }
 
 interface PlanAiDeps {
@@ -36,9 +43,64 @@ function parseJsonLoose(raw: string): unknown {
   }
 }
 
+const DAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'];
+
+function clockText(now: Date): string {
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+function timeHint(now: Date): string {
+  const hour = now.getHours();
+  if (hour < 5) return '现在是凌晨，只安排睡前/极小的事，不要排一整天的大任务。';
+  if (hour < 9) return '现在是清晨，可以安排今天的主要任务。';
+  if (hour < 12) return '现在是上午，安排今天主要任务时留出吃饭/课程时间。';
+  if (hour < 18) return '现在是下午，剩下的时间有限，按真实可用时间排。';
+  if (hour < 22) return '现在是晚上，不要安排需要大段连续时间的任务。';
+  return '现在已经是深夜，只安排 30 分钟内能收尾的事或睡前准备，不要承诺熬夜完成任务。';
+}
+
+function capacityLines(capacity: PlanCapacity): string[] {
+  if (!capacity.languages.length) return ['- 没有在学的词汇表。'];
+  return capacity.languages.map((deck) => {
+    const lang = deck.language === 'ja' ? '日语' : '英语';
+    return `- ${deck.name}（id=${deck.deckId}，${lang}）：已学 ${deck.learned} 张，今天到期 ${deck.due} 张，今天默认能复习 ${deck.todayDue} 张，今天最多还能复习 ${deck.reviewRoom} 张；还没学 ${deck.newCount} 个，今天按权重还能分到新词 ${deck.newRoom} 个；今天已复习 ${deck.todayReviewed} 张、已学新词 ${deck.todayNew} 个。`;
+  });
+}
+
+function goalLines(goals: readonly PlanGoal[], stages: readonly PlanStage[], date: string): string[] {
+  return goals.map((goal) => {
+    const stagesOfGoal = stages.filter((stage) => stage.goalId === goal.id);
+    const stage = currentStageOf(stagesOfGoal, date);
+    if (stage) {
+      const index = stagesOfGoal.findIndex((entry) => entry.id === stage.id) + 1;
+      return `- 目标「${goal.title}」id=${goal.id}｜期限 ${goal.horizon}｜当前阶段 第${index}/${stagesOfGoal.length}「${stage.title}」（${stage.startDate}–${stage.endDate}）：${stage.focus || '没写重点'}`;
+    }
+    const upcoming = stagesOfGoal
+      .filter((entry) => entry.status === 'active' && entry.startDate > date)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+    if (upcoming) {
+      return `- 目标「${goal.title}」id=${goal.id}｜期限 ${goal.horizon}｜下一阶段「${upcoming.title}」${upcoming.startDate} 才开始：今天不要给它排任务。`;
+    }
+    if (stagesOfGoal.length) {
+      return `- 目标「${goal.title}」id=${goal.id}｜期限 ${goal.horizon}｜阶段都已结束：请在 stages 里给 2–4 个新阶段（从今天开始），今天只做第一个阶段的事。`;
+    }
+    return `- 目标「${goal.title}」id=${goal.id}｜期限 ${goal.horizon}｜还没分阶段：请在 stages 里给 2–4 个阶段建议，今天只做第一个阶段的事。`;
+  });
+}
+
+/** 从标题里读用户会看到的数量；条件必须能对上，否则就是空话。 */
+function titleQuantity(title: string): { value: number; unit: '分钟' | '张' | '个' } | null {
+  const match = title.match(/(\d{1,3})\s*(分钟|张|个词|个|分)/);
+  if (!match?.[1]) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const unit = match[2] === '分钟' || match[2] === '分' ? '分钟' : match[2] === '张' ? '张' : '个';
+  return { value, unit };
+}
+
 /**
  * 每日计划生成：只输出草稿，不写库；用户确认后由 /api/plan/confirm 落库。
- * 没有真实 Key / 演示模式 / 预算用完时直接报错，不伪造计划。
+ * 服务端会拿真实容量再校验一遍，模型写超了直接剔除并告诉用户原因。
  */
 export async function generatePlanDraft(
   input: PlanGenerateInput,
@@ -53,48 +115,109 @@ export async function generatePlanDraft(
   const active = context.goals.filter((goal) => goal.status === 'active');
   if (!active.length) throw new Error('没有进行中的长期目标；先启用或新建一个。');
 
-  const goalsText = active
-    .map((goal) => `- ${goal.title}${goal.why ? `（${goal.why}）` : ''}｜期限：${goal.horizon}`)
+  const now = context.now ?? new Date();
+  const date = planDateKey(now);
+  const capacity = context.capacity;
+  const stageIds = new Set(context.stages.map((stage) => stage.id));
+  const availableMinutes =
+    Number.isFinite(Number(input.availableMinutes)) && Number(input.availableMinutes) > 0
+      ? Math.round(Number(input.availableMinutes))
+      : null;
+
+  const system = [
+    '你是用户的本地生活计划助手。根据【服务端统计的真实数据】安排 3–5 件今天能做完的具体待办，并按长期目标的当前阶段推进。',
+    '硬规则（做不到就不要写，服务端会按真实容量删掉）：',
+    '- 只能用下面给出的真实数字。数字是 0 的类别，今天不要安排；绝对不要编词卡数、到期数、可用时长。',
+    '- 每件待办要具体、可核对；标题里的数量必须和 conditionTarget 一致。',
+    '- 完成条件四选一：focus_minutes（专注分钟，5–240）、language_reviews（复习张数，必须带 conditionDeck）、language_new（学新词数，必须带 conditionDeck）、manual（手动勾选，conditionTarget=0）。',
+    '- language_reviews 的 conditionTarget ≤ 该词表的 reviewRoom；language_new ≤ newRoom；focus_minutes ≤ 今天可用分钟（没给就 ≤ 60，除非用户明确说时间充裕）。',
+    '- 有当前阶段的目标，今天的任务必须服务当前阶段重点；阶段重点里没有的事不要安排。',
+    '- 还没分阶段的目标，在 stages 里给 2–4 个阶段建议（从今天开始、日期不重叠、每个阶段一句重点）；今天只做第一个阶段的事。',
+    '- 今天已有日程/待办要避开或合并，不要重复。',
+    '- 不确定的事不要编，改用 manual 并写清怎么算完成。',
+    '- 只输出 JSON：{"brief":"一句话说明今天怎么安排","items":[{"title":"...","notes":"可选","goalId":"目标 id","stageId":"当前阶段 id 或 new:<goalId>","conditionType":"focus_minutes|language_reviews|language_new|manual","conditionTarget":30,"conditionDeck":"词表 id，非外语条件省略"}],"stages":[{"goalId":"...","title":"...","focus":"...","startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD"}]}',
+    `- stageId 只能用当前阶段 id 或 new:<goalId>；当前阶段 id 列表：${[...stageIds].join('、') || '（没有）'}`,
+  ].join('\n');
+
+  const user = [
+    `现在：${date} ${clockText(now)}（周${DAY_NAMES[now.getDay()]}）`,
+    timeHint(now),
+    `今天可用：${availableMinutes ? `${availableMinutes} 分钟（用户说）` : '用户没说；请保守估计，默认 ≤ 60 分钟专注'}。`,
+    `今天已专注：${capacity.focusMinutes} 分钟。`,
+    '在学词表（真实容量，conditionDeck 只能从这里选）：',
+    ...capacityLines(capacity),
+    `过去 ${capacity.recent.days} 天计划：完成 ${capacity.recent.done}/${capacity.recent.total} 条，顺延 ${capacity.recent.rolled} 次。`,
+    '长期目标（含当前阶段）：',
+    ...goalLines(active, context.stages, date),
+    context.calendarLines.length
+      ? `今天的日程：\n${context.calendarLines.join('\n')}`
+      : '今天没有日程。',
+    context.taskLines.length ? `今天的待办：\n${context.taskLines.join('\n')}` : '',
+    context.existing.length ? `已有计划：${context.existing.join('、')}` : '',
+    input.note ? `用户补充：${input.note}` : '',
+  ]
+    .filter(Boolean)
     .join('\n');
-  const messages = [
-    {
-      role: 'system',
-      content: [
-        '你是用户的本地生活计划助手。根据长期目标、今天的日程/待办和可用时间，安排 3–5 件今天能做完的具体待办。',
-        '规则：',
-        '- 每件待办必须具体、可执行，能和某个长期目标对上；不要空泛（“学习”不行，“背 20 个雅思词”可以）。',
-        '- 每件只能设一个完成条件，从三种里选：focus_minutes（专注分钟，5–240）、language_reviews（外语复习张数，1–100）、manual（手动勾选，target=0）。',
-        '- 优先把时间留给长期目标；今天已有日程/待办要避开或合并，不要重复。',
-        '- 不知道的信息不要编；用户写的情况/可用时间要遵守。',
-        '- 只输出 JSON：{"brief":"一句话说明今天怎么安排","items":[{"title":"...","notes":"可选","goalId":"目标 id","conditionType":"focus_minutes|language_reviews|manual","conditionTarget":30}]}',
-        `- goalId 必须从下面列表里选：\n${active.map((goal) => `${goal.id} = ${goal.title}`).join('\n')}`,
-      ].join('\n'),
-    },
-    {
-      role: 'user',
-      content: [
-        `日期：${planDateKey()}`,
-        `长期目标：\n${goalsText}`,
-        context.calendarLines.length ? `今天的日程：\n${context.calendarLines.join('\n')}` : '今天没有日程。',
-        context.taskLines.length ? `今天的待办：\n${context.taskLines.join('\n')}` : '',
-        `今天已经专注 ${context.focusMinutes} 分钟，外语复习 ${context.languageReviews} 张。`,
-        context.existing.length ? `已有计划：${context.existing.join('、')}` : '',
-        input.note ? `用户补充：${input.note}` : '',
-        input.availableMinutes ? `今天大约可用 ${input.availableMinutes} 分钟。` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    },
-  ];
-  const raw = await deps.complete(key, messages, {
-    maxTokens: 900,
+
+  const raw = await deps.complete(key, [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ], {
+    maxTokens: 1100,
     jsonMode: true,
     temperature: 0.4,
     usageKind: 'plan',
   });
   const parsed = parseJsonLoose(raw);
   if (!parsed) throw new Error('模型返回的计划格式不对，请再试一次。');
-  const normalized = normalizePlanDraft(parsed, active, planDateKey()).draft;
-  if (!normalized.items.length) throw new Error('模型没有给出可用的待办，请再试一次。');
-  return normalized;
+  const normalized = normalizePlanDraft(parsed, active, date, {
+    stages: context.stages,
+    capacity,
+    availableMinutes: availableMinutes ?? undefined,
+  });
+  const items = normalized.draft.items;
+
+  // 标题写“30 张”但条件只有 5 张，照样是空话：按真实容量要么补齐，要么整条删。
+  const kept = items.filter((item) => {
+    if (
+      item.conditionType !== 'language_reviews' &&
+      item.conditionType !== 'language_new' &&
+      item.conditionType !== 'focus_minutes'
+    ) {
+      return true;
+    }
+    const quantity = titleQuantity(item.title);
+    if (!quantity) return true;
+    const expected =
+      item.conditionType === 'focus_minutes'
+        ? '分钟'
+        : item.conditionType === 'language_reviews'
+          ? '张'
+          : '个';
+    if (quantity.unit !== expected) return true;
+    if (quantity.value <= item.conditionTarget) return true;
+    if (item.conditionType !== 'focus_minutes' && item.conditionDeck) {
+      const deck = capacity.languages.find((entry) => entry.deckId === item.conditionDeck);
+      const room =
+        item.conditionType === 'language_reviews' ? deck?.reviewRoom : deck?.newRoom;
+      if (deck && room !== undefined && quantity.value <= room) {
+        item.conditionTarget = quantity.value;
+        return true;
+      }
+    }
+    normalized.warnings.push(
+      `「${item.title}」不成立：标题写的 ${quantity.value} ${quantity.unit}超过今天真实容量，已移除。`,
+    );
+    normalized.dropped += 1;
+    return false;
+  });
+  normalized.draft.items = kept;
+  normalized.draft.warnings = normalized.warnings;
+  if (!kept.length) {
+    const reason = normalized.warnings[0] ?? '模型没有给出能按真实数据核对的待办。';
+    throw new Error(`${reason} 请再生成一次。`);
+  }
+  normalized.draft.brief =
+    normalized.draft.brief || '今天按真实进度先做这几件。';
+  return normalized.draft;
 }

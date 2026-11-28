@@ -20,7 +20,7 @@ function fixture() {
   const plan = new PlanStore(
     memory,
     new MemoryClient(memory, planModule, () => true),
-    () => ({ focusMinutes: 0, languageReviews: 0 }),
+    () => ({ focusMinutes: 0, languages: [] }),
   );
   schedule.setFocusReader(() => ({ 运动: 1800, 自由专注: 600 }));
   schedule.setCompletionListener((task) => plan.completeByTaskId(task.id, 'auto'));

@@ -950,6 +950,7 @@
 
 .plan-goal {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -957,6 +958,186 @@
   border: 1px solid var(--line);
   border-radius: 9px;
   background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+
+.plan-goal-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-goal-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.plan-stage-line {
+  color: color-mix(in srgb, var(--accent-text) 70%, var(--faint));
+}
+
+.plan-stage-editor {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 40%, transparent);
+}
+
+.plan-stage-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-stage-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  font-size: 12px;
+}
+
+.plan-stage-list li.done {
+  opacity: 0.55;
+}
+
+.plan-stage-list li.current {
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.plan-stage-list small {
+  display: block;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.plan-stage-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.plan-stage-form {
+  display: grid;
+  gap: 6px;
+}
+
+.plan-stage-form input {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.plan-stage-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.plan-stage-dates input {
+  flex: 1;
+}
+
+.plan-facts {
+  padding: 10px 14px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 32%, var(--line));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  font-size: 12px;
+}
+
+.plan-facts summary {
+  cursor: pointer;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.plan-facts ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+
+.plan-facts p {
+  margin: 0;
+  font-size: 11px;
+}
+
+.plan-generate-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.plan-generate-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-available {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.plan-available select {
+  padding: 7px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.plan-stage-proposal {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  font-size: 12px;
+}
+
+.plan-stage-proposal ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+
+.plan-warnings {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, #d9884a 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, #d9884a 9%, transparent);
+  font-size: 12px;
+}
+
+.plan-warnings ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+
+.plan-basis {
+  color: color-mix(in srgb, var(--accent-text) 60%, var(--faint));
 }
 
 .plan-goal.done {

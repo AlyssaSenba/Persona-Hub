@@ -22,6 +22,7 @@ import type {
   LanguagePlan,
   LanguagePlanSegment,
   LanguagePlanSession,
+  PlanLanguageCapacity,
   LanguageRating,
   LanguageReadingExercise,
   LanguageReviewResult,
@@ -1094,6 +1095,78 @@ export class LanguageStore {
       }),
       serverNow: now.toISOString(),
     };
+  }
+
+  /**
+   * 每日计划用：每个在学词表今天“真实可做”多少。
+   * 不是估计值——复习上限取已学卡与每日剩余额度，新词取今天按权重分到的数量。
+   */
+  planCapacity(now = new Date()): PlanLanguageCapacity[] {
+    const settings = this.settings();
+    const plan = this.plan(now);
+    const decks = this.decks().filter(
+      (deck) => !deck.hidden && deck.kind === 'word' && deck.state === 'active',
+    );
+    if (!decks.length) return [];
+    const ids = decks.map((deck) => deck.id);
+    const placeholders = ids.map(() => '?').join(',');
+    const cardRows = this.memory.connection
+      .prepare(
+        `select deck,
+           sum(case when state in ('review', 'relearning') then 1 else 0 end) as learned,
+           sum(case when state in ('review', 'relearning') and due_at <= ? then 1 else 0 end) as due,
+           sum(case when state = 'new' then 1 else 0 end) as fresh,
+           count(*) as total
+         from language_cards where deck in (${placeholders}) group by deck`,
+      )
+      .all(now.toISOString(), ...ids) as Array<{
+      deck: string;
+      learned?: number;
+      due?: number;
+      fresh?: number;
+      total?: number;
+    }>;
+    const todayRows = this.memory.connection
+      .prepare(
+        `select c.deck,
+           sum(case when r.state_before not in ('new', 'learning') then 1 else 0 end) as reviewed,
+           sum(case when r.state_before = 'new' then 1 else 0 end) as fresh
+         from language_reviews r join language_cards c on c.id = r.card_id
+         where r.reviewed_at >= ? and c.deck in (${placeholders})
+         group by c.deck`,
+      )
+      .all(startOfTodayIso(now), ...ids) as Array<{
+      deck: string;
+      reviewed?: number;
+      fresh?: number;
+    }>;
+    const cardMap = new Map(cardRows.map((row) => [row.deck, row]));
+    const todayMap = new Map(todayRows.map((row) => [row.deck, row]));
+    const dueMap = new Map(plan.review.segments.map((segment) => [segment.deck, segment.count]));
+    const newMap = new Map(plan.newWords.segments.map((segment) => [segment.deck, segment.count]));
+    const reviewLeft = Math.max(0, (settings.dailyReview || 0) - plan.today.reviewed);
+    return decks.map((deck) => {
+      const cards = cardMap.get(deck.id);
+      const today = todayMap.get(deck.id);
+      const learned = Math.max(0, Number(cards?.learned) || 0);
+      return {
+        deckId: deck.id,
+        name: deck.name,
+        language: deck.language,
+        total: Math.max(0, Number(cards?.total) || 0),
+        learned,
+        due: Math.max(0, Number(cards?.due) || 0),
+        newCount: Math.max(0, Number(cards?.fresh) || 0),
+        todayReviewed: Math.max(0, Number(today?.reviewed) || 0),
+        todayNew: Math.max(0, Number(today?.fresh) || 0),
+        todayDue: Math.max(0, dueMap.get(deck.id) ?? 0),
+        todayNewPlanned: Math.max(0, newMap.get(deck.id) ?? 0),
+        // 复习往期可以复习任意已学卡，但总量受今天剩余复习额度限制。
+        reviewRoom: Math.min(learned, reviewLeft),
+        // 新词按权重分配，不能承诺比今天分到的更多。
+        newRoom: Math.max(0, newMap.get(deck.id) ?? 0),
+      };
+    });
   }
 
   /** 按计划取一段卡：复习按词表连续，新词按分配数量。 */
