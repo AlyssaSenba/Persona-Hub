@@ -40,16 +40,19 @@ function itemCondition(
   type: PlanDraftItem['conditionType'],
   target: number,
   deckName?: string,
+  groupLabel?: string,
 ): { label: string; short: string } {
   if (type === 'focus_minutes')
     return { label: `专注 ≥ ${target} 分钟`, short: `专注 ${target} 分钟` };
   if (type === 'language_reviews') {
     const name = deckName ? `${deckName} ` : '';
-    return { label: `${name}复习 ≥ ${target} 张`, short: `${name}复习 ${target} 张` };
+    const group = groupLabel ? `${groupLabel} ` : '';
+    return { label: `${name}${group}复习 ≥ ${target} 张`, short: `${name}${group}复习 ${target} 张` };
   }
   if (type === 'language_new') {
     const name = deckName ? `${deckName} ` : '';
-    return { label: `${name}新词 ≥ ${target} 个`, short: `${name}新词 ${target} 个` };
+    const group = groupLabel ? `${groupLabel} ` : '';
+    return { label: `${name}${group}新词 ≥ ${target} 个`, short: `${name}${group}新词 ${target} 个` };
   }
   return { label: '手动勾选', short: '手动' };
 }
@@ -78,6 +81,52 @@ function stageText(stages: PlanStage[], today: string): string {
 function capacityDeckName(capacity: PlanCapacity | null | undefined, deckId?: string): string | undefined {
   if (!capacity || !deckId) return undefined;
   return capacity.languages.find((entry) => entry.deckId === deckId)?.name;
+}
+
+function capacityDeck(capacity: PlanCapacity | null | undefined, deckId?: string) {
+  if (!capacity || !deckId) return undefined;
+  return capacity.languages.find((entry) => entry.deckId === deckId);
+}
+
+function groupLabelFor(
+  capacity: PlanCapacity | null | undefined,
+  item: { conditionType: PlanDraftItem['conditionType']; conditionDeck?: string; conditionGroup?: number },
+): string | undefined {
+  const deck = capacityDeck(capacity, item.conditionDeck);
+  if (!deck) return undefined;
+  if (item.conditionType === 'language_reviews') {
+    if (!item.conditionGroup) return undefined;
+    return deck.reviewGroups.find((group) => group.number === item.conditionGroup)?.label;
+  }
+  if (item.conditionType === 'language_new') return deck.newGroupLabel;
+  return undefined;
+}
+
+function draftStageError(draft: PlanDraft, today: string): string {
+  const stages = draft.stages ?? [];
+  for (const stage of stages) {
+    if (stage.title.trim().length < 2) return '阶段名至少写 2 个字。';
+    if (!stage.startDate || !stage.endDate) return '阶段起止日都要填。';
+    if (stage.startDate < today) return `阶段「${stage.title}」开始日不能早于今天。`;
+    if (stage.startDate > stage.endDate) return `阶段「${stage.title}」结束日不能早于开始日。`;
+  }
+  const byGoal = new Map<string, typeof stages>();
+  for (const stage of stages) {
+    const list = byGoal.get(stage.goalId) ?? [];
+    list.push(stage);
+    byGoal.set(stage.goalId, list);
+  }
+  for (const list of byGoal.values()) {
+    const sorted = [...list].sort((a, b) => a.startDate.localeCompare(b.startDate));
+    for (let index = 1; index < sorted.length; index += 1) {
+      const previous = sorted[index - 1];
+      const current = sorted[index];
+      if (previous && current && current.startDate <= previous.endDate) {
+        return `阶段「${current.title}」和「${previous.title}」日期重叠了；一个目标同一时间只走一个阶段。`;
+      }
+    }
+  }
+  return '';
 }
 
 export function TodayPlanPanel({ onNotice }: Props) {
@@ -155,6 +204,11 @@ export function TodayPlanPanel({ onNotice }: Props) {
 
   async function confirmDraft(): Promise<void> {
     if (!draft) return;
+    const stageProblem = draftStageError(draft, today);
+    if (stageProblem) {
+      setError(stageProblem);
+      return;
+    }
     setBusy('confirm');
     setError('');
     try {
@@ -167,6 +221,28 @@ export function TodayPlanPanel({ onNotice }: Props) {
     } finally {
       setBusy('');
     }
+  }
+
+  function updateDraftStage(
+    index: number,
+    patch: Partial<NonNullable<PlanDraft['stages']>[number]>,
+  ): void {
+    setDraft((current) => {
+      if (!current?.stages) return current;
+      return {
+        ...current,
+        stages: current.stages.map((stage, cursor) =>
+          cursor === index ? { ...stage, ...patch } : stage,
+        ),
+      };
+    });
+  }
+
+  function removeDraftStage(index: number): void {
+    setDraft((current) => {
+      if (!current?.stages) return current;
+      return { ...current, stages: current.stages.filter((_, cursor) => cursor !== index) };
+    });
   }
 
   async function complete(id: string): Promise<void> {
@@ -506,9 +582,18 @@ export function TodayPlanPanel({ onNotice }: Props) {
             {capacity.languages.length ? (
               capacity.languages.map((deck) => (
                 <li key={deck.deckId}>
-                  {deck.name}：已学 {deck.learned} 张，到期 {deck.due} 张，今天最多可复习{' '}
-                  {deck.reviewRoom} 张；今天还能学新词 {deck.newRoom} 个（未学 {deck.newCount} 个）；今天已复习{' '}
-                  {deck.todayReviewed} 张、学新词 {deck.todayNew} 个。
+                  {deck.name}：已学 {deck.learned} 张，到期 {deck.due} 张；今天新词 {deck.newRoom} 个，在
+                  {deck.newGroupLabel}（共 {deck.newGroupTotal} 张，还剩 {deck.newGroupRemaining}{' '}
+                  张没学）；可整组复习：
+                  {deck.reviewGroups.length
+                    ? deck.reviewGroups
+                        .map(
+                          (group) =>
+                            `${group.label}（共 ${group.total} 张，已学 ${group.learned}，到期 ${group.due}，今天已复习 ${group.todayReviewed}）`,
+                        )
+                        .join('；')
+                    : '没有已学完的组'}
+                  。今天已复习 {deck.todayReviewed} 张、学新词 {deck.todayNew} 个。
                 </li>
               ))
             ) : (
@@ -589,17 +674,29 @@ export function TodayPlanPanel({ onNotice }: Props) {
             <ul className="plan-item-list">
               {snapshot.plan.items.map((item) => {
                 const deck = capacityDeckName(capacity, item.conditionDeck);
-                const condition = itemCondition(item.conditionType, item.conditionTarget, deck);
+                const groupLabel = groupLabelFor(capacity, item);
+                const condition = itemCondition(
+                  item.conditionType,
+                  item.conditionTarget,
+                  deck,
+                  groupLabel,
+                );
                 const done = item.status === 'done';
                 const rolled = item.status === 'rolled';
-                const deckProgress = item.conditionDeck
-                  ? snapshot?.progress.byDeck[item.conditionDeck]
+                const deckCapacity = capacityDeck(capacity, item.conditionDeck);
+                const groupCapacity = item.conditionGroup
+                  ? deckCapacity?.reviewGroups.find(
+                      (group) => group.number === item.conditionGroup,
+                    )
                   : undefined;
                 const progressCount =
                   item.conditionType === 'language_reviews'
-                    ? (deckProgress?.reviewed ?? snapshot?.progress.languageReviews ?? 0)
+                    ? (groupCapacity?.todayReviewed ??
+                      deckCapacity?.todayReviewed ??
+                      snapshot?.progress.languageReviews ??
+                      0)
                     : item.conditionType === 'language_new'
-                      ? (deckProgress?.newWords ?? snapshot?.progress.languageNew ?? 0)
+                      ? (deckCapacity?.todayNew ?? snapshot?.progress.languageNew ?? 0)
                       : 0;
                 const stage = item.stageId
                   ? (snapshot?.stages.find((entry) => entry.id === item.stageId) ?? null)
@@ -699,14 +796,59 @@ export function TodayPlanPanel({ onNotice }: Props) {
             <p className="plan-brief">{draft.brief}</p>
             {draft.stages?.length ? (
               <div className="plan-stage-proposal">
-                <strong>AI 建议把目标拆成这些阶段（保存计划时一起保存）</strong>
-                <ul>
-                  {draft.stages.map((stage) => {
+                <strong>AI 建议把目标拆成这些阶段（可以直接改，保存计划时一起保存）</strong>
+                <ul className="plan-draft-stages">
+                  {draft.stages.map((stage, index) => {
                     const goal = snapshot?.goals.find((entry) => entry.id === stage.goalId);
                     return (
-                      <li key={`${stage.goalId}-${stage.startDate}`}>
-                        「{goal?.title ?? '目标'}」{stage.title} · {stage.startDate}–{stage.endDate}
-                        {stage.focus ? ` · ${stage.focus}` : ''}
+                      <li key={`${stage.goalId}-${index}`} className="plan-draft-stage">
+                        <div className="plan-draft-stage-head">
+                          <span>「{goal?.title ?? '目标'}」</span>
+                          <button
+                            type="button"
+                            className="ghost small"
+                            onClick={() => removeDraftStage(index)}
+                          >
+                            移除
+                          </button>
+                        </div>
+                        <div className="plan-draft-stage-row">
+                          <input
+                            type="text"
+                            value={stage.title}
+                            maxLength={40}
+                            placeholder="阶段名"
+                            onChange={(event) =>
+                              updateDraftStage(index, { title: event.target.value })
+                            }
+                          />
+                          <input
+                            type="text"
+                            value={stage.focus}
+                            maxLength={200}
+                            placeholder="这一阶段重点"
+                            onChange={(event) =>
+                              updateDraftStage(index, { focus: event.target.value })
+                            }
+                          />
+                        </div>
+                        <div className="plan-draft-stage-row">
+                          <input
+                            type="date"
+                            value={stage.startDate}
+                            onChange={(event) =>
+                              updateDraftStage(index, { startDate: event.target.value })
+                            }
+                          />
+                          <span>到</span>
+                          <input
+                            type="date"
+                            value={stage.endDate}
+                            onChange={(event) =>
+                              updateDraftStage(index, { endDate: event.target.value })
+                            }
+                          />
+                        </div>
                       </li>
                     );
                   })}
@@ -726,7 +868,13 @@ export function TodayPlanPanel({ onNotice }: Props) {
             <ul className="plan-item-list">
               {draft.items.map((item, index) => {
                 const deck = capacityDeckName(capacity, item.conditionDeck);
-                const condition = itemCondition(item.conditionType, item.conditionTarget, deck);
+                const groupLabel = groupLabelFor(capacity, item);
+                const condition = itemCondition(
+                  item.conditionType,
+                  item.conditionTarget,
+                  deck,
+                  groupLabel,
+                );
                 const goal = snapshot?.goals.find((entry) => entry.id === item.goalId);
                 const stage =
                   (item.stageId ? snapshot?.stages.find((entry) => entry.id === item.stageId) : null) ??

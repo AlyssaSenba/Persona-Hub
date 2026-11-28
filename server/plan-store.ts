@@ -85,6 +85,7 @@ interface PlanItemRow {
   condition_type: string;
   condition_target: number;
   condition_deck: string | null;
+  condition_group: number | null;
   status: string;
   completion_source: string | null;
   completed_at: string | null;
@@ -309,6 +310,7 @@ export function normalizePlanDraft(
     target: number,
     deckId: string,
     stage: PlanStage | null,
+    groupNo: number,
   ): string {
     if (type === 'focus_minutes') {
       const behind = capacity ? `今天已专注 ${capacity.focusMinutes} 分钟；` : '';
@@ -321,9 +323,13 @@ export function normalizePlanDraft(
     if (!deck) return '';
     const stagePrefix = stage ? `当前阶段「${stage.title}」；` : '';
     if (type === 'language_reviews') {
+      const group = deck.reviewGroups.find((entry) => entry.number === groupNo);
+      if (group) {
+        return `${stagePrefix}${deck.name} ${group.label}（共 ${group.total} 张，已学 ${group.learned}，今天到期 ${group.due}，今天已复习 ${group.todayReviewed}）；复习往期是整组复习`;
+      }
       return `${stagePrefix}${deck.name}：已学 ${deck.learned} 张，今天到期 ${deck.due} 张，今天最多可复习 ${deck.reviewRoom} 张`;
     }
-    return `${stagePrefix}${deck.name}：今天还能学 ${deck.newRoom} 个新词（未学 ${deck.newCount} 个）`;
+    return `${stagePrefix}${deck.name} 今天的新词在${deck.newGroupLabel}（共 ${deck.newGroupTotal} 张，还剩 ${deck.newGroupRemaining} 张没学）；今天分到 ${target} 个`;
   }
 
   const items: PlanDraftItem[] = [];
@@ -367,6 +373,10 @@ export function normalizePlanDraft(
       }
       focusUsed += target;
     }
+    let conditionGroup =
+      conditionType === 'language_reviews' || conditionType === 'language_new'
+        ? Math.max(0, Math.round(Number(item.conditionGroup) || 0))
+        : 0;
     if (conditionType === 'language_reviews' || conditionType === 'language_new') {
       const deck = conditionDeck ? capacityByDeck.get(conditionDeck) : undefined;
       // 没有在学词表时（旧数据/测试环境）无法核对，交给 evaluate 用跨词表总数兜底。
@@ -377,21 +387,63 @@ export function normalizePlanDraft(
         continue;
       }
       if (deck) {
-        const room = conditionType === 'language_reviews' ? deck.reviewRoom : deck.newRoom;
-        const verb = conditionType === 'language_reviews' ? '复习' : '学新词';
-        if (target > room) {
-          warnings.push(
-            `「${title}」不成立：${deck.name} 今天最多只能${verb} ${room} ${
-              conditionType === 'language_reviews' ? '张' : '个'
-            }，AI 写的 ${target} 超出了真实进度，已移除。`,
-          );
-          continue;
+        if (conditionType === 'language_new') {
+          if (target > deck.newRoom) {
+            warnings.push(
+              `「${title}」不成立：${deck.name} 今天最多只能学新词 ${deck.newRoom} 个，AI 写的 ${target} 超出了真实容量，已移除。`,
+            );
+            continue;
+          }
+          target = Math.max(1, target);
+          conditionGroup = deck.newGroupNo;
+        } else if (deck.reviewGroups.length) {
+          // 复习往期是整组复习：必须能对上一个“已学完”的组，target 必须等于组总张数。
+          const explicit = Math.max(0, Math.round(Number(item.conditionGroup) || 0));
+          let group = explicit
+            ? deck.reviewGroups.find((entry) => entry.number === explicit)
+            : undefined;
+          if (!group) {
+            const byTotal = deck.reviewGroups.filter((entry) => entry.total === target);
+            if (byTotal.length === 1) group = byTotal[0];
+            else if (deck.reviewGroups.length === 1) group = deck.reviewGroups[0];
+          }
+          if (!group) {
+            warnings.push(
+              `「${title}」不成立：复习往期要按组写清楚第几组（${deck.reviewGroups
+                .map((entry) => entry.label)
+                .join('、')}），已移除。`,
+            );
+            continue;
+          }
+          if (group.learned < group.total) {
+            warnings.push(
+              `「${title}」不成立：${deck.name} ${group.label}还有 ${group.total - group.learned} 张没学完；先把新词学完，再整组复习，已移除。`,
+            );
+            continue;
+          }
+          if (target !== group.total) {
+            warnings.push(
+              `「${title}」不成立：${deck.name} ${group.label}一共 ${group.total} 张，复习往期是整组复习，AI 写的 ${target} 张不成立，已移除。`,
+            );
+            continue;
+          }
+          target = group.total;
+          conditionGroup = group.number;
+        } else {
+          // 旧库或还没分组的已学卡：退回按整词表复习（老行为）。
+          conditionGroup = 0;
+          if (target > deck.reviewRoom) {
+            warnings.push(
+              `「${title}」不成立：${deck.name} 今天最多只能复习 ${deck.reviewRoom} 张，AI 写的 ${target} 超出了真实进度，已移除。`,
+            );
+            continue;
+          }
+          target = Math.max(1, target);
         }
-        target = Math.max(1, target);
       }
     }
 
-    const basis = basisFor(conditionType, target, conditionDeck, stage);
+    const basis = basisFor(conditionType, target, conditionDeck, stage, conditionGroup);
     items.push({
       title,
       notes: text(item.notes, 300),
@@ -400,6 +452,7 @@ export function normalizePlanDraft(
       conditionType,
       conditionTarget: target,
       ...(conditionDeck ? { conditionDeck } : {}),
+      ...(conditionGroup > 0 ? { conditionGroup } : {}),
       ...(basis ? { basis } : {}),
     });
     if (items.length >= MAX_ITEMS) break;
@@ -470,6 +523,7 @@ export class PlanStore {
         condition_type text not null,
         condition_target integer not null default 0,
         condition_deck text,
+        condition_group integer,
         status text not null default 'open',
         completion_source text,
         completed_at text,
@@ -497,6 +551,9 @@ export class PlanStore {
     }
     if (!columns.has('condition_deck')) {
       this.memory.connection.exec('alter table plan_items add column condition_deck text');
+    }
+    if (!columns.has('condition_group')) {
+      this.memory.connection.exec('alter table plan_items add column condition_group integer');
     }
   }
 
@@ -549,6 +606,9 @@ export class PlanStore {
       conditionType: type,
       conditionTarget: Math.max(0, Number(row.condition_target) || 0),
       ...(row.condition_deck ? { conditionDeck: row.condition_deck } : {}),
+      ...(Number(row.condition_group) > 0
+        ? { conditionGroup: Number(row.condition_group) }
+        : {}),
       status,
       ...(row.completion_source === 'auto' || row.completion_source === 'manual'
         ? { completionSource: row.completion_source }
@@ -981,10 +1041,17 @@ export class PlanStore {
       }
       if (item.conditionType === 'manual') continue;
       const deck = item.conditionDeck ? byDeck.get(item.conditionDeck) : undefined;
-      const progress =
-        item.conditionType === 'language_reviews'
-          ? (deck ? deck.todayReviewed : totalReviewed)
-          : (deck ? deck.todayNew : totalNew);
+      let progress = 0;
+      if (item.conditionType === 'language_reviews') {
+        if (item.conditionGroup && deck) {
+          progress =
+            deck.reviewGroups.find((entry) => entry.number === item.conditionGroup)?.todayReviewed ?? 0;
+        } else {
+          progress = deck ? deck.todayReviewed : totalReviewed;
+        }
+      } else {
+        progress = deck ? deck.todayNew : totalNew;
+      }
       if (progress >= item.conditionTarget) {
         if (this.completeRow(item, 'auto')) changed += 1;
       }
@@ -1094,9 +1161,9 @@ export class PlanStore {
           .prepare(
             `insert into plan_items(
               id, date, goal_id, stage_id, title, notes, condition_type, condition_target,
-              condition_deck, status, completion_source, completed_at, task_id, rollover_count,
-              order_index, created_at, updated_at
-            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', null, null, null, 0, ?, ?, ?)`,
+              condition_deck, condition_group, status, completion_source, completed_at, task_id,
+              rollover_count, order_index, created_at, updated_at
+            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', null, null, null, 0, ?, ?, ?)`,
           )
           .run(
             `i_${randomUUID()}`,
@@ -1108,6 +1175,7 @@ export class PlanStore {
             item.conditionType,
             item.conditionTarget,
             item.conditionDeck ?? null,
+            item.conditionGroup && item.conditionGroup > 0 ? item.conditionGroup : null,
             index,
             now,
             now,
@@ -1179,14 +1247,18 @@ export class PlanStore {
     }
     if (capacity.languages.length) {
       lines.push(
-        `外语真实容量：${capacity.languages
-          .map(
-            (deck) =>
-              `${deck.name} 可复习 ${deck.reviewRoom} 张（到期 ${deck.due}）、今天新词 ${deck.newRoom} 个`,
-          )
+        `外语真实容量（按组）：${capacity.languages
+          .map((deck) => {
+            const groups = deck.reviewGroups.length
+              ? deck.reviewGroups
+                  .map((group) => `${group.label}共 ${group.total} 张（已学 ${group.learned}）`)
+                  .join('、')
+              : '没有可整组复习的组';
+            return `${deck.name} 今天新词 ${deck.newRoom} 个（${deck.newGroupLabel}，共 ${deck.newGroupTotal} 张，还剩 ${deck.newGroupRemaining} 张没学）；复习可选：${groups}`;
+          })
           .join('；')}；今天已复习 ${capacity.languageReviews} 张、学新词 ${capacity.languageNew} 个。`,
       );
-      lines.push('安排外语任务时不能超过上面的真实容量；不知道的数字不要编。');
+      lines.push('安排外语任务时不能超过上面的真实容量；复习必须按整组写，不知道的数字不要编。');
     }
     return lines;
   }

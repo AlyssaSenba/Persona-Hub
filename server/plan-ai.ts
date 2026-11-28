@@ -63,7 +63,15 @@ function capacityLines(capacity: PlanCapacity): string[] {
   if (!capacity.languages.length) return ['- 没有在学的词汇表。'];
   return capacity.languages.map((deck) => {
     const lang = deck.language === 'ja' ? '日语' : '英语';
-    return `- ${deck.name}（id=${deck.deckId}，${lang}）：已学 ${deck.learned} 张，今天到期 ${deck.due} 张，今天默认能复习 ${deck.todayDue} 张，今天最多还能复习 ${deck.reviewRoom} 张；还没学 ${deck.newCount} 个，今天按权重还能分到新词 ${deck.newRoom} 个；今天已复习 ${deck.todayReviewed} 张、已学新词 ${deck.todayNew} 个。`;
+    const groups = deck.reviewGroups.length
+      ? deck.reviewGroups
+          .map(
+            (group) =>
+              `${group.label}（共 ${group.total} 张，已学 ${group.learned}，到期 ${group.due}，今天已复习 ${group.todayReviewed}）`,
+          )
+          .join('、')
+      : '没有可整组复习的组';
+    return `- ${deck.name}（id=${deck.deckId}，${lang}）：今天新词 ${deck.newRoom} 个，在${deck.newGroupLabel}（共 ${deck.newGroupTotal} 张，还剩 ${deck.newGroupRemaining} 张没学）；复习整组可选：${groups}；今天已复习 ${deck.todayReviewed} 张、已学新词 ${deck.todayNew} 个。`;
   });
 }
 
@@ -129,16 +137,18 @@ export async function generatePlanDraft(
     '硬规则（做不到就不要写，服务端会按真实容量删掉）：',
     '- 只能用下面给出的真实数字。数字是 0 的类别，今天不要安排；绝对不要编词卡数、到期数、可用时长。',
     '- 每件待办要具体、可核对；标题里的数量必须和 conditionTarget 一致。',
-    '- 完成条件四选一：focus_minutes（专注分钟，5–240）、language_reviews（复习张数，必须带 conditionDeck）、language_new（学新词数，必须带 conditionDeck）、manual（手动勾选，conditionTarget=0）。',
-    '- language_reviews 的 conditionTarget ≤ 该词表的 reviewRoom；language_new ≤ newRoom；focus_minutes ≤ 今天可用分钟（没给就 ≤ 60，除非用户明确说时间充裕）。',
-    '- 某词表“今天默认能复习 0 张”时，不要默认安排复习；优先用今天分到的新词（language_new），或标题明确写“复习往期 N 张”。',
+    '- 完成条件四选一：focus_minutes（专注分钟，5–240）、language_reviews（复习往期整组，必须带 conditionDeck + conditionGroup）、language_new（学新词，必须带 conditionDeck）、manual（手动勾选，conditionTarget=0）。',
+    '- language_new：conditionTarget = 今天分到的新词数（≤ newRoom），conditionGroup = 今天这组的组号，标题写“学<第X组>的 N 个新词”。',
+    '- language_reviews：只选 learned=total 的“已学完”整组；conditionGroup = 组号，conditionTarget = 该组总张数，标题写“复习<第X组>（N 张）”。复习往期是整组复习，不能写“复习 5 张”这种组内部分；没学完的组不要选。',
+    '- focus_minutes ≤ 今天可用分钟（没给就 ≤ 60，除非用户明确说时间充裕）。',
+    '- 词表没有可整组复习的组时，不要安排复习；优先用今天分到的新词。',
     '- 如果按今天分到的新词数，目标在期限内明显完不成（例如还有 663 个词、每天只有 2 个），在 brief 里直说，并建议用户到外语房间调高该词表权重或每日新词；不要用“今天多学点”糊弄。',
     '- 有当前阶段的目标，今天的任务必须服务当前阶段重点；阶段重点里没有的事不要安排。',
     '- 每条任务只能属于当前阶段：后面阶段才做的事（例如阶段 3 才写两百词摘要）不要提前塞进今天；最多写成“为下一步做准备”的小步骤。',
     '- 还没分阶段的目标，在 stages 里给 2–4 个阶段建议（从今天开始、日期不重叠、每个阶段一句重点）；今天只做第一个阶段的事。',
     '- 今天已有日程/待办要避开或合并，不要重复。',
     '- 不确定的事不要编，改用 manual 并写清怎么算完成。',
-    '- 只输出 JSON：{"brief":"一句话说明今天怎么安排","items":[{"title":"...","notes":"可选","goalId":"目标 id","stageId":"当前阶段 id 或 new:<goalId>","conditionType":"focus_minutes|language_reviews|language_new|manual","conditionTarget":30,"conditionDeck":"词表 id，非外语条件省略"}],"stages":[{"goalId":"...","title":"...","focus":"...","startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD"}]}',
+    '- 只输出 JSON：{"brief":"一句话说明今天怎么安排","items":[{"title":"...","notes":"可选","goalId":"目标 id","stageId":"当前阶段 id 或 new:<goalId>","conditionType":"focus_minutes|language_reviews|language_new|manual","conditionTarget":30,"conditionDeck":"词表 id，非外语条件省略","conditionGroup":2}],"stages":[{"goalId":"...","title":"...","focus":"...","startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD"}]}',
     `- stageId 只能用当前阶段 id 或 new:<goalId>；当前阶段 id 列表：${[...stageIds].join('、') || '（没有）'}`,
   ].join('\n');
 
@@ -203,12 +213,18 @@ export async function generatePlanDraft(
           ? '张'
           : '个';
     if (quantity.unit !== expected) return true;
-    if (quantity.value <= item.conditionTarget) return true;
-    if (item.conditionType !== 'focus_minutes' && item.conditionDeck) {
+    if (quantity.value === item.conditionTarget) return true;
+    if (quantity.value < item.conditionTarget) {
+      normalized.warnings.push(
+        `「${item.title}」不成立：标题写的 ${quantity.value} ${quantity.unit}少于条件要求的 ${item.conditionTarget}，对不上，已移除。`,
+      );
+      normalized.dropped += 1;
+      return false;
+    }
+    // 标题比条件写得多：新词可以按真实容量补齐；复习是整组，不能补成超过组张数。
+    if (item.conditionType === 'language_new' && item.conditionDeck) {
       const deck = capacity.languages.find((entry) => entry.deckId === item.conditionDeck);
-      const room =
-        item.conditionType === 'language_reviews' ? deck?.reviewRoom : deck?.newRoom;
-      if (deck && room !== undefined && quantity.value <= room) {
+      if (deck && quantity.value <= deck.newRoom) {
         item.conditionTarget = quantity.value;
         return true;
       }

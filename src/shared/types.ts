@@ -766,6 +766,18 @@ export interface PlanStage {
   updatedAt: string;
 }
 
+/** 单个词表里“复习往期”的一组：发新词时写死组号，整组复习。 */
+export interface PlanLanguageGroup {
+  number: number;
+  label: string;
+  total: number;
+  /** reps>0 的张数（与外语房间“复习往期”一致）。 */
+  learned: number;
+  due: number;
+  /** 今天在这一组里复习过多少张（含当时还是 new 的卡）。 */
+  todayReviewed: number;
+}
+
 /** 单个词表今天真实可做的事；全部来自服务端统计，不是模型编的。 */
 export interface PlanLanguageCapacity {
   deckId: string;
@@ -786,8 +798,17 @@ export interface PlanLanguageCapacity {
   todayNewPlanned: number;
   /** 今天还能复习的张数（已学卡，最多 = 每日复习剩余额度）。 */
   reviewRoom: number;
-  /** 今天还能学的新词数（= 剩余分配）。 */
+  /** 今天还能学的新词数（= 剩余分配，且不超过当前未学完的那组）。 */
   newRoom: number;
+  /** 今天的新词会进入哪一组：续最近没学完的组，或开新组。 */
+  newGroupNo: number;
+  newGroupLabel: string;
+  /** 这一组一共几张（新开组时 = 今天分到的数量）。 */
+  newGroupTotal: number;
+  /** 这一组还剩几张没学。 */
+  newGroupRemaining: number;
+  /** 复习往期可选的整组（最多 6 组，只列有已学卡的）。 */
+  reviewGroups: PlanLanguageGroup[];
 }
 
 export interface PlanCapacity {
@@ -812,6 +833,8 @@ export interface PlanItem {
   conditionTarget: number;
   /** language_* 必填：这条条件只核对这个词表。 */
   conditionDeck?: string;
+  /** language_reviews：复习往期的第几组（整组复习）；language_new：今天这组的组号（展示用）。 */
+  conditionGroup?: number;
   status: PlanItemStatus;
   completionSource?: 'auto' | 'manual';
   /** 可选：放进日程后的任务 id。 */
@@ -856,6 +879,7 @@ export interface PlanDraftItem {
   conditionType: PlanConditionType;
   conditionTarget: number;
   conditionDeck?: string;
+  conditionGroup?: number;
   /** 服务端按真实数据算的“为什么是这条”，不采信模型自述。 */
   basis?: string;
 }

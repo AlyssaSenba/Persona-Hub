@@ -57,6 +57,11 @@ function deck(overrides: Partial<PlanLanguageCapacity> = {}): PlanLanguageCapaci
     todayNewPlanned: 3,
     reviewRoom: 5,
     newRoom: 3,
+    newGroupNo: 2,
+    newGroupLabel: '第二组',
+    newGroupTotal: 10,
+    newGroupRemaining: 10,
+    reviewGroups: [],
     ...overrides,
   };
 }
@@ -280,6 +285,135 @@ test('可用时间硬校验：两条专注任务加起来超过今天可用就�
   assert.match(warnings.join('\n'), /超过今天可用的 60 分钟/);
 });
 
+test('外语按组：复习往期只能整组，新词带今天组号', () => {
+  const goal: PlanGoal = {
+    id: 'g1',
+    title: '过完 N5',
+    why: '',
+    horizon: '三个月内',
+    status: 'active',
+    source: 'chat',
+    createdAt: '',
+    updatedAt: '',
+  };
+  const capacity = capacityOf([
+    deck({
+      newRoom: 2,
+      newGroupNo: 1,
+      newGroupLabel: '第一组',
+      newGroupTotal: 8,
+      newGroupRemaining: 7,
+      reviewGroups: [
+        { number: 1, label: '第一组', total: 8, learned: 1, due: 0, todayReviewed: 0 },
+        { number: 2, label: '第二组', total: 10, learned: 10, due: 0, todayReviewed: 0 },
+      ],
+    }),
+  ]);
+  const { draft, warnings } = normalizePlanDraft(
+    {
+      items: [
+        {
+          title: '学第一组 2 个 N5 新词',
+          goalId: goal.id,
+          conditionType: 'language_new',
+          conditionTarget: 2,
+          conditionDeck: 'ja-n5',
+        },
+        {
+          title: '复习第二组（10 张）',
+          goalId: goal.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 10,
+          conditionDeck: 'ja-n5',
+          conditionGroup: 2,
+        },
+        {
+          title: '复习第二组（5 张）',
+          goalId: goal.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 5,
+          conditionDeck: 'ja-n5',
+          conditionGroup: 2,
+        },
+        {
+          title: '复习第一组（8 张）',
+          goalId: goal.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 8,
+          conditionDeck: 'ja-n5',
+          conditionGroup: 1,
+        },
+        {
+          title: '复习 10 张',
+          goalId: goal.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 10,
+          conditionDeck: 'ja-n5',
+        },
+      ],
+    },
+    [goal],
+    '2026-11-29',
+    { capacity },
+  );
+  assert.equal(draft.items.length, 3);
+  assert.equal(draft.items[0]?.conditionGroup, 1, '新词带今天这组的组号');
+  assert.equal(draft.items[1]?.conditionGroup, 2);
+  assert.equal(draft.items[2]?.conditionGroup, 2, '没写组号时按组总张数唯一匹配');
+  assert.match(draft.items[1]?.basis ?? '', /第二组（共 10 张/);
+  assert.match(warnings.join('\n'), /整组复习/);
+  assert.match(warnings.join('\n'), /没学完/);
+});
+
+test('外语按组：进度只算这一组，不拿整词表充数', () => {
+  const f = fixture();
+  try {
+    const goal = goalOf(f.store);
+    const saved = f.store.savePlan({
+      date: planDateKey(),
+      brief: '整组复习',
+      source: 'manual',
+      items: [
+        {
+          title: '复习第二组（10 张）',
+          goalId: goal.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 10,
+          conditionDeck: 'ja-n5',
+          conditionGroup: 2,
+        },
+      ],
+    });
+    assert.equal(saved.items[0]?.conditionGroup, 2);
+    f.setFacts({
+      languages: [
+        deck({
+          todayReviewed: 20,
+          reviewGroups: [
+            { number: 2, label: '第二组', total: 10, learned: 10, due: 0, todayReviewed: 5 },
+          ],
+        }),
+      ],
+    });
+    let today = f.store.snapshot();
+    assert.equal(today.plan?.items[0]?.status, 'open', '整词表 20 张不等于第二组 5 张');
+    f.setFacts({
+      languages: [
+        deck({
+          todayReviewed: 20,
+          reviewGroups: [
+            { number: 2, label: '第二组', total: 10, learned: 10, due: 0, todayReviewed: 10 },
+          ],
+        }),
+      ],
+    });
+    today = f.store.snapshot();
+    assert.equal(today.plan?.items[0]?.status, 'done');
+  } finally {
+    f.close();
+  }
+});
+
 test('外语条件按词表核对：复习 N5 不能拿雅思的进度充数', () => {
   const f = fixture();
   try {
@@ -484,9 +618,8 @@ test('AI 生成：提示词带真实容量，做不到的任务被拦下并写�
       budgetBlocked: () => false,
     },
   );
-  assert.match(prompt, /已学 5 张/);
-  assert.match(prompt, /今天最多还能复习 5 张/);
-  assert.match(prompt, /今天按权重还能分到新词 3 个/);
+  assert.match(prompt, /今天新词 3 个，在第二组/);
+  assert.match(prompt, /还剩 10 张没学/);
   assert.equal(draft.items.length, 2);
   assert.equal(draft.items.some((item) => item.title.includes('30 张')), false);
   assert.match((draft.warnings ?? []).join('\n'), /30/);

@@ -723,3 +723,29 @@ test('今日计划：在学词表按权重分新词，暂停的词表不进计�
   }
 });
 
+test('计划容量按组：新词进组、复习组可整组', () => {
+  const f = fixture();
+  try {
+    f.store.saveSettings(
+      configured({ language: 'ja', deck: 'ja-n5', dailyNew: 5, dailyReview: 30 }),
+    );
+    const cards = f.store.queue(new Date(), 'extra', undefined, 'ja-n5');
+    assert.equal(cards.length, 5);
+    let capacity = f.store.planCapacity();
+    const before = capacity.find((entry) => entry.deckId === 'ja-n5');
+    assert.equal(before?.newGroupNo, 1);
+    assert.equal(before?.newGroupTotal, 5);
+    assert.equal(before?.newGroupRemaining, 5);
+    for (const card of cards) f.store.review(card.id, 3);
+    capacity = f.store.planCapacity();
+    const after = capacity.find((entry) => entry.deckId === 'ja-n5');
+    assert.equal(after?.newGroupRemaining, 0);
+    const group = after?.reviewGroups.find((entry) => entry.number === 1);
+    assert.equal(group?.total, 5);
+    assert.equal(group?.learned, 5);
+    assert.equal(group?.todayReviewed, 5);
+  } finally {
+    f.close();
+  }
+});
+

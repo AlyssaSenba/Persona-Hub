@@ -24,6 +24,28 @@ const capacity = {
       todayNewPlanned: 3,
       reviewRoom: 5,
       newRoom: 3,
+      newGroupNo: 1,
+      newGroupLabel: '第一组',
+      newGroupTotal: 8,
+      newGroupRemaining: 7,
+      reviewGroups: [
+        {
+          number: 1,
+          label: '第一组',
+          total: 8,
+          learned: 1,
+          due: 0,
+          todayReviewed: 0,
+        },
+        {
+          number: 2,
+          label: '第二组',
+          total: 10,
+          learned: 10,
+          due: 0,
+          todayReviewed: 0,
+        },
+      ],
     },
   ],
   recent: { days: 7, done: 3, total: 9, rolled: 1 },
@@ -96,17 +118,19 @@ const draft: PlanDraft = {
   brief: '今天按真实容量练 N5 和学术阅读。',
   source: 'model',
   warnings: [
-    '「复习 30 张 N5 常用词卡片」不成立：日语 N5 今天最多只能复习 5 张，AI 写的 30 超出了真实进度，已移除。',
+    '「复习 30 张 N5 常用词卡片」不成立：日语 N5 第二组一共 10 张，复习往期是整组复习，AI 写的 30 张不成立，已移除。',
   ],
   capacity,
   items: [
     {
-      title: '复习 5 张 N5 已学词卡',
+      title: '复习第二组（10 张）',
       goalId: 'g1',
       conditionType: 'language_reviews',
-      conditionTarget: 5,
+      conditionTarget: 10,
       conditionDeck: 'ja-n5',
-      basis: '日语 N5：已学 5 张，今天到期 0 张，今天最多可复习 5 张',
+      conditionGroup: 2,
+      basis:
+        '日语 N5 第二组（共 10 张，已学 10，今天到期 0，今天已复习 0）；复习往期是整组复习',
     },
   ],
   stages: [
@@ -148,7 +172,8 @@ describe('TodayPlanPanel', () => {
   it('显示服务端真实容量与当前阶段，而不是让模型自述', async () => {
     renderPanel();
     expect(await screen.findByText('AI 这次能看到的真实情况（服务端统计）')).toBeTruthy();
-    expect(screen.getByText(/已学 5 张，到期 0 张，今天最多可复习 5 张/)).toBeTruthy();
+    expect(screen.getByText(/已学 5 张，到期 0 张；今天新词 3 个，在第一组/)).toBeTruthy();
+    expect(screen.getByText(/第一组（共 8 张，已学 1/)).toBeTruthy();
     expect(screen.getByText(/过去 7 天计划：完成 3\/9 条，顺延 1 次/)).toBeTruthy();
     expect(screen.getByText(/第 1\/2 阶段「只读结构」/)).toBeTruthy();
   });
@@ -165,8 +190,23 @@ describe('TodayPlanPanel', () => {
     renderPanel();
     fireEvent.click(await screen.findByRole('button', { name: '让 AI 安排今天' }));
     await waitFor(() => expect(lab.generatePlan).toHaveBeenCalled());
-    expect(await screen.findByText(/今天最多只能复习 5 张/)).toBeTruthy();
-    expect(screen.getByText(/依据：日语 N5：已学 5 张/)).toBeTruthy();
-    expect(screen.getByText(/AI 建议把目标拆成这些阶段/)).toBeTruthy();
+    expect(await screen.findByText(/不成立：日语 N5 第二组一共 10 张/)).toBeTruthy();
+    expect(screen.getByText(/依据：日语 N5 第二组（共 10 张/)).toBeTruthy();
+    expect(screen.getByText('AI 建议把目标拆成这些阶段（可以直接改，保存计划时一起保存）')).toBeTruthy();
+  });
+
+  it('草稿里的阶段建议可以直接改，保存时带上改后的值', async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: '让 AI 安排今天' }));
+    const titleInput = await screen.findByDisplayValue('只学常用词');
+    fireEvent.change(titleInput, { target: { value: '只学高频词' } });
+    fireEvent.change(screen.getByDisplayValue('2026-12-31'), {
+      target: { value: '2027-01-15' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存这份计划' }));
+    await waitFor(() => expect(lab.confirmPlan).toHaveBeenCalled());
+    const sent = lab.confirmPlan.mock.calls[0]?.[0] as PlanDraft;
+    expect(sent.stages?.[0]?.title).toBe('只学高频词');
+    expect(sent.stages?.[0]?.endDate).toBe('2027-01-15');
   });
 });
