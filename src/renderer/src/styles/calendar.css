@@ -1206,8 +1206,11 @@
 }
 
 .plan-goal-form input,
+.plan-generate-row input,
 .plan-note-row input,
-.plan-empty input {
+.plan-empty input,
+.plan-stage-form input,
+.plan-draft-stage-row input {
   flex: 1;
   min-width: 0;
   padding: 7px 9px;
@@ -1216,6 +1219,16 @@
   background: var(--panel);
   color: var(--text);
   font-size: 12px;
+  outline: none;
+}
+
+.plan-goal-form input:focus,
+.plan-generate-row input:focus,
+.plan-note-row input:focus,
+.plan-empty input:focus,
+.plan-stage-form input:focus,
+.plan-draft-stage-row input:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
 }
 
 .plan-goal-form select {
