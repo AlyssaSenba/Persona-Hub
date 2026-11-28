@@ -437,7 +437,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
     <section className="form-section">
       <h3>记忆</h3>
       <p className="hint">
-        记忆是对话里值得留下的要点：关于你的事实/偏好/边界，以及他答应过、建议过、答过的东西。Markdown 是真相源，SQLite 只是索引；收件箱里收下才注入。
+        记忆是对话里值得留下的要点：关于你的事实/偏好/边界，以及他答应过、建议过、答过的东西。Markdown 是真相源，SQLite 只是索引；**新记忆默认直接加入**，不再逐条确认（2026-11-29）。收件箱只接住旧数据或手动标成待确认的卡。
       </p>
 
       <label className="check-row">
@@ -519,7 +519,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
       {error ? <div className="inline-error">{error}</div> : null}
       {notice ? <div className="notice-line">{notice}</div> : null}
 
-      <h4>收件箱（未生效）</h4>
+      <h4>收件箱（一般不会再有新卡）</h4>
       {!form.memoryEnabled ? (
         <p className="hint">记忆已关闭；打开后才会抽取和注入。</p>
       ) : candidates.length ? (
@@ -559,7 +559,9 @@ export function MemorySettings({ form, onFormChange }: Props) {
           )}
         </div>
       ) : (
-        <p className="hint">还没有候选。聊完一段（安静 2 小时）会自动整理；也可以点“整理记忆”先看当前这段。</p>
+        <p className="hint">
+          新记忆会直接加入“已生效”；这里只在旧数据/手动待确认时出现候选。聊完一段（安静 2 小时）仍会自动整理，也可以点“整理记忆”先看当前这段。
+        </p>
       )}
 
       <h4>已生效</h4>

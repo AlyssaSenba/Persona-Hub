@@ -548,7 +548,7 @@ test('英语复习写记忆：同日同词表只保留一张汇总卡，计数�
     assert.equal(cards.length, 1);
     assert.match(cards[0].text, /英语（雅思）：今天复习了 1 个词、新学 1 个，连续 2 天。/);
     assert.equal(cards[0].namespace, 'rooms/language');
-    assert.equal(cards[0].status, 'candidate');
+    assert.equal(cards[0].status, 'active');
 
     processMemoryEvent(memory, event('e2', 3));
     cards = memory.listCards().filter((card) => card.module === 'language');

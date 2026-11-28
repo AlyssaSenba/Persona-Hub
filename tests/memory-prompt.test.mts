@@ -24,7 +24,7 @@ function withStore(run: (store: MemoryStore) => void): void {
   }
 }
 
-/** addCard 会把 core 卡降成 candidate，测试里再收下才生效。 */
+/** addCard 默认直接加入；这里兼容旧测试的“收下”动作。 */
 function addActive(store: MemoryStore, draft: Record<string, unknown>) {
   const card = store.addCard({
     text: '占位',
@@ -269,7 +269,7 @@ test('大管家视角：其他房间的 active 记忆进提示词，聊天/私�
       sensitivity: 'sensitive',
     });
     store.addCard({
-      text: '还没收下的候选专注。',
+      text: '已归档的专注。',
       layer: 'semantic',
       kind: 'fact',
       subject: 'user',
@@ -280,7 +280,7 @@ test('大管家视角：其他房间的 active 记忆进提示词，聊天/私�
       visibility: 'visible',
       sensitivity: 'normal',
       r18: false,
-      status: 'candidate',
+      status: 'archived',
       namespace: 'rooms/focus',
       room: 'focus',
       module: 'focus',
@@ -296,7 +296,7 @@ test('大管家视角：其他房间的 active 记忆进提示词，聊天/私�
     assert.ok(!lines.some((line) => line.includes('聊天房间的专属碎碎念')));
     assert.ok(!lines.some((line) => line.includes('咨询里的家庭压力')));
     assert.ok(!lines.some((line) => line.includes('敏感专注记录')));
-    assert.ok(!lines.some((line) => line.includes('还没收下的候选专注')));
+    assert.ok(!lines.some((line) => line.includes('已归档的专注')));
   });
 });
 
