@@ -68,6 +68,7 @@
 | POST | `/api/plan/confirm` | `confirmPlan` | `PlanDraft` | `PlanToday` |
 | POST | `/api/plan/item/complete` | `completePlanItem` | `{ id }` | `PlanToday` |
 | POST | `/api/plan/item/skip` | `skipPlanItem` | `{ id }` | `PlanToday` |
+| POST | `/api/plan/item/schedule` | `schedulePlanItem` | `{ id }` | `PlanToday`（生成当天 20:00 日程任务并回写 taskId） |
 | POST | `/api/plan/goal/create` | `createPlanGoal` | `PlanGoalInput` | `PlanToday` |
 | POST | `/api/plan/goal/status` | `setPlanGoalStatus` | `{ id, status }` | `PlanToday` |
 | GET | `/api/schedule` | `getSchedule` | — | `ScheduleSnapshot` |
@@ -667,6 +668,7 @@ interface NoteSnapshot {
 - `GET /api/plan/today` → `PlanToday`：今日计划 + 目标 + `progress {focusMinutes, languageReviews}`；读取时先把上一份未完成计划顺延到今天（最多 3 次，之后 `rolled`），再按当天专注/外语统计自动完成满足条件的项。
 - `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；模型输出 3–5 条草稿，**只返回不写库**；无 Key/演示/预算不足直接 400。
 - `POST /api/plan/confirm`：校验草稿（条件夹取、goalId 必须存在、最多 6 条）后写库并写 `plan.generated` 事件；同一天再次确认会替换当天条目。
+- `POST /api/plan/item/schedule`：把计划项放进日程；建 `dueAt=当天 20:00` 的任务（时长=专注目标或 25 分钟，tag=plan），回写 `plan_items.task_id`；重复调用幂等。
 - `POST /api/plan/item/complete|skip`：手动完成/跳过；自动完成只由 GET 的 evaluate 触发（`completion_source=auto`）。只有 `manual` 条件的条目在 UI 显示“完成”按钮，避免绕过专注/外语条件。
 - `POST /api/plan/goal/create|status`：手动建目标/改 active-done-paused；AI 侧走 `create_goal` 确认卡（见 A11.4）。
 - 记忆：`plan.generated|completed|rolled` 由 worker 生成 `rooms/plan` 卡片（默认 active）；长期目标写 goal 类卡。

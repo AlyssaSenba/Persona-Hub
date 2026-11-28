@@ -712,7 +712,7 @@ out/                       构建产物（git 忽略）
 - **记忆**：`rooms/plan` manifest + worker 三条事件（generated/completed/rolled）确定性摘要；目标写 goal 类卡。聊天提示词加 `planStore.summaryLines()`。
 - **UI**：日程房间顶部“今天 / 日历”两个页签；“今天”页展示长期目标、AI 生成草稿（逐条移除/确认）、计划条目与条件进度、手动完成/跳过；生成按钮在无 Key 时显示后端错误。
 - **房间聊天**：`ChatDock.tsx` 固定右下角入口（不设门槛），抽屉宽 400px、Esc 收起、窄屏全屏；**不新增页签、不挤压房间布局**。与主聊天共用 `App` 的 `messages`/`startRequest`，所以历史、流式、记忆、工具提议同一条线；`ChatMessage.room` + `roomLabel()` 在两边显示房间 chip；`/api/chat` 带 `room` 时提示词加“当前房间”一句。pending 操作显示“去对话页看看”。
-- **边界**：房间聊天内不渲染工具确认卡，只提示回对话页；房间记忆摘要见 A47，写作助手见 A48。
+- **边界**：房间聊天内直接渲染 `ActionPanel`（见 A49）；房间记忆摘要见 A47，写作助手见 A48。
 - **验证**：`tests/plan.test.mts` 3 条（草稿条件/自动完成/顺延）；`npm test` 305 → **309**；`test:ui` 85、lint 270 文件、typecheck/build 通过；headless Edge + CDP 验证“今天”页手动完成、抽屉发消息/房间 chip、0 console error。
 
 ## A47. 房间记忆模型摘要（2026-11-29）
@@ -721,16 +721,23 @@ out/                       构建产物（git 忽略）
 - **摘要**：`POST /api/memory/rooms/summarize {room}` 需要真实 Key/非演示/未超预算；送最多 20 条（每条截断 200 字）给模型，jsonMode 输出 `{summary}`，≤160 字；无 Key/演示/预算不足 400。卡片条数或最新 updatedAt 变化 → `stale=true`，只在用户点“刷新摘要”时重算。
 - **展示**：设置 → 记忆新增“房间记忆（摘要）”：全局只显示摘要 + 条数 + 标签，可展开看房间全部卡片（可改/归档/删）；“已生效”只留 `global/*`。`ChatDock` 打开时拉一次 `/api/memory`，显示“他记得这间房的 N 条”，展开卡片（全部，可滚动）。
 - **隐私**：敏感/私密/R18/隐藏卡不进摘要，也不显示在房间列表。
-- **验证**：`tests/memory-rooms.test.mts` 3 条（分组、缓存+stale、无 Key 报错）；`npm test` 309 → **312**、lint 273；API 冒烟 日程 2 条/随记 1 条分组正常。
-- **边界**：房间内工具确认卡仍未做。
+- **验证**：`tests/memory-rooms.test.mts` 3 条（分组、缓存+stale、无 Key 报错）；`npm test` 309 → **313**、lint 273；API 冒烟 日程 2 条/随记 1 条分组正常。
+- **边界**：抽屉内确认行动卡见 A49。
 
 ## A48. 写作助手并入房间抽屉（2026-11-29）
 
 - **入口**：写作房间不再有“规划 → AI”侧栏；右下角 `ChatDock` 增加“聊天 / 写作助手”两个模式。写作助手直接渲染原 `WritingAiPanel`，保留评论/修改建议、头脑风暴、最近 6 条追问、场景+节拍+设定上下文，不写正文、不进全局聊天/记忆。
 - **上下文桥**：新增 `src/renderer/src/store/writingDock.ts`（useSyncExternalStore）；`WritingWorkspace` 在 projectId/sceneId 变化时 `setWritingDockContext`，卸载时清空；`ChatDock` 读取后传给 `WritingAiPanel`，全局抽屉不必知道写作房间内部状态。
 - **UI**：抽屉宽 400px（窄屏全屏）；写作模式下隐藏聊天消息/输入框/记忆块，只留写作面板；`.chat-dock-writing` 约束宽度/min-width，避免原侧栏在窄容器里横向溢出。
-- **边界**：写作助手仍是“建议”，不自动改正文；房间聊天的工具确认卡仍只提示回对话页。
+- **边界**：写作助手仍是“建议”，不自动改正文。
 - **验证**：headless CDP 打开测试作品 → 抽屉切“写作助手” → 渲染“AI 写作搭档”（评论/修改建议、头脑风暴、发送），检查写作检查器已无 AI 页签，0 console error；typecheck/build 通过。
+
+## A49. 抽屉内确认行动卡 + 计划项放进日程（2026-11-29）
+
+- **抽屉确认**：`ChatDock` 在聊天模式直接渲染 `ActionPanel`，只传 `status='proposed'` 的行动；App 仍共用同一份 `actions`/`actionBusy`，回调 `confirmAction`/`cancelAction`/本地 dismiss；删除类仍由 `ActionPanel` 做二次确认。下方保留“在对话页看完整账本”，不再强制跳页。
+- **计划项进日程**：`plan_items` 增加 `task_id`（启动时 `pragma table_info` 自动加列）；`PlanStore.getItem/setTaskId`；`POST /api/plan/item/schedule {id}` 在 index 里用 `scheduleStore.create({title,notes,dueAt=当天20:00,durationMin=专注目标或25,priority=2,tags:['plan']})` 建任务，再回写 taskId；重复调用幂等。`TodayPlanPanel` 未关联时显示“放进日程”，关联后显示“已在日程”。
+- **边界**：任务完成不会自动完成计划项，计划项完成也不会自动完成任务；两者条件各自独立；日程任务删除后计划项仍保留 taskId（UI 仍显示已在日程）。
+- **验证**：`tests/plan.test.mts` 新增 taskId 不被覆盖；`npm test` 312 → **313**、lint 273；API 冒烟任务 dueAt 20:00 + taskId + 幂等；CDP 临时库种 proposed 行动 → 抽屉显示确认卡 → 点击后任务创建、卡片消失、0 console error；计划页两项显示“已在日程”。
 
 ---
 
