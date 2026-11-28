@@ -781,6 +781,19 @@ out/                       构建产物（git 忽略）
 - **流式**：`streamDeepSeek` 在强制工具轮带 `bufferContent`，先攒正文、结束后解析成 `onToolCalls`，只把清理后的正文一次性发给界面，避免 XML 直出。非强制轮同样解析；客户端 `stripToolCallMarkup()` 在消息渲染时隐藏旧消息里已存的 XML。
 - **验证**：`tests/tool-text.test.mts` 2 条（别名/清理、arguments 字符串/非 JSON/多块）；`npm test` 318 → **320**、lint 276；typecheck/build 通过；未对真实模型发请求。
 
+## A54. 计划按真实容量生成 + 长期目标阶段（2026-11-29）
+
+- **问题**：2.191 的计划条件用 `languageStore.stats().todayReviewed`，它只统计**当前选中词表**；生成提示词也没有“每个词表还剩多少张能复习/能学”，于是模型能写出“复习 30 张 N5”，实际 N5 只有 5 张已学卡。用户明确要求不能再空话。
+- **真实容量**：`LanguageStore.planCapacity()` 复用 `plan()` 的同一份预算：按在学单词表返回 `learned/due/newCount/todayReviewed/todayNew/todayDue/todayNewPlanned/reviewRoom/newRoom`；`reviewRoom = min(已学, dailyReview − 今天已复习)`，`newRoom = plan().newWords 分配数`（按权重，不是 `dailyNew` 上限）。`PlanStore` 通过 `PlanFacts` 注入，不直接依赖 LanguageStore。
+- **条件**：`plan_items` 新增 `condition_deck`、`stage_id`（启动 `pragma table_info` 补列）；`PlanConditionType` 增加 `language_new`。外语条件必须绑词表，`evaluate()` 按该词表当天 `todayReviewed/todayNew` 判定；旧条目没绑词表才退回跨词表总数。
+- **硬校验**：`normalizePlanDraft(input, goals, date, {capacity, stages, availableMinutes})` 对每条任务按真实容量检查：超出 `reviewRoom/newRoom`、没写词表/词表不在学、焦点分钟超过可用时长、标题数字大于容量 → 剔除并返回中文 `warnings`；`generatePlanDraft` 还会用标题里的“N 张/N 分钟”对齐 `conditionTarget`，对不上就删。`savePlan` 确认前用最新容量再跑一次，`dropped>0` 直接报错，不静默保存做不到的计划。
+- **依据**：`PlanDraftItem.basis` 由服务端根据容量生成（“N5：已学 5 张，今天到期 0 张，今天最多可复习 5 张”），不采信模型自述；`GET /api/plan/today` 返回 `capacity`，UI 用折叠面板显示“AI 这次能看到的真实情况”。
+- **阶段**：`plan_stages(goal_id, seq, title, focus, start_date, end_date, status)`；`currentStageOf()` 取已开始、未结束的最后一个 active 阶段；`advanceStages()` 在每次 `snapshot()` 把过期阶段标 done 并写 `plan.stage` 事件。生成提示词给每个目标写入当前阶段/“还没分阶段”；有阶段但当前没有进行中阶段的目标不排任务；没阶段的目标可让模型一次给出 2–4 个阶段建议，草稿确认时与计划同事务入库，`new:<goalId>` 临时 stageId 映射到真实 id。
+- **接口**：`GET /api/plan/today` 响应新增 `stages`、`capacity`、`progress.byDeck/languageNew`；`POST /api/plan/stage/create|update|delete|status`；`/api/plan/confirm` 接受 `stages/availableMinutes` 并做二次校验。
+- **记忆**：`rooms/plan` 增加 `plan.stage` 确定性摘要（“目标 X 进入第 N 阶段「标题」”）；聊天提示词 `/api/chat` 注入目标当前阶段 + 各词表真实容量，避免聊天里再编数量。
+- **验证**：`tests/plan.test.mts` 9 条、`tests/ui/today-plan.test.tsx` 3 条；`npm test` 325、`test:ui` 88、lint 277、typecheck/build 通过；临时复制真实库冒烟：`ja-n5 learned=5 reviewRoom=5 newRoom=2`，30 张被 400 拒绝、5 张可保存并带阶段/词表。
+- **边界**：`reviewRoom` 是“复习往期可复习的已学卡”上限，不等于今天到期数；多条 `focus_minutes` 任务仍共享当天总专注分钟（未拆分归属）。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

@@ -63,14 +63,18 @@
 | POST | `/api/focus/resume` | `resumeFocus` | — | `FocusSnapshot` |
 | POST | `/api/focus/finish` | `finishFocus` | `FocusFinishInput` | `FocusFinishResult` |
 | POST | `/api/focus/skip` | `skipFocusPhase` | — | `FocusSnapshot`（番茄钟：跳过当前阶段，不计完成） |
-| GET | `/api/plan/today` | `getPlanToday` | — | `PlanToday`（今日计划 + 目标 + 专注/外语进度） |
-| POST | `/api/plan/generate` | `generatePlan` | `PlanGenerateInput` | `PlanDraft`（只生成草稿，不写库） |
-| POST | `/api/plan/confirm` | `confirmPlan` | `PlanDraft` | `PlanToday` |
+| GET | `/api/plan/today` | `getPlanToday` | — | `PlanToday`（今日计划 + 目标/阶段 + 真实容量 + 进度） |
+| POST | `/api/plan/generate` | `generatePlan` | `PlanGenerateInput` | `PlanDraft`（只生成草稿，不写库；含 warnings/basis/capacity） |
+| POST | `/api/plan/confirm` | `confirmPlan` | `PlanDraft` | `PlanToday`（按最新容量二次校验） |
 | POST | `/api/plan/item/complete` | `completePlanItem` | `{ id }` | `PlanToday` |
 | POST | `/api/plan/item/skip` | `skipPlanItem` | `{ id }` | `PlanToday` |
 | POST | `/api/plan/item/schedule` | `schedulePlanItem` | `{ id }` | `PlanToday`（生成当天 20:00 日程任务并回写 taskId） |
 | POST | `/api/plan/goal/create` | `createPlanGoal` | `PlanGoalInput` | `PlanToday` |
 | POST | `/api/plan/goal/status` | `setPlanGoalStatus` | `{ id, status }` | `PlanToday` |
+| POST | `/api/plan/stage/create` | `createPlanStage` | `PlanStageInput` | `PlanToday` |
+| POST | `/api/plan/stage/update` | `updatePlanStage` | `PlanStageUpdateInput` | `PlanToday` |
+| POST | `/api/plan/stage/delete` | `deletePlanStage` | `{ id }` | `PlanToday` |
+| POST | `/api/plan/stage/status` | `setPlanStageStatus` | `{ id, status }` | `PlanToday` |
 | GET | `/api/schedule` | `getSchedule` | — | `ScheduleSnapshot` |
 | POST | `/api/schedule/create` | `createTask` | `TaskCreateInput` | `ScheduleSnapshot` |
 | POST | `/api/schedule/update` | `updateTask` | `TaskUpdateInput` | `ScheduleSnapshot` |
@@ -672,16 +676,18 @@ interface NoteSnapshot {
 - 记忆事件：`focus.completed`、`task.completed` 由 `server/memory-worker.ts` 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 记忆卡（默认 active）；`contextPack.moduleState` 返回当天专注/待办摘要。
 - 聊天提示词：`buildSystemPrompt` 的【今天的状态（只作背景）】只读展示；AI 可以通过确认卡建任务/日程/记忆，也可以完成/改期已有任务、修改单次日程，但不会自动执行（见 A11.4），确认前不能说“已经帮你安排了”。
 
-## A10.1 每日计划接口（2026-11-29）
+## A10.1 每日计划接口（2026-11-29，2.199 起按真实容量 + 阶段）
 
-- 存储：`plan_goals`、`plan_days`、`plan_items` 在 `memory.sqlite`；`plan_items` 有 `condition_type`（focus_minutes / language_reviews / manual）、`condition_target`、`status`（open/done/skipped/rolled）、`completion_source`、`rollover_count`、`order_index`。
-- `GET /api/plan/today` → `PlanToday`：今日计划 + 目标 + `progress {focusMinutes, languageReviews}`；读取时先把上一份未完成计划顺延到今天（最多 3 次，之后 `rolled`），再按当天专注/外语统计自动完成满足条件的项。
-- `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；模型输出 3–5 条草稿，**只返回不写库**；无 Key/演示/预算不足直接 400。
-- `POST /api/plan/confirm`：校验草稿（条件夹取、goalId 必须存在、最多 6 条）后写库并写 `plan.generated` 事件；同一天再次确认会替换当天条目。
+- 存储：`plan_goals`、`plan_stages`、`plan_days`、`plan_items` 在 `memory.sqlite`；`plan_items` 有 `condition_type`（focus_minutes / language_reviews / language_new / manual）、`condition_target`、`condition_deck`、`stage_id`、`status`（open/done/skipped/rolled）、`completion_source`、`rollover_count`、`order_index`。
+- 真实容量：`PlanToday.capacity` 由 `LanguageStore.planCapacity()` + 当天专注/近 7 天计划统计组成；每个在学词表给 `learned/due/newCount/todayReviewed/todayNew/todayDue/todayNewPlanned/reviewRoom/newRoom`。`reviewRoom = min(已学, dailyReview − 今天已复习)`；`newRoom` 是 `plan()` 按权重分到的新词数，不是设置里的每日上限。
+- `GET /api/plan/today` → `PlanToday`：今日计划 + 目标 + `stages` + `capacity` + `progress {focusMinutes, languageReviews, languageNew, byDeck}`；读取时先 `advanceStages`（过期阶段标 done）、把上一份未完成计划顺延到今天（最多 3 次，之后 `rolled`），再按当天专注/外语统计自动完成满足条件的项。外语条目只按自己的 `condition_deck` 判定；旧条目没绑词表才用跨词表总数。
+- `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；提示词带真实容量、当前阶段、近 7 天完成/顺延、今天的日程/待办；模型输出 3–5 条草稿 + 可选的 2–4 个阶段建议，**只返回不写库**。服务端按容量硬校验：超出 `reviewRoom/newRoom`、没写词表、专注超过可用分钟、目标当前没有进行中阶段、标题数字大于容量 → 剔除并返回 `warnings`；全部不成立直接 400。无 Key/演示/预算不足也直接 400。
+- `POST /api/plan/confirm`：按**最新**容量再校验一次（`dropped>0` 直接 400，不静默保存），然后同事务写入阶段建议与当天条目、写 `plan.generated`；同一天再次确认会替换当天条目。
+- `POST /api/plan/stage/create|update|delete|status`：阶段 CRUD；一个目标最多 6 个阶段，同一目标日期不能重叠；`status` 只有 active/done。阶段日期过了会在下次读取时自动标 done 并写 `plan.stage` 事件。
 - `POST /api/plan/item/schedule`：把计划项放进日程；建 `dueAt=当天 20:00` 的任务（时长=专注目标或 25 分钟，tag=plan），回写 `plan_items.task_id`；重复调用幂等。
 - `POST /api/plan/item/complete|skip`：手动完成/跳过；自动完成只由 GET 的 evaluate 触发（`completion_source=auto`）。只有 `manual` 条件的条目在 UI 显示“完成”按钮，避免绕过专注/外语条件。
 - `POST /api/plan/goal/create|status`：手动建目标/改 active-done-paused；AI 侧走 `create_goal` 确认卡（见 A11.4）。
-- 记忆：`plan.generated|completed|rolled` 由 worker 生成 `rooms/plan` 卡片（默认 active）；长期目标写 goal 类卡。
+- 记忆：`plan.generated|completed|rolled|stage` 由 worker 生成 `rooms/plan` 卡片（默认 active）；长期目标写 goal 类卡。
 
 ## A11. 日历接口
 
