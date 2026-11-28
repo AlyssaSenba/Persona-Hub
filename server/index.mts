@@ -239,6 +239,21 @@ const planStore = new PlanStore(memoryStore, planMemoryClient, () => ({
   focusMinutes: Math.round(focusStore.state().stats.todaySec / 60),
   languageReviews: languageStore.stats().todayReviewed,
 }));
+scheduleStore.setFocusReader(() => focusStore.todayByTask());
+scheduleStore.setCompletionListener((task) => {
+  try {
+    planStore.completeByTaskId(task.id, 'auto');
+  } catch (error) {
+    console.error('[schedule] plan link failed:', error);
+  }
+});
+scheduleStore.setDeleteListener((taskId) => {
+  try {
+    planStore.clearTaskId(taskId);
+  } catch (error) {
+    console.error('[schedule] plan unlink failed:', error);
+  }
+});
 memoryStore.registerModule(demoModule);
 memoryStore.registerModule(focusModule);
 memoryStore.registerModule(scheduleModule);
@@ -1687,6 +1702,10 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
             priority: 2,
             tags: ['plan'],
             remind: false,
+            conditionType: item.conditionType === 'focus_minutes' ? 'focus_minutes' : 'manual',
+            conditionTarget:
+              item.conditionType === 'focus_minutes' ? item.conditionTarget : 0,
+            conditionFocusTitle: '',
           });
           planStore.setTaskId(item.id, task.id);
         },

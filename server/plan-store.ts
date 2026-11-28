@@ -409,6 +409,23 @@ export class PlanStore {
     return row ? this.itemRow(row) : null;
   }
 
+  /** 日程任务完成时，把关联的计划项一起完成；返回是否真的改了。 */
+  completeByTaskId(taskId: string, source: 'auto' | 'manual' = 'auto'): boolean {
+    const row = this.memory.connection
+      .prepare("select * from plan_items where task_id = ? and status = 'open' limit 1")
+      .get(String(taskId ?? '')) as unknown as PlanItemRow | undefined;
+    if (!row) return false;
+    return Boolean(this.completeRow(this.itemRow(row), source));
+  }
+
+  /** 日程任务删除后解除关联，计划项恢复可“放进日程”。 */
+  clearTaskId(taskId: string): number {
+    const result = this.memory.connection
+      .prepare('update plan_items set task_id = null where task_id = ?')
+      .run(String(taskId ?? ''));
+    return Number(result.changes) || 0;
+  }
+
   /** 把计划项和日程任务关联起来；重复调用不会覆盖已有任务。 */
   setTaskId(id: string, taskId: string): PlanItem | null {
     const item = this.getItem(id);

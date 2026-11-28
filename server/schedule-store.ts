@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   ScheduleSnapshot,
   ScheduleTask,
+  TaskConditionType,
   TaskCreateInput,
   TaskPriority,
   TaskStatus,
@@ -19,6 +20,9 @@ interface TaskRow {
   priority: number;
   tags: string;
   status: string;
+  condition_type: string | null;
+  condition_target: number | null;
+  condition_focus_title: string | null;
   remind: number;
   reminded_at: string | null;
   source: string;
@@ -61,6 +65,24 @@ function normalizeTags(value: unknown): string[] {
   return [...new Set(value.map((tag) => clampText(tag, 20)).filter(Boolean))].slice(0, 8);
 }
 
+function normalizeCondition(
+  type: unknown,
+  target: unknown,
+  focusTitle: unknown,
+): { conditionType: TaskConditionType; conditionTarget: number; conditionFocusTitle: string } {
+  if (type !== 'focus_minutes') {
+    return { conditionType: 'manual', conditionTarget: 0, conditionFocusTitle: '' };
+  }
+  const minutes = Math.round(Number(target));
+  return {
+    conditionType: 'focus_minutes',
+    conditionTarget: Number.isFinite(minutes)
+      ? Math.min(720, Math.max(1, minutes))
+      : 30,
+    conditionFocusTitle: clampText(focusTitle, 40),
+  };
+}
+
 function startOfToday(): Date {
   const date = new Date();
   date.setHours(0, 0, 0, 0);
@@ -89,6 +111,9 @@ function dueLabel(dueAt: string): string {
 export class ScheduleStore {
   private readonly memory: MemoryStore;
   private readonly client: MemoryClient;
+  private focusReader: (() => Record<string, number>) | null = null;
+  private completionListener: ((task: ScheduleTask) => void) | null = null;
+  private deleteListener: ((taskId: string) => void) | null = null;
 
   constructor(memory: MemoryStore, client: MemoryClient) {
     this.memory = memory;
@@ -103,6 +128,9 @@ export class ScheduleStore {
         priority integer not null default 0,
         tags text not null default '',
         status text not null default 'open',
+        condition_type text not null default 'manual',
+        condition_target integer not null default 0,
+        condition_focus_title text not null default '',
         remind integer not null default 1,
         reminded_at text,
         source text not null default 'manual',
@@ -112,6 +140,67 @@ export class ScheduleStore {
       );
       create index if not exists tasks_status_due on tasks(status, due_at);
     `);
+    this.ensureColumn('condition_type', "condition_type text not null default 'manual'");
+    this.ensureColumn('condition_target', 'condition_target integer not null default 0');
+    this.ensureColumn('condition_focus_title', "condition_focus_title text not null default ''");
+  }
+
+  private ensureColumn(name: string, ddl: string): void {
+    const columns = new Set(
+      (this.memory.connection.prepare('pragma table_info(tasks)').all() as Array<{ name?: string }>).map(
+        (column) => column.name,
+      ),
+    );
+    if (!columns.has(name)) this.memory.connection.exec(`alter table tasks add column ${ddl}`);
+  }
+
+  setFocusReader(reader: () => Record<string, number>): void {
+    this.focusReader = reader;
+  }
+
+  setCompletionListener(listener: (task: ScheduleTask) => void): void {
+    this.completionListener = listener;
+  }
+
+  setDeleteListener(listener: (taskId: string) => void): void {
+    this.deleteListener = listener;
+  }
+
+  private focusSecondsFor(conditionFocusTitle: string): number {
+    const byTask = this.focusReader?.() ?? {};
+    const wanted = clampText(conditionFocusTitle, 40).toLowerCase();
+    if (!wanted) return Object.values(byTask).reduce((sum, sec) => sum + Math.max(0, sec), 0);
+    for (const [title, sec] of Object.entries(byTask)) {
+      if (clampText(title, 40).toLowerCase() === wanted) return Math.max(0, sec);
+    }
+    return 0;
+  }
+
+  private conditionMet(task: Pick<ScheduleTask, 'conditionType' | 'conditionTarget' | 'conditionFocusTitle'>): boolean {
+    if (task.conditionType !== 'focus_minutes') return true;
+    return this.focusSecondsFor(task.conditionFocusTitle) >= Math.max(1, task.conditionTarget) * 60;
+  }
+
+  /** 专注结束后下一次读任务时自动完成满足条件的任务；手动任务不受影响。 */
+  evaluateConditions(): number {
+    if (!this.focusReader) return 0;
+    const rows = this.memory.connection
+      .prepare(
+        "select * from tasks where status='open' and condition_type='focus_minutes' and condition_target > 0",
+      )
+      .all() as unknown as TaskRow[];
+    let changed = 0;
+    for (const row of rows) {
+      const task = this.rowToTask(row);
+      if (!this.conditionMet(task)) continue;
+      try {
+        this.update({ id: task.id, status: 'done' });
+        changed += 1;
+      } catch (error) {
+        console.error('[schedule] conditional complete failed:', error);
+      }
+    }
+    return changed;
   }
 
   private rowToTask(row: TaskRow): ScheduleTask {
@@ -124,6 +213,7 @@ export class ScheduleStore {
       priority: normalizePriority(row.priority, 0),
       tags: row.tags ? row.tags.split(',').map((tag) => tag.trim()).filter(Boolean) : [],
       status: normalizeStatus(row.status, 'open'),
+      ...normalizeCondition(row.condition_type, row.condition_target, row.condition_focus_title),
       remind: Boolean(row.remind),
       remindedAt: row.reminded_at,
       source: row.source === 'import' || row.source === 'chat' ? row.source : 'manual',
@@ -153,6 +243,7 @@ export class ScheduleStore {
   }
 
   snapshot(): ScheduleSnapshot {
+    this.evaluateConditions();
     const rows = this.memory.connection
       .prepare(
         `select * from tasks
@@ -170,12 +261,18 @@ export class ScheduleStore {
     if (!title) throw new Error('任务需要一个标题。');
     const now = nowIso();
     const id = randomUUID();
+    const condition = normalizeCondition(
+      input.conditionType,
+      input.conditionTarget,
+      input.conditionFocusTitle,
+    );
     this.memory.connection
       .prepare(
         `insert into tasks(
-          id, title, notes, due_at, duration_min, priority, tags, status, remind,
+          id, title, notes, due_at, duration_min, priority, tags, status,
+          condition_type, condition_target, condition_focus_title, remind,
           reminded_at, source, created_at, updated_at, completed_at
-        ) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, null, 'manual', ?, ?, null)`,
+        ) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, null, 'manual', ?, ?, null)`,
       )
       .run(
         id,
@@ -185,6 +282,9 @@ export class ScheduleStore {
         Math.min(1440, Math.max(0, Math.floor(Number(input.durationMin) || 0))),
         normalizePriority(input.priority, 0),
         normalizeTags(input.tags).join(', '),
+        condition.conditionType,
+        condition.conditionTarget,
+        condition.conditionFocusTitle,
         input.remind === false ? 0 : 1,
         now,
         now,
@@ -217,10 +317,31 @@ export class ScheduleStore {
           : normalizePriority(input.priority, current.priority),
       tags: input.tags === undefined ? current.tags : normalizeTags(input.tags),
       remind: input.remind === undefined ? current.remind : Boolean(input.remind),
+      ...(input.conditionType === undefined &&
+      input.conditionTarget === undefined &&
+      input.conditionFocusTitle === undefined
+        ? {
+            conditionType: current.conditionType,
+            conditionTarget: current.conditionTarget,
+            conditionFocusTitle: current.conditionFocusTitle,
+          }
+        : normalizeCondition(
+            input.conditionType ?? current.conditionType,
+            input.conditionTarget ?? current.conditionTarget,
+            input.conditionFocusTitle ?? current.conditionFocusTitle,
+          )),
       status,
       completedAt,
     };
     if (!next.title) throw new Error('任务标题不能为空。');
+    if (
+      next.status === 'done' &&
+      current.status !== 'done' &&
+      next.conditionType === 'focus_minutes' &&
+      !this.conditionMet(next)
+    ) {
+      throw new Error(`这条任务要专注满 ${next.conditionTarget} 分钟才能完成。`);
+    }
     const now = nowIso();
     const becameDone = next.status === 'done' && current.status !== 'done';
     const resetReminder =
@@ -233,7 +354,8 @@ export class ScheduleStore {
         .prepare(
           `update tasks
            set title = ?, notes = ?, due_at = ?, duration_min = ?, priority = ?, tags = ?,
-               status = ?, remind = ?, updated_at = ?, completed_at = ?,
+               status = ?, condition_type = ?, condition_target = ?, condition_focus_title = ?,
+               remind = ?, updated_at = ?, completed_at = ?,
                reminded_at = case when ? then null else reminded_at end
            where id = ?`,
         )
@@ -245,6 +367,9 @@ export class ScheduleStore {
           next.priority,
           next.tags.join(', '),
           next.status,
+          next.conditionType,
+          next.conditionTarget,
+          next.conditionFocusTitle,
           next.remind ? 1 : 0,
           now,
           next.completedAt,
@@ -267,11 +392,14 @@ export class ScheduleStore {
         });
       }
     });
-    return this.get(input.id) as ScheduleTask;
+    const result = this.get(input.id) as ScheduleTask;
+    if (becameDone) this.completionListener?.(result);
+    return result;
   }
 
   remove(id: string): void {
     this.memory.connection.prepare('delete from tasks where id = ?').run(id);
+    this.deleteListener?.(id);
   }
 
   /**

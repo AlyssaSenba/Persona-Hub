@@ -310,6 +310,28 @@ export class FocusStore {
     };
   }
 
+  /** 今天每个专注任务名的累计秒数（只算完成的工作段）；供日程任务条件判定。 */
+  todayByTask(): Record<string, number> {
+    const today = startOfToday().toISOString();
+    const rows = this.memory.connection
+      .prepare(
+        `select
+           case when trim(coalesce(task_title, '')) = '' then '自由专注' else task_title end as title,
+           sum(accumulated_sec) as sec
+         from focus_sessions
+         where status='completed' and ended_at >= ?
+           and (phase is null or phase='work')
+         group by title`,
+      )
+      .all(today) as unknown as Array<{ title: string; sec: number }>;
+    const result: Record<string, number> = {};
+    for (const row of rows) {
+      const title = String(row.title ?? '').trim() || '自由专注';
+      result[title] = Math.max(0, Number(row.sec) || 0);
+    }
+    return result;
+  }
+
   private taskStats(): FocusTaskStat[] {
     const today = startOfToday().toISOString();
     const week = startOfWeek().toISOString();
