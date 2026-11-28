@@ -24,6 +24,8 @@ import { DebugModal } from './components/DebugModal';
 import { CompareModal } from './components/CompareModal';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { ActionPanel } from './components/ActionPanel';
+import { ChatDock } from './components/ChatDock';
+import { roomLabel } from '@shared/rooms';
 
 // 房间按需加载：聊天页不必为 FullCalendar/外语/日程付首屏解析成本。
 const FocusRoom = lazy(() =>
@@ -564,17 +566,28 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  async function startRequest(text: string, history: ChatMessage[]): Promise<void> {
+  async function startRequest(
+    text: string,
+    history: ChatMessage[],
+    room?: string,
+  ): Promise<void> {
     const requestId = uid();
     const assistantId = uid();
     // 用户消息和回复必须是两个递增时间；同一毫秒会在重启排序时被 id 打乱。
     const [userAt, assistantAt] = nextChatTimes(history);
-    const userMessage: ChatMessage = { id: uid(), role: 'user', content: text, createdAt: userAt };
+    const userMessage: ChatMessage = {
+      id: uid(),
+      role: 'user',
+      content: text,
+      createdAt: userAt,
+      ...(room ? { room } : {}),
+    };
     const assistantMessage: ChatMessage = {
       id: assistantId,
       role: 'assistant',
       content: '',
       createdAt: assistantAt,
+      ...(room ? { room } : {}),
     };
     // 只把最近一段发给服务端：模型侧本来也只取最近 20 条（toHistory），
     // 整段可见历史（上限 200/500）会在长会话里撞上接口的条数上限并整条消息失败。
@@ -587,7 +600,12 @@ export default function App() {
     setError('');
 
     try {
-      const result = await window.lab.sendChat({ requestId, text, history: sentHistory });
+      const result = await window.lab.sendChat({
+        requestId,
+        text,
+        history: sentHistory,
+        ...(room ? { room } : {}),
+      });
       if (!result.started) {
         setStreaming(false);
         requestRef.current = null;
@@ -660,6 +678,14 @@ export default function App() {
     setError('');
     if (await runShortcut(text)) return;
     await startRequest(text, messages);
+  }
+
+  /** 房间抽屉发送：走同一条 startRequest/历史，房间只作为上下文标签。 */
+  async function sendRoom(text: string, room: string): Promise<void> {
+    const body = text.trim();
+    if (!body || streaming) return;
+    setError('');
+    await startRequest(body, messages, room);
   }
 
   async function stop(): Promise<void> {
@@ -1358,6 +1384,9 @@ export default function App() {
                 <div className="message-meta">
                   <span>
                     {message.role === 'user' ? '你' : settings?.aiName || '他'}
+                    {message.room ? (
+                      <span className="chat-room-chip">{roomLabel(message.room)}</span>
+                    ) : null}
                     {message.proactive ? <span className="proactive-tag">主动</span> : null}
                   </span>
                   <span>{timeLabel(message.createdAt)}</span>
@@ -1513,6 +1542,17 @@ export default function App() {
           <CalendarRoom onNotice={setNotice} />
         )}
         </Suspense>
+        {view !== 'chat' ? (
+          <ChatDock
+            room={view}
+            messages={messages}
+            streaming={streaming}
+            error={error}
+            pendingActions={pendingActionCount}
+            onSend={sendRoom}
+            onOpenChat={() => setView('chat')}
+          />
+        ) : null}
       </main>
 
       {settingsOpen && settings ? (

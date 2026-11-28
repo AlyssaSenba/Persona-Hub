@@ -19,6 +19,7 @@ const KIND_LABEL: Record<ActionRecord['kind'], string> = {
   delete_calendar_event: '删除日程',
   save_memory: '记住这件事',
   update_cycle: '经期记录',
+  create_goal: '长期目标',
   unknown: '未识别的操作',
 };
 
@@ -33,6 +34,7 @@ const CONFIRM_LABEL: Record<ActionRecord['kind'], string> = {
   delete_calendar_event: '删除',
   save_memory: '确认记住',
   update_cycle: '确认记录',
+  create_goal: '确认目标',
   unknown: '确认',
 };
 

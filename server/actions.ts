@@ -5,6 +5,7 @@ import type {
   CalendarEventInput,
   CyclePeriod,
   LabSettings,
+  PlanGoalInput,
   ScheduleTask,
   TaskCreateInput,
 } from '../src/shared/types.ts';
@@ -580,6 +581,7 @@ const TOOL_KINDS: ActionKind[] = [
   'delete_calendar_event',
   'save_memory',
   'update_cycle',
+  'create_goal',
 ];
 
 function unknownTool(name: string): ToolCallNormalize {
@@ -844,6 +846,28 @@ function normalizeCycle(args: Record<string, unknown>, context?: ActionContext):
   };
 }
 
+/** 长期目标：只在用户明确要定长期计划/目标时提议，确认后写入 plan_goals。 */
+function normalizeGoal(args: Record<string, unknown>): ToolCallNormalize {
+  const title = text(args.title, 80);
+  if (title.length < 2) {
+    return { ok: false, kind: 'create_goal', error: '长期目标至少要有 2 个字。' };
+  }
+  const horizon = text(args.horizon, 20) || 'week';
+  const payload: PlanGoalInput = {
+    title,
+    why: text(args.why, 300),
+    horizon,
+  };
+  return {
+    ok: true,
+    draft: {
+      kind: 'create_goal',
+      preview: `新建长期目标「${title}」，期限 ${horizon}`,
+      payload: payload as unknown as Record<string, unknown>,
+    },
+  };
+}
+
 /** 把模型返回的 tool call 参数规范化；不合法就拒绝，不会写入任何数据。 */
 export function normalizeToolCall(
   name: string,
@@ -870,6 +894,7 @@ export function normalizeToolCall(
   if (name === 'delete_calendar_event') return normalizeDeleteCalendarEvent(args, context);
   if (name === 'save_memory') return normalizeMemory(args, settings);
   if (name === 'update_cycle') return normalizeCycle(args, context);
+  if (name === 'create_goal') return normalizeGoal(args);
   return unknownTool(name);
 }
 
@@ -1030,6 +1055,27 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
               description: '重复日程可选：要删的是哪一天（YYYY-MM-DD）；不传取最近一次',
             },
           },
+          additionalProperties: false,
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'create_goal',
+        description:
+          '新建一个长期目标（例如“三个月内考到雅思 6.5”“写完一本十万字的小说”）。只在用户明确说要定长期目标/长期计划时调用；一次任务、今天的待办不要用这个。调用后需要用户确认，不会立即写入。',
+        parameters: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', description: '目标标题，简短具体，2–80 字' },
+            why: { type: 'string', description: '为什么想做/完成标准，可选，最多 300 字' },
+            horizon: {
+              type: 'string',
+              description: '期限：week / month / long，也可以写“三个月内”等短文本',
+            },
+          },
+          required: ['title'],
           additionalProperties: false,
         },
       },

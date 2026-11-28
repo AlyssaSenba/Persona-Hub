@@ -6,6 +6,7 @@ import { scheduleModule } from './modules/schedule.ts';
 import { calendarModule } from './modules/calendar.ts';
 import { languageModule } from './modules/language.ts';
 import { writingModule } from './modules/writing.ts';
+import { planModule } from './modules/plan.ts';
 import { FOCUS_CARD_MIN_SEC } from './focus-store.ts';
 
 function payloadOf(event: MemoryEvent): Record<string, unknown> {
@@ -325,6 +326,100 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       status: 'candidate',
     });
     return;
+  }
+
+  if (event.module === planModule.id) {
+    const payload = payloadOf(event);
+    const date = String(payload.date ?? '').slice(0, 10);
+    const day = date || localStamp(event.occurredAt).slice(0, 5);
+    if (event.kind === 'plan.generated') {
+      const brief = String(payload.brief ?? '').trim().slice(0, 160);
+      const count = Math.max(0, Number(payload.count) || 0);
+      store.addCard({
+        namespace: planModule.namespace,
+        module: planModule.id,
+        room: planModule.rooms[0],
+        sharePolicy: planModule.defaultShare,
+        origin: event.id,
+        layer: 'semantic',
+        kind: 'goal',
+        text: `${day} 安排了 ${count} 件每日待办${brief ? `：${brief}` : ''}。`,
+        subject: 'user',
+        tags: ['plan'],
+        context: '来自每日计划确认',
+        confidence: 0.9,
+        sourceRefs: [event.id],
+        createdAt: event.occurredAt,
+        timeSource: 'event',
+        visibility: 'visible',
+        sensitivity: 'normal',
+        r18: false,
+        status: 'active',
+      });
+      return;
+    }
+    if (event.kind === 'plan.completed') {
+      const title = String(payload.title ?? '').trim().slice(0, 80);
+      if (!title) return;
+      const type = String(payload.conditionType ?? 'manual');
+      const target = Number(payload.conditionTarget) || 0;
+      const source = payload.completionSource === 'auto' ? '自动判定' : '手动确认';
+      const condition =
+        type === 'focus_minutes'
+          ? `专注 ${target} 分钟`
+          : type === 'language_reviews'
+            ? `外语练习 ${target} 张`
+            : '手动完成';
+      store.addCard({
+        namespace: planModule.namespace,
+        module: planModule.id,
+        room: planModule.rooms[0],
+        sharePolicy: planModule.defaultShare,
+        origin: event.id,
+        layer: 'semantic',
+        kind: 'habit',
+        text: `${day} 完成今日计划「${title}」（${condition}，${source}）。`,
+        subject: 'user',
+        tags: ['plan', 'done'],
+        context: '来自每日计划完成',
+        confidence: 0.9,
+        sourceRefs: [event.id],
+        createdAt: event.occurredAt,
+        timeSource: 'event',
+        visibility: 'visible',
+        sensitivity: 'normal',
+        r18: false,
+        status: 'active',
+      });
+      return;
+    }
+    if (event.kind === 'plan.rolled') {
+      const title = String(payload.title ?? '').trim().slice(0, 80);
+      const count = Math.max(1, Number(payload.count) || 1);
+      if (!title) return;
+      store.addCard({
+        namespace: planModule.namespace,
+        module: planModule.id,
+        room: planModule.rooms[0],
+        sharePolicy: planModule.defaultShare,
+        origin: event.id,
+        layer: 'semantic',
+        kind: 'habit',
+        text: `${day} 把未完成的「${title}」顺延到今天（第 ${count} 次）。`,
+        subject: 'user',
+        tags: ['plan', 'rollover'],
+        context: '来自每日计划顺延',
+        confidence: 0.85,
+        sourceRefs: [event.id],
+        createdAt: event.occurredAt,
+        timeSource: 'event',
+        visibility: 'visible',
+        sensitivity: 'normal',
+        r18: false,
+        status: 'active',
+      });
+      return;
+    }
   }
 
   throw new Error(`没有注册的事件处理器：${event.module}/${event.kind}`);

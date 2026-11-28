@@ -15,6 +15,8 @@ export const ChatSendSchema = z.object({
   // 前端只发最近 40 条，模型侧 toHistory 再取最近 20 条；这里放到 500（= 聊天保留上限）
   // 只是防止旧客户端/异常调用把整段历史全塞进来，真正的体积上限是 5MB 请求体。
   history: z.array(ChatMessageSchema).max(500).default([]),
+  /** 房间内聊天：只用于加一句上下文；不传按主对话处理。 */
+  room: z.string().max(20).optional(),
 });
 
 /** 设置是扁平对象；这里只拒绝数组/原始值/null，具体字段仍由 saveSettings 归一化。 */
