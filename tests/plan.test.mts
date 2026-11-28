@@ -6,19 +6,30 @@ import test from 'node:test';
 import { MemoryClient } from '../server/memory-client.ts';
 import { MemoryStore } from '../server/memory.ts';
 import { planModule } from '../server/modules/plan.ts';
-import { normalizePlanDraft, PlanStore, planDateKey } from '../server/plan-store.ts';
+import { generatePlanDraft } from '../server/plan-ai.ts';
+import {
+  normalizePlanDraft,
+  PlanStore,
+  planDateKey,
+  type PlanFacts,
+} from '../server/plan-store.ts';
+import type {
+  PlanCapacity,
+  PlanGoal,
+  PlanLanguageCapacity,
+} from '../src/shared/types.ts';
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-plan-'));
   const memory = new MemoryStore(dir);
   const client = new MemoryClient(memory, planModule, () => true);
-  let signals = { focusMinutes: 0, languageReviews: 0 };
-  const store = new PlanStore(memory, client, () => signals);
+  let facts: PlanFacts = { focusMinutes: 0, languages: [] };
+  const store = new PlanStore(memory, client, () => facts);
   return {
     store,
     memory,
-    setSignals: (next: { focusMinutes?: number; languageReviews?: number }) => {
-      signals = { ...signals, ...next };
+    setFacts: (next: Partial<PlanFacts>) => {
+      facts = { ...facts, ...next };
     },
     close: () => {
       try {
@@ -29,6 +40,41 @@ function fixture() {
       fs.rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+function deck(overrides: Partial<PlanLanguageCapacity> = {}): PlanLanguageCapacity {
+  return {
+    deckId: 'ja-n5',
+    name: '日语 N5',
+    language: 'ja',
+    total: 674,
+    learned: 5,
+    due: 0,
+    newCount: 663,
+    todayReviewed: 0,
+    todayNew: 0,
+    todayDue: 0,
+    todayNewPlanned: 3,
+    reviewRoom: 5,
+    newRoom: 3,
+    ...overrides,
+  };
+}
+
+function capacityOf(languages: PlanLanguageCapacity[], focusMinutes = 0): PlanCapacity {
+  return {
+    date: '2026-11-29',
+    focusMinutes,
+    languageReviews: languages.reduce((sum, entry) => sum + entry.todayReviewed, 0),
+    languageNew: languages.reduce((sum, entry) => sum + entry.todayNew, 0),
+    languages,
+    recent: { days: 7, done: 0, total: 0, rolled: 0 },
+    serverNow: '2026-11-29T06:00:00.000Z',
+  };
+}
+
+function goalOf(store: PlanStore, title = '过完 N5 常用词'): PlanGoal {
+  return store.addGoal({ title, horizon: '三个月内' }, 'chat');
 }
 
 test('每日计划草稿：条件夹取、非法目标丢弃、最多 6 条', () => {
@@ -82,12 +128,14 @@ test('每日计划：生成→确认→专注条件自动完成→记忆事件',
     assert.equal(saved.items.length, 3);
     assert.equal(saved.items.every((item) => item.status === 'open'), true);
 
-    f.setSignals({ languageReviews: 20 });
+    f.setFacts({
+      languages: [deck({ deckId: 'ielts', name: '雅思', language: 'en', learned: 20, todayReviewed: 20 })],
+    });
     let today = f.store.snapshot();
     assert.equal(today.plan?.items.find((item) => item.title.startsWith('背'))?.status, 'done');
     assert.equal(today.plan?.items.find((item) => item.title.startsWith('精听'))?.status, 'open');
 
-    f.setSignals({ focusMinutes: 31 });
+    f.setFacts({ focusMinutes: 31 });
     today = f.store.snapshot();
     assert.equal(today.plan?.items.find((item) => item.title.startsWith('精听'))?.status, 'done');
     assert.equal(
@@ -151,4 +199,268 @@ test('每日计划：可选放进日程，taskId 不被覆盖', () => {
   } finally {
     f.close();
   }
+});
+
+test('真实容量硬校验：N5 只有 5 张已学卡时，“复习 30 张”被剔除', () => {
+  const goals: PlanGoal[] = [
+    {
+      id: 'g1',
+      title: '过完 N5 常用词',
+      why: '',
+      horizon: '三个月内',
+      status: 'active',
+      source: 'chat',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+  const capacity = capacityOf([deck()]);
+  const { draft, warnings } = normalizePlanDraft(
+    {
+      brief: '按 N5 目标安排',
+      items: [
+        {
+          title: '复习 30 张 N5 常用词卡片',
+          goalId: goals[0]!.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 30,
+          conditionDeck: 'ja-n5',
+        },
+        {
+          title: '复习 5 张 N5 已学词卡',
+          goalId: goals[0]!.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 5,
+          conditionDeck: 'ja-n5',
+        },
+        {
+          title: '学 10 个 N5 新词',
+          goalId: goals[0]!.id,
+          conditionType: 'language_new',
+          conditionTarget: 10,
+          conditionDeck: 'ja-n5',
+        },
+      ],
+    },
+    goals,
+    '2026-11-29',
+    { capacity },
+  );
+  assert.equal(draft.items.length, 1, '只有 5 张那条成立');
+  assert.match(warnings.join('\n'), /30/);
+  assert.match(warnings.join('\n'), /5 张/);
+  assert.match(draft.items[0]!.basis ?? '', /已学 5 张/);
+});
+
+test('外语条件按词表核对：复习 N5 不能拿雅思的进度充数', () => {
+  const f = fixture();
+  try {
+    const goal = goalOf(f.store);
+    f.store.savePlan({
+      date: planDateKey(),
+      brief: '两张词表各一条',
+      source: 'model',
+      items: [
+        {
+          title: '复习 5 张 N5',
+          goalId: goal.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 5,
+          conditionDeck: 'ja-n5',
+        },
+        {
+          title: '复习 10 张雅思',
+          goalId: goal.id,
+          conditionType: 'language_reviews',
+          conditionTarget: 10,
+          conditionDeck: 'ielts',
+        },
+      ],
+    });
+    f.setFacts({
+      languages: [
+        deck(),
+        deck({ deckId: 'ielts', name: '雅思', language: 'en', learned: 20, reviewRoom: 20, todayReviewed: 10 }),
+      ],
+    });
+    const today = f.store.snapshot();
+    assert.equal(today.plan?.items.find((item) => item.title.includes('N5'))?.status, 'open');
+    assert.equal(today.plan?.items.find((item) => item.title.includes('雅思'))?.status, 'done');
+    assert.equal(today.progress.byDeck['ielts']?.reviewed, 10);
+    assert.equal(today.progress.byDeck['ja-n5']?.reviewed, 0);
+  } finally {
+    f.close();
+  }
+});
+
+test('阶段：当前阶段决定任务归属，到期自动结束', () => {
+  const f = fixture();
+  try {
+    const goal = goalOf(f.store);
+    const stage = f.store.addStage({
+      goalId: goal.id,
+      title: '只读结构',
+      focus: '不逐字翻译',
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+    });
+    assert.equal(f.store.currentStage(goal.id, '2026-11-29')?.id, stage.id);
+    const { draft } = normalizePlanDraft(
+      {
+        brief: '按当前阶段读结构',
+        items: [{ title: '读结构', goalId: goal.id, conditionType: 'manual' }],
+      },
+      f.store.goals(),
+      '2026-11-29',
+      { stages: f.store.allStages(), capacity: capacityOf([]) },
+    );
+    assert.equal(draft.items[0]?.stageId, stage.id);
+    const saved = f.store.savePlan({ ...draft, date: '2026-11-29' });
+    assert.equal(saved.items[0]?.stageId, stage.id);
+    f.store.advanceStages('2026-12-01');
+    assert.equal(f.store.getStage(stage.id)?.status, 'done');
+    assert.equal(f.store.currentStage(goal.id, '2026-12-01'), null);
+    const after = normalizePlanDraft(
+      { items: [{ title: '继续读结构', goalId: goal.id, conditionType: 'manual' }] },
+      f.store.goals(),
+      '2026-12-01',
+      { stages: f.store.allStages(), capacity: capacityOf([]) },
+    );
+    assert.equal(after.draft.items.length, 0, '阶段结束后不再给这个目标排任务');
+    assert.match(after.warnings.join('\n'), /没有进行中的阶段/);
+    const renewal = normalizePlanDraft(
+      {
+        items: [{ title: '继续读段落', goalId: goal.id, conditionType: 'manual' }],
+        stages: [
+          {
+            goalId: goal.id,
+            title: '精读段落',
+            focus: '每段一句话',
+            startDate: '2026-12-01',
+            endDate: '2026-12-31',
+          },
+        ],
+      },
+      f.store.goals(),
+      '2026-12-01',
+      { stages: f.store.allStages(), capacity: capacityOf([]) },
+    );
+    assert.equal(renewal.draft.items.length, 1, '旧阶段结束后可以接新阶段');
+    assert.equal(renewal.draft.items[0]?.stageId, `new:${goal.id}`);
+    assert.equal(renewal.draft.stages?.length, 1);
+    const events = f.memory.pendingEvents(30).map((event) => event.kind);
+    assert.ok(events.includes('plan.stage'));
+  } finally {
+    f.close();
+  }
+});
+
+test('阶段：没分阶段的目标可以在保存计划时一起建阶段并回填 stageId', () => {
+  const f = fixture();
+  try {
+    const goal = goalOf(f.store, '三个月内读完一篇学术文章');
+    const { draft } = normalizePlanDraft(
+      {
+        brief: '先只看结构',
+        items: [{ title: '读引言结构', goalId: goal.id, conditionType: 'manual' }],
+        stages: [
+          {
+            goalId: goal.id,
+            title: '只读结构',
+            focus: '不逐字翻译',
+            startDate: '2026-11-29',
+            endDate: '2026-12-31',
+          },
+          {
+            goalId: goal.id,
+            title: '精读段落',
+            focus: '每段一句话',
+            startDate: '2027-01-01',
+            endDate: '2027-01-31',
+          },
+        ],
+      },
+      f.store.goals(),
+      '2026-11-29',
+      { stages: [], capacity: capacityOf([]) },
+    );
+    assert.equal(draft.items[0]?.stageId, `new:${goal.id}`);
+    assert.equal(draft.stages?.length, 2);
+    const saved = f.store.savePlan({ ...draft, date: '2026-11-29' });
+    const stages = f.store.stagesFor(goal.id);
+    assert.equal(stages.length, 2);
+    assert.equal(saved.items[0]?.stageId, stages[0]!.id);
+  } finally {
+    f.close();
+  }
+});
+
+test('AI 生成：提示词带真实容量，做不到的任务被拦下并写原因', async () => {
+  const goal: PlanGoal = {
+    id: 'g1',
+    title: '过完 N5 常用词',
+    why: '',
+    horizon: '三个月内',
+    status: 'active',
+    source: 'chat',
+    createdAt: '',
+    updatedAt: '',
+  };
+  let prompt = '';
+  const draft = await generatePlanDraft(
+    { availableMinutes: 60 },
+    {
+      goals: [goal],
+      stages: [],
+      capacity: capacityOf([deck()]),
+      calendarLines: [],
+      taskLines: [],
+      existing: [],
+      now: new Date('2026-11-29T06:00:00'),
+    },
+    {
+      complete: async (_key, messages) => {
+        prompt = messages.map((message) => message.content).join('\n');
+        return JSON.stringify({
+          brief: '今天先过 N5',
+          items: [
+            {
+              title: '复习 30 张 N5 常用词卡片',
+              goalId: 'g1',
+              conditionType: 'language_reviews',
+              conditionTarget: 30,
+              conditionDeck: 'ja-n5',
+            },
+            {
+              title: '复习 5 张 N5 已学词卡',
+              goalId: 'g1',
+              conditionType: 'language_reviews',
+              conditionTarget: 5,
+              conditionDeck: 'ja-n5',
+            },
+            { title: '整理书桌', goalId: 'g1', conditionType: 'manual', conditionTarget: 0 },
+          ],
+          stages: [
+            {
+              goalId: 'g1',
+              title: '只学常用词',
+              focus: '每天 3 个新词',
+              startDate: '2026-11-29',
+              endDate: '2026-12-31',
+            },
+          ],
+        });
+      },
+      resolveKey: () => ({ key: 'test-key' }),
+      isDemoMode: () => false,
+      budgetBlocked: () => false,
+    },
+  );
+  assert.match(prompt, /已学 5 张/);
+  assert.match(prompt, /今天最多还能复习 5 张/);
+  assert.match(prompt, /今天按权重还能分到新词 3 个/);
+  assert.equal(draft.items.length, 2);
+  assert.equal(draft.items.some((item) => item.title.includes('30 张')), false);
+  assert.match((draft.warnings ?? []).join('\n'), /30/);
+  assert.equal(draft.stages?.length, 1);
 });

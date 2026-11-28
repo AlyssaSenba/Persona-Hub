@@ -1,5 +1,14 @@
 import type http from 'node:http';
-import type { PlanDraft, PlanGenerateInput, PlanGoalInput, PlanGoalStatus, PlanToday } from '../../src/shared/types.ts';
+import type {
+  PlanDraft,
+  PlanGenerateInput,
+  PlanGoalInput,
+  PlanGoalStatus,
+  PlanStageInput,
+  PlanStageStatus,
+  PlanStageUpdateInput,
+  PlanToday,
+} from '../../src/shared/types.ts';
 import { json } from '../http.ts';
 import type { PlanStore } from '../plan-store.ts';
 
@@ -89,6 +98,46 @@ export async function handlePlanRoute(
     const input = (await ctx.readBody(req)) as { id?: unknown; status?: unknown };
     try {
       ctx.planStore.setGoalStatus(String(input.id ?? ''), String(input.status ?? '') as PlanGoalStatus);
+      json(res, 200, ctx.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+  if (method === 'POST' && p === '/api/plan/stage/create') {
+    const input = (await ctx.readBody(req)) as PlanStageInput;
+    try {
+      ctx.planStore.addStage(input);
+      json(res, 200, ctx.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+  if (method === 'POST' && p === '/api/plan/stage/update') {
+    const input = (await ctx.readBody(req)) as PlanStageUpdateInput;
+    try {
+      ctx.planStore.updateStage(input);
+      json(res, 200, ctx.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+  if (method === 'POST' && p === '/api/plan/stage/delete') {
+    const input = (await ctx.readBody(req)) as { id?: unknown };
+    try {
+      ctx.planStore.deleteStage(String(input.id ?? ''));
+      json(res, 200, ctx.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+  if (method === 'POST' && p === '/api/plan/stage/status') {
+    const input = (await ctx.readBody(req)) as { id?: unknown; status?: unknown };
+    try {
+      ctx.planStore.setStageStatus(String(input.id ?? ''), String(input.status ?? '') as PlanStageStatus);
       json(res, 200, ctx.snapshot());
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });

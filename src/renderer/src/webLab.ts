@@ -35,6 +35,9 @@ import type {
   PlanGenerateInput,
   PlanGoalInput,
   PlanGoalStatus,
+  PlanStageInput,
+  PlanStageStatus,
+  PlanStageUpdateInput,
   PlanToday,
   LanguageAddInput,
   LanguageCardsResponse,
@@ -559,6 +562,26 @@ export function createWebLab(): LabApi {
       }),
     setPlanGoalStatus: (id: string, status: PlanGoalStatus) =>
       request<PlanToday>('/api/plan/goal/status', {
+        method: 'POST',
+        body: JSON.stringify({ id, status }),
+      }),
+    createPlanStage: (input: PlanStageInput) =>
+      request<PlanToday>('/api/plan/stage/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updatePlanStage: (input: PlanStageUpdateInput) =>
+      request<PlanToday>('/api/plan/stage/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deletePlanStage: (id: string) =>
+      request<PlanToday>('/api/plan/stage/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    setPlanStageStatus: (id: string, status: PlanStageStatus) =>
+      request<PlanToday>('/api/plan/stage/status', {
         method: 'POST',
         body: JSON.stringify({ id, status }),
       }),

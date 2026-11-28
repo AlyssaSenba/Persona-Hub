@@ -237,7 +237,8 @@ const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
 });
 const planStore = new PlanStore(memoryStore, planMemoryClient, () => ({
   focusMinutes: Math.round(focusStore.state().stats.todaySec / 60),
-  languageReviews: languageStore.stats().todayReviewed,
+  // 计划只能用词表今天真实能做的事，不再用“当前选中词表”的统计。
+  languages: languageStore.planCapacity(),
 }));
 scheduleStore.setFocusReader(() => focusStore.todayByTask());
 scheduleStore.setCompletionListener((task) => {
@@ -1675,11 +1676,12 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
             input,
             {
               goals: planStore.goals(),
+              stages: planStore.allStages(),
+              capacity: planStore.capacity(),
               calendarLines: calendarStore.summaryLines(),
               taskLines: scheduleStore.summaryLines(),
-              focusMinutes: Math.round(focusStore.state().stats.todaySec / 60),
-              languageReviews: languageStore.stats().todayReviewed,
               existing: planStore.getPlan(planDateKey())?.items.map((item) => item.title) ?? [],
+              now: new Date(),
             },
             {
               complete: completeDeepSeek,

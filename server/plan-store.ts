@@ -1,31 +1,47 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  PlanCapacity,
   PlanConditionType,
   PlanDay,
   PlanDraft,
   PlanDraftItem,
+  PlanDraftStage,
   PlanGoal,
   PlanGoalInput,
   PlanGoalStatus,
   PlanItem,
   PlanItemStatus,
+  PlanLanguageCapacity,
+  PlanStage,
+  PlanStageStatus,
   PlanToday,
 } from '../src/shared/types.ts';
 import type { MemoryClient } from './memory-client.ts';
 import type { MemoryStore } from './memory.ts';
 
-export interface PlanSignals {
+/** 每天由 index 注入的外部事实：专注分钟 + 各词表真实容量。 */
+export interface PlanFacts {
   focusMinutes: number;
-  languageReviews: number;
+  languages: PlanLanguageCapacity[];
 }
 
-const CONDITION_TYPES: PlanConditionType[] = ['focus_minutes', 'language_reviews', 'manual'];
+const CONDITION_TYPES: PlanConditionType[] = [
+  'focus_minutes',
+  'language_reviews',
+  'language_new',
+  'manual',
+];
 const GOAL_STATUSES: PlanGoalStatus[] = ['active', 'paused', 'done', 'dropped'];
+const STAGE_STATUSES: PlanStageStatus[] = ['active', 'done'];
 const MAX_ITEMS = 6;
 const MAX_ROLLOVER = 3;
+const MAX_STAGES_PER_GOAL = 6;
+/** 生成草稿时一次最多建议几个阶段（每个目标）。 */
+const MAX_DRAFT_STAGES_PER_GOAL = 4;
+const RECENT_DAYS = 7;
 
-interface PlanSignalsProvider {
-  (): PlanSignals;
+interface PlanFactsProvider {
+  (): PlanFacts;
 }
 
 interface GoalRow {
@@ -35,6 +51,19 @@ interface GoalRow {
   horizon: string;
   status: string;
   source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface StageRow {
+  id: string;
+  goal_id: string;
+  seq: number;
+  title: string;
+  focus: string;
+  start_date: string;
+  end_date: string;
+  status: string;
   created_at: string;
   updated_at: string;
 }
@@ -50,10 +79,12 @@ interface PlanItemRow {
   id: string;
   date: string;
   goal_id: string | null;
+  stage_id: string | null;
   title: string;
   notes: string;
   condition_type: string;
   condition_target: number;
+  condition_deck: string | null;
   status: string;
   completion_source: string | null;
   completed_at: string | null;
@@ -61,6 +92,12 @@ interface PlanItemRow {
   rollover_count: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface NormalizeOptions {
+  stages?: readonly PlanStage[];
+  capacity?: PlanCapacity | null;
+  availableMinutes?: number;
 }
 
 function pad(value: number): string {
@@ -75,6 +112,17 @@ function isDateKey(value: unknown): value is string {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
 }
 
+function dateFromKey(key: string): Date {
+  return new Date(`${key}T12:00:00`);
+}
+
+export function shiftDateKey(key: string, days: number): string {
+  if (!isDateKey(key)) return key;
+  const date = dateFromKey(key);
+  date.setDate(date.getDate() + days);
+  return planDateKey(date);
+}
+
 function text(value: unknown, max: number): string {
   return String(value ?? '')
     .replace(/\s+/g, ' ')
@@ -87,20 +135,197 @@ function conditionTarget(type: PlanConditionType, target: unknown): number {
   const number = Math.round(Number(target));
   const fallback = type === 'focus_minutes' ? 25 : 20;
   if (!Number.isFinite(number)) return fallback;
-  return type === 'focus_minutes'
-    ? Math.min(240, Math.max(5, number))
-    : Math.min(100, Math.max(1, number));
+  if (type === 'focus_minutes') return Math.min(240, Math.max(5, number));
+  return Math.min(100, Math.max(1, number));
 }
 
-/** 把模型/手动草稿规范成可入库的条目；非法条目直接丢掉，至少保留 1 条。 */
+function stageError(input: {
+  title: string;
+  focus: string;
+  startDate: string;
+  endDate: string;
+}): string {
+  if (input.title.length < 2) return '阶段名至少写 2 个字。';
+  if (input.title.length > 40) return '阶段名最多 40 字。';
+  if (input.focus.length > 200) return '阶段重点最多 200 字。';
+  if (!isDateKey(input.startDate) || !isDateKey(input.endDate)) return '阶段日期格式不对。';
+  if (input.startDate > input.endDate) return '阶段结束日不能早于开始日。';
+  if (input.endDate < '2000-01-01' || input.startDate > '2100-12-31') return '阶段日期超出范围。';
+  return '';
+}
+
+/** 阶段排序：开始日、再创建顺序；同一目标内展示稳定。 */
+function sortStages<T extends { startDate: string; index: number; id: string }>(
+  stages: readonly T[],
+): T[] {
+  return [...stages].sort(
+    (a, b) =>
+      a.startDate.localeCompare(b.startDate) ||
+      a.index - b.index ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+/** 今天该按哪个阶段安排：已开始、未结束的最后一个 active 阶段。 */
+export function currentStageOf(
+  stages: readonly PlanStage[],
+  date: string,
+): PlanStage | null {
+  const live = stages.filter(
+    (stage) => stage.status === 'active' && stage.startDate <= date && stage.endDate >= date,
+  );
+  if (!live.length) return null;
+  return sortStages(live).at(-1) ?? null;
+}
+
+/** 把模型返回的阶段建议规范化；只接受还没有阶段的目标，冲突/越界一律降级成警告。 */
+export function normalizeStageDrafts(
+  raw: unknown,
+  goals: readonly PlanGoal[],
+  stages: readonly PlanStage[],
+  date: string,
+): { stages: PlanDraftStage[]; warnings: string[] } {
+  const warnings: string[] = [];
+  if (!Array.isArray(raw)) return { stages: [], warnings };
+  const goalIds = new Map(goals.map((goal) => [goal.id, goal]));
+  // 只有“还有 active 阶段”的目标才拒绝新建议；全部结束的目标可以接着排下一批。
+  const hasStages = new Set(
+    stages.filter((stage) => stage.status === 'active').map((stage) => stage.goalId),
+  );
+  const byGoal = new Map<string, PlanDraftStage[]>();
+  for (const value of raw) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const item = value as Record<string, unknown>;
+    const goalId = String(item.goalId ?? '');
+    const goal = goalIds.get(goalId);
+    if (!goal) {
+      warnings.push('阶段建议指向了一个不存在的目标，已忽略。');
+      continue;
+    }
+    if (hasStages.has(goalId)) {
+      warnings.push(`目标「${goal.title}」已经有阶段，这次的建议已忽略。`);
+      continue;
+    }
+    const draft: PlanDraftStage = {
+      goalId,
+      title: text(item.title, 40),
+      focus: text(item.focus, 200),
+      startDate: text(item.startDate, 10),
+      endDate: text(item.endDate, 10),
+    };
+    const error = stageError(draft);
+    if (error) {
+      warnings.push(`阶段「${draft.title || '未命名'}」没有采用：${error}`);
+      continue;
+    }
+    if (draft.startDate < date) {
+      warnings.push(`阶段「${draft.title}」开始日早于今天，没有采用。`);
+      continue;
+    }
+    if (draft.endDate > shiftDateKey(date, 365)) {
+      warnings.push(`阶段「${draft.title}」结束日晚于一年后，没有采用。`);
+      continue;
+    }
+    const existingEnd = stages
+      .filter((stage) => stage.goalId === goalId)
+      .map((stage) => stage.endDate)
+      .sort()
+      .at(-1);
+    if (existingEnd && draft.startDate <= existingEnd) {
+      warnings.push(`阶段「${draft.title}」要在已有阶段（到 ${existingEnd}）结束后再开始，没有采用。`);
+      continue;
+    }
+    const list = byGoal.get(goalId) ?? [];
+    if (list.length >= MAX_DRAFT_STAGES_PER_GOAL) {
+      warnings.push(`目标「${goal.title}」最多一次建议 ${MAX_DRAFT_STAGES_PER_GOAL} 个阶段，多出的已忽略。`);
+      continue;
+    }
+    const previous = list.at(-1);
+    if (previous && draft.startDate <= previous.endDate) {
+      warnings.push(`阶段「${draft.title}」与上一阶段日期重叠，没有采用。`);
+      continue;
+    }
+    list.push(draft);
+    byGoal.set(goalId, list);
+  }
+  return { stages: [...byGoal.values()].flat(), warnings };
+}
+
+/**
+ * 把模型/手动草稿规范成可入库的条目。
+ * 有 capacity 时按真实数据硬校验：做不完的条件直接剔除并写警告，不静默放行。
+ */
 export function normalizePlanDraft(
   input: unknown,
   goals: readonly PlanGoal[],
   date: string,
-): { draft: PlanDraft; dropped: number } {
+  options: NormalizeOptions = {},
+): { draft: PlanDraft; dropped: number; warnings: string[] } {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
-  const goalIds = new Set(goals.map((goal) => goal.id));
+  const goalIds = new Map(goals.map((goal) => [goal.id, goal]));
+  const stageList = sortStages(options.stages ?? []);
+  const warnings: string[] = [];
+  const proposed = normalizeStageDrafts(raw.stages, goals, stageList, date);
+  warnings.push(...proposed.warnings);
+  const proposedByGoal = new Map<string, PlanDraftStage>();
+  for (const stage of proposed.stages) {
+    if (!proposedByGoal.has(stage.goalId)) proposedByGoal.set(stage.goalId, stage);
+  }
+  const capacity = options.capacity ?? null;
+  const capacityByDeck = new Map(
+    (capacity?.languages ?? []).map((entry) => [entry.deckId, entry]),
+  );
+  const availableMinutes =
+    Number.isFinite(Number(options.availableMinutes)) && Number(options.availableMinutes) > 0
+      ? Math.round(Number(options.availableMinutes))
+      : null;
+
+  function currentFor(goalId: string | undefined): PlanStage | null {
+    if (!goalId) return null;
+    const stagesOfGoal = stageList.filter((stage) => stage.goalId === goalId);
+    if (stagesOfGoal.length) {
+      const current = currentStageOf(stagesOfGoal, date);
+      if (current) return current;
+    }
+    const draftStage = proposedByGoal.get(goalId);
+    if (!draftStage) return null;
+    return {
+      id: `new:${goalId}`,
+      goalId,
+      index: 0,
+      title: draftStage.title,
+      focus: draftStage.focus,
+      startDate: draftStage.startDate,
+      endDate: draftStage.endDate,
+      status: 'active',
+      createdAt: '',
+      updatedAt: '',
+    };
+  }
+
+  function basisFor(
+    type: PlanConditionType,
+    target: number,
+    deckId: string,
+    stage: PlanStage | null,
+  ): string {
+    if (type === 'focus_minutes') {
+      const behind = capacity ? `今天已专注 ${capacity.focusMinutes} 分钟；` : '';
+      return `${behind}这条要求专注 ${target} 分钟`;
+    }
+    if (type === 'manual') {
+      return '手动勾选（没有可自动核对的条件）';
+    }
+    const deck = capacityByDeck.get(deckId);
+    if (!deck) return '';
+    const stagePrefix = stage ? `当前阶段「${stage.title}」；` : '';
+    if (type === 'language_reviews') {
+      return `${stagePrefix}${deck.name}：已学 ${deck.learned} 张，今天到期 ${deck.due} 张，今天最多可复习 ${deck.reviewRoom} 张`;
+    }
+    return `${stagePrefix}${deck.name}：今天还能学 ${deck.newRoom} 个新词（未学 ${deck.newCount} 个）`;
+  }
+
   const items: PlanDraftItem[] = [];
   for (const value of rawItems) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
@@ -111,35 +336,99 @@ export function normalizePlanDraft(
       ? (String(item.conditionType) as PlanConditionType)
       : 'manual';
     const goalId = String(item.goalId ?? '');
+    const goal = goalIds.get(goalId);
+    const stage = goal ? currentFor(goalId) : null;
+    const stagesOfGoal = goalId ? stageList.filter((entry) => entry.goalId === goalId) : [];
+    if (goal && stagesOfGoal.length && !stage) {
+      warnings.push(
+        `「${title}」不成立：目标「${goal.title}」现在没有进行中的阶段，先确认下一阶段再安排。`,
+      );
+      continue;
+    }
+    const conditionDeck =
+      conditionType === 'language_reviews' || conditionType === 'language_new'
+        ? text(item.conditionDeck, 80)
+        : '';
+    let target = conditionTarget(conditionType, item.conditionTarget);
+
+    if (conditionType === 'focus_minutes') {
+      if (availableMinutes && target > availableMinutes) {
+        warnings.push(
+          `「${title}」不成立：这条要专注 ${target} 分钟，但今天只剩 ${availableMinutes} 分钟可用，已移除。`,
+        );
+        continue;
+      }
+    }
+    if (conditionType === 'language_reviews' || conditionType === 'language_new') {
+      const deck = conditionDeck ? capacityByDeck.get(conditionDeck) : undefined;
+      // 没有在学词表时（旧数据/测试环境）无法核对，交给 evaluate 用跨词表总数兜底。
+      if (capacity && capacity.languages.length && !deck) {
+        warnings.push(
+          `「${title}」不成立：${conditionDeck ? `找不到在学词表 ${conditionDeck}` : '没有写清楚是哪个词表'}，无法核对，已移除。`,
+        );
+        continue;
+      }
+      if (deck) {
+        const room = conditionType === 'language_reviews' ? deck.reviewRoom : deck.newRoom;
+        const verb = conditionType === 'language_reviews' ? '复习' : '学新词';
+        if (target > room) {
+          warnings.push(
+            `「${title}」不成立：${deck.name} 今天最多只能${verb} ${room} ${
+              conditionType === 'language_reviews' ? '张' : '个'
+            }，AI 写的 ${target} 超出了真实进度，已移除。`,
+          );
+          continue;
+        }
+        target = Math.max(1, target);
+      }
+    }
+
+    const basis = basisFor(conditionType, target, conditionDeck, stage);
     items.push({
       title,
       notes: text(item.notes, 300),
-      ...(goalIds.has(goalId) ? { goalId } : {}),
+      ...(goal ? { goalId } : {}),
+      ...(stage ? { stageId: stage.id } : {}),
       conditionType,
-      conditionTarget: conditionTarget(conditionType, item.conditionTarget),
+      conditionTarget: target,
+      ...(conditionDeck ? { conditionDeck } : {}),
+      ...(basis ? { basis } : {}),
     });
     if (items.length >= MAX_ITEMS) break;
+  }
+  const totalFocus = items
+    .filter((item) => item.conditionType === 'focus_minutes')
+    .reduce((sum, item) => sum + item.conditionTarget, 0);
+  if (availableMinutes && totalFocus > availableMinutes) {
+    warnings.push(
+      `这份计划里的专注任务加起来 ${totalFocus} 分钟，超过今天可用的 ${availableMinutes} 分钟；建议保存前先删掉一条。`,
+    );
   }
   return {
     draft: {
       date,
       brief: text(raw.brief, 300) || '今天先做这几件。',
       items,
+      stages: proposed.stages,
+      warnings,
+      ...(capacity ? { capacity } : {}),
+      ...(availableMinutes ? { availableMinutes } : {}),
       source: 'model',
     },
     dropped: Math.max(0, rawItems.length - items.length),
+    warnings,
   };
 }
 
 export class PlanStore {
   private readonly memory: MemoryStore;
   private readonly client: MemoryClient;
-  private readonly signals: PlanSignalsProvider;
+  private readonly facts: PlanFactsProvider;
 
-  constructor(memory: MemoryStore, client: MemoryClient, signals: PlanSignalsProvider) {
+  constructor(memory: MemoryStore, client: MemoryClient, facts: PlanFactsProvider) {
     this.memory = memory;
     this.client = client;
-    this.signals = signals;
+    this.facts = facts;
     this.memory.connection.exec(`
       create table if not exists plan_goals(
         id text primary key,
@@ -152,6 +441,19 @@ export class PlanStore {
         updated_at text not null
       );
       create index if not exists plan_goals_status on plan_goals(status, updated_at);
+      create table if not exists plan_stages(
+        id text primary key,
+        goal_id text not null,
+        seq integer not null default 0,
+        title text not null,
+        focus text not null default '',
+        start_date text not null,
+        end_date text not null,
+        status text not null default 'active',
+        created_at text not null,
+        updated_at text not null
+      );
+      create index if not exists plan_stages_goal on plan_stages(goal_id, start_date);
       create table if not exists plan_days(
         date text primary key,
         brief text not null default '',
@@ -162,10 +464,12 @@ export class PlanStore {
         id text primary key,
         date text not null,
         goal_id text,
+        stage_id text,
         title text not null,
         notes text not null default '',
         condition_type text not null,
         condition_target integer not null default 0,
+        condition_deck text,
         status text not null default 'open',
         completion_source text,
         completed_at text,
@@ -188,6 +492,12 @@ export class PlanStore {
     if (!columns.has('task_id')) {
       this.memory.connection.exec('alter table plan_items add column task_id text');
     }
+    if (!columns.has('stage_id')) {
+      this.memory.connection.exec('alter table plan_items add column stage_id text');
+    }
+    if (!columns.has('condition_deck')) {
+      this.memory.connection.exec('alter table plan_items add column condition_deck text');
+    }
   }
 
   private goalRow(row: GoalRow): PlanGoal {
@@ -205,6 +515,23 @@ export class PlanStore {
     };
   }
 
+  private stageRow(row: StageRow): PlanStage {
+    return {
+      id: row.id,
+      goalId: row.goal_id,
+      index: Math.max(0, Number(row.seq) || 0),
+      title: row.title,
+      focus: row.focus,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      status: STAGE_STATUSES.includes(row.status as PlanStageStatus)
+        ? (row.status as PlanStageStatus)
+        : 'active',
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
   private itemRow(row: PlanItemRow): PlanItem {
     const status: PlanItemStatus = ['open', 'done', 'skipped', 'rolled'].includes(row.status)
       ? (row.status as PlanItemStatus)
@@ -216,10 +543,12 @@ export class PlanStore {
       id: row.id,
       date: row.date,
       ...(row.goal_id ? { goalId: row.goal_id } : {}),
+      ...(row.stage_id ? { stageId: row.stage_id } : {}),
       title: row.title,
       notes: row.notes,
       conditionType: type,
       conditionTarget: Math.max(0, Number(row.condition_target) || 0),
+      ...(row.condition_deck ? { conditionDeck: row.condition_deck } : {}),
       status,
       ...(row.completion_source === 'auto' || row.completion_source === 'manual'
         ? { completionSource: row.completion_source }
@@ -297,6 +626,180 @@ export class PlanStore {
       .prepare('update plan_goals set status = ?, updated_at = ? where id = ?')
       .run(status, now, goal.id);
     return this.getGoal(goal.id)!;
+  }
+
+  allStages(): PlanStage[] {
+    const rows = this.memory.connection
+      .prepare('select * from plan_stages order by start_date asc, seq asc, created_at asc')
+      .all() as unknown as StageRow[];
+    return rows.map((row) => this.stageRow(row));
+  }
+
+  stagesFor(goalId: string): PlanStage[] {
+    return sortStages(this.allStages().filter((stage) => stage.goalId === goalId));
+  }
+
+  getStage(id: string): PlanStage | null {
+    const row = this.memory.connection
+      .prepare('select * from plan_stages where id = ?')
+      .get(String(id ?? '')) as unknown as StageRow | undefined;
+    return row ? this.stageRow(row) : null;
+  }
+
+  private assertNoOverlap(
+    goalId: string,
+    startDate: string,
+    endDate: string,
+    excludeId?: string,
+  ): void {
+    const conflict = this.stagesFor(goalId).find(
+      (stage) =>
+        stage.id !== excludeId && startDate <= stage.endDate && endDate >= stage.startDate,
+    );
+    if (conflict) {
+      throw new Error(`阶段日期和「${conflict.title}」重叠了；一个目标同一时间只走一个阶段。`);
+    }
+  }
+
+  private insertStage(
+    input: {
+      goalId: string;
+      title: string;
+      focus: string;
+      startDate: string;
+      endDate: string;
+    },
+    index?: number,
+  ): PlanStage {
+    const now = new Date().toISOString();
+    const id = `s_${randomUUID()}`;
+    const seq =
+      index ?? (this.stagesFor(input.goalId).reduce((max, stage) => Math.max(max, stage.index), -1) + 1);
+    this.memory.connection
+      .prepare(
+        `insert into plan_stages(id, goal_id, seq, title, focus, start_date, end_date, status, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      )
+      .run(id, input.goalId, seq, input.title, input.focus, input.startDate, input.endDate, now, now);
+    return this.getStage(id)!;
+  }
+
+  addStage(input: {
+    goalId: string;
+    title: string;
+    focus?: string;
+    startDate: string;
+    endDate: string;
+  }): PlanStage {
+    const goal = this.getGoal(String(input?.goalId ?? ''));
+    if (!goal) throw new Error('找不到这个长期目标。');
+    if (this.stagesFor(goal.id).length >= MAX_STAGES_PER_GOAL) {
+      throw new Error(`一个目标最多 ${MAX_STAGES_PER_GOAL} 个阶段。`);
+    }
+    const stage = {
+      goalId: goal.id,
+      title: text(input.title, 40),
+      focus: text(input.focus, 200),
+      startDate: text(input.startDate, 10),
+      endDate: text(input.endDate, 10),
+    };
+    const error = stageError(stage);
+    if (error) throw new Error(error);
+    this.assertNoOverlap(stage.goalId, stage.startDate, stage.endDate);
+    const created = this.insertStage(stage);
+    this.ingestStage(created, goal, 'start');
+    return created;
+  }
+
+  updateStage(input: {
+    id: string;
+    title?: string;
+    focus?: string;
+    startDate?: string;
+    endDate?: string;
+  }): PlanStage {
+    const current = this.getStage(String(input?.id ?? ''));
+    if (!current) throw new Error('找不到这个阶段。');
+    const goal = this.getGoal(current.goalId);
+    if (!goal) throw new Error('找不到这个阶段对应的目标。');
+    const next = {
+      title: input.title === undefined ? current.title : text(input.title, 40),
+      focus: input.focus === undefined ? current.focus : text(input.focus, 200),
+      startDate: input.startDate === undefined ? current.startDate : text(input.startDate, 10),
+      endDate: input.endDate === undefined ? current.endDate : text(input.endDate, 10),
+    };
+    const error = stageError(next);
+    if (error) throw new Error(error);
+    this.assertNoOverlap(current.goalId, next.startDate, next.endDate, current.id);
+    this.memory.connection
+      .prepare(
+        `update plan_stages set title = ?, focus = ?, start_date = ?, end_date = ?, updated_at = ?
+         where id = ?`,
+      )
+      .run(next.title, next.focus, next.startDate, next.endDate, new Date().toISOString(), current.id);
+    return this.getStage(current.id)!;
+  }
+
+  deleteStage(id: string): void {
+    const stage = this.getStage(String(id ?? ''));
+    if (!stage) throw new Error('找不到这个阶段。');
+    this.memory.connection.prepare('delete from plan_stages where id = ?').run(stage.id);
+  }
+
+  setStageStatus(id: string, status: PlanStageStatus): PlanStage {
+    if (!STAGE_STATUSES.includes(status)) throw new Error('阶段状态无效。');
+    const stage = this.getStage(String(id ?? ''));
+    if (!stage) throw new Error('找不到这个阶段。');
+    const goal = this.getGoal(stage.goalId);
+    this.memory.connection
+      .prepare('update plan_stages set status = ?, updated_at = ? where id = ?')
+      .run(status, new Date().toISOString(), stage.id);
+    const next = this.getStage(stage.id)!;
+    if (goal && status === 'done') this.ingestStage(next, goal, 'done');
+    return next;
+  }
+
+  private ingestStage(stage: PlanStage, goal: PlanGoal, phase: 'start' | 'done'): void {
+    try {
+      this.client.ingest({
+        id: `plan.stage:${stage.id}:${phase}`,
+        kind: 'plan.stage',
+        occurredAt: new Date().toISOString(),
+        payload: {
+          goalId: goal.id,
+          goalTitle: goal.title,
+          title: stage.title,
+          index: stage.index,
+          startDate: stage.startDate,
+          endDate: stage.endDate,
+          phase,
+          date: planDateKey(),
+        },
+      });
+    } catch (error) {
+      console.error('[plan] stage event failed:', error);
+    }
+  }
+
+  /** 到期的阶段自动结束；只动 active 的，不删除。 */
+  advanceStages(date: string): number {
+    if (!isDateKey(date)) return 0;
+    const expired = this.allStages().filter(
+      (stage) => stage.status === 'active' && stage.endDate < date,
+    );
+    if (!expired.length) return 0;
+    for (const stage of expired) {
+      this.memory.connection
+        .prepare("update plan_stages set status = 'done', updated_at = ? where id = ?")
+        .run(new Date().toISOString(), stage.id);
+      const goal = this.getGoal(stage.goalId);
+      if (goal) this.ingestStage(stage, goal, 'done');
+    }
+    return expired.length;
+  }
+
+  currentStage(goalId: string, date = planDateKey()): PlanStage | null {
+    return currentStageOf(this.stagesFor(goalId), date);
   }
 
   private dayRow(date: string): PlanDayRow | null {
@@ -396,6 +899,7 @@ export class PlanStore {
         date: item.date,
         conditionType: item.conditionType,
         conditionTarget: item.conditionTarget,
+        conditionDeck: item.conditionDeck ?? '',
         completionSource: source,
       },
     });
@@ -456,23 +960,91 @@ export class PlanStore {
       .run(new Date().toISOString(), row.id);
   }
 
-  /** 自动条件判定：专注分钟数 / 当天外语复习张数达到阈值就完成。 */
-  evaluate(date: string, signals: PlanSignals): number {
+  /**
+   * 自动条件判定。外语条件必须按条目绑定的词表核对；旧条目没绑词表才用跨词表总数。
+   * 这样“复习 N5 30 张”不会因为切到雅思词表就被算进度。
+   */
+  evaluate(date: string, facts: PlanFacts): number {
     const plan = this.getPlan(date);
     if (!plan) return 0;
+    const byDeck = new Map(facts.languages.map((entry) => [entry.deckId, entry]));
+    const totalReviewed = facts.languages.reduce((sum, entry) => sum + entry.todayReviewed, 0);
+    const totalNew = facts.languages.reduce((sum, entry) => sum + entry.todayNew, 0);
     let changed = 0;
     for (const item of plan.items) {
       if (item.status !== 'open') continue;
-      if (item.conditionType === 'focus_minutes' && signals.focusMinutes >= item.conditionTarget) {
-        if (this.completeRow(item, 'auto')) changed += 1;
-      } else if (
-        item.conditionType === 'language_reviews' &&
-        signals.languageReviews >= item.conditionTarget
-      ) {
+      if (item.conditionType === 'focus_minutes') {
+        if (facts.focusMinutes >= item.conditionTarget) {
+          if (this.completeRow(item, 'auto')) changed += 1;
+        }
+        continue;
+      }
+      if (item.conditionType === 'manual') continue;
+      const deck = item.conditionDeck ? byDeck.get(item.conditionDeck) : undefined;
+      const progress =
+        item.conditionType === 'language_reviews'
+          ? (deck ? deck.todayReviewed : totalReviewed)
+          : (deck ? deck.todayNew : totalNew);
+      if (progress >= item.conditionTarget) {
         if (this.completeRow(item, 'auto')) changed += 1;
       }
     }
     return changed;
+  }
+
+  /** 服务端统计的“今天到底能做什么”；页面和模型都用这一份。 */
+  capacity(date = planDateKey(), facts: PlanFacts = this.facts()): PlanCapacity {
+    const since = shiftDateKey(date, -(RECENT_DAYS - 1));
+    const row = this.memory.connection
+      .prepare(
+        `select count(*) as total,
+                sum(case when status = 'done' then 1 else 0 end) as done,
+                sum(case when status = 'rolled' then 1 else 0 end) as rolled
+         from plan_items where date >= ? and date <= ?`,
+      )
+      .get(since, date) as { total?: number; done?: number; rolled?: number } | undefined;
+    return {
+      date,
+      focusMinutes: Math.max(0, Math.round(facts.focusMinutes)),
+      languageReviews: facts.languages.reduce((sum, entry) => sum + entry.todayReviewed, 0),
+      languageNew: facts.languages.reduce((sum, entry) => sum + entry.todayNew, 0),
+      languages: facts.languages,
+      recent: {
+        days: RECENT_DAYS,
+        done: Math.max(0, Number(row?.done) || 0),
+        total: Math.max(0, Number(row?.total) || 0),
+        rolled: Math.max(0, Number(row?.rolled) || 0),
+      },
+      serverNow: new Date().toISOString(),
+    };
+  }
+
+  private saveStages(draft: PlanDraft, goals: readonly PlanGoal[]): Map<string, string> {
+    const mapping = new Map<string, string>();
+    if (!draft.stages?.length) return mapping;
+    const existing = this.allStages();
+    const hasStages = new Set(existing.map((stage) => stage.goalId));
+    for (const proposal of draft.stages) {
+      if (hasStages.has(proposal.goalId)) continue;
+      const goal = goals.find((entry) => entry.id === proposal.goalId);
+      if (!goal) continue;
+      const created = this.insertStage(
+        {
+          goalId: proposal.goalId,
+          title: proposal.title,
+          focus: proposal.focus,
+          startDate: proposal.startDate,
+          endDate: proposal.endDate,
+        },
+        this.stagesFor(proposal.goalId).length,
+      );
+      // 一个目标的第一条建议阶段就是这批任务所属的当前阶段；后续阶段一起保存。
+      if (!mapping.has(`new:${proposal.goalId}`)) {
+        mapping.set(`new:${proposal.goalId}`, created.id);
+      }
+      this.ingestStage(created, goal, 'start');
+    }
+    return mapping;
   }
 
   savePlan(draft: PlanDraft): PlanDay {
@@ -481,11 +1053,31 @@ export class PlanStore {
       throw new Error('今天还没有可保存的待办。');
     }
     const goals = this.goals();
-    const normalized = normalizePlanDraft({ brief: draft.brief, items: draft.items }, goals, date)
-      .draft;
-    if (!normalized.items.length) throw new Error('没有可保存的有效待办。');
+    const capacity = this.capacity(date);
+    const normalized = normalizePlanDraft(
+      { brief: draft.brief, items: draft.items, stages: draft.stages },
+      goals,
+      date,
+      {
+        stages: this.allStages(),
+        capacity,
+        availableMinutes: draft.availableMinutes,
+      },
+    );
+    if (!normalized.draft.items.length) {
+      throw new Error(
+        normalized.warnings[0] ?? '按今天的真实数据，这份计划里没有能成立的待办。',
+      );
+    }
+    if (normalized.dropped > 0) {
+      // 生成后到确认之间数据变了：宁可拒绝，也不悄悄保存一份做不到的计划。
+      throw new Error(
+        `有 ${normalized.dropped} 条现在不成立了，没有保存：${normalized.warnings.join(' ')} 请重新生成或调整。`,
+      );
+    }
     const now = new Date().toISOString();
     this.memory.transaction(() => {
+      const stageMap = this.saveStages(normalized.draft, goals);
       this.memory.connection.prepare('delete from plan_items where date = ?').run(date);
       this.memory.connection
         .prepare(
@@ -493,23 +1085,29 @@ export class PlanStore {
            values (?, ?, ?, ?)
            on conflict(date) do update set brief = excluded.brief, updated_at = excluded.updated_at`,
         )
-        .run(date, normalized.brief, now, now);
-      normalized.items.forEach((item, index) => {
+        .run(date, normalized.draft.brief, now, now);
+      normalized.draft.items.forEach((item, index) => {
+        const stageId = item.stageId?.startsWith('new:')
+          ? (stageMap.get(item.stageId) ?? null)
+          : (item.stageId ?? null);
         this.memory.connection
           .prepare(
             `insert into plan_items(
-              id, date, goal_id, title, notes, condition_type, condition_target, status,
-              completion_source, completed_at, task_id, rollover_count, order_index, created_at, updated_at
-            ) values (?, ?, ?, ?, ?, ?, ?, 'open', null, null, null, 0, ?, ?, ?)`,
+              id, date, goal_id, stage_id, title, notes, condition_type, condition_target,
+              condition_deck, status, completion_source, completed_at, task_id, rollover_count,
+              order_index, created_at, updated_at
+            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', null, null, null, 0, ?, ?, ?)`,
           )
           .run(
             `i_${randomUUID()}`,
             date,
             item.goalId ?? null,
+            stageId,
             item.title,
             item.notes ?? '',
             item.conditionType,
             item.conditionTarget,
+            item.conditionDeck ?? null,
             index,
             now,
             now,
@@ -519,46 +1117,85 @@ export class PlanStore {
         id: `plan.generated:${date}:${now}`,
         kind: 'plan.generated',
         occurredAt: now,
-        payload: { date, brief: normalized.brief, count: normalized.items.length },
+        payload: { date, brief: normalized.draft.brief, count: normalized.draft.items.length },
       });
     });
     return this.getPlan(date)!;
   }
 
   snapshot(date = planDateKey()): PlanToday {
+    this.advanceStages(date);
     this.carryOver(date);
-    const signals = this.signals();
-    this.evaluate(date, signals);
+    const facts = this.facts();
+    this.evaluate(date, facts);
     return {
       date,
       goals: this.goals(),
+      stages: this.allStages(),
       plan: this.getPlan(date),
       progress: {
-        focusMinutes: Math.max(0, Math.round(signals.focusMinutes)),
-        languageReviews: Math.max(0, Math.round(signals.languageReviews)),
+        focusMinutes: Math.max(0, Math.round(facts.focusMinutes)),
+        languageReviews: facts.languages.reduce((sum, entry) => sum + entry.todayReviewed, 0),
+        languageNew: facts.languages.reduce((sum, entry) => sum + entry.todayNew, 0),
+        byDeck: Object.fromEntries(
+          facts.languages.map((entry) => [
+            entry.deckId,
+            { reviewed: entry.todayReviewed, newWords: entry.todayNew },
+          ]),
+        ),
       },
+      capacity: this.capacity(date, facts),
       serverNow: new Date().toISOString(),
     };
   }
 
-  contextLine(): string {
-    const today = planDateKey();
-    const plan = this.getPlan(today);
+  /** 给聊天提示词用：目标 + 当前阶段 + 今天计划 + 外语真实容量。 */
+  contextLines(date = planDateKey()): string[] {
+    this.advanceStages(date);
     const goals = this.goals().filter((goal) => goal.status === 'active');
-    if (!plan && !goals.length) return '';
-    const parts: string[] = [];
-    if (goals.length) parts.push(`长期目标：${goals.map((goal) => goal.title).join('、')}`);
+    const stages = this.allStages();
+    const plan = this.getPlan(date);
+    const capacity = this.capacity(date);
+    if (!plan && !goals.length) return [];
+    const lines: string[] = [];
+    if (goals.length) {
+      const goalLines = goals.map((goal) => {
+        const stagesOfGoal = stages.filter((stage) => stage.goalId === goal.id);
+        const stage = currentStageOf(stagesOfGoal, date);
+        const stageText = stage
+          ? `当前阶段 第${stagesOfGoal.findIndex((entry) => entry.id === stage.id) + 1}/${stagesOfGoal.length}「${stage.title}」：${stage.focus || '未写重点'}（到 ${stage.endDate}）`
+          : stagesOfGoal.length
+            ? '阶段性任务已结束，需要确认下一阶段'
+            : '还没分阶段';
+        return `- ${goal.title}｜${stageText}`;
+      });
+      lines.push(`长期目标：\n${goalLines.join('\n')}`);
+    }
     if (plan) {
       const done = plan.items.filter((item) => item.status === 'done').length;
-      parts.push(`今日计划 ${done}/${plan.items.length} 完成：${plan.items.map((item) => item.title).join('、')}`);
+      lines.push(`今日计划 ${done}/${plan.items.length} 完成：${plan.items.map((item) => item.title).join('、')}`);
     } else {
-      parts.push('今天还没有安排计划');
+      lines.push('今天还没有安排计划');
     }
-    return `${parts.join('；')}。`;
+    if (capacity.languages.length) {
+      lines.push(
+        `外语真实容量：${capacity.languages
+          .map(
+            (deck) =>
+              `${deck.name} 可复习 ${deck.reviewRoom} 张（到期 ${deck.due}）、今天新词 ${deck.newRoom} 个`,
+          )
+          .join('；')}；今天已复习 ${capacity.languageReviews} 张、学新词 ${capacity.languageNew} 个。`,
+      );
+      lines.push('安排外语任务时不能超过上面的真实容量；不知道的数字不要编。');
+    }
+    return lines;
   }
 
-  summaryLines(): string[] {
-    const line = this.contextLine();
-    return line ? [line] : [];
+  contextLine(date = planDateKey()): string {
+    return this.contextLines(date).join('；');
+  }
+
+  summaryLines(date = planDateKey()): string[] {
+    return this.contextLines(date);
   }
 }

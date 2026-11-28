@@ -9,6 +9,7 @@ export const planModule: MemoryModuleManifest = {
     { kind: 'plan.generated', summarize: 'deterministic' },
     { kind: 'plan.completed', summarize: 'deterministic' },
     { kind: 'plan.rolled', summarize: 'deterministic' },
+    { kind: 'plan.stage', summarize: 'deterministic' },
   ],
   defaultShare: 'room',
   defaultSensitivity: 'normal',
