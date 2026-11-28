@@ -134,6 +134,7 @@ export async function generatePlanDraft(
     '- 某词表“今天默认能复习 0 张”时，不要默认安排复习；优先用今天分到的新词（language_new），或标题明确写“复习往期 N 张”。',
     '- 如果按今天分到的新词数，目标在期限内明显完不成（例如还有 663 个词、每天只有 2 个），在 brief 里直说，并建议用户到外语房间调高该词表权重或每日新词；不要用“今天多学点”糊弄。',
     '- 有当前阶段的目标，今天的任务必须服务当前阶段重点；阶段重点里没有的事不要安排。',
+    '- 每条任务只能属于当前阶段：后面阶段才做的事（例如阶段 3 才写两百词摘要）不要提前塞进今天；最多写成“为下一步做准备”的小步骤。',
     '- 还没分阶段的目标，在 stages 里给 2–4 个阶段建议（从今天开始、日期不重叠、每个阶段一句重点）；今天只做第一个阶段的事。',
     '- 今天已有日程/待办要避开或合并，不要重复。',
     '- 不确定的事不要编，改用 manual 并写清怎么算完成。',
@@ -165,13 +166,18 @@ export async function generatePlanDraft(
     { role: 'system', content: system },
     { role: 'user', content: user },
   ], {
-    maxTokens: 1100,
+    // 阶段建议 + 3–5 条任务的中文 JSON 可能超过 1100 tokens；给足余量，避免截断成非法 JSON。
+    maxTokens: 2000,
     jsonMode: true,
     temperature: 0.4,
     usageKind: 'plan',
   });
   const parsed = parseJsonLoose(raw);
-  if (!parsed) throw new Error('模型返回的计划格式不对，请再试一次。');
+  if (!parsed) {
+    // 只记前 1200 字用于定位格式问题；不包含 Key。正常 JSON 解析失败时运维要看原文。
+    console.error('[plan] model returned non-JSON:', raw.slice(0, 1200));
+    throw new Error('模型返回的计划格式不对，请再试一次。');
+  }
   const normalized = normalizePlanDraft(parsed, active, date, {
     stages: context.stages,
     capacity,
