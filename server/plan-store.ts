@@ -327,6 +327,7 @@ export function normalizePlanDraft(
   }
 
   const items: PlanDraftItem[] = [];
+  let focusUsed = 0;
   for (const value of rawItems) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
     const item = value as Record<string, unknown>;
@@ -358,6 +359,13 @@ export function normalizePlanDraft(
         );
         continue;
       }
+      if (availableMinutes && focusUsed + target > availableMinutes) {
+        warnings.push(
+          `「${title}」不成立：前面已经排了 ${focusUsed} 分钟专注，再加 ${target} 分钟会超过今天可用的 ${availableMinutes} 分钟，已移除。`,
+        );
+        continue;
+      }
+      focusUsed += target;
     }
     if (conditionType === 'language_reviews' || conditionType === 'language_new') {
       const deck = conditionDeck ? capacityByDeck.get(conditionDeck) : undefined;
@@ -395,14 +403,6 @@ export function normalizePlanDraft(
       ...(basis ? { basis } : {}),
     });
     if (items.length >= MAX_ITEMS) break;
-  }
-  const totalFocus = items
-    .filter((item) => item.conditionType === 'focus_minutes')
-    .reduce((sum, item) => sum + item.conditionTarget, 0);
-  if (availableMinutes && totalFocus > availableMinutes) {
-    warnings.push(
-      `这份计划里的专注任务加起来 ${totalFocus} 分钟，超过今天可用的 ${availableMinutes} 分钟；建议保存前先删掉一条。`,
-    );
   }
   return {
     draft: {

@@ -252,6 +252,34 @@ test('真实容量硬校验：N5 只有 5 张已学卡时，“复习 30 张”�
   assert.match(draft.items[0]!.basis ?? '', /已学 5 张/);
 });
 
+test('可用时间硬校验：两条专注任务加起来超过今天可用就剔除', () => {
+  const goals: PlanGoal[] = [
+    {
+      id: 'g1',
+      title: '读论文',
+      why: '',
+      horizon: '三个月内',
+      status: 'active',
+      source: 'chat',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+  const { draft, warnings } = normalizePlanDraft(
+    {
+      items: [
+        { title: '精读 40 分钟', goalId: 'g1', conditionType: 'focus_minutes', conditionTarget: 40 },
+        { title: '写作 30 分钟', goalId: 'g1', conditionType: 'focus_minutes', conditionTarget: 30 },
+      ],
+    },
+    goals,
+    '2026-11-29',
+    { capacity: capacityOf([]), availableMinutes: 60 },
+  );
+  assert.equal(draft.items.length, 1);
+  assert.match(warnings.join('\n'), /超过今天可用的 60 分钟/);
+});
+
 test('外语条件按词表核对：复习 N5 不能拿雅思的进度充数', () => {
   const f = fixture();
   try {

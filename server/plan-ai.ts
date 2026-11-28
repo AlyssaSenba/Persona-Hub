@@ -131,6 +131,8 @@ export async function generatePlanDraft(
     '- 每件待办要具体、可核对；标题里的数量必须和 conditionTarget 一致。',
     '- 完成条件四选一：focus_minutes（专注分钟，5–240）、language_reviews（复习张数，必须带 conditionDeck）、language_new（学新词数，必须带 conditionDeck）、manual（手动勾选，conditionTarget=0）。',
     '- language_reviews 的 conditionTarget ≤ 该词表的 reviewRoom；language_new ≤ newRoom；focus_minutes ≤ 今天可用分钟（没给就 ≤ 60，除非用户明确说时间充裕）。',
+    '- 某词表“今天默认能复习 0 张”时，不要默认安排复习；优先用今天分到的新词（language_new），或标题明确写“复习往期 N 张”。',
+    '- 如果按今天分到的新词数，目标在期限内明显完不成（例如还有 663 个词、每天只有 2 个），在 brief 里直说，并建议用户到外语房间调高该词表权重或每日新词；不要用“今天多学点”糊弄。',
     '- 有当前阶段的目标，今天的任务必须服务当前阶段重点；阶段重点里没有的事不要安排。',
     '- 还没分阶段的目标，在 stages 里给 2–4 个阶段建议（从今天开始、日期不重叠、每个阶段一句重点）；今天只做第一个阶段的事。',
     '- 今天已有日程/待办要避开或合并，不要重复。',
