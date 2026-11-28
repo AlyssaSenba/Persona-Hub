@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-29 05:12（最新交接见 docs/HANDOVER.md §0.0.1；当前 npm test 318、test:ui 85、lint 274 文件 0 告警；安装版资源含 2.197；图标为 2.181 红线圆形 + 18% 渐变；2.197 短肯定句后强制工具调用）
+> 更新时间：2026-11-29 05:22（最新交接见 docs/HANDOVER.md §0.0.1；当前 npm test 320、test:ui 85、lint 276 文件 0 告警；安装版资源含 2.198；图标为 2.181 红线圆形 + 18% 渐变；2.198 解析文本工具调用）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS-6 + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 674 词含中文释义/例句翻译/主题标签/五十音/汉字/语法/分级阅读/分级输出、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 1/2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -2222,7 +2222,7 @@
 - **自动完成**：`FocusStore.todayByTask()` 返回今天每个专注任务名的累计秒数；`ScheduleStore.setFocusReader` + `evaluateConditions()` 在每次 `snapshot()` 时判定，满足就 `update({status:'done'})`，写 `task.completed` 记忆。未满足时手动勾选被 UI 禁用，服务端 `update` 也会拒绝（“要专注满 N 分钟才能完成”）。
 - **AI 工具**：`create_task` 支持 `conditionType/conditionTarget/conditionFocusTitle`，确认卡预览会写“需专注 N 分钟（运动）”。
 - **计划联动**：`ScheduleStore` 完成/删除任务后通知 `PlanStore.completeByTaskId` / `clearTaskId`。计划项放进日程时继承专注条件；任务完成后关联计划项自动完成（`completion_source=auto`）；任务删除后计划项解除 taskId，恢复“放进日程”。单向联动，计划项完成不会反向改任务。
-- **验证**：新增 `tests/task-conditions.test.mts` 2 条（专注条件自动完成/未满足拒绝、任务完成与删除联动计划）+ `tests/actions.test.mts` 1 条（工具条件）；`npm test` 313 → **316**；`test:ui` 85；lint **274**；typecheck/build 通过。API 冒烟：计划专注项 20 分钟→任务完成→计划项 auto done；30 分钟任务 10 分钟仍 open、30 分钟 done；删除任务后计划项 taskId 清空。CDP 实测任务卡显示“需专注 30 分钟 · 运动”，编辑表单回填 `focus_minutes/30/运动`，0 console error。
+- **验证**：新增 `tests/task-conditions.test.mts` 2 条（专注条件自动完成/未满足拒绝、任务完成与删除联动计划）+ `tests/actions.test.mts` 1 条（工具条件）；`npm test` 313 → **316**；`test:ui` 85；lint **276**；typecheck/build 通过。API 冒烟：计划专注项 20 分钟→任务完成→计划项 auto done；30 分钟任务 10 分钟仍 open、30 分钟 done；删除任务后计划项 taskId 清空。CDP 实测任务卡显示“需专注 30 分钟 · 运动”，编辑表单回填 `focus_minutes/30/运动`，0 console error。
 - **安装版**：只改 server/renderer，热更新 `app` 资源并重启。
 
 ### 2.195 工具门控修复：确认卡不弹（2026-11-29）
@@ -2244,6 +2244,16 @@
 - **实测**：用完整历史 + 真实 Key 请求“好”，强制后返回 `tool_proposal`（`create_goal` “英语主线…”），确认卡路径正常。只对“明确提议后的短肯定句”生效，闲聊“好累”/否定“不行”不强制。
 - **验证**：`tests/tool-gating.test.mts` 新增 1 条（确认卡/再提/看卡场景 + 闲聊/否定反例）；`npm test` 317 → **318**；lint 274；typecheck/build 通过。
 - **安装版**：只改 server，热更新 `app` 资源并重启。
+
+### 2.198 文本工具调用兜底：解析 `<tool_call>`（2026-11-29）
+
+- **现象**：2.197 强制 `tool_choice:'required'` 后，模型把调用写成了正文：`<tool_call>{"name":"create_task","arguments":{...}}</tool_call>`，界面直接显示这段 XML，只有“最近行动”，没有新确认卡。
+- **修复**：
+  1. 新增 `src/shared/toolCallText.ts`：从文本里抽 `<tool_call>{name,arguments}</tool_call>`（兼容 arguments 字符串、`due_date`/`dueDate`/`note` 别名、非 JSON 的 `create_task {...}` 外壳、多块）；
+  2. `streamDeepSeek` 在强制工具轮先 `bufferContent`，不让 XML 流到界面；结束后解析成 `onToolCalls`，只把干净正文一次性发出；
+  3. 非强制轮如果仍出现 XML，服务端也解析成行动；客户端 `stripToolCallMarkup()` 在消息渲染时兜底隐藏旧消息里的 XML。
+- **验证**：`tests/tool-text.test.mts` 2 条（别名/清理、arguments 字符串/非 JSON/多块）；`npm test` 318 → **320**；lint **276**；typecheck/build 通过。未对真实模型发请求。
+- **安装版**：只改 server/renderer，热更新 `app` 资源并重启。
 
 ## 3. 注意与备注
 

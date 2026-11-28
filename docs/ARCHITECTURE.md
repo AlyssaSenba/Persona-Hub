@@ -769,6 +769,18 @@ out/                       构建产物（git 忽略）
 - **实测**：完整历史 + 真实 Key 发“好” → `tool_proposal`（create_goal “英语主线…”），确认卡路径正常。
 - **验证**：`tests/tool-gating.test.mts` 新增 1 条（确认卡/再提/看卡 + 闲聊/否定反例）；`npm test` 317 → **318**、lint 274；typecheck/build 通过。
 
+## A53. 文本工具调用兜底（2026-11-29）
+
+- **现象**：2.197 强制 `required` 后，模型把调用写成正文：`<tool_call>{"name":"create_task","arguments":{...}}</tool_call>`，界面直接显示 XML，`action_log` 没有新提议。
+- **解析**：`src/shared/toolCallText.ts` 的 `extractTextToolCalls()` 支持：
+  - `<tool_call>{"name":"...","arguments":{...}}</tool_call>`；
+  - `arguments` 为 JSON 字符串；
+  - 非 JSON 外壳 `create_task {...}`；
+  - 多个块；
+  - 参数别名 `due_date`/`dueDate` → `dueAt`、`note` → `notes`。
+- **流式**：`streamDeepSeek` 在强制工具轮带 `bufferContent`，先攒正文、结束后解析成 `onToolCalls`，只把清理后的正文一次性发给界面，避免 XML 直出。非强制轮同样解析；客户端 `stripToolCallMarkup()` 在消息渲染时隐藏旧消息里已存的 XML。
+- **验证**：`tests/tool-text.test.mts` 2 条（别名/清理、arguments 字符串/非 JSON/多块）；`npm test` 318 → **320**、lint 276；typecheck/build 通过；未对真实模型发请求。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

@@ -1270,3 +1270,15 @@
 - 理由：只在“模型已经口头答应要行动、用户也确认”的窄场景强制，避免全量强制导致乱建；比继续猜句子/改提示词更确定。
 - 替代：每轮 required（会乱建）；只加提示词（已证明不够）；前端本地建卡（不知道建什么）。
 - 后果：`npm test` 317 → 318；少量“好”会多一次工具调用/卡；已用真实 Key 实测生成 create_goal 提议。
+
+## D152 文本工具调用兜底：解析 `<tool_call>`（2026-11-29）
+
+- 状态：accepted（2.198 已实现）
+- 现象：2.197 强制 `required` 后，模型把工具调用写成正文 XML，界面直接显示；`action_log` 没有新提议。
+- 决定：
+  1. 新增 `src/shared/toolCallText.ts`，解析 `<tool_call>{name,arguments}</tool_call>`，兼容 arguments 字符串、`due_date`/`note` 别名、非 JSON 外壳 `create_task {...}`、多块；
+  2. 强制工具轮 `bufferContent`，不把 XML 流到界面；结束后解析成 `onToolCalls`，只发干净正文；
+  3. 非强制轮也解析；客户端 `stripToolCallMarkup()` 隐藏旧消息里已存的 XML。
+- 理由：模型的原生 tool_calls 和文本 XML 两种格式都可能出现，必须在服务端归一；单纯改提示词不能保证格式。
+- 替代：关闭 required（会回到只说不做）；只在客户端隐藏 XML（不会生成卡）。
+- 后果：`npm test` 318 → 320；强制轮正文不再逐字流式（一次性出现在结束后），换取 XML 不露脸；若模型把 `create_task` 当成目标，卡类型可能不对，用户可取消。
