@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-29 06:47（Asia/Shanghai）
-> 状态：2.131–2.202；最新 2.202 阶段持久化确认 + 续阶段修复。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.202（2026-11-29 06:45 热更新，pid 30868 / port 1246）；`npm test` 330、`test:ui` 89、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
+> 最后更新：2026-11-29 07:15（Asia/Shanghai）
+> 状态：2.131–2.203；最新 2.203 计划输入框样式统一（仅 CSS）。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.203（2026-11-29 07:14 热更新，pid 41488 / port 40885）；`npm test` 330、`test:ui` 89、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -20,7 +20,7 @@
 **当前版本/状态**
 
 - 源码 **2.202**；`npm test` **330**、`test:ui` **89**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
-- 安装版 **2.202**（`%LOCALAPPDATA%\PersonaHub\app`，pid 30868 / port 1246，2026-11-29 06:45 热更新；旧资源备份 `app.prev-20261129-0655`）。
+- 安装版 **2.203**（`%LOCALAPPDATA%\PersonaHub\app`，pid 41488 / port 40885，2026-11-29 07:14 热更新；旧资源备份 `app.prev-20261129-0705`）。
 - 真实数据：`plan_goals` 4 条（3 active）；`plan_stages` 目前 0 条，等用户在目标卡里确认/新增。**不要覆盖/重建真实 data。**
 
 **2.202 改了什么 / 确认了什么**
@@ -29,6 +29,10 @@
 - `advanceStages` 过期只标 `done`，不删除；`GET /api/plan/today` 全量返回 `stages`（含 done），目标卡“阶段”一直可见，可改标题/重点/起止日、标完成、删除。
 - 修 `saveStages`：原用“有任何阶段”判断，阶段全结束后 `normalizeStageDrafts` 接受新阶段但保存被跳过；改成只看 **active**，旧 done 保留、新阶段接上并回填 stageId。
 - 测试：新增“已确认阶段不会被次日重新安排覆盖，仍能显示和编辑”；扩展“阶段到期后接新阶段并保存”；`npm test` 329 → **330**。
+
+**2.203 样式（仅 CSS）**
+
+- 计划页“补充今天的情况/今天可用”那一行的输入框原来没吃到统一输入样式，和“长期目标”输入框不一致；已把 `.plan-generate-row/.plan-note-row/.plan-empty/.plan-goal-form/.plan-stage-form/.plan-draft-stage-row` 的 input 统一为长期目标输入框样式（padding 7/9、1px 边框、radius 8、panel 背景、12px、focus 只换边框色）。字段/布局/宽度不变。
 
 **下一轮第一件事**
 
@@ -446,7 +450,7 @@ npm run build           # 期望：LanguageRoom 约 542KB
 | 关键设置 | `memoryEnabled=true`、`memoryEpisodesEnabled=false`、`chatRetention=200`、`demoMode=false`（真实 Key） |
 | schema | v3（`memories.speaker/claim`、`memory_episodes.summary_kind/digest_json`） |
 
-**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 06:45 已热更新到 2.202**（pid 30868 / port 1246），资源含阶段持久化/续阶段 + 新词整组 + 草稿阶段可编辑；上一版资源备份 `app.prev-20261129-0655`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
+**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 07:14 已热更新到 2.203**（pid 41488 / port 40885），资源含计划输入框样式统一；上一版资源备份 `app.prev-20261129-0705`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
 
 **关键备份**
 
