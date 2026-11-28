@@ -441,6 +441,26 @@ export class MemoryStore {
     this.migrateSchema();
     this.rebuildFromFiles();
     this.normalizeSensitiveSharePolicies();
+    this.autoApproveCandidates();
+  }
+
+  /**
+   * 用户 2026-11-29 明确：记忆默认直接加入，不再逐条确认。
+   * 旧数据里还挂着的 candidate 在启动时收下，并把 Markdown 卡片的 status 一起改写，
+   * 否则下次从文件重建会退回 candidate。
+   */
+  private autoApproveCandidates(): void {
+    const rows = this.db
+      .prepare("select * from memories where status='candidate'")
+      .all() as Array<Record<string, unknown>>;
+    if (!rows.length) return;
+    const now = new Date().toISOString();
+    for (const row of rows) {
+      const card = this.rowToCard(row);
+      card.status = 'active';
+      card.updatedAt = now;
+      this.insert(card);
+    }
   }
 
   private migrateColumns(): void {
@@ -805,11 +825,9 @@ export class MemoryStore {
       sensitivity,
       sharePolicy: input.sharePolicy,
     });
-    const status =
-      input.status === 'active' &&
-      (sensitivity !== 'normal' || input.r18 || input.layer === 'core')
-        ? 'candidate'
-        : input.status;
+    // 2026-11-29 起：记忆默认直接加入（用户明确不再逐条确认）。
+    // sensitive/private 仍会被检索/注入层过滤，不会因为 active 就进普通上下文。
+    const status = input.status === 'candidate' ? 'active' : input.status;
     const card: MemoryCard = {
       ...input,
       ...normalizeSpeakerClaim(input.speaker, input.claim),

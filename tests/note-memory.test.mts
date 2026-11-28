@@ -62,7 +62,7 @@ test('随记提炼：模型返回的 1–2 条事实进候选卡，只写 rooms/
     const cards = f.memory.listCards().filter((card) => card.module === 'notes');
     assert.equal(cards.length, 2);
     assert.equal(cards[0]?.namespace, 'rooms/notes');
-    assert.equal(cards[0]?.status, 'candidate');
+    assert.equal(cards[0]?.status, 'active');
     assert.deepEqual(
       cards.map((card) => card.kind).sort(),
       ['goal', 'preference'],
@@ -141,7 +141,7 @@ test('没有 Key / 模型失败时回落原文摘要卡，状态仍是候选', a
     const cards = memory.listCards().filter((card) => card.module === 'notes');
     assert.equal(cards.length, 1);
     assert.match(cards[0]?.text ?? '', /最近想早点睡/);
-    assert.equal(cards[0]?.status, 'candidate');
+    assert.equal(cards[0]?.status, 'active');
   } finally {
     try {
       memory.connection.close();

@@ -555,7 +555,7 @@ test('写作：每日汇总进 rooms/writing，同作品同日只更新一张', 
     const first = memory.listCards().filter((card) => card.module === 'writing');
     assert.equal(first.length, 1);
     assert.equal(first[0]?.namespace, 'rooms/writing');
-    assert.equal(first[0]?.status, 'candidate');
+    assert.equal(first[0]?.status, 'active');
     assert.match(first[0]?.text ?? '', /今天 500 字/);
     processMemoryEvent(memory, {
       ...event,
