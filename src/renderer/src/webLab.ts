@@ -31,6 +31,11 @@ import type {
   FocusSnapshot,
   FocusStartInput,
   LabApi,
+  PlanDraft,
+  PlanGenerateInput,
+  PlanGoalInput,
+  PlanGoalStatus,
+  PlanToday,
   LanguageAddInput,
   LanguageCardsResponse,
   LanguageCard,
@@ -512,6 +517,37 @@ export function createWebLab(): LabApi {
       request<FocusSnapshot>('/api/focus/skip', {
         method: 'POST',
         body: '{}',
+      }),
+    getPlanToday: () => request<PlanToday>('/api/plan/today'),
+    generatePlan: (input: PlanGenerateInput = {}) =>
+      request<PlanDraft>('/api/plan/generate', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    confirmPlan: (draft: PlanDraft) =>
+      request<PlanToday>('/api/plan/confirm', {
+        method: 'POST',
+        body: JSON.stringify(draft),
+      }),
+    completePlanItem: (id: string) =>
+      request<PlanToday>('/api/plan/item/complete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    skipPlanItem: (id: string) =>
+      request<PlanToday>('/api/plan/item/skip', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    createPlanGoal: (input: PlanGoalInput) =>
+      request<PlanToday>('/api/plan/goal/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    setPlanGoalStatus: (id: string, status: PlanGoalStatus) =>
+      request<PlanToday>('/api/plan/goal/status', {
+        method: 'POST',
+        body: JSON.stringify({ id, status }),
       }),
     getLanguage: () => request<LanguageSnapshot>('/api/language'),
     getLanguageState: () => request<LanguageState>('/api/language/state'),

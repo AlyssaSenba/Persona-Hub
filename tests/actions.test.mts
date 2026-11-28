@@ -681,6 +681,7 @@ test('工具定义：记忆关闭时不提供 save_memory；账本行不回声�
       'create_calendar_event',
       'update_calendar_event',
       'delete_calendar_event',
+      'create_goal',
       'save_memory',
     ],
   );
@@ -694,6 +695,7 @@ test('工具定义：记忆关闭时不提供 save_memory；账本行不回声�
       'create_calendar_event',
       'update_calendar_event',
       'delete_calendar_event',
+      'create_goal',
     ],
   );
 
@@ -883,4 +885,25 @@ test('行动账本：经期只写一句“更新了经期记录”，不回声�
   assert.match(line, /更新了经期记录/);
   assert.equal(line.includes('2026-10-01'), false);
   assert.equal(line.includes('记录经期'), false);
+});
+
+test('create_goal：长期目标标题必填，预览带期限', () => {
+  const ok = normalizeToolCall(
+    'create_goal',
+    JSON.stringify({ title: '三个月内考到雅思 6.5', why: '想申请交换', horizon: 'long' }),
+    settings(),
+  );
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.draft.kind, 'create_goal');
+    assert.match(ok.draft.preview, /雅思 6\.5/);
+    assert.equal(ok.draft.payload.horizon, 'long');
+  }
+  const missing = normalizeToolCall(
+    'create_goal',
+    JSON.stringify({ title: ' ' }),
+    settings(),
+  );
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.equal(missing.kind, 'create_goal');
 });

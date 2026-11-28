@@ -170,12 +170,16 @@ export interface ChatMessage {
   createdAt: string;
   /** 主动消息（天气/饭点），不是用户发的。 */
   proactive?: boolean;
+  /** 从哪个房间发出的（对话/专注/外语/写作/日程/随记）；对话页显示房间 chip。 */
+  room?: string;
 }
 
 export interface ChatSendInput {
   requestId: string;
   text: string;
   history: ChatMessage[];
+  /** 当前所在房间；服务端只用来加一句上下文，不改变人格。 */
+  room?: string;
 }
 
 export interface ChatHistorySaveInput {
@@ -206,6 +210,7 @@ export type ActionKind =
   | 'delete_calendar_event'
   | 'save_memory'
   | 'update_cycle'
+  | 'create_goal'
   | 'unknown';
 export type ActionStatus = 'proposed' | 'executing' | 'confirmed' | 'cancelled' | 'failed';
 
@@ -705,6 +710,86 @@ export interface FocusFinishInput {
 export interface FocusFinishResult {
   state: FocusSnapshot;
   finished: FocusSession | null;
+}
+
+/** 每日计划：长期目标 → 每日待办 → 完成条件。 */
+export type PlanGoalStatus = 'active' | 'paused' | 'done' | 'dropped';
+export type PlanGoalSource = 'chat' | 'manual';
+export type PlanConditionType = 'focus_minutes' | 'language_reviews' | 'manual';
+export type PlanItemStatus = 'open' | 'done' | 'skipped' | 'rolled';
+
+export interface PlanGoal {
+  id: string;
+  title: string;
+  why: string;
+  /** week / month / long，或自由文本（最多 20 字）。 */
+  horizon: string;
+  status: PlanGoalStatus;
+  source: PlanGoalSource;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlanItem {
+  id: string;
+  date: string;
+  goalId?: string;
+  title: string;
+  notes: string;
+  conditionType: PlanConditionType;
+  /** focus_minutes 用分钟；language_reviews 用张数；manual 为 0。 */
+  conditionTarget: number;
+  status: PlanItemStatus;
+  completionSource?: 'auto' | 'manual';
+  completedAt?: string;
+  rolloverCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlanDay {
+  date: string;
+  brief: string;
+  items: PlanItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlanToday {
+  date: string;
+  goals: PlanGoal[];
+  plan: PlanDay | null;
+  /** 今天的自动条件进度：专注分钟（只算工作段）、外语复习张数。 */
+  progress: { focusMinutes: number; languageReviews: number };
+  serverNow: string;
+}
+
+export interface PlanDraftItem {
+  title: string;
+  notes?: string;
+  goalId?: string;
+  conditionType: PlanConditionType;
+  conditionTarget: number;
+}
+
+export interface PlanDraft {
+  date: string;
+  brief: string;
+  items: PlanDraftItem[];
+  /** model 表示模型生成；manual/fallback 用于无 Key 的兜底。 */
+  source: 'model' | 'manual';
+}
+
+export interface PlanGenerateInput {
+  /** 用户补充的今天情况（可选），如“下午有课，只有晚上 2 小时”。 */
+  note?: string;
+  availableMinutes?: number;
+}
+
+export interface PlanGoalInput {
+  title: string;
+  why?: string;
+  horizon?: string;
 }
 
 /** 外语模块：英语/日语词汇；阅读/写作只做雅思。 */
@@ -2128,6 +2213,13 @@ export interface LabApi {
   finishFocus(input: FocusFinishInput): Promise<FocusFinishResult>;
   /** 番茄钟专用：结束当前阶段（不计完成），立刻进入下一阶段。 */
   skipFocusPhase(): Promise<FocusSnapshot>;
+  getPlanToday(): Promise<PlanToday>;
+  generatePlan(input?: PlanGenerateInput): Promise<PlanDraft>;
+  confirmPlan(draft: PlanDraft): Promise<PlanToday>;
+  completePlanItem(id: string): Promise<PlanToday>;
+  skipPlanItem(id: string): Promise<PlanToday>;
+  createPlanGoal(input: PlanGoalInput): Promise<PlanToday>;
+  setPlanGoalStatus(id: string, status: PlanGoalStatus): Promise<PlanToday>;
   getLanguage(): Promise<LanguageSnapshot>;
   getLanguageState(): Promise<LanguageState>;
   saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;

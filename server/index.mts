@@ -46,8 +46,12 @@ import { calendarModule } from './modules/calendar.ts';
 import { languageModule } from './modules/language.ts';
 import { writingModule } from './modules/writing.ts';
 import { notesModule } from './modules/notes.ts';
+import { planModule } from './modules/plan.ts';
 import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore } from './focus-store.ts';
+import { PlanStore } from './plan-store.ts';
+import { planDateKey } from './plan-store.ts';
+import { generatePlanDraft } from './plan-ai.ts';
 import { ChatHistoryStore, normalizeChatRetention } from './chat-history.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
@@ -75,6 +79,7 @@ import { handleIeltsRoute } from './routes/ielts.ts';
 import { handleLearningRoute } from './routes/learning.ts';
 import { handleMemoryRoute } from './routes/memory.ts';
 import { handleNotesRoute } from './routes/notes.ts';
+import { handlePlanRoute } from './routes/plan.ts';
 import { handleWritingRoute } from './routes/writing.ts';
 import { handleProactiveRoute } from './routes/proactive.ts';
 import { handleScheduleRoute } from './routes/schedule.ts';
@@ -172,6 +177,7 @@ const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule, memor
 const languageMemoryClient = new MemoryClient(memoryStore, languageModule, memoryEnabled);
 const writingMemoryClient = new MemoryClient(memoryStore, writingModule, memoryEnabled);
 const notesMemoryClient = new MemoryClient(memoryStore, notesModule, memoryEnabled);
+const planMemoryClient = new MemoryClient(memoryStore, planModule, memoryEnabled);
 const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const cycleStore = new CycleStore(memoryStore);
@@ -220,6 +226,10 @@ const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
 });
+const planStore = new PlanStore(memoryStore, planMemoryClient, () => ({
+  focusMinutes: Math.round(focusStore.state().stats.todaySec / 60),
+  languageReviews: languageStore.stats().todayReviewed,
+}));
 memoryStore.registerModule(demoModule);
 memoryStore.registerModule(focusModule);
 memoryStore.registerModule(scheduleModule);
@@ -227,9 +237,11 @@ memoryStore.registerModule(calendarModule);
 memoryStore.registerModule(languageModule);
 memoryStore.registerModule(writingModule);
 memoryStore.registerModule(notesModule);
+memoryStore.registerModule(planModule);
 memoryStore.registerModuleState('focus', () => focusStore.contextLine());
 memoryStore.registerModuleState('schedule', () => scheduleStore.contextLine());
 memoryStore.registerModuleState('calendar', () => calendarStore.contextLine());
+memoryStore.registerModuleState('plan', () => planStore.contextLine());
 
 const DEFAULT_SETTINGS: LabSettings = {
   aiName: '伙伴',
@@ -777,6 +789,20 @@ function executeAction(action: ActionRecord): {
       };
     }
     throw new Error('这条经期行动的操作类型无效。');
+  }
+  if (action.kind === 'create_goal') {
+    const goal = planStore.addGoal(
+      {
+        title: String(action.payload.title ?? ''),
+        why: String(action.payload.why ?? ''),
+        horizon: String(action.payload.horizon ?? 'week'),
+      },
+      'chat',
+    );
+    return {
+      summary: `已新建长期目标「${goal.title}」。`,
+      result: { id: goal.id, title: goal.title, horizon: goal.horizon },
+    };
   }
   if (action.kind === 'save_memory') {
     if (!settings.memoryEnabled) throw new Error('记忆已关闭，不能保存。');
@@ -1351,6 +1377,7 @@ const chatStreamContext: ChatStreamContext = {
     language: languageStore,
     cycle: cycleStore,
     note: noteStore,
+    plan: planStore,
     action: actionStore,
     proactive: proactiveStore,
     chatHistory: chatHistoryStore,
@@ -1605,6 +1632,38 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   if (
     await handleNotesRoute(
       { readBody, noteStore, noteMemory, snapshot: noteSnapshot },
+      req,
+      res,
+      url,
+    )
+  ) {
+    return;
+  }
+  if (
+    await handlePlanRoute(
+      {
+        readBody,
+        planStore,
+        snapshot: () => planStore.snapshot(),
+        generate: (input) =>
+          generatePlanDraft(
+            input,
+            {
+              goals: planStore.goals(),
+              calendarLines: calendarStore.summaryLines(),
+              taskLines: scheduleStore.summaryLines(),
+              focusMinutes: Math.round(focusStore.state().stats.todaySec / 60),
+              languageReviews: languageStore.stats().todayReviewed,
+              existing: planStore.getPlan(planDateKey())?.items.map((item) => item.title) ?? [],
+            },
+            {
+              complete: completeDeepSeek,
+              resolveKey: () => ({ key: resolveApiKey().key }),
+              isDemoMode: () => loadSettings().demoMode,
+              budgetBlocked,
+            },
+          ),
+      },
       req,
       res,
       url,

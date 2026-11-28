@@ -9,6 +9,7 @@ import type {
   WeatherPlace,
   WeatherReport,
 } from '../src/shared/types.ts';
+import { roomLabel } from '../src/shared/rooms.ts';
 import {
   actionLedgerLine,
   chatToolDefinitions,
@@ -25,6 +26,7 @@ import type { LanguageStore } from './language-store.ts';
 import type { LearningStore } from './learning.ts';
 import type { MemoryStore } from './memory.ts';
 import type { NoteStore } from './note-store.ts';
+import type { PlanStore } from './plan-store.ts';
 import { notePromptLines } from './notes.ts';
 import type { ProactiveStore } from './proactive.ts';
 import { buildSystemPrompt } from './persona.ts';
@@ -66,6 +68,7 @@ export interface ChatStreamStores {
   language: LanguageStore;
   cycle: CycleStore;
   note: NoteStore;
+  plan: PlanStore;
   action: ActionStore;
   /** 主动消息（天气/饭点/提醒等）也进聊天提示词，让“大管家”知道自己代发过什么。 */
   proactive: ProactiveStore;
@@ -142,7 +145,7 @@ export function localTimeReply(text: string): string | null {
  * 顺带省 token：不带 tools 的请求少约 3.7k 字符。
  */
 const ACTION_WORDS =
-  /提醒|任务|待办|日程|安排|记一下|记下|记住|记着|帮我记|帮我存|完成|改期|推迟|延期|删除|删掉|取消|叫我|别忘|截止|到期|建个|加个|存一下|闹钟|定时|经期|月经|例假|生理期|大姨妈/;
+  /提醒|任务|待办|日程|安排|目标|长期|计划|记一下|记下|记住|记着|帮我记|帮我存|完成|改期|推迟|延期|删除|删掉|取消|叫我|别忘|截止|到期|建个|加个|存一下|闹钟|定时|经期|月经|例假|生理期|大姨妈/;
 const AFFIRM_REPLY = /^(行|好|可以|嗯|对|是|要|确认|建吧|删吧|好的|行吧|没问题|ok|OK)[。！!~～\s]*$/;
 
 export function shouldOfferTools(
@@ -413,6 +416,7 @@ export async function handleChatStream(
         ...stores.focus.summaryLines(),
         ...stores.language.summaryLines(),
         ...stores.writing.summaryLines(),
+        ...stores.plan.summaryLines(),
         ...cyclePromptLines(settings, stores.cycle.list()),
       ];
       // 只从 visible() 里挑；隐藏随记连候选都不参与；R18 关闭时露骨内容一律不注入。
@@ -427,6 +431,9 @@ export async function handleChatStream(
       const allowTools = shouldOfferTools(input.text, input.history);
       const tools = allowTools ? chatToolDefinitions(settings) : [];
       const correctionLines = stores.language.chatCorrectionLines();
+      const roomLine = input.room
+        ? `【当前房间】用户现在在「${roomLabel(input.room)}」房间；回答可以结合这个房间的状态和记忆，但不要假装是他让你打开房间的，也不要把房间当成另一个场景。`
+        : '';
       const systemPrompt = [
         buildSystemPrompt(
           persona,
@@ -444,6 +451,7 @@ export async function handleChatStream(
           proactiveLines,
         ),
         ...(correctionLines.length ? ['', ...correctionLines] : []),
+        ...(roomLine ? ['', roomLine] : []),
         ...(gap.lines.length ? ['', '【时间间隔】', ...gap.lines] : []),
       ].join('\n');
       const messages = [

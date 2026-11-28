@@ -20,6 +20,7 @@ import type {
 import { CalendarScopeDialog } from './CalendarScopeDialog';
 import { CalendarImportModal } from './CalendarImportModal';
 import { ScheduleRoom } from './ScheduleRoom';
+import { TodayPlanPanel } from './TodayPlanPanel';
 import { publishHainanWeekForDate } from '../hainanWeek';
 
 interface Props {
@@ -291,6 +292,7 @@ export function CalendarRoom({ onNotice }: Props) {
     return { start: initial.start.toISOString(), end: initial.end.toISOString() };
   });
   const [view, setView] = useState<CalendarView>('dayGridMonth');
+  const [roomTab, setRoomTab] = useState<'today' | 'calendar'>('calendar');
   const [density, setDensity] = useState<Density>('stacked');
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [viewTitle, setViewTitle] = useState('');
@@ -888,6 +890,28 @@ export function CalendarRoom({ onNotice }: Props) {
         </div>
       </div>
 
+      <div className="calendar-room-tabs" role="tablist" aria-label="日程视图">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={roomTab === 'today'}
+          className={roomTab === 'today' ? 'active' : ''}
+          onClick={() => setRoomTab('today')}
+        >
+          今天
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={roomTab === 'calendar'}
+          className={roomTab === 'calendar' ? 'active' : ''}
+          onClick={() => setRoomTab('calendar')}
+        >
+          日历
+        </button>
+      </div>
+
+      {roomTab === 'calendar' ? (
       <div className="calendar-body">
         <section className="calendar-pane">
           <FullCalendar
@@ -1430,6 +1454,9 @@ export function CalendarRoom({ onNotice }: Props) {
           )}
         </aside>
       </div>
+      ) : (
+        <TodayPlanPanel onNotice={onNotice} />
+      )}
 
       {taskListOpen ? (
         <div className="modal-backdrop">
