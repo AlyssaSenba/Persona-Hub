@@ -329,7 +329,7 @@ export function normalizePlanDraft(
       }
       return `${stagePrefix}${deck.name}：已学 ${deck.learned} 张，今天到期 ${deck.due} 张，今天最多可复习 ${deck.reviewRoom} 张`;
     }
-    return `${stagePrefix}${deck.name} 今天的新词在${deck.newGroupLabel}（共 ${deck.newGroupTotal} 张，还剩 ${deck.newGroupRemaining} 张没学）；今天分到 ${target} 个`;
+    return `${stagePrefix}${deck.name} 今天的新词在${deck.newGroupLabel}（共 ${deck.newGroupTotal} 张，还剩 ${deck.newGroupRemaining} 张没学）；一组不拆，今天要背就背整组 ${target} 个`;
   }
 
   const items: PlanDraftItem[] = [];
@@ -388,13 +388,19 @@ export function normalizePlanDraft(
       }
       if (deck) {
         if (conditionType === 'language_new') {
-          if (target > deck.newRoom) {
+          if (deck.newRoom <= 0 || deck.newGroupRemaining <= 0) {
             warnings.push(
-              `「${title}」不成立：${deck.name} 今天最多只能学新词 ${deck.newRoom} 个，AI 写的 ${target} 超出了真实容量，已移除。`,
+              `「${title}」不成立：${deck.name} 今天没有可学的新组（或已经学完），已移除。`,
             );
             continue;
           }
-          target = Math.max(1, target);
+          if (target !== deck.newGroupRemaining) {
+            warnings.push(
+              `「${title}」不成立：${deck.name} ${deck.newGroupLabel}共 ${deck.newGroupTotal} 张、还剩 ${deck.newGroupRemaining} 个新词；一组不能拆，今天要背就背整组（${deck.newGroupRemaining} 个），已移除。`,
+            );
+            continue;
+          }
+          target = deck.newGroupRemaining;
           conditionGroup = deck.newGroupNo;
         } else if (deck.reviewGroups.length) {
           // 复习往期是整组复习：必须能对上一个“已学完”的组，target 必须等于组总张数。

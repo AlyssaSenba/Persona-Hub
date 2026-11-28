@@ -582,9 +582,9 @@ export function TodayPlanPanel({ onNotice }: Props) {
             {capacity.languages.length ? (
               capacity.languages.map((deck) => (
                 <li key={deck.deckId}>
-                  {deck.name}：已学 {deck.learned} 张，到期 {deck.due} 张；今天新词 {deck.newRoom} 个，在
-                  {deck.newGroupLabel}（共 {deck.newGroupTotal} 张，还剩 {deck.newGroupRemaining}{' '}
-                  张没学）；可整组复习：
+                  {deck.name}：已学 {deck.learned} 张，到期 {deck.due} 张；今天这组新词{' '}
+                  {deck.newRoom} 个（{deck.newGroupLabel}，共 {deck.newGroupTotal} 张，还剩{' '}
+                  {deck.newGroupRemaining} 张没学）；可整组复习：
                   {deck.reviewGroups.length
                     ? deck.reviewGroups
                         .map(

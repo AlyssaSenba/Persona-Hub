@@ -60,7 +60,7 @@ function deck(overrides: Partial<PlanLanguageCapacity> = {}): PlanLanguageCapaci
     newGroupNo: 2,
     newGroupLabel: '第二组',
     newGroupTotal: 10,
-    newGroupRemaining: 10,
+    newGroupRemaining: 3,
     reviewGroups: [],
     ...overrides,
   };
@@ -298,7 +298,7 @@ test('外语按组：复习往期只能整组，新词带今天组号', () => {
   };
   const capacity = capacityOf([
     deck({
-      newRoom: 2,
+      newRoom: 7,
       newGroupNo: 1,
       newGroupLabel: '第一组',
       newGroupTotal: 8,
@@ -313,7 +313,14 @@ test('外语按组：复习往期只能整组，新词带今天组号', () => {
     {
       items: [
         {
-          title: '学第一组 2 个 N5 新词',
+          title: '背第一组（7 个新词）',
+          goalId: goal.id,
+          conditionType: 'language_new',
+          conditionTarget: 7,
+          conditionDeck: 'ja-n5',
+        },
+        {
+          title: '背第一组（2 个新词）',
           goalId: goal.id,
           conditionType: 'language_new',
           conditionTarget: 2,
@@ -361,6 +368,7 @@ test('外语按组：复习往期只能整组，新词带今天组号', () => {
   assert.equal(draft.items[1]?.conditionGroup, 2);
   assert.equal(draft.items[2]?.conditionGroup, 2, '没写组号时按组总张数唯一匹配');
   assert.match(draft.items[1]?.basis ?? '', /第二组（共 10 张/);
+  assert.match(warnings.join('\n'), /一组不能拆/);
   assert.match(warnings.join('\n'), /整组复习/);
   assert.match(warnings.join('\n'), /没学完/);
 });
@@ -618,8 +626,8 @@ test('AI 生成：提示词带真实容量，做不到的任务被拦下并写�
       budgetBlocked: () => false,
     },
   );
-  assert.match(prompt, /今天新词 3 个，在第二组/);
-  assert.match(prompt, /还剩 10 张没学/);
+  assert.match(prompt, /今天这组新词 3 个（第二组/);
+  assert.match(prompt, /还剩 3 张没学/);
   assert.equal(draft.items.length, 2);
   assert.equal(draft.items.some((item) => item.title.includes('30 张')), false);
   assert.match((draft.warnings ?? []).join('\n'), /30/);

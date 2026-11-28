@@ -21,9 +21,9 @@ const capacity = {
       todayReviewed: 0,
       todayNew: 0,
       todayDue: 0,
-      todayNewPlanned: 3,
+      todayNewPlanned: 7,
       reviewRoom: 5,
-      newRoom: 3,
+      newRoom: 7,
       newGroupNo: 1,
       newGroupLabel: '第一组',
       newGroupTotal: 8,
@@ -172,8 +172,7 @@ describe('TodayPlanPanel', () => {
   it('显示服务端真实容量与当前阶段，而不是让模型自述', async () => {
     renderPanel();
     expect(await screen.findByText('AI 这次能看到的真实情况（服务端统计）')).toBeTruthy();
-    expect(screen.getByText(/已学 5 张，到期 0 张；今天新词 3 个，在第一组/)).toBeTruthy();
-    expect(screen.getByText(/第一组（共 8 张，已学 1/)).toBeTruthy();
+    expect(screen.getByText(/已学 5 张，到期 0 张；今天这组新词 7 个（第一组/)).toBeTruthy();    expect(screen.getByText(/第一组（共 8 张，已学 1/)).toBeTruthy();
     expect(screen.getByText(/过去 7 天计划：完成 3\/9 条，顺延 1 次/)).toBeTruthy();
     expect(screen.getByText(/第 1\/2 阶段「只读结构」/)).toBeTruthy();
   });
