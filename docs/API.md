@@ -679,9 +679,9 @@ interface NoteSnapshot {
 ## A10.1 每日计划接口（2026-11-29，2.199 起按真实容量 + 阶段）
 
 - 存储：`plan_goals`、`plan_stages`、`plan_days`、`plan_items` 在 `memory.sqlite`；`plan_items` 有 `condition_type`（focus_minutes / language_reviews / language_new / manual）、`condition_target`、`condition_deck`、`condition_group`、`stage_id`、`status`（open/done/skipped/rolled）、`completion_source`、`rollover_count`、`order_index`。
-- 真实容量：`PlanToday.capacity` 由 `LanguageStore.planCapacity()` + 当天专注/近 7 天计划统计组成；每个在学词表给 `learned/due/newCount/todayReviewed/todayNew/todayDue/todayNewPlanned/reviewRoom/newRoom`，以及**按组**的 `newGroupNo/newGroupLabel/newGroupTotal/newGroupRemaining` 和 `reviewGroups[{number,label,total,learned,due,todayReviewed}]`。`newRoom` 只会续“最近一组还没学完的新词”，不会跳过它另开一组。
+- 真实容量：`PlanToday.capacity` 由 `LanguageStore.planCapacity()` + 当天专注/近 7 天计划统计组成；每个在学词表给 `learned/due/newCount/todayReviewed/todayNew/todayDue/todayNewPlanned/reviewRoom/newRoom`，以及**按组**的 `newGroupNo/newGroupLabel/newGroupTotal/newGroupRemaining` 和 `reviewGroups[{number,label,total,learned,due,todayReviewed}]`。`newRoom = newGroupRemaining`：一组不拆，今天要背就背整组；已有没学完的组会先整组续完，剩余预算才开整组新组（每组=dailyNew）。
 - `GET /api/plan/today` → `PlanToday`：今日计划 + 目标 + `stages` + `capacity` + `progress {focusMinutes, languageReviews, languageNew, byDeck}`；读取时先 `advanceStages`（过期阶段标 done）、把上一份未完成计划顺延到今天（最多 3 次，之后 `rolled`），再按当天专注/外语统计自动完成满足条件的项。外语复习条目只按自己的 `condition_deck + condition_group` 判定；旧条目没绑组才退回跨词表总数。
-- `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；提示词带真实容量（含每组的已学/到期/今天已复习）、当前阶段、近 7 天完成/顺延、今天的日程/待办；模型输出 3–5 条草稿 + 可选的 2–4 个阶段建议，**只返回不写库**。服务端按容量硬校验：超出 `reviewRoom/newRoom`、外语没写词表、复习不是“已学完的整组”或 target 不等于组总张数、专注超过可用分钟、目标当前没有进行中阶段、标题数字大于/小于条件 → 剔除并返回 `warnings`；全部不成立直接 400。无 Key/演示/预算不足也直接 400。
+- `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；提示词带真实容量（含每组的总张数/已学/到期/今天已复习）、当前阶段、近 7 天完成/顺延、今天的日程/待办；模型输出 3–5 条草稿 + 可选的 2–4 个阶段建议，**只返回不写库**。服务端按容量硬校验：外语没写词表、新词 target 不等于整组剩余、复习不是“已学完的整组”或 target 不等于组总张数、专注超过可用分钟、目标当前没有进行中阶段、标题数字大于/小于条件 → 剔除并返回 `warnings`；全部不成立直接 400。无 Key/演示/预算不足也直接 400。
 - `POST /api/plan/confirm`：按**最新**容量再校验一次（`dropped>0` 直接 400，不静默保存），然后同事务写入阶段建议与当天条目、写 `plan.generated`；草稿里的阶段建议可以在 UI 里改标题/重点/起止日或移除，服务端会重新校验日期与重叠。同一天再次确认会替换当天条目。
 - `POST /api/plan/stage/create|update|delete|status`：阶段 CRUD；一个目标最多 6 个阶段，同一目标日期不能重叠；`status` 只有 active/done。阶段日期过了会在下次读取时自动标 done 并写 `plan.stage` 事件。
 - `POST /api/plan/item/schedule`：把计划项放进日程；建 `dueAt=当天 20:00` 的任务（时长=专注目标或 25 分钟，tag=plan），回写 `plan_items.task_id`；重复调用幂等。
@@ -768,8 +768,8 @@ interface NoteSnapshot {
 - `GET /api/language/state` → `LanguageState`：在 snapshot 基础上一次返回 `queue`（due）、`groups`、`today`、`cards`（当前词表），供房间首屏一次加载；旧接口保留。
 - `POST /api/language/settings`：body `LanguageSettings`（`deck` 必须是存在的词表；`language` 由词表决定，服务端强制 `configured=true`；`jaDisplay=kanji|kana|romaji`；`chatCorrection=off|recast|summary|strict`；`balanceNew` 布尔）；返回最新 `LanguageSnapshot`。海南周词表不能作为当前词表（请在课程“词汇”页用）；`phrasebank` 可以选中，前端会显示句式工作台而不是词卡。切换词表只补该词表，不删旧词；各词表进度独立保存。
 - `GET /api/language/queue?mode=due|extra|review|weak|learning&group=&deck=` → `{ cards, stats, serverNow }`：默认只取**当前词表**的卡；带 `deck=` 时按指定词表取队列和统计（海南课程“词汇”页签用它，不切换全局 `settings.deck`）。`learning` 只取到期（10 分钟学习步）的 `state='learning'` 卡，不占 `dailyReview`，也不混入新词。
-  - `due`（默认）：先取到期的 `learning` 卡（不占复习额度），再取到期复习卡（`state not in ('new','learning') and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），最后取新词。新词优先续完**最近一组没学完的组**（不另开组）；没有未完成组时抽 `dailyNew - 今日新词数` 个新词，并写成新的一组（第一组/第二组…）。
-  - `extra`（加练）：新词不受今日上限，按 `dailyNew` 再抽一组（新组）；到期的仍按剩余复习额度。
+  - `due`（默认）：先取到期的 `learning` 卡（不占复习额度），再取到期复习卡（`state not in ('new','learning') and due_at <= now`，按 due 升序，上限 = `dailyReview - 今日复习数`），最后取新词。新词**一组不拆**：有没学完的组就整组续完；没有时只在今天还没学新词时开一整组（`dailyNew` 张）。
+  - `extra`（加练）：有没学完的组也整组续完；没有时开一整组（不受今日上限）。
   - `review`（复习往期）：不带 `group` 时随机抽 `reps > 0` 的已学卡（上限 `dailyReview`，为 0 时按 20）；带 `group=N` 时取第 N 组的**全部卡片**（包括还没学的新词），用于整组复习。
   - `weak`（卡点重练）：只取 `reps > 0` 且 `lapses > 0` 或 `state='relearning'` 的卡，按 lapses 降序、上限 `dailyReview`（为 0 时按 20）；没有卡点时返回空数组。
   - 新词顺序：`balanceNew=true` 时按第一个标签分桶轮流取（雅思 11 个主题）；只有一种标签时按词长短/中/长分桶；`false` 时纯随机。每次点“重新取一组”会重新抽。
