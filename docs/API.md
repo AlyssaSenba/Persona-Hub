@@ -61,6 +61,13 @@
 | POST | `/api/focus/resume` | `resumeFocus` | — | `FocusSnapshot` |
 | POST | `/api/focus/finish` | `finishFocus` | `FocusFinishInput` | `FocusFinishResult` |
 | POST | `/api/focus/skip` | `skipFocusPhase` | — | `FocusSnapshot`（番茄钟：跳过当前阶段，不计完成） |
+| GET | `/api/plan/today` | `getPlanToday` | — | `PlanToday`（今日计划 + 目标 + 专注/外语进度） |
+| POST | `/api/plan/generate` | `generatePlan` | `PlanGenerateInput` | `PlanDraft`（只生成草稿，不写库） |
+| POST | `/api/plan/confirm` | `confirmPlan` | `PlanDraft` | `PlanToday` |
+| POST | `/api/plan/item/complete` | `completePlanItem` | `{ id }` | `PlanToday` |
+| POST | `/api/plan/item/skip` | `skipPlanItem` | `{ id }` | `PlanToday` |
+| POST | `/api/plan/goal/create` | `createPlanGoal` | `PlanGoalInput` | `PlanToday` |
+| POST | `/api/plan/goal/status` | `setPlanGoalStatus` | `{ id, status }` | `PlanToday` |
 | GET | `/api/schedule` | `getSchedule` | — | `ScheduleSnapshot` |
 | POST | `/api/schedule/create` | `createTask` | `TaskCreateInput` | `ScheduleSnapshot` |
 | POST | `/api/schedule/update` | `updateTask` | `TaskUpdateInput` | `ScheduleSnapshot` |
@@ -196,7 +203,7 @@ interface UsageSnapshot {
 // 运行时允许部分字段（缺省沿用当前值）；类型保持完整，避免前端表单到处可选。
 interface SettingsSaveInput extends LabSettings { apiKey?: string }
 
-interface ChatSendInput { requestId: string; text: string; history: ChatMessage[] }
+interface ChatSendInput { requestId: string; text: string; history: ChatMessage[]; room?: string }
 interface ChatHistorySaveInput { messages: ChatMessage[] }
 interface ChatHistoryQuery {
   before?: string;             // 当前最早一条的 createdAt
@@ -216,7 +223,7 @@ type ChatEvent =
 type ActionKind =
   | 'create_task' | 'complete_task' | 'reschedule_task' | 'delete_task'
   | 'create_calendar_event' | 'update_calendar_event' | 'delete_calendar_event'
-  | 'save_memory' | 'update_cycle' | 'unknown';
+  | 'save_memory' | 'update_cycle' | 'create_goal' | 'unknown';
 type ActionStatus = 'proposed' | 'confirmed' | 'cancelled' | 'failed';
 interface ActionRecord {
   id: string; kind: ActionKind; status: ActionStatus;
@@ -650,6 +657,16 @@ interface NoteSnapshot {
 - 记忆事件：`focus.completed`、`task.completed` 由 `server/memory-worker.ts` 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 记忆卡（默认 active）；`contextPack.moduleState` 返回当天专注/待办摘要。
 - 聊天提示词：`buildSystemPrompt` 的【今天的状态（只作背景）】只读展示；AI 可以通过确认卡建任务/日程/记忆，也可以完成/改期已有任务、修改单次日程，但不会自动执行（见 A11.4），确认前不能说“已经帮你安排了”。
 
+## A10.1 每日计划接口（2026-11-29）
+
+- 存储：`plan_goals`、`plan_days`、`plan_items` 在 `memory.sqlite`；`plan_items` 有 `condition_type`（focus_minutes / language_reviews / manual）、`condition_target`、`status`（open/done/skipped/rolled）、`completion_source`、`rollover_count`、`order_index`。
+- `GET /api/plan/today` → `PlanToday`：今日计划 + 目标 + `progress {focusMinutes, languageReviews}`；读取时先把上一份未完成计划顺延到今天（最多 3 次，之后 `rolled`），再按当天专注/外语统计自动完成满足条件的项。
+- `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；模型输出 3–5 条草稿，**只返回不写库**；无 Key/演示/预算不足直接 400。
+- `POST /api/plan/confirm`：校验草稿（条件夹取、goalId 必须存在、最多 6 条）后写库并写 `plan.generated` 事件；同一天再次确认会替换当天条目。
+- `POST /api/plan/item/complete|skip`：手动完成/跳过；自动完成只由 GET 的 evaluate 触发（`completion_source=auto`）。只有 `manual` 条件的条目在 UI 显示“完成”按钮，避免绕过专注/外语条件。
+- `POST /api/plan/goal/create|status`：手动建目标/改 active-done-paused；AI 侧走 `create_goal` 确认卡（见 A11.4）。
+- 记忆：`plan.generated|completed|rolled` 由 worker 生成 `rooms/plan` 卡片（默认 active）；长期目标写 goal 类卡。
+
 ## A11. 日历接口
 
 - 技术：FullCalendar v6.1.22 React（月/周/日/列表）+ `chinese-days`（农历/节气/节假日）+ 服务端本地日期重复展开（不再用 `rrule` 的 UTC 序列化）。v7 因 hashed CSS / render hook 改名不采用。
@@ -699,7 +716,7 @@ interface NoteSnapshot {
 
 ## A11.4 工具调用与行动账本
 
-- 工具：`create_task`、`complete_task`、`reschedule_task`、`delete_task`、`create_calendar_event`、`update_calendar_event`、`delete_calendar_event`、`save_memory`（记忆关闭时不提供）、`update_cycle`（经期未开启/男性时不提供）。`/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 发出；模型只生成提议，不会写数据。工具只在带动作词（提醒/任务/日程/经期…）或上一句在问、用户短答时才随请求发送。
+- 工具：`create_task`、`complete_task`、`reschedule_task`、`delete_task`、`create_calendar_event`、`update_calendar_event`、`delete_calendar_event`、`save_memory`（记忆关闭时不提供）、`update_cycle`（经期未开启/男性时不提供）、`create_goal`（长期目标）。`/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 发出；模型只生成提议，不会写数据。工具只在带动作词（提醒/任务/日程/经期…）或上一句在问、用户短答时才随请求发送。
 - 变更类工具的参数：`complete_task { taskId?, title? }`、`reschedule_task { taskId?, title?, dueAt }`、`delete_task { taskId?, title? }`、`update_calendar_event { eventId?, title?, newTitle?, startAt?, endAt?, notes?, scope?, occurrenceDate? }`、`delete_calendar_event { eventId?, title?, scope?, occurrenceDate? }`。`title` 是**现有**任务/日程标题（可用简称），服务端按当前快照找唯一匹配；0 条或多条都写 `failed`，不猜。
 - 经期工具：`update_cycle { action: start|end|add|set, date?, endDate?, cycleDays?, periodDays? }`。`start`/`add` 记录开始（add 可带结束日），`end` 找最近一条未写结束日、开始日不晚于该日期的记录并写结束日，`set` 只改周期/经期天数（21–45 / 1–10 天）。未来日期、重复开始日、结束早于开始、已结束的记录再次结束都返回失败卡；删除不在工具范围，必须到“设置 → 关于你 → 经期”。确认卡显示具体 `YYYY-MM-DD`。
 - 重复日程：`scope` 必须是 `occurrence`（仅这一次）/ `following`（此后所有）/ `all`（整个系列），**缺省或非法直接失败卡**；`occurrenceDate` 可选（YYYY-MM-DD），用来选哪一期，不传取最近一次。`update` 的 `all` 按“这次 occurrence 的位移”换算到主事件，保留系列锚点；`following` 遇到后面已有单次例外会 400。

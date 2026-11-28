@@ -703,6 +703,18 @@ out/                       构建产物（git 忽略）
 - **UI/测试**：设置 → 记忆说明改为“新记忆默认直接加入”，收件箱只接旧数据/手动待确认；新增 `tests/memory-auto-approve.test.mts` 2 条（写入 candidate→active、旧文件启动迁移），`npm test` 303 → **305**。
 - **风险**：模型误记会直接 active；用户可在“已生效”里改/归档/删。若问题多，再加“自动加入”开关或恢复敏感卡候选。
 
+## A46. AI 每日待办 + 房间聊天抽屉（2026-11-29）
+
+- **计划数据**：`plan_goals`（长期目标）、`plan_days`（每天一份 brief）、`plan_items`（每日待办：condition_type/condition_target/status/completion_source/rollover_count/order_index）在 `memory.sqlite`，由 `server/plan-store.ts` 管理。
+- **目标**：AI 通过 `create_goal` 确认卡写入（`source=chat`），或设置里手动建；目标卡写 `rooms/plan`。
+- **生成**：`POST /api/plan/generate` 由 `server/plan-ai.ts` 调模型（jsonMode，提示词含 active 目标、今天日程/待办、专注/外语进度、用户补充/可用时间），只返回 3–5 条草稿；`POST /api/plan/confirm` 校验/夹取后写库，写 `plan.generated` 事件。无 Key/演示/预算不足直接报错，不伪造。
+- **条件**：`focus_minutes` 用当天 `focus_sessions` 工作段分钟；`language_reviews` 用 `languageStore.stats().todayReviewed`；`manual` 只能手动勾选。`GET /api/plan/today` 读取时先 `carryOver`（上一份未完成计划顺延到今天，最多 3 次，超过标 `rolled`），再 `evaluate` 自动完成满足条件的项，写 `plan.completed`。
+- **记忆**：`rooms/plan` manifest + worker 三条事件（generated/completed/rolled）确定性摘要；目标写 goal 类卡。聊天提示词加 `planStore.summaryLines()`。
+- **UI**：日程房间顶部“今天 / 日历”两个页签；“今天”页展示长期目标、AI 生成草稿（逐条移除/确认）、计划条目与条件进度、手动完成/跳过；生成按钮在无 Key 时显示后端错误。
+- **房间聊天**：`ChatDock.tsx` 固定右下角入口（不设门槛），抽屉宽 400px、Esc 收起、窄屏全屏；**不新增页签、不挤压房间布局**。与主聊天共用 `App` 的 `messages`/`startRequest`，所以历史、流式、记忆、工具提议同一条线；`ChatMessage.room` + `roomLabel()` 在两边显示房间 chip；`/api/chat` 带 `room` 时提示词加“当前房间”一句。pending 操作显示“去对话页看看”。
+- **边界**：房间聊天内不渲染工具确认卡，只提示回对话页；写作房间暂时同时有 `WritingAiPanel` 和抽屉，侧栏合并未做；房间记忆的模型摘要（全局摘要/房间全量/房间标签）只完成了房间标签和 namespace 显示，模型摘要待做。
+- **验证**：`tests/plan.test.mts` 3 条（草稿条件/自动完成/顺延）；`npm test` 305 → **309**；`test:ui` 85、lint 270 文件、typecheck/build 通过；headless Edge + CDP 验证“今天”页手动完成、抽屉发消息/房间 chip、0 console error。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
