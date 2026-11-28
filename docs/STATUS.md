@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-29 03:55（最新交接见 docs/HANDOVER.md §0.0.1；当前 npm test 313、test:ui 85、lint 273 文件 0 告警；安装版资源含 2.193；图标为 2.181 红线圆形 + 18% 渐变；2.193 抽屉内确认行动卡 + 计划项放进日程）
+> 更新时间：2026-11-29 04:10（最新交接见 docs/HANDOVER.md §0.0.1；当前 npm test 316、test:ui 85、lint 274 文件 0 告警；安装版资源含 2.194；图标为 2.181 红线圆形 + 18% 渐变；2.194 任务完成条件 + 计划联动）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS-6 + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 674 词含中文释义/例句翻译/主题标签/五十音/汉字/语法/分级阅读/分级输出、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 1/2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -2214,6 +2214,15 @@
 - **抽屉内确认**：`ChatDock` 直接渲染 `ActionPanel`（只传 proposed），确认/取消/删除二次确认都在抽屉里完成，不用再跳对话页；下方保留“在对话页看完整账本”。App 仍用同一份 `actions`/`actionBusy`，确认后任务/日程/记忆立即生效。
 - **计划项放进日程**：`plan_items` 新增 `task_id`；`POST /api/plan/item/schedule {id}` 用 `scheduleStore.create` 建任务（标题=待办标题，备注=计划 brief + 条目备注，`dueAt`=当天 20:00，预计时长=专注目标或 25 分钟，tag=`plan`），再把 taskId 写回计划项；重复调用幂等。`TodayPlanPanel` 非日程项显示“放进日程”，完成后显示“已在日程”。
 - **验证**：`tests/plan.test.mts` 新增 1 条（taskId 关联且不被覆盖）；`npm test` 312 → **313**；`test:ui` 85；lint 273；typecheck/build 通过。API 冒烟：确认计划→放进日程→`/api/schedule` 出现 20:00 任务、计划项带 taskId、重复调用不新增。CDP 用临时库种了一条 proposed 行动，抽屉显示“等你确认 / 确认创建”，点击后卡片消失、任务创建、0 console error；计划页“放进日程”后两项都显示“已在日程”。
+- **安装版**：只改 server/renderer，热更新 `app` 资源并重启。
+
+### 2.194 任务完成条件 + 计划联动（2026-11-29）
+
+- **任务条件**：`tasks` 新增 `condition_type`（manual / focus_minutes）、`condition_target`、`condition_focus_title`；启动自动补列。`ScheduleTask`/`TaskCreateInput`/`TaskUpdateInput` 同步。专注条件可限定某个专注任务名（如“运动”），留空=任意专注；只算当天完成的工作段。
+- **自动完成**：`FocusStore.todayByTask()` 返回今天每个专注任务名的累计秒数；`ScheduleStore.setFocusReader` + `evaluateConditions()` 在每次 `snapshot()` 时判定，满足就 `update({status:'done'})`，写 `task.completed` 记忆。未满足时手动勾选被 UI 禁用，服务端 `update` 也会拒绝（“要专注满 N 分钟才能完成”）。
+- **AI 工具**：`create_task` 支持 `conditionType/conditionTarget/conditionFocusTitle`，确认卡预览会写“需专注 N 分钟（运动）”。
+- **计划联动**：`ScheduleStore` 完成/删除任务后通知 `PlanStore.completeByTaskId` / `clearTaskId`。计划项放进日程时继承专注条件；任务完成后关联计划项自动完成（`completion_source=auto`）；任务删除后计划项解除 taskId，恢复“放进日程”。单向联动，计划项完成不会反向改任务。
+- **验证**：新增 `tests/task-conditions.test.mts` 2 条（专注条件自动完成/未满足拒绝、任务完成与删除联动计划）+ `tests/actions.test.mts` 1 条（工具条件）；`npm test` 313 → **316**；`test:ui` 85；lint **274**；typecheck/build 通过。API 冒烟：计划专注项 20 分钟→任务完成→计划项 auto done；30 分钟任务 10 分钟仍 open、30 分钟 done；删除任务后计划项 taskId 清空。CDP 实测任务卡显示“需专注 30 分钟 · 运动”，编辑表单回填 `focus_minutes/30/运动`，0 console error。
 - **安装版**：只改 server/renderer，热更新 `app` 资源并重启。
 
 ## 3. 注意与备注

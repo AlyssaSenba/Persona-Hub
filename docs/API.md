@@ -448,12 +448,16 @@ interface FocusFinishResult { state: FocusSnapshot; finished: FocusSession | nul
 
 type TaskStatus = 'open' | 'done' | 'cancelled';
 type TaskPriority = 0 | 1 | 2 | 3;
+type TaskConditionType = 'manual' | 'focus_minutes';
 
 interface ScheduleTask {
   id: string; title: string; notes: string;
   dueAt: string | null; durationMin: number;
   priority: TaskPriority; tags: string[];
   status: TaskStatus;
+  conditionType: TaskConditionType;
+  conditionTarget: number;
+  conditionFocusTitle: string; // 空=任意专注
   remind: boolean; remindedAt: string | null;
   source: 'manual' | 'import' | 'chat';
   createdAt: string; updatedAt: string; completedAt: string | null;
@@ -463,10 +467,16 @@ interface TaskCreateInput {
   title: string; notes?: string; dueAt?: string | null;
   durationMin?: number; priority?: TaskPriority;
   tags?: string[]; remind?: boolean;
+  conditionType?: TaskConditionType;
+  conditionTarget?: number;
+  conditionFocusTitle?: string;
 }
 interface TaskUpdateInput extends Partial<TaskCreateInput> {
   id: string; status?: TaskStatus;
 }
+
+// 条件任务：status=done 前服务端会检查 condition 是否满足；
+// focus_minutes 只统计当天完成的工作段，conditionFocusTitle 精确匹配专注任务名。
 
 type CalendarStatus = 'planned' | 'done' | 'cancelled';
 type CalendarRecurrence = 'none' | 'daily' | 'weekly' | 'monthly';

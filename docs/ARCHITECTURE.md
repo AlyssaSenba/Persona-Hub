@@ -735,9 +735,18 @@ out/                       构建产物（git 忽略）
 ## A49. 抽屉内确认行动卡 + 计划项放进日程（2026-11-29）
 
 - **抽屉确认**：`ChatDock` 在聊天模式直接渲染 `ActionPanel`，只传 `status='proposed'` 的行动；App 仍共用同一份 `actions`/`actionBusy`，回调 `confirmAction`/`cancelAction`/本地 dismiss；删除类仍由 `ActionPanel` 做二次确认。下方保留“在对话页看完整账本”，不再强制跳页。
-- **计划项进日程**：`plan_items` 增加 `task_id`（启动时 `pragma table_info` 自动加列）；`PlanStore.getItem/setTaskId`；`POST /api/plan/item/schedule {id}` 在 index 里用 `scheduleStore.create({title,notes,dueAt=当天20:00,durationMin=专注目标或25,priority=2,tags:['plan']})` 建任务，再回写 taskId；重复调用幂等。`TodayPlanPanel` 未关联时显示“放进日程”，关联后显示“已在日程”。
-- **边界**：任务完成不会自动完成计划项，计划项完成也不会自动完成任务；两者条件各自独立；日程任务删除后计划项仍保留 taskId（UI 仍显示已在日程）。
+- **计划项进日程**：`plan_items` 增加 `task_id`（启动时 `pragma table_info` 自动加列）；`PlanStore.getItem/setTaskId`；`POST /api/plan/item/schedule {id}` 在 index 里用 `scheduleStore.create({title,notes,dueAt=当天20:00,durationMin=专注目标或25,priority=2,tags:['plan'],conditionType=计划项专注条件})` 建任务，再回写 taskId；重复调用幂等。`TodayPlanPanel` 未关联时显示“放进日程”，关联后显示“已在日程”。
+- **边界**：计划项完成不会反向改任务；任务完成/删除会联动计划项（见 A50）。
 - **验证**：`tests/plan.test.mts` 新增 taskId 不被覆盖；`npm test` 312 → **313**、lint 273；API 冒烟任务 dueAt 20:00 + taskId + 幂等；CDP 临时库种 proposed 行动 → 抽屉显示确认卡 → 点击后任务创建、卡片消失、0 console error；计划页两项显示“已在日程”。
+
+## A50. 任务完成条件 + 计划联动（2026-11-29）
+
+- **数据**：`tasks` 新增 `condition_type`（`manual`/`focus_minutes`）、`condition_target`、`condition_focus_title`；启动 `pragma table_info` 自动补列。`ScheduleTask`/`TaskCreateInput`/`TaskUpdateInput` 同步；`conditionFocusTitle` 精确匹配专注任务名，空=任意专注。
+- **自动判定**：`FocusStore.todayByTask()` 返回当天已完成工作段按 `task_title` 聚合的秒数（自由专注归“自由专注”）。`ScheduleStore.setFocusReader()` 注入；`snapshot()` 先 `evaluateConditions()`，对 open 且 `condition_type=focus_minutes` 的任务比较秒数 ≥ target×60，满足就 `update({status:'done'})` 并写 `task.completed`。`update` 在手动把未满足的条件任务标 done 时抛错；UI 对这类任务禁用勾选框。
+- **计划联动**：`ScheduleStore.setCompletionListener` / `setDeleteListener` 在 index 里接到 `PlanStore.completeByTaskId` / `clearTaskId`；任务完成自动完成关联计划项（`completion_source=auto`），任务删除清空 `plan_items.task_id`。计划项完成不反向改任务，避免循环。
+- **AI 工具**：`create_task` 支持 `conditionType/conditionTarget/conditionFocusTitle`，确认卡预览带条件；`complete_task` 对未满足的条件任务会执行失败并返回原因。
+- **边界**：只按“今天”的专注统计；不做跨天累计；重开一条已完成的专注任务后，下一次 snapshot 若条件仍满足会再次自动完成（当前行为）。
+- **验证**：`tests/task-conditions.test.mts` 2 条（自动完成/手动拒绝、计划完成/删除解绑）+ `tests/actions.test.mts` 1 条工具条件；`npm test` 313 → **316**、lint 274；API 冒烟计划专注 20 分钟→任务/计划 auto done，30 分钟任务 10 分钟 open、30 分钟 done，删除任务清 taskId；CDP 任务卡显示“需专注 30 分钟 · 运动”，编辑表单回填条件。
 
 ---
 
