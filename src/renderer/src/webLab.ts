@@ -547,6 +547,11 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify({ id }),
       }),
+    schedulePlanItem: (id: string) =>
+      request<PlanToday>('/api/plan/item/schedule', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
     createPlanGoal: (input: PlanGoalInput) =>
       request<PlanToday>('/api/plan/goal/create', {
         method: 'POST',

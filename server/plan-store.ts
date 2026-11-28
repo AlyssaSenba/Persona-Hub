@@ -57,6 +57,7 @@ interface PlanItemRow {
   status: string;
   completion_source: string | null;
   completed_at: string | null;
+  task_id: string | null;
   rollover_count: number;
   created_at: string;
   updated_at: string;
@@ -168,6 +169,7 @@ export class PlanStore {
         status text not null default 'open',
         completion_source text,
         completed_at text,
+        task_id text,
         rollover_count integer not null default 0,
         order_index integer not null default 0,
         created_at text not null,
@@ -182,6 +184,9 @@ export class PlanStore {
     );
     if (!columns.has('order_index')) {
       this.memory.connection.exec('alter table plan_items add column order_index integer not null default 0');
+    }
+    if (!columns.has('task_id')) {
+      this.memory.connection.exec('alter table plan_items add column task_id text');
     }
   }
 
@@ -220,6 +225,7 @@ export class PlanStore {
         ? { completionSource: row.completion_source }
         : {}),
       ...(row.completed_at ? { completedAt: row.completed_at } : {}),
+      ...(row.task_id ? { taskId: row.task_id } : {}),
       rolloverCount: Math.max(0, Number(row.rollover_count) || 0),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -396,6 +402,25 @@ export class PlanStore {
     return { ...item, status: 'done', completionSource: source, completedAt: now, updatedAt: now };
   }
 
+  getItem(id: string): PlanItem | null {
+    const row = this.memory.connection
+      .prepare('select * from plan_items where id = ?')
+      .get(String(id ?? '')) as unknown as PlanItemRow | undefined;
+    return row ? this.itemRow(row) : null;
+  }
+
+  /** 把计划项和日程任务关联起来；重复调用不会覆盖已有任务。 */
+  setTaskId(id: string, taskId: string): PlanItem | null {
+    const item = this.getItem(id);
+    if (!item) throw new Error('找不到这条今日待办。');
+    if (item.taskId) return item;
+    const now = new Date().toISOString();
+    this.memory.connection
+      .prepare('update plan_items set task_id = ?, updated_at = ? where id = ?')
+      .run(String(taskId), now, item.id);
+    return this.getItem(item.id);
+  }
+
   completeItem(id: string, source: 'auto' | 'manual' = 'manual'): void {
     const row = this.memory.connection
       .prepare('select * from plan_items where id = ?')
@@ -457,8 +482,8 @@ export class PlanStore {
           .prepare(
             `insert into plan_items(
               id, date, goal_id, title, notes, condition_type, condition_target, status,
-              completion_source, completed_at, rollover_count, order_index, created_at, updated_at
-            ) values (?, ?, ?, ?, ?, ?, ?, 'open', null, null, 0, ?, ?, ?)`,
+              completion_source, completed_at, task_id, rollover_count, order_index, created_at, updated_at
+            ) values (?, ?, ?, ?, ?, ?, ?, 'open', null, null, null, 0, ?, ?, ?)`,
           )
           .run(
             `i_${randomUUID()}`,

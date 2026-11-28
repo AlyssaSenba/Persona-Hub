@@ -133,3 +133,22 @@ test('每日计划：未完成顺延最多 3 次，之后标 rolled', () => {
     f.close();
   }
 });
+
+test('每日计划：可选放进日程，taskId 不被覆盖', () => {
+  const f = fixture();
+  try {
+    const saved = f.store.savePlan({
+      date: planDateKey(),
+      brief: '写 500 字',
+      source: 'manual',
+      items: [{ title: '写 500 字', conditionType: 'manual', conditionTarget: 0 }],
+    });
+    const item = saved.items[0];
+    assert.ok(item);
+    assert.equal(f.store.setTaskId(item.id, 'task-1')?.taskId, 'task-1');
+    assert.equal(f.store.setTaskId(item.id, 'task-2')?.taskId, 'task-1');
+    assert.equal(f.store.getItem(item.id)?.taskId, 'task-1');
+  } finally {
+    f.close();
+  }
+});

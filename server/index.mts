@@ -1673,6 +1673,23 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
               budgetBlocked,
             },
           ),
+        scheduleItem: (id) => {
+          const item = planStore.getItem(id);
+          if (!item) throw new Error('找不到这条今日待办。');
+          if (item.taskId) return;
+          const due = new Date(`${item.date}T20:00:00`);
+          const brief = planStore.getPlan(item.date)?.brief ?? '';
+          const task = scheduleStore.create({
+            title: item.title,
+            notes: [brief, item.notes].filter(Boolean).join(' · ').slice(0, 500),
+            dueAt: Number.isFinite(due.getTime()) ? due.toISOString() : null,
+            durationMin: item.conditionType === 'focus_minutes' ? item.conditionTarget : 25,
+            priority: 2,
+            tags: ['plan'],
+            remind: false,
+          });
+          planStore.setTaskId(item.id, task.id);
+        },
       },
       req,
       res,

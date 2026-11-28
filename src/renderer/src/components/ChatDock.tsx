@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChatMessage, MemoryCard } from '@shared/types';
+import type { ActionRecord, ChatMessage, MemoryCard } from '@shared/types';
 import { roomLabel } from '@shared/rooms';
+import { ActionPanel } from './ActionPanel';
 import { WritingAiPanel } from './WritingAiPanel';
 import { useWritingDockContext } from '../store/writingDock';
 
@@ -9,7 +10,11 @@ interface Props {
   messages: ChatMessage[];
   streaming: boolean;
   error: string;
-  pendingActions: number;
+  actions: ActionRecord[];
+  actionBusy: string | null;
+  onConfirmAction: (id: string) => void;
+  onCancelAction: (id: string) => void;
+  onDismissAction: (id: string) => void;
   onNotice: (text: string) => void;
   onSend: (text: string, room: string) => Promise<void>;
   onOpenChat: () => void;
@@ -32,7 +37,11 @@ export function ChatDock({
   messages,
   streaming,
   error,
-  pendingActions,
+  actions,
+  actionBusy,
+  onConfirmAction,
+  onCancelAction,
+  onDismissAction,
   onNotice,
   onSend,
   onOpenChat,
@@ -45,6 +54,7 @@ export function ChatDock({
   const [mode, setMode] = useState<'chat' | 'writing'>('chat');
   const writing = useWritingDockContext();
   const writingMode = room === 'writing' && mode === 'writing';
+  const pendingActions = actions.filter((action) => action.status === 'proposed');
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const visible = messages.slice(-MAX_DOCK_MESSAGES);
@@ -188,10 +198,19 @@ export function ChatDock({
             </div>
           ) : null}
 
-          {pendingActions > 0 ? (
-            <button type="button" className="chat-dock-banner" onClick={onOpenChat}>
-              有 {pendingActions} 个操作在等你确认，去对话页看看 →
-            </button>
+          {pendingActions.length ? (
+            <div className="chat-dock-actions">
+              <ActionPanel
+                actions={pendingActions}
+                busyId={actionBusy}
+                onConfirm={onConfirmAction}
+                onCancel={onCancelAction}
+                onDismiss={onDismissAction}
+              />
+              <button type="button" className="chat-dock-more" onClick={onOpenChat}>
+                在对话页看完整账本 →
+              </button>
+            </div>
           ) : null}
 
           <div className="chat-dock-messages" ref={scrollRef}>
