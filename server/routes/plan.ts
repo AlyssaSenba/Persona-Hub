@@ -8,6 +8,7 @@ export interface PlanRouteContext {
   planStore: PlanStore;
   snapshot: () => PlanToday;
   generate: (input: PlanGenerateInput) => Promise<PlanDraft>;
+  scheduleItem: (id: string) => void;
 }
 
 /** 每日计划：今天、生成草稿、确认、完成/跳过、长期目标。 */
@@ -48,6 +49,16 @@ export async function handlePlanRoute(
     const input = (await ctx.readBody(req)) as { id?: unknown };
     try {
       ctx.planStore.completeItem(String(input.id ?? ''), 'manual');
+      json(res, 200, ctx.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+  if (method === 'POST' && p === '/api/plan/item/schedule') {
+    const input = (await ctx.readBody(req)) as { id?: unknown };
+    try {
+      ctx.scheduleItem(String(input.id ?? ''));
       json(res, 200, ctx.snapshot());
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });

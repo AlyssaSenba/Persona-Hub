@@ -99,6 +99,19 @@ export function TodayPlanPanel({ onNotice }: Props) {
     }
   }
 
+  async function schedule(id: string): Promise<void> {
+    setBusy(id);
+    setError('');
+    try {
+      apply(await window.lab.schedulePlanItem(id));
+      onNotice('已放进日程（今天 20:00）。');
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function skip(id: string): Promise<void> {
     setBusy(id);
     setError('');
@@ -288,6 +301,7 @@ export function TodayPlanPanel({ onNotice }: Props) {
                           {item.rolloverCount
                             ? ` · 顺延 ${item.rolloverCount} 次`
                             : ''}
+                          {item.taskId ? ' · 已在日程' : ''}
                           {done
                             ? item.completionSource === 'auto'
                               ? ' · 自动判定完成'
@@ -310,6 +324,16 @@ export function TodayPlanPanel({ onNotice }: Props) {
                             onClick={() => void complete(item.id)}
                           >
                             完成
+                          </button>
+                        ) : null}
+                        {!item.taskId ? (
+                          <button
+                            type="button"
+                            className="ghost small"
+                            disabled={busy === item.id}
+                            onClick={() => void schedule(item.id)}
+                          >
+                            放进日程
                           </button>
                         ) : null}
                         <button

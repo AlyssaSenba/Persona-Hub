@@ -1548,7 +1548,13 @@ export default function App() {
             messages={messages}
             streaming={streaming}
             error={error}
-            pendingActions={pendingActionCount}
+            actions={actions}
+            actionBusy={actionBusy}
+            onConfirmAction={(id) => void confirmAction(id)}
+            onCancelAction={(id) => void cancelAction(id)}
+            onDismissAction={(id) =>
+              setActions((current) => current.filter((action) => action.id !== id))
+            }
             onNotice={setNotice}
             onSend={sendRoom}
             onOpenChat={() => setView('chat')}

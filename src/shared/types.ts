@@ -759,6 +759,8 @@ export interface PlanItem {
   conditionTarget: number;
   status: PlanItemStatus;
   completionSource?: 'auto' | 'manual';
+  /** 可选：放进日程后的任务 id。 */
+  taskId?: string;
   completedAt?: string;
   rolloverCount: number;
   createdAt: string;
@@ -2238,6 +2240,7 @@ export interface LabApi {
   confirmPlan(draft: PlanDraft): Promise<PlanToday>;
   completePlanItem(id: string): Promise<PlanToday>;
   skipPlanItem(id: string): Promise<PlanToday>;
+  schedulePlanItem(id: string): Promise<PlanToday>;
   createPlanGoal(input: PlanGoalInput): Promise<PlanToday>;
   setPlanGoalStatus(id: string, status: PlanGoalStatus): Promise<PlanToday>;
   getLanguage(): Promise<LanguageSnapshot>;
