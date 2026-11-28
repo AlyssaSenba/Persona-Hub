@@ -518,8 +518,85 @@ test('阶段：当前阶段决定任务归属，到期自动结束', () => {
     assert.equal(renewal.draft.items.length, 1, '旧阶段结束后可以接新阶段');
     assert.equal(renewal.draft.items[0]?.stageId, `new:${goal.id}`);
     assert.equal(renewal.draft.stages?.length, 1);
+    const savedRenewal = f.store.savePlan({ ...renewal.draft, date: '2026-12-01' });
+    const stages = f.store.stagesFor(goal.id);
+    assert.equal(stages.length, 2, '旧阶段保留，新阶段接上');
+    assert.equal(stages[0]?.status, 'done');
+    assert.equal(stages[1]?.title, '精读段落');
+    assert.equal(savedRenewal.items[0]?.stageId, stages[1]?.id);
     const events = f.memory.pendingEvents(30).map((event) => event.kind);
     assert.ok(events.includes('plan.stage'));
+  } finally {
+    f.close();
+  }
+});
+
+test('已确认阶段不会被次日重新安排覆盖，仍能显示和编辑', () => {
+  const f = fixture();
+  try {
+    const goal = goalOf(f.store, '三个月内读完一篇学术文章');
+    const stage = f.store.addStage({
+      goalId: goal.id,
+      title: '只读结构',
+      focus: '不逐字翻译',
+      startDate: '2026-11-29',
+      endDate: '2026-12-31',
+    });
+    f.store.savePlan({
+      date: '2026-11-29',
+      brief: '第一天',
+      source: 'model',
+      items: [
+        { title: '读结构', goalId: goal.id, conditionType: 'manual', conditionTarget: 0 },
+      ],
+    });
+
+    // 第二天：即使模型又给出一个阶段建议，已有 active 阶段也不能被替换。
+    const next = normalizePlanDraft(
+      {
+        brief: '第二天',
+        items: [{ title: '继续读结构', goalId: goal.id, conditionType: 'manual' }],
+        stages: [
+          {
+            goalId: goal.id,
+            title: 'AI 想覆盖的阶段',
+            focus: '',
+            startDate: '2026-11-30',
+            endDate: '2026-12-15',
+          },
+        ],
+      },
+      f.store.goals(),
+      '2026-11-30',
+      { stages: f.store.allStages(), capacity: capacityOf([]) },
+    );
+    assert.equal(next.draft.stages?.length, 0, '已有 active 阶段时不再接受新阶段建议');
+    assert.match(next.warnings.join('\n'), /已经有阶段/);
+    f.store.savePlan({
+      date: '2026-11-30',
+      brief: '第二天',
+      source: 'model',
+      items: next.draft.items,
+    });
+    let stages = f.store.stagesFor(goal.id);
+    assert.equal(stages.length, 1, '阶段没有被覆盖或重复插入');
+    assert.equal(stages[0]?.id, stage.id);
+    assert.equal(stages[0]?.title, '只读结构');
+
+    // 仍可编辑：改标题/结束日，快照里也能看到。
+    f.store.updateStage({ id: stage.id, title: '只读结构（改）', endDate: '2027-01-15' });
+    const snapshot = f.store.snapshot('2026-12-01');
+    assert.equal(snapshot.stages.find((entry) => entry.id === stage.id)?.title, '只读结构（改）');
+    assert.equal(f.store.currentStage(goal.id, '2026-12-01')?.endDate, '2027-01-15');
+
+    // 过期只是标 done，不删除；下次仍能显示并继续编辑。
+    f.store.advanceStages('2027-02-01');
+    stages = f.store.stagesFor(goal.id);
+    assert.equal(stages.length, 1);
+    assert.equal(stages[0]?.status, 'done');
+    assert.equal(f.store.snapshot('2027-02-01').stages.length, 1);
+    f.store.updateStage({ id: stage.id, title: '只读结构（已结束但还能改）' });
+    assert.equal(f.store.getStage(stage.id)?.title, '只读结构（已结束但还能改）');
   } finally {
     f.close();
   }

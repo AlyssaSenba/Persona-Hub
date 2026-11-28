@@ -1096,9 +1096,13 @@ export class PlanStore {
     const mapping = new Map<string, string>();
     if (!draft.stages?.length) return mapping;
     const existing = this.allStages();
-    const hasStages = new Set(existing.map((stage) => stage.goalId));
+    // 只有“还有 active 阶段”的目标才拒绝新建议；全部结束的目标可以接着排下一批。
+    // 已经确认过的 active 阶段不会被这里覆盖或删除。
+    const hasActive = new Set(
+      existing.filter((stage) => stage.status === 'active').map((stage) => stage.goalId),
+    );
     for (const proposal of draft.stages) {
-      if (hasStages.has(proposal.goalId)) continue;
+      if (hasActive.has(proposal.goalId)) continue;
       const goal = goals.find((entry) => entry.id === proposal.goalId);
       if (!goal) continue;
       const created = this.insertStage(
