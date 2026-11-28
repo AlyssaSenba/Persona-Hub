@@ -1163,4 +1163,17 @@
   5. **番茄钟/经期/随记都不改 `global/core`**：番茄钟落 `rooms/focus`，经期不建卡，随记落 `rooms/notes`，保持“房间记忆不挤核心”。
 - 理由：用户的诉求是“可用的生活工具 + 一个记得住的 AI”，不是更多自动化噪音；全自动番茄循环是用户明确选择，但必须防止睡眠/关应用造成假数据；经期和随记都属于隐私边界敏感的区域，默认不写核心记忆、不回声细节。
 - 替代：番茄钟半自动（用户否掉）；经期静默写入（违背“确认后才写入”）；随记直接原文进 `global/profile`（会污染核心记忆、长文吃 token）；随记走 memory_events（会阻塞 2 秒同步 worker）。
-- 后果：`npm test` 288 → 303；`focus_sessions` 多 4 列（旧库自动补）；`memory.sqlite` 多 `note_memory_log`；`focusPrefs` 多番茄参数；`ActionKind` 多 `update_cycle`。下一轮 8/11 需要新表 `goals/plan_days/plan_items` 和 `ChatDock`，见设计稿。
+- 后果：`npm test` 288 → 305；`focus_sessions` 多 4 列（旧库自动补）；`memory.sqlite` 多 `note_memory_log`；`focusPrefs` 多番茄参数；`ActionKind` 多 `update_cycle`。下一轮 8/11 需要新表 `goals/plan_days/plan_items` 和 `ChatDock`，见设计稿。
+
+## D143 记忆默认直接加入，不再逐条确认（2026-11-29）
+
+- 状态：accepted（2.190 已实现）
+- 背景：用户 2026-11-29 明确“记忆收件箱的记忆现有的默认都加入记忆，以后默认都加入，不用再给我确认。等出问题再说”。
+- 决定：
+  1. `MemoryStore.addCard` 不再把 `candidate` 保留为待确认：写入即 `active`（含 sensitive/private/core；原来“非 normal / core 强制候选”的逻辑取消）。
+  2. 启动时把旧库遗留的 `candidate` 全部收下，并重写 Markdown 卡片的 `status`，保证从文件重建不会退回候选。
+  3. 检索/注入层不变：`sensitive/private/r18` 仍不进普通上下文；房间卡仍按 share/namespace 过滤。`active` 只表示“不用你点收下”，不等于“到处提”。
+  4. 收件箱保留给旧数据/手动改回 candidate 的卡片；设置页文案改为“新记忆默认直接加入”。
+- 理由：用户不想每条记忆都被打断确认；误记可以在“已生效”里改/归档/删，代价可控。
+- 替代：保留候选确认（用户否掉）；只自动收下 normal、敏感仍确认（用户说“都加入”，先按全量做，出问题再收紧）。
+- 后果：`inboxCount` 通常为 0；sensitive 卡也 active（但 private、不注入）；`npm test` 303 → 305（新增 2 条自动加入/旧文件迁移）；旧库启动时会有一次卡片文件改写。

@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 更新时间：2026-11-29 02:05（最新交接见 `docs/HANDOVER.md` §0.0.1；当前 npm test 303、test:ui 85、lint 260 文件 0 告警；安装版资源含 2.189；图标为 2.181 红线圆形 + 18% 渐变；2.189 番茄钟/经期对话工具/随记入记忆，8/11 设计稿见 `docs/PLAN_AND_ROOM_CHAT.md`）
+> 更新时间：2026-11-29 02:35（最新交接见 `docs/HANDOVER.md` §0.0.1；当前 npm test 305、test:ui 85、lint 261 文件 0 告警；安装版资源含 2.190；图标为 2.181 红线圆形 + 18% 渐变；2.190 记忆默认直接加入；2.189 番茄钟/经期对话/随记入记忆；8/11 设计稿见 `docs/PLAN_AND_ROOM_CHAT.md`，仅入口门槛待确认）
 > 分支：`main`（本次改动为本地提交，尚未 push）
 > 当前可用形态：P0.5 Persona Lab 浏览器版 + Tauri 2 发布版（内置 sidecar、桌宠、托盘）；首次引导 + 工具调用/行动账本（建、完成、改期、删除、改/删日程含重复范围）+ 外语练习（今日编排 + 英语/日语词汇 FSRS-6 + 输入库 40+40 听力模式/听写/跟读 + 输出本 30+30 + 错误本/周复盘 + 卡点重练，雅思 1,625 词含 11 分类与音标、日语 N5 674 词含中文释义/例句翻译/主题标签/五十音/汉字/语法/分级阅读/分级输出、自定义词表/导入勾选/`.xlsx`、本地剑雅听力 15–20 页图/音频/CBT/自动判分、雅思阅读/写作真题页、写作 Task 1/2 AI 批改与草稿持久化、聊天纠错）+ 记忆 M0/M1 + 专注（含跟随主题的桌宠专注卡）/日程/日历（拖拽/单次例外/CSV）+ 经期历史/中位数预测 + 随记
 
@@ -2178,10 +2178,19 @@
 
 - **番茄钟（2）**：`focus_sessions` 补 `cycle_id/phase/round_index/pomodoro`（旧库自动补列，老记录按工作段）；`kind=pomodoro` 参数 25/5/15/4（工作 1–120 分钟、短休 1–30、长休 5–60、轮数 2–8，前端 `focusPrefs` 可改）。`tick()` 到点收尾并自动开下一段（工作→短休→工作，每 4 轮长休），下一段从上一段计划结束时间开始避免漂移；迟到 >30 秒（睡眠/关应用）只收尾并停循环，写一条 system 消息，不补算。统计/最近记录/记忆只算工作段；休息段只落库。专注页第三个“番茄钟”分段，运行中显示第 N/4 轮、暂停/继续/跳过本段/结束循环；跳过记 abandoned、不计完成。自动切换只发一条气泡，避免“专注结束 + 休息开始”两条。
 - **经期对话（9）**：新增 `ActionKind=update_cycle` 和工具 `update_cycle { action: start|end|add|set, date?, endDate?, cycleDays?, periodDays? }`；自然语言日期由模型解析、确认卡显示具体 `YYYY-MM-DD`；服务端校验未来日期/重复开始/结束早于开始/已结束记录，`end` 找最近未结束记录；删除仍只去设置。男性或 `periodEnabled=false` 不提供工具；账本行只写“更新了经期记录”，不回声日期；能力边界补“不诊断/不推荐药物/不预测安全期”。
-- **随记入记忆（10）**：新增 `modules/notes.ts`（`rooms/notes`）和 `note-memory.ts`：保存/编辑可见且非敏感随记后进进程内串行队列，模型 jsonMode 提炼最多 2 条事实 → candidate（`sourceRefs=[note:<id>]`，带来源日期）；`note_memory_log` 按随记版本记录 captured/empty/failed，卡片 origin 二次幂等；无 Key/演示/预算不足/模型失败回落原文摘要卡。新增 `GET /api/notes/memory/preview`、`POST /api/notes/memory/backfill`（单次 ≤50）；随记房间“整理旧随记”先预览再确认。隐藏/敏感永不入卡，删随记不删已生成的卡。记忆卡 meta 的 namespace 改为中文房间标签（核心/关于你/专注/日程/日历/外语/写作/随记）。
-- **8/11 设计稿**：新增 [`docs/PLAN_AND_ROOM_CHAT.md`](PLAN_AND_ROOM_CHAT.md)——AI 长期目标→每日待办→完成条件→记忆（含草稿审阅/撤销/顺延/条件类型/记忆事件）；房间内聊天做成右侧抽屉 + 记忆门槛入口（不做页签、覆盖不挤压、同一份历史），并按用户补充定“全局只显示房间摘要、房间内显示全部、记忆卡带房间标签”的展示规则。**未写代码**，下一轮再拍板。
-- **验证**：`npm test` 288 → **303**（番茄钟 4、经期工具 4、随记 6）；`test:ui` 85；lint 260 文件 0 告警；typecheck/build 通过。headless Edge + CDP（临时数据目录）：番茄钟开始→第 1/4 轮工作→跳过到短休→结束循环；随记“整理旧随记”预览显示 3 条已整理、0 条待整理；0 console error。API 冒烟：无 Key 时随记生成 `rooms/notes` candidate；`/api/focus/start|skip|finish` 番茄钟状态正确。
+- **随记入记忆（10）**：新增 `modules/notes.ts`（`rooms/notes`）和 `note-memory.ts`：保存/编辑可见且非敏感随记后进进程内串行队列，模型 jsonMode 提炼最多 2 条事实 → 候选卡（2.190 起候选一律直接生效；`sourceRefs=[note:<id>]`，带来源日期）；`note_memory_log` 按随记版本记录 captured/empty/failed，卡片 origin 二次幂等；无 Key/演示/预算不足/模型失败回落原文摘要卡。新增 `GET /api/notes/memory/preview`、`POST /api/notes/memory/backfill`（单次 ≤50）；随记房间“整理旧随记”先预览再确认。隐藏/敏感永不入卡，删随记不删已生成的卡。记忆卡 meta 的 namespace 改为中文房间标签（核心/关于你/专注/日程/日历/外语/写作/随记）。
+- **8/11 设计稿**：新增 [`docs/PLAN_AND_ROOM_CHAT.md`](PLAN_AND_ROOM_CHAT.md)——AI 长期目标→每日待办→完成条件→记忆（含草稿审阅/撤销/顺延/条件类型/记忆事件）；房间内聊天做成右侧抽屉 + 记忆门槛入口（不做页签、覆盖不挤压、同一份历史），并按用户补充定“全局只显示房间摘要、房间内显示全部、记忆卡带房间标签”的展示规则。用户已答 1（AI 提议）/2（首次打开提示）/3（条件三项）/5（显示房间 chip）/6（写作并入）/7（模型摘要）；仅入口门槛待确认（设计稿 §6）。**未写代码**。
+- **验证**：`npm test` 288 → **303**（番茄钟 4、经期工具 5、随记 6）；`test:ui` 85；lint 261 文件 0 告警；typecheck/build 通过。headless Edge + CDP（临时数据目录）：番茄钟开始→第 1/4 轮工作→跳过到短休→结束循环；随记“整理旧随记”预览显示 3 条已整理、0 条待整理；0 console error。API 冒烟：无 Key 时随记生成 `rooms/notes` 候选；`/api/focus/start|skip|finish` 番茄钟状态正确。
 - **安装版**：只改 renderer + server，`build`/`build:app` 后热更新 `app` 资源并重启，不需要重编 exe。
+
+### 2.190 记忆默认直接加入（2026-11-29）
+
+- **决定**：用户明确“记忆收件箱的记忆现有的默认都加入记忆，以后默认都加入，不用再给我确认。等出问题再说”。
+- **写入**：`MemoryStore.addCard` 把 `status='candidate'` 一律落成 `active`；sensitive/private/R18/core 也不再强制候选。检索/注入层原有过滤不变（sensitive/private/r18 仍不进普通上下文），所以“active”不影响隐私边界。
+- **旧数据**：启动时 `autoApproveCandidates()` 把库里遗留的 `candidate` 全部收下，并重写 Markdown 卡片的 `status`，避免下次从文件重建退回候选。
+- **UI**：设置 → 记忆的说明改成“新记忆默认直接加入”；收件箱标题改“一般不会再有新卡”，空态说明旧数据/手动待确认才在这里。误记仍可在“已生效”里改/归档/删。
+- **测试**：新增 `tests/memory-auto-approve.test.mts` 2 条（写入 candidate 落成 active；旧文件 candidate 启动后 active 且文件同步）；原有 focus/schedule/language/writing/随记卡片断言从 candidate 改为 active。`npm test` 303 → **305**。
+- **安装版**：只改 server + 一个设置页文案，热更新 `app` 资源并重启。
 
 ## 3. 注意与备注
 

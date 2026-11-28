@@ -370,7 +370,7 @@ out/                       构建产物（git 忽略）
 - API：`GET /api/notes`、`POST /api/notes/create|update|delete`，返回 `NoteSnapshot`（notes 倒序 + visibleCount + serverNow）。导出 JSON `version=5` 含全部随记（本地文件，含隐藏项）与行动账本。
 - UI：左侧“随记”房间 `NotesRoom.tsx`；左边列表（全部 / AI 可见 / 仅自己，带可见性和敏感标记），右边编辑器；发布前选“被 AI 看见 / 不被 AI 看见”，默认被看见，编辑时可改/删除。
 - 删除：硬删除，不保留软删除副本；隐藏随记不会进入聊天提示词、记忆检索或记忆卡片。
-- 边界：被看见的随记仍以聊天背景注入；**2026-11-29 起**另生成 `rooms/notes` 候选卡（模型提炼，进收件箱需确认）；隐藏/敏感永不入卡；“只给某个房间看”仍未做。
+- 边界：被看见的随记仍以聊天背景注入；**2026-11-29 起**另生成 `rooms/notes` 候选卡（模型提炼；2.190 起默认直接生效）；隐藏/敏感永不入卡；“只给某个房间看”仍未做。
 - 验证：`tests/notes.test.mts` 5 条 + `tests/note-store.test.mts` 4 条 + HTTP 集成 1 条；当时 `npm test` 71 条通过；`npm run typecheck`、`npm run build` 通过；headless Edge + CDP 走通“默认发布可见 → 存隐藏 → 编辑 → 删除”，临时数据目录，不碰真实数据。
 
 ## A19. 首次引导（2026-11-05）
@@ -693,7 +693,15 @@ out/                       构建产物（git 忽略）
   - API/UI：`GET /api/notes/memory/preview` 给条数/跳过/样例，`POST /api/notes/memory/backfill` 排队旧随记（单次 ≤50）；随记房间“整理旧随记”先预览再确认。
   - 记忆卡展示：设置 → 记忆的卡 meta 把 `namespace` 换成房间中文标签（核心/关于你/专注/日程/日历/外语/写作/随记），为后续“全局摘要 + 房间全量 + 房间标签”打基础。
   - 边界：删随记不删已生成的记忆卡；改正文视为新版本会再提炼；隐藏/敏感随记永不入卡；不做 L1 情节写入。
-- **验证**：`tests/focus-store.test.mts` 新增 4 条（自动流转/长休/跳过/睡眠停/参数夹取）、`tests/actions.test.mts` 新增 4 条（经期开始/结束/补录/设置/工具门槛/账本脱敏）、`tests/note-memory.test.mts` 6 条（提炼/隐藏敏感/幂等/回退/回填/解析）。`npm test` 303、`test:ui` 85、lint 260 文件、typecheck/build 通过；headless Edge + CDP 实测番茄钟开始→跳过→结束、随记“整理旧随记”预览，0 console error。真实数据：无 Key 的临时目录下随记回落原文卡、`rooms/notes` candidate 正常。
+- **验证**：`tests/focus-store.test.mts` 新增 4 条（自动流转/长休/跳过/睡眠停/参数夹取）、`tests/actions.test.mts` 新增 4 条（经期开始/结束/补录/设置/工具门槛/账本脱敏）、`tests/note-memory.test.mts` 6 条（提炼/隐藏敏感/幂等/回退/回填/解析）。`npm test` 303、`test:ui` 85、lint 261 文件、typecheck/build 通过；headless Edge + CDP 实测番茄钟开始→跳过→结束、随记“整理旧随记”预览，0 console error。真实数据：无 Key 的临时目录下随记回落原文卡、`rooms/notes` 候选正常（2.190 起直接生效）。
+
+## A45. 记忆默认直接加入（2026-11-29）
+
+- **政策**：用户明确收件箱里的记忆全部收下、以后新记忆默认加入，不再逐条确认。`MemoryStore.addCard` 把 `candidate` 一律落成 `active`；不再因 `sensitive/private/r18/core` 强制候选。
+- **旧数据**：构造 `MemoryStore` 时 `autoApproveCandidates()` 扫 `status='candidate'`，逐条 `insert(card)` 改成 active（同时重写 Markdown 文件），避免下次 `rebuildFromFiles` 退回候选。
+- **隐私边界不变**：`search/contextPack/promptLines` 仍排除 sensitive/private/r18；active 只表示“不用确认”，不表示会进普通提示词。房间卡仍按 share/namespace 过滤。
+- **UI/测试**：设置 → 记忆说明改为“新记忆默认直接加入”，收件箱只接旧数据/手动待确认；新增 `tests/memory-auto-approve.test.mts` 2 条（写入 candidate→active、旧文件启动迁移），`npm test` 303 → **305**。
+- **风险**：模型误记会直接 active；用户可在“已生效”里改/归档/删。若问题多，再加“自动加入”开关或恢复敏感卡候选。
 
 ---
 

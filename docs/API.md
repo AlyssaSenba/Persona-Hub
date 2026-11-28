@@ -611,7 +611,7 @@ interface NoteSnapshot {
 
 - 真相源：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文）；索引：`memory.sqlite`（`node:sqlite` + FTS5）。开发版在仓库根，发布版在 `data/`；`.gitignore` 覆盖 `memory/` 和 `*.sqlite`。
 - 中文检索：应用层把中文切成“单字 + 相邻 bigram”，写入 `memory_fts.tokens`；查询用 bigram `AND` + `bm25()`。`unicode61` 直接查中文不命中，`trigram` 只支持 3 字以上，所以不要裸用。
-- `GET /api/memory`：返回 `MemorySnapshot`（卡片、收件箱数、生效数、上次抽取时间）。
+- `GET /api/memory`：返回 `MemorySnapshot`（卡片、收件箱数、生效数、上次抽取时间）；2026-11-29 起新卡默认 active，`inboxCount` 通常为 0。
 - `POST /api/memory/extract`：需要真实 Key；body 可带 `messages`（服务端会与 `chat.json` 按 id 合并）、`instruction`（用户明确“记住…”）或 `force`（手动整理）。**自动整理按对话段落**（2026-11-17）：一段安静满 120 分钟才处理；`memory_meta.extractCursorAt` 记已整理到的最后一条消息时间，服务端从游标之后取未整理的段、按 12 条切块、块与块首尾相接（最多 3 块/次）；第一次升级只把游标设到最新一条。`force` 只整理当前窗口最后 12 条、不推进游标。抽取 0–5 条：normal 且高置信自动 `active`；core/sensitive/r18/推断/低置信进 `candidate`。R18 关闭时不抽取性内容。每个窗口同时落一条 L1 情节：优先调 `deepseek-flash`（jsonMode、max_tokens 800）产出 `points[{speaker,text,refs}] + open`，本地校验“每条 user 与 assistant 消息都被至少一条 point 覆盖”，不达标带缺失 id 重试一次，仍失败/无 Key/预算不足/调用异常回退 `captureEpisodeFromMessages()`（只取用户原话拼接）。落库 `memory_episodes.summary_kind='model'|'raw'` + `digest_json`；返回可选 `episodeId`；L1 写入失败不影响卡片整理。
 - `POST /api/memory/update`：`approve` / `reject` / `archive` / `delete` / `edit`；`edit` 改正文，`visibility` / `sensitivity` 可一起改。
 - `GET /api/memory/episodes?limit=30`：L1 情节列表（默认只返回 active，`includeArchived=1` 连归档一起），字段见 `MemoryEpisodeView`（标题/摘要/`summaryKind`/房间/起止/tags/敏感/状态/来源 id）。
@@ -620,7 +620,7 @@ interface NoteSnapshot {
 - `POST /api/memory/episodes/:id/status`：`{ status: 'active'|'archived' }`；归档后不进提示词/contextPack，可恢复；不存在 404。
 - `GET /api/memory/duplicates?threshold=0.55`：只读查重候选，同一 `speaker+claim` 下按去标点字符 bigram Jaccard 计算，返回 `{ pairs: MemoryDuplicatePair[] }`（含 score 与两张卡）；不自动合并/归档（D141）。忽略列表由前端存在 `localStorage`。
 - `POST /api/memory/rebuild`：按 Markdown 重建 SQLite/FTS；用户手改卡片后点“重新索引”。
-- 注入：`buildSystemPrompt` 末尾追加 `【记忆（只在相关时用）】`；core 每轮精简，其他按 FTS5 + 标签取 3–6 条；`sensitive`/`r18`/`candidate`/`archived`/`hidden` 不进普通检索。
+- 注入：`buildSystemPrompt` 末尾追加 `【记忆（只在相关时用）】`；core 每轮精简，其他按 FTS5 + 标签取 3–6 条；`sensitive`/`r18`/`archived`/`hidden` 不进普通；2026-11-29 起 `candidate` 写入也会直接变 `active`（旧 candidate 启动时自动收下，见 A45）检索。
 - 自动抽取：前端每 8 条普通消息触发一次；失败静默，不打断聊天。
 - R18：`r18Enabled` 默认 false；必须有 `r18ConfirmedAt` 才生效；关闭时不生成、不主动提、不写性记忆、不检索；性记忆 `sensitivity=sensitive` + `r18=true`，不进普通检索。
 - R18 写入过滤（2026-10-30 修）：关闭时 `/api/memory/extract` 先剔除含露骨性内容的最近消息，再交给整理模型；`parseMemoryExtraction` 用 `looksSexual()` 再兜底，避免模型把性内容标成 `r18=false` 混进来。非露骨亲密（亲吻/拥抱/腰/呼吸）用 `looksIntimate()` 强制 `sensitive`，但不标 R18。`sensitive/private/r18` 卡片一律 `sharePolicy=private`。
@@ -647,7 +647,7 @@ interface NoteSnapshot {
   - `POST /api/schedule/delete`：直接删任务，不删已经生成的记忆卡片。
   - `GET /api/schedule`：返回最多 500 条，open 在前、按到期时间升序；`serverNow` 供前端计算逾期。
   - 提醒：15 秒 tick 取最近 30 分钟内到点、`remind=1`、未提醒的 open 任务，最多 3 条，写 `reminder` 主动消息；更早的静默标记，避免启动刷屏。
-- 记忆事件：`focus.completed`、`task.completed` 由 `server/memory-worker.ts` 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 的 candidate；`contextPack.moduleState` 返回当天专注/待办摘要。
+- 记忆事件：`focus.completed`、`task.completed` 由 `server/memory-worker.ts` 做确定性摘要，生成 `rooms/focus` / `rooms/schedule` 记忆卡（默认 active）；`contextPack.moduleState` 返回当天专注/待办摘要。
 - 聊天提示词：`buildSystemPrompt` 的【今天的状态（只作背景）】只读展示；AI 可以通过确认卡建任务/日程/记忆，也可以完成/改期已有任务、修改单次日程，但不会自动执行（见 A11.4），确认前不能说“已经帮你安排了”。
 
 ## A11. 日历接口
@@ -661,7 +661,7 @@ interface NoteSnapshot {
 - `POST /api/calendar/categories`：只允许改 5 个固定分类的 label/color；颜色为 `#rrggbb`。
 - 重复展开：服务端按 `recurrence` + `start_at` + `recurrence_until` 在**本地日历时间**展开，最多 500 条/次；全天事件按日期半开区间过滤，`focus/task` 事件不受影响。旧数据的 `rrule` 列不参与展开。
 - 提醒：20 秒 tick 扫描未来 2 天；事件开始和提前 N 分钟各一条，10 分钟补发窗口；全天事件按当天 09:00 计算；写 `reminder` 主动消息。只在应用/sidecar 运行时发生。
-- 记忆：`calendar.event.completed` / `calendar.event.important` 由 worker 生成 `rooms/calendar` candidate；`contextPack.moduleState` 返回当天日程摘要。
+- 记忆：`calendar.event.completed` / `calendar.event.important` 由 worker 生成 `rooms/calendar` 记忆卡（默认 active）；`contextPack.moduleState` 返回当天日程摘要。
 - 任务投影：前端把 `tasks` 的 `dueAt` 映射成只读日历条目，任务完成/编辑仍走 `/api/schedule/*`；后端不把任务写入 `calendar_events`。
 
 ## A11.1 经期历史与中位数预测接口
@@ -682,9 +682,9 @@ interface NoteSnapshot {
 - `GET /api/notes` → `NoteSnapshot`：`notes` 按创建时间倒序（本地界面会看到隐藏随记）；`visibleCount` 是其中 `visible=true` 的数量。
 - `POST /api/notes/create`：`text` 必填（1–4000 字）；`visible` 默认 `true`（用户 2026-11-05 确认：发布前可改，默认被看见）；`sensitive` 由服务端按健康/心理/家庭/亲密词表自动判断，客户端不能直接写。保存后异步排队提炼，不阻塞响应。
 - `POST /api/notes/update`：`id` 必填；可改 `text` / `visible`；改正文会重新判断敏感；正文变更视为新版本、会重新提炼；隐藏/敏感版本不产生卡片。返回最新 `NoteSnapshot`。
-- `POST /api/notes/delete`：硬删除随记本身，不删之前已经确认/候选的记忆卡片（那些是“当时说过的事”）。
+- `POST /api/notes/delete`：硬删除随记本身，不删之前已经生成的记忆卡片（那些是“当时说过的事”）。
 - `GET /api/notes/memory/preview` → `NoteMemoryPreview`：总条数、可见数、可整理数、已整理数、待整理数、失败数、敏感/隐藏跳过数、前 3 条样例；不调模型、不写卡。
-- `POST /api/notes/memory/backfill` → `{ queued, skipped, serverNow }`：把还没处理过的可见非敏感旧随记排进队列（单次最多 50 条）。回填生成的是 candidate，用户要到设置 → 记忆收件箱确认后才会进普通注入。
+- `POST /api/notes/memory/backfill` → `{ queued, skipped, serverNow }`：把还没处理过的可见非敏感旧随记排进队列（单次最多 50 条）。回填生成的卡默认直接生效（2026-11-29 起不再逐条确认）；误记可在设置 → 记忆的“已生效”里改/归档/删。
 - 提炼：模型输出 `{facts:[{text,kind}]}`，最多 2 条；无 Key/演示模式/预算用完/模型失败时回落成“随记原文摘要卡”（confidence 0.6），不会静默丢。卡片 `sourceRefs` 带 `note:<id>`，`context` 写来源日期。
 - 注入：只从 `visible=1` 里按查询词面相关性挑最多 3 条（用户问“随记/日记/笔记”时给最近 3 条），放进【随记（用户允许你看见的，只在相关时用）】；没有相关性就不注入。`sensitive=1` 的行会标“不要主动提”。
 - 导出：`GET /api/export` 的 `version=5` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）、`language`（设置与词卡）与 `actions`。
@@ -781,7 +781,7 @@ interface NoteSnapshot {
 - `POST /api/language/errors`：`{ original, suggestion, reason? }` → `{ card, existed }`；把输出批改的一条 fix 写成“原句 → 改法（原因）”卡，tags `output-error`，同词表同原句去重。
 - `GET /api/language/errors` → `{ errors: Array<{ kind: 'output'|'weak', card }> }`：当前词表的输出错句 + 忘记过/重学的卡，最多 80 条。
 - `GET /api/language/weekly?language=en|ja` → `LanguageWeekly`：最近 7 天（含今天）的 `days:[{day,reviews}]`、`reviewed/newWords/accuracy/inputs/readInputs/listenInputs/outputs/fixes/weakCount/topErrors`，不持久化。
-- `POST /api/language/weekly/archive` → `{ saved, message }`：把当前语言周报入队 `language.weekly`，worker 在 `rooms/language` 生成/更新同周一张候选卡。
+- `POST /api/language/weekly/archive` → `{ saved, message }`：把当前语言周报入队 `language.weekly`，worker 在 `rooms/language` 生成/更新同周一张卡（默认 active）。
 - 数据：`language_cards` / `language_reviews` / `language_decks` / `language_materials` / `language_material_logs` / `language_outputs` / `language_practice` / `language_meta` 在 `memory.sqlite`；`language_decks` 现在包含内置 + 自定义（`builtin/sort` 区分），`language_cards.deck` 标明词表、`language_cards.language` 是 en/ja、`kana/romaji` 存日语读音，唯一索引是 `(language, deck, lower(lemma))`；设置 `config/language.json`；雅思词表 `server/decks/ielts.json`（MIT，11 分类）和音标 `server/decks/ielts-phonetics.json`（MIT ipa-dict，见 `THIRD_PARTY_NOTICES.md`）；日语 `server/decks/ja-n5.json`（674 词，OpenJLPT/日中词库/Kanjium + AI 初译；许可与署名见 `THIRD_PARTY_NOTICES.md` 与 `docs/JA_CONTENT_REVIEW.md`）。`language_meta` 的内置元数据版本 2.182 起为 **5**，启动时同步内置卡的 `meaning/example/tags` 等展示字段，保留复习状态。听力仿真题和判分在 `server/language-listening.ts`，答案/transcript 只留服务端；练习记录在 `language_practice(kind='listening')`。本地真题索引/流式文件/页图范围在 `server/ielts-library.ts`，答案键在 `server/ielts-answers.ts`（剑 15–20 共 24 套；个人学习用，不随音频/PDF 分发），答题记录在 `language_practice(kind='ielts-listening')`，写作草稿在 `language_practice(kind='ielts-writing-draft')`（最多 48 份），写作批改在 `language_practice(kind='ielts-writing')`（最近 100 篇），根目录在 `config/ielts.json`（默认 `D:\BaiduNetdiskDownload`，`IELTS_ROOT` 可覆盖）；只读本机文件，不复制/不上传。听力/阅读/写作题面页图生成到 `data/ielts-pages/<book>-<test>/<page>.png`（C20 答案区已裁掉），缺失时前端回退“完整 PDF”。**海南课程**：`data/hainan/progress.json`（MOS 模考/写作草稿/评估）、`data/hainan/mos/pages/<n>.png`、`data/hainan/mos/listening.wav`；`src/shared/hainan.ts` 只放课程地图和词汇，答案键在 `server/hainan-mos.ts`，原卷/音频不提交 Git。**记忆层**：每次复习会向 `rooms/language` 入队 `language.reviewed`，worker 生成/更新“英语（雅思）：今天复习 N 个、新学 M 个、连续 Z 天”的候选卡（同词表同一天只保留一张，不写具体单词/释义）；日语写“日语（日语 N5）”。周复盘 `language.weekly` 写同周一张候选卡（复习/输入/输出/修改/卡点，不写具体句子）。提示词只加一行今日进度（`languageStore.summaryLines()`）+ 可选聊天纠错规则（`chatCorrectionLines()`）；导出 JSON 的 `language` 含设置、自定义词表和全部词卡。
 
 ## A11.7 写作接口（Phase 1 + 规划层）

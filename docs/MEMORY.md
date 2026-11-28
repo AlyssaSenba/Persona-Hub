@@ -10,7 +10,7 @@
 - 存储：`memory/cards/<id>.md`（一条记忆一张卡，frontmatter + 正文）+ `memory.sqlite`（`node:sqlite` + FTS5，可重建）。
 - 中文检索：应用层“单字 + 相邻 bigram”写入 `memory_fts.tokens`；查询 bigram `AND` + `bm25()`。`unicode61`/`trigram` 不裸用。
 - 范围：core / semantic / sensitive；L1 情节已做第一阶段（`memory_episodes` 表 + 纯函数 + Store，见第 14 节），L3 洞见、1 跳链接、睡眠整理留后续。
-- 生效：normal 高置信自动 active；core/sensitive/r18/推断/低置信进 candidate，收件箱收下才注入。
+- 生效（2026-11-29 用户决定）：**记忆默认直接加入**；normal/sensitive/private/core 都写 active，不再逐条确认；sensitive/private/R18 仍被检索/注入层过滤，不会因 active 就进普通上下文。旧 candidate 在启动时自动收下（文件 status 一起改写）；收件箱只保留给旧数据/手动标回待确认的卡片。
 - R18：默认关闭；18+ 确认后开启；关闭时不生成/不提/不写性记忆/不检索；性记忆 `sensitive + r18`，不普通检索。
 - R18 写入兜底（2026-10-30）：关闭时整理接口先剔除含露骨性内容的消息，`parseMemoryExtraction` 再用 `looksSexual()` 丢弃漏网卡片；亲吻/拥抱等非露骨亲密用 `looksIntimate()` 强制 `sensitive`，不标 R18。`sensitive/private/r18` 一律 `sharePolicy=private`。
 - 自动：每 8 条普通消息整理一次 + 手动“整理记忆”；不回溯旧 chat.json。
@@ -119,7 +119,7 @@ memory/
   → 去重/合并
   → 置信度/来源
   → 写 Markdown + 索引
-  → 收件箱（未确认）
+  → 直接生效（2026-11-29 起；旧数据/手动待确认才进收件箱）
 ```
 
 ### 4.1 触发时机
