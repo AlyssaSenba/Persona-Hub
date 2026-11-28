@@ -26,3 +26,30 @@ test('闲聊不挂工具，动作词和“行/好”才挂', () => {
   );
   assert.equal(shouldOfferTools('行', [{ role: 'assistant', content: '好的。' }]), false);
 });
+
+test('上一轮在提议建/记时，短肯定句也要挂工具', () => {
+  const proposal = [
+    {
+      role: 'assistant',
+      content: '那我建三条：英语主线、日语小任务、作息那条。确认卡会弹出来，你点一下才生效。',
+    },
+  ];
+  assert.equal(shouldOfferTools('好', proposal), true);
+  assert.equal(shouldOfferTools('行，就这样吧', proposal), true);
+  assert.equal(shouldOfferTools('好，加吧', proposal), true);
+  assert.equal(shouldOfferTools('可以', proposal), true);
+  assert.equal(shouldOfferTools('不行，先别建', proposal), false);
+  // 上一轮只是闲聊，仍然不挂。
+  assert.equal(
+    shouldOfferTools('好，就这样吧', [{ role: 'assistant', content: '今天风挺大。' }]),
+    false,
+  );
+  assert.equal(shouldOfferTools('好累', proposal), false);
+  assert.equal(shouldOfferTools('好无聊', proposal), false);
+  const goalTalk = [
+    { role: 'assistant', content: '英语当主线，日语放成小任务。要我建两个目标吗？' },
+    { role: 'user', content: '好，加吧' },
+    { role: 'assistant', content: '为什么都是三个月？' },
+  ];
+  assert.equal(shouldOfferTools('行，就这样吧', goalTalk), true);
+});
