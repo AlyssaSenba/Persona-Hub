@@ -815,15 +815,24 @@ export function CalendarRoom({ onNotice }: Props) {
   const selectedWeek = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][
     selectedDateObject.getDay()
   ];
+  // “今天”页签始终显示今天（计划页用的也是今天），不跟着日历里选中的日期跑。
+  const todayKey = todayStr();
+  const todayDateObject = new Date(`${todayKey}T12:00:00`);
+  const headerDate = roomTab === 'today' ? todayDateObject : selectedDateObject;
+  const headerWeek = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][headerDate.getDay()];
+  const headerTitle =
+    roomTab === 'today'
+      ? `${headerDate.getFullYear()}年${headerDate.getMonth() + 1}月`
+      : viewTitle || '日历';
 
   return (
     <div className={`calendar-room density-${density}${roomTab === 'today' ? ' is-today' : ''}`}>
       <div className="calendar-toolbar">
         <div className="calendar-title">
-          <h2>{viewTitle || '日历'}</h2>
+          <h2>{headerTitle}</h2>
           <span>
-            {selectedDateObject.getMonth() + 1}月{selectedDateObject.getDate()}日 · {selectedWeek}
-            {selectedDate === todayStr() ? ' · 今天' : ''}
+            {headerDate.getMonth() + 1}月{headerDate.getDate()}日 · {headerWeek}
+            {roomTab === 'today' || selectedDate === todayKey ? ' · 今天' : ''}
           </span>
         </div>
         <div className="calendar-tools">

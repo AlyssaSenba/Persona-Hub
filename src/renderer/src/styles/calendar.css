@@ -1343,6 +1343,6 @@
     flex-wrap: wrap;
   }
 }
-.calendar-room.is-today .calendar-toolbar {
+.calendar-room.is-today .calendar-tools {
   display: none;
 }
