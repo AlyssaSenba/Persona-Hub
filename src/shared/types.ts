@@ -585,6 +585,24 @@ export interface MemorySnapshot {
   lastExtractAt?: string;
 }
 
+/** 全局记忆里的“房间摘要”：默认只显示摘要，点开房间才看全部卡片。 */
+export interface MemoryRoomOverview {
+  room: string;
+  label: string;
+  count: number;
+  cards: MemoryCard[];
+  /** 模型生成的摘要；还没生成时为空字符串。 */
+  summary: string;
+  summaryAt?: string;
+  /** 摘要生成后卡片又变了（条数/更新时间不一致）。 */
+  stale: boolean;
+}
+
+export interface MemoryRoomsResponse {
+  rooms: MemoryRoomOverview[];
+  serverNow: string;
+}
+
 /** 查重候选（只读）：同一 speaker+claim 下文本相似的卡片对。 */
 export interface MemoryDuplicatePair {
   score: number;
@@ -2206,6 +2224,8 @@ export interface LabApi {
   deleteMemoryEpisode(id: string): Promise<{ ok: boolean }>;
   /** 只读查重候选；不会自动合并/归档。 */
   getMemoryDuplicates(threshold?: number): Promise<MemoryDuplicatePair[]>;
+  getMemoryRooms(): Promise<MemoryRoomsResponse>;
+  summarizeMemoryRoom(room: string): Promise<MemoryRoomOverview>;
   getFocus(): Promise<FocusSnapshot>;
   startFocus(input: FocusStartInput): Promise<FocusSnapshot>;
   pauseFocus(): Promise<FocusSnapshot>;

@@ -1549,6 +1549,7 @@ export default function App() {
             streaming={streaming}
             error={error}
             pendingActions={pendingActionCount}
+            onNotice={setNotice}
             onSend={sendRoom}
             onOpenChat={() => setView('chat')}
           />

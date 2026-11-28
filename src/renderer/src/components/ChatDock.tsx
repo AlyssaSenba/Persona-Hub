@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChatMessage } from '@shared/types';
+import type { ChatMessage, MemoryCard } from '@shared/types';
 import { roomLabel } from '@shared/rooms';
+import { WritingAiPanel } from './WritingAiPanel';
+import { useWritingDockContext } from '../store/writingDock';
 
 interface Props {
   room: string;
@@ -8,6 +10,7 @@ interface Props {
   streaming: boolean;
   error: string;
   pendingActions: number;
+  onNotice: (text: string) => void;
   onSend: (text: string, room: string) => Promise<void>;
   onOpenChat: () => void;
 }
@@ -30,12 +33,18 @@ export function ChatDock({
   streaming,
   error,
   pendingActions,
+  onNotice,
   onSend,
   onOpenChat,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [memory, setMemory] = useState<MemoryCard[]>([]);
+  const [showMemory, setShowMemory] = useState(false);
+  const [mode, setMode] = useState<'chat' | 'writing'>('chat');
+  const writing = useWritingDockContext();
+  const writingMode = room === 'writing' && mode === 'writing';
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const visible = messages.slice(-MAX_DOCK_MESSAGES);
@@ -45,6 +54,28 @@ export function ChatDock({
     const node = scrollRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [open, messages, streaming]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    window.lab
+      .getMemory()
+      .then((snapshot) => {
+        if (cancelled) return;
+        setMemory(
+          snapshot.cards.filter(
+            (card) =>
+              card.status === 'active' &&
+              card.visibility === 'visible' &&
+              (card.room === room || card.namespace === `rooms/${room}`),
+          ),
+        );
+      })
+      .catch(() => setMemory([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, room]);
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +118,8 @@ export function ChatDock({
             <div>
               <strong>和他说两句</strong>
               <small>
-                当前在「{roomLabel(room)}」房间 · 同一条聊天记录
+                当前在「{roomLabel(room)}」房间 ·{' '}
+                {writingMode ? '写作助手' : '同一条聊天记录'}
               </small>
             </div>
             <button
@@ -99,6 +131,62 @@ export function ChatDock({
               ×
             </button>
           </header>
+
+          {room === 'writing' ? (
+            <div className="chat-dock-modes" role="tablist" aria-label="写作房间助手模式">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'chat'}
+                className={mode === 'chat' ? 'active' : ''}
+                onClick={() => setMode('chat')}
+              >
+                聊天
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'writing'}
+                className={mode === 'writing' ? 'active' : ''}
+                onClick={() => setMode('writing')}
+              >
+                写作助手
+              </button>
+            </div>
+          ) : null}
+
+          {writingMode ? (
+            <div className="chat-dock-writing">
+              {writing.projectId ? (
+                <WritingAiPanel
+                  projectId={writing.projectId}
+                  sceneId={writing.sceneId}
+                  onNotice={onNotice}
+                />
+              ) : (
+                <p className="chat-dock-empty">先打开一个作品和场景，再叫写作助手。</p>
+              )}
+            </div>
+          ) : (
+            <>
+          {memory.length ? (
+            <div className="chat-dock-memory">
+              <button
+                type="button"
+                className="chat-dock-memory-toggle"
+                onClick={() => setShowMemory((current) => !current)}
+              >
+                他记得这间房的 {memory.length} 条{showMemory ? ' · 收起' : ''}
+              </button>
+              {showMemory ? (
+                <ul>
+                  {memory.slice(0, 12).map((card) => (
+                    <li key={card.id}>{card.text}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
 
           {pendingActions > 0 ? (
             <button type="button" className="chat-dock-banner" onClick={onOpenChat}>
@@ -155,6 +243,8 @@ export function ChatDock({
             </button>
           </div>
           <p className="chat-dock-foot">Esc 收起；完整对话和操作确认在「对话」页。</p>
+            </>
+          )}
         </aside>
       ) : null}
     </>
