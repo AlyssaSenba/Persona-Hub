@@ -817,6 +817,16 @@ out/                       构建产物（git 忽略）
 - **验证**：`npm test` 329、`test:ui` 89、lint 277、typecheck/build 通过；language-store 的今日计划测试改为整组续组（16 张两组），plan 测试新增“组内部分被剔除”。
 - **边界**：`dailyNew` 现在表示开新组的大小/剩余预算；已有没学完的组必须整组续完，可能超过每日上限；一次计划最多 6 条。
 
+## A57. 阶段持久化：不会被次日安排覆盖（2026-11-29）
+
+- **保证**：
+  - `savePlan` 只在事务里 `delete from plan_items where date = ?` 后写当天条目，**从不 update/delete `plan_stages`**。
+  - `saveStages` 只对“没有 active 阶段”的目标插入 `draft.stages`；已有 active 阶段的目标，模型再给建议也直接跳过（`normalizeStageDrafts` 先返回“已经有阶段，这次建议已忽略”的警告）。
+  - `advanceStages` 只把过了结束日的 active 阶段标 `done`，不删除；`GET /api/plan/today` 返回全量 `stages`（含 done），目标卡“阶段”列表一直可见，可继续改标题/重点/起止日、标完成、删除。
+- **修复**：`saveStages` 原用“有没有任何阶段”判断，导致阶段全结束后 `normalizeStageDrafts` 接受新阶段、保存时却被跳过；改成只看 **active**，与 `normalizeStageDrafts` 一致。现在旧 done 阶段保留，新阶段接上，条目 `stageId` 指向新阶段。
+- **验证**：`tests/plan.test.mts` 13 条，其中“已确认阶段不会被次日重新安排覆盖，仍能显示和编辑”覆盖：次日带覆盖建议生成 → 被忽略 → 保存后阶段 id/标题不变 → 改标题快照可见 → 过期后仍显示并可编辑；“阶段到期后接新阶段并保存”覆盖旧 done + 新 active 两条并回填 stageId。`npm test` 330、`test:ui` 89、lint 277。
+- **边界**：阶段不会自动删除；同一目标最多 6 个、日期不重叠；草稿里只能改/移除建议，新增阶段在目标卡“阶段”里做。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
