@@ -88,6 +88,8 @@ import type {
   MemorySnapshot,
   MemoryUpdateInput,
   NoteCreateInput,
+  NoteMemoryBackfillResult,
+  NoteMemoryPreview,
   NoteSnapshot,
   NoteUpdateInput,
   WritingAiInput,
@@ -506,6 +508,11 @@ export function createWebLab(): LabApi {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    skipFocusPhase: () =>
+      request<FocusSnapshot>('/api/focus/skip', {
+        method: 'POST',
+        body: '{}',
+      }),
     getLanguage: () => request<LanguageSnapshot>('/api/language'),
     getLanguageState: () => request<LanguageState>('/api/language/state'),
     getLanguagePlan: () => request<LanguagePlan>('/api/language/plan'),
@@ -850,6 +857,12 @@ export function createWebLab(): LabApi {
       request<NoteSnapshot>('/api/notes/delete', {
         method: 'POST',
         body: JSON.stringify({ id }),
+      }),
+    previewNoteMemory: () => request<NoteMemoryPreview>('/api/notes/memory/preview'),
+    backfillNoteMemory: () =>
+      request<NoteMemoryBackfillResult>('/api/notes/memory/backfill', {
+        method: 'POST',
+        body: '{}',
       }),
     getWritingProjects: () => request<WritingSnapshot>('/api/writing'),
     getWritingProject: (id: string) =>

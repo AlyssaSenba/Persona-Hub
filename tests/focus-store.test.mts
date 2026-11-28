@@ -141,3 +141,115 @@ test('专注按任务统计：本周分组、今日时长、自由专注和聊�
     f.close();
   }
 });
+
+/** 把当前 running 会话的起点往前挪，模拟“已经跑了 N 秒”。 */
+function shiftRunning(memory: MemoryStore, seconds: number): void {
+  memory.connection
+    .prepare("update focus_sessions set running_since = ? where status='running'")
+    .run(new Date(Date.now() - seconds * 1000).toISOString());
+}
+
+test('番茄钟：工作→短休→工作→长休自动流转，休息不计入统计/记忆', () => {
+  const f = fixture();
+  try {
+    const started = f.store.start({
+      kind: 'pomodoro',
+      pomodoro: { workSec: 60, shortBreakSec: 60, longBreakSec: 60, rounds: 2 },
+    });
+    assert.equal(started.active?.phase, 'work');
+    assert.equal(started.active?.roundIndex, 1);
+    assert.equal(started.pomodoro?.rounds, 2);
+    assert.equal(started.stats.todaySessions, 0);
+
+    shiftRunning(f.memory, 62);
+    const first = f.store.tick();
+    assert.equal(first.finished?.phase, 'work');
+    assert.equal(first.finished?.status, 'completed');
+    assert.equal(first.started?.phase, 'short_break');
+    assert.match(first.notice ?? '', /第 1 轮/);
+    assert.equal(f.store.state().pomodoro?.phase, 'short_break');
+    assert.equal(f.store.state().stats.todaySessions, 1, '完成的工作段计入，正在跑的休息段不计入');
+
+    shiftRunning(f.memory, 62);
+    const second = f.store.tick();
+    assert.equal(second.finished?.phase, 'short_break');
+    assert.equal(second.started?.phase, 'work');
+    assert.equal(second.started?.roundIndex, 2);
+    assert.equal(f.store.state().stats.todaySessions, 1, '只有工作段计入');
+
+    shiftRunning(f.memory, 62);
+    const third = f.store.tick();
+    assert.equal(third.started?.phase, 'long_break', '第 2 轮后进入长休');
+    assert.equal(third.started?.roundIndex, 2);
+
+    shiftRunning(f.memory, 305);
+    const fourth = f.store.tick();
+    assert.equal(fourth.started?.phase, 'work');
+    assert.equal(fourth.started?.roundIndex, 1, '长休后从新一轮第 1 轮开始');
+    assert.equal(f.store.state().stats.todaySessions, 2);
+
+    const events = f.memory.pendingEvents(20);
+    const focusEvents = events.filter((event) => event.kind === 'focus.completed');
+    assert.equal(focusEvents.length, 2, '只有工作段写记忆事件');
+    assert.equal(f.memory.listCards().length, 0, '候选卡由 worker 生成，这里只验证事件');
+  } finally {
+    f.close();
+  }
+});
+
+test('番茄钟：跳过不计完成，仍自动进入下一段', () => {
+  const f = fixture();
+  try {
+    f.store.start({
+      kind: 'pomodoro',
+      pomodoro: { workSec: 60, shortBreakSec: 60, longBreakSec: 60, rounds: 4 },
+    });
+    shiftRunning(f.memory, 20);
+    const next = f.store.skip();
+    assert.equal(next.active?.phase, 'short_break');
+    assert.equal(next.pomodoro?.completedWorkSessions, 0);
+    const skipped = f.memory.connection
+      .prepare("select status, phase from focus_sessions order by started_at asc limit 1")
+      .get() as { status: string; phase: string };
+    assert.equal(skipped.status, 'abandoned');
+    assert.equal(skipped.phase, 'work');
+    assert.equal(f.memory.pendingEvents(10).filter((e) => e.kind === 'focus.completed').length, 0);
+  } finally {
+    f.close();
+  }
+});
+
+test('番茄钟：迟到超过 30 秒（睡眠/关应用）只收尾并停下，不补算', () => {
+  const f = fixture();
+  try {
+    f.store.start({
+      kind: 'pomodoro',
+      pomodoro: { workSec: 60, shortBreakSec: 60, longBreakSec: 60, rounds: 4 },
+    });
+    shiftRunning(f.memory, 10 * 60);
+    const result = f.store.tick();
+    assert.equal(result.finished?.status, 'abandoned');
+    assert.equal(result.started, null);
+    assert.match(result.notice ?? '', /检测到离开/);
+    assert.equal(f.store.state().active, null);
+    assert.equal(f.store.state().pomodoro, null);
+  } finally {
+    f.close();
+  }
+});
+
+test('番茄钟：参数越界时回落到安全范围', () => {
+  const f = fixture();
+  try {
+    const state = f.store.start({
+      kind: 'pomodoro',
+      pomodoro: { workSec: 1, shortBreakSec: 1, longBreakSec: 1, rounds: 99 },
+    });
+    assert.equal(state.pomodoro?.workSec, 60);
+    assert.equal(state.pomodoro?.shortBreakSec, 60);
+    assert.equal(state.pomodoro?.longBreakSec, 300);
+    assert.equal(state.pomodoro?.rounds, 8);
+  } finally {
+    f.close();
+  }
+});

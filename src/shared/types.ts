@@ -205,6 +205,7 @@ export type ActionKind =
   | 'update_calendar_event'
   | 'delete_calendar_event'
   | 'save_memory'
+  | 'update_cycle'
   | 'unknown';
 export type ActionStatus = 'proposed' | 'executing' | 'confirmed' | 'cancelled' | 'failed';
 
@@ -601,8 +602,32 @@ export interface MemoryEpisodeView {
   sourceRefs: string[];
 }
 
-export type FocusKind = 'countup' | 'countdown';
+export type FocusKind = 'countup' | 'countdown' | 'pomodoro';
 export type FocusSessionStatus = 'running' | 'paused' | 'completed' | 'abandoned';
+/** 番茄钟阶段：工作 / 短休 / 长休；普通专注没有阶段。 */
+export type FocusPhase = 'work' | 'short_break' | 'long_break';
+
+/** 番茄循环的参数快照；每个阶段都会带着同一份，自动流转时不依赖前端设置。 */
+export interface FocusPomodoroConfig {
+  /** 工作 1–120 分钟。 */
+  workSec: number;
+  /** 短休 1–30 分钟。 */
+  shortBreakSec: number;
+  /** 长休 5–60 分钟。 */
+  longBreakSec: number;
+  /** 每几轮工作后长休，2–8。 */
+  rounds: number;
+}
+
+/** 当前番茄循环的只读状态；没有进行中的番茄钟时为 null。 */
+export interface FocusPomodoroState extends FocusPomodoroConfig {
+  cycleId: string;
+  phase: FocusPhase;
+  /** 当前阶段对应的轮次（1 起）。 */
+  roundIndex: number;
+  /** 本次循环已经完成的工作段数。 */
+  completedWorkSessions: number;
+}
 
 export interface FocusSession {
   id: string;
@@ -624,6 +649,12 @@ export interface FocusSession {
   note: string;
   createdAt: string;
   updatedAt: string;
+  /** 番茄钟阶段；普通专注为空。 */
+  phase?: FocusPhase;
+  /** 番茄钟轮次（1 起）；普通专注为空。 */
+  roundIndex?: number;
+  /** 同一次番茄循环的 id；普通专注为空。 */
+  cycleId?: string;
 }
 
 export interface FocusStats {
@@ -649,6 +680,8 @@ export interface FocusSnapshot {
   stats: FocusStats;
   /** 本周有完成记录的任务，按 weekSec 倒序，最多 8 个。 */
   taskStats: FocusTaskStat[];
+  /** 正在进行的番茄循环；没有则为 null。 */
+  pomodoro: FocusPomodoroState | null;
   serverNow: string;
 }
 
@@ -660,6 +693,8 @@ export interface FocusStartInput {
   taskId?: string;
   /** 没有对应日程任务时的会话标签（如内置常用任务），最多 40 字。 */
   taskTitle?: string;
+  /** kind=pomodoro 时必填：工作/短休/长休时长与轮数。 */
+  pomodoro?: FocusPomodoroConfig;
 }
 
 export interface FocusFinishInput {
@@ -1500,6 +1535,37 @@ export interface NoteSnapshot {
   serverNow: string;
 }
 
+/** 旧随记回填到记忆前的只读预览；不调用模型、不写卡片。 */
+export interface NoteMemoryPreview {
+  /** 所有随记条数。 */
+  total: number;
+  /** “AI 可见”的条数。 */
+  visible: number;
+  /** 可见且非敏感、可以整理的条数。 */
+  eligible: number;
+  /** 已经整理成记忆卡（或判定没有长期价值）的条数。 */
+  captured: number;
+  /** 还没整理过、下次会处理的条数（含之前失败的）。 */
+  pending: number;
+  /** 上次整理调用失败、可重试的条数。 */
+  failed: number;
+  /** 因为敏感被跳过的条数（可见但敏感）。 */
+  skippedSensitive: number;
+  /** 因为“不被 AI 看见”被跳过的条数。 */
+  skippedHidden: number;
+  /** 前几条待整理随记，用来让用户确认范围。 */
+  sample: Array<{ id: string; createdAt: string; text: string }>;
+  serverNow: string;
+}
+
+export interface NoteMemoryBackfillResult {
+  /** 这次排进队列的条数。 */
+  queued: number;
+  /** 已经整理过 / 无需整理的条数。 */
+  skipped: number;
+  serverNow: string;
+}
+
 export interface TaskCreateInput {
   title: string;
   notes?: string;
@@ -2060,6 +2126,8 @@ export interface LabApi {
   pauseFocus(): Promise<FocusSnapshot>;
   resumeFocus(): Promise<FocusSnapshot>;
   finishFocus(input: FocusFinishInput): Promise<FocusFinishResult>;
+  /** 番茄钟专用：结束当前阶段（不计完成），立刻进入下一阶段。 */
+  skipFocusPhase(): Promise<FocusSnapshot>;
   getLanguage(): Promise<LanguageSnapshot>;
   getLanguageState(): Promise<LanguageState>;
   saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;
@@ -2221,6 +2289,8 @@ export interface LabApi {
   createNote(input: NoteCreateInput): Promise<NoteSnapshot>;
   updateNote(input: NoteUpdateInput): Promise<NoteSnapshot>;
   deleteNote(id: string): Promise<NoteSnapshot>;
+  previewNoteMemory(): Promise<NoteMemoryPreview>;
+  backfillNoteMemory(): Promise<NoteMemoryBackfillResult>;
   getWritingProjects(): Promise<WritingSnapshot>;
   getWritingProject(id: string): Promise<WritingProjectDetail>;
   createWritingProject(input: WritingProjectCreateInput): Promise<WritingProjectDetail>;
