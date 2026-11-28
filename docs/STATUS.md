@@ -2327,6 +2327,7 @@
   - 今天页只隐藏工具按钮（`.calendar-room.is-today .calendar-tools { display:none }`），保留 `.calendar-toolbar` 和日期标题；
   - 今天页的标题/日期不再用日历里选中的日期，而是用**今天**（`todayKey`）计算，和“今日计划 · 日期”一致；日历页仍显示选中的日期。
 - **验证**：`tests/ui/calendar-room.test.tsx` 新增 1 条（切“今天”后仍显示今天日期标题），`test:ui` 89 → **90**；lint 277、typecheck/build 通过；热更新安装版资源。
+- **为什么刷新没变化（已修）**：2.203/2.204 前两次热更新只跑了 `npm run build`，漏了 `npm run build:app`，安装目录一直是 2.202 的 renderer，所以日期标题和输入框样式都没生效。已补跑 `build:app`，确认 `out/renderer` 与 `src-tauri/resources/app/renderer` 的 index hash 一致、安装 CSS 含 `is-today .calendar-tools` / `plan-generate-row input`，然后 07:42 重启（pid 37732 / port 37468，备份 `app.prev-20261129-0745`）。以后热更新必须看到 `[build:app] staged` 再复制。
 
 ## 3. 注意与备注
 

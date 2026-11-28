@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
 > 最后更新：2026-11-29 07:39（Asia/Shanghai）
-> 状态：2.131–2.204；最新 2.204 今天页恢复日期标题。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.204（2026-11-29 07:38 热更新，pid 41120 / port 8846）；`npm test` 330、`test:ui` 90、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
+> 状态：2.131–2.204；最新 2.204 今天页恢复日期标题。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.204（2026-11-29 07:42 热更新，pid 37732 / port 37468）；`npm test` 330、`test:ui` 90、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -20,7 +20,7 @@
 **当前版本/状态**
 
 - 源码 **2.202**；`npm test` **330**、`test:ui` **89**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
-- 安装版 **2.204**（`%LOCALAPPDATA%\PersonaHub\app`，pid 41120 / port 8846，2026-11-29 07:38 热更新；旧资源备份 `app.prev-20261129-0740`）。
+- 安装版 **2.204**（`%LOCALAPPDATA%\PersonaHub\app`，pid 37732 / port 37468，2026-11-29 07:42 热更新；旧资源备份 `app.prev-20261129-0745`）。
 - 真实数据：`plan_goals` 4 条（3 active）；`plan_stages` 目前 0 条，等用户在目标卡里确认/新增。**不要覆盖/重建真实 data。**
 
 **2.202 改了什么 / 确认了什么**
@@ -454,7 +454,7 @@ npm run build           # 期望：LanguageRoom 约 542KB
 | 关键设置 | `memoryEnabled=true`、`memoryEpisodesEnabled=false`、`chatRetention=200`、`demoMode=false`（真实 Key） |
 | schema | v3（`memories.speaker/claim`、`memory_episodes.summary_kind/digest_json`） |
 
-**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 07:38 已热更新到 2.204**（pid 41120 / port 8846），资源含今天页日期标题 + 计划输入框样式统一；上一版资源备份 `app.prev-20261129-0740`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
+**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 07:42 已热更新到 2.204**（pid 37732 / port 37468），资源含今天页日期标题 + 计划输入框样式统一；上一版资源备份 `app.prev-20261129-0745`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
 
 **关键备份**
 
@@ -636,6 +636,8 @@ npm run build           # 期望：LanguageRoom 约 542KB
   ```
 
   改了 `src-tauri/src/lib.rs` 才需要 `npm run tauri build -- --no-bundle` + `scripts\install-windows.ps1`（首次 NSIS 构建需联网）。
+
+  **必须确认 `build:app` 成功**：`npm run build` 只更新 `out/renderer`，不会更新 `src-tauri/resources/app`；要先看到 `[build:app] staged ...`，再停 app/复制。2026-11-29 两次热更新只跑了 `build`、漏了 `build:app`，安装版一直停在 2.202，导致“今天页日期标题/输入框样式”改了却没生效；补齐 `build:app` 后才进安装目录。必要时对比 `out/renderer/index.html` 与 `src-tauri/resources/app/renderer/index.html` 的 hash/时间。
 - **验证**：`npm run typecheck` / `lint` / `test` / `test:ui` / `build`；打包后 `build:app` + `npm run verify:package`（会起临时 sidecar 检查 health/`/`/pet/bubble`）。写作 UI 可用 headless Edge + CDP 冒烟（新建→输入→自动保存→截图）；临时数据目录，别写真实 `data`。
 - **服务**：只监听 `127.0.0.1`；发布版每次启动随机 token（`X-Persona-Token` 或 `?token=`，媒体 URL 用 `apiAssetUrl`）。
 - **数据库查询**：app 在跑时不要 `new MemoryStore(dir)`（构造会重建索引、写库），也不要直接开写连接；复制 `memory.sqlite` + `-wal` + `-shm` 三件套到临时目录，用 `new DatabaseSync(..., { readOnly: true })` 查。脚本改数据前先停 app。
