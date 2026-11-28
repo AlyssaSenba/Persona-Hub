@@ -26,6 +26,7 @@ import { OnboardingWizard } from './components/OnboardingWizard';
 import { ActionPanel } from './components/ActionPanel';
 import { ChatDock } from './components/ChatDock';
 import { roomLabel } from '@shared/rooms';
+import { stripToolCallMarkup } from '@shared/toolCallText';
 
 // 房间按需加载：聊天页不必为 FullCalendar/外语/日程付首屏解析成本。
 const FocusRoom = lazy(() =>
@@ -1392,7 +1393,7 @@ export default function App() {
                   <span>{timeLabel(message.createdAt)}</span>
                 </div>
                 <div className="message-body">
-                  {message.content || (message.role === 'assistant' ? '…' : '')}
+                  {stripToolCallMarkup(message.content) || (message.role === 'assistant' ? '…' : '')}
                 </div>
                 {settings?.feedbackEnabled &&
                 message.role === 'assistant' &&
