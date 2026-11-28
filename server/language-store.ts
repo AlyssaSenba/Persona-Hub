@@ -982,39 +982,10 @@ export class LanguageStore {
     };
   }
 
-  /** 今天还能发几个新词：续最近一组没学完的，或从没分组的卡里开新组。 */
-  private newWordAvailability(deck: string, now: Date): number {
-    const open = this.openNewGroup(deck);
-    if (open) return open.fresh;
-    return this.deckPending(deck, now).fresh;
-  }
-
-  /** 最大余额法：按权重把预算分给各词表，再按“还能学的新词”截断。 */
-  private allocateByWeight(
-    budget: number,
-    items: Array<{ deck: string; weight: number; available: number }>,
-  ): Array<{ deck: string; count: number }> {
-    const totalWeight = items.reduce((sum, item) => sum + item.weight, 0);
-    if (budget <= 0 || totalWeight <= 0) return [];
-    const shares = items.map((item) => {
-      const exact = (budget * item.weight) / totalWeight;
-      return { deck: item.deck, count: Math.floor(exact), rest: exact - Math.floor(exact), available: item.available };
-    });
-    let left = budget - shares.reduce((sum, item) => sum + item.count, 0);
-    for (const share of [...shares].sort((a, b) => b.rest - a.rest)) {
-      if (left <= 0) break;
-      share.count += 1;
-      left -= 1;
-    }
-    return shares
-      .map((share) => ({ deck: share.deck, count: Math.min(share.count, share.available) }))
-      .filter((share) => share.count > 0);
-  }
-
   /**
    * 今日计划：一个池子、一份预算，但按词表分段。
    * - 复习：在学词表按权重排序，每段把该词表的到期卡连续出完，总上限 dailyReview；
-   * - 新词：按权重分配 dailyNew，再按各表剩余新词截断；
+   * - 新词：**一组不拆**。先续所有没学完的组（整组），再按权重用剩余预算开新组（每组 = dailyNew 张）；
    * - 课程：本学期本周的 EAP/ACW 周词表单独一段（上限 6），不占主预算。
    */
   plan(now = new Date()): LanguagePlan {
@@ -1040,20 +1011,29 @@ export class LanguageStore {
       remaining -= take;
     }
 
-    const newBudget = Math.max(0, (settings.dailyNew || 0) - today.newWords);
-    const newSegments: LanguagePlanSegment[] = this.allocateByWeight(
-      newBudget,
-      ordered.map((deck) => ({
-        deck: deck.id,
-        weight: deck.weight,
-        // 有没学完的组时只能续这一组，不能跳过它另开一组。
-        available: this.newWordAvailability(deck.id, now),
-      })),
-    ).map((item) => ({
-      deck: item.deck,
-      name: active.find((deck) => deck.id === item.deck)?.name ?? item.deck,
-      count: item.count,
-    }));
+    // 新词一组不拆：先整组续完所有没学完的组（可能不止一个词表），再用剩余预算开整组新组。
+    const newSegments: LanguagePlanSegment[] = [];
+    if ((settings.dailyNew || 0) > 0) {
+      let newBudget = Math.max(0, (settings.dailyNew || 0) - today.newWords);
+      const opened = new Set<string>();
+      for (const deck of ordered) {
+        this.seedDeck(deck.id);
+        const open = this.openNewGroup(deck.id);
+        if (!open || open.fresh <= 0) continue;
+        newSegments.push({ deck: deck.id, name: deck.name, count: open.fresh });
+        opened.add(deck.id);
+        newBudget = Math.max(0, newBudget - open.fresh);
+      }
+      for (const deck of ordered) {
+        if (opened.has(deck.id)) continue;
+        const fresh = this.deckPending(deck.id, now).fresh;
+        if (fresh <= 0) continue;
+        const size = Math.min(settings.dailyNew || 0, fresh);
+        if (size <= 0 || newBudget < size) continue;
+        newSegments.push({ deck: deck.id, name: deck.name, count: size });
+        newBudget -= size;
+      }
+    }
 
     const week = hainanWeekForDate(now);
     const course: LanguagePlanSegment[] = [];
@@ -1516,36 +1496,26 @@ export class LanguageStore {
       );
     }
 
-    // 新词：due 模式先续完最近一组没学完的，否则发新的一组；extra 总是发新组。
-    const newLimit =
-      mode === 'extra'
-        ? Math.max(1, settings.dailyNew || 10)
-        : Math.max(0, settings.dailyNew - stats.todayNew);
+    // 新词一组不拆：有没学完的组就整组续；没有时 due 只在今天还没学时开一整组，extra 直接开一整组。
+    const open = this.openNewGroup(deck);
+    const daily = Math.max(0, settings.dailyNew || 0);
+    const desired = mode === 'extra' ? Math.max(1, daily || 10) : daily;
+    const newLimit = open ? open.fresh : mode === 'extra' || stats.todayNew === 0 ? desired : 0;
     if (newLimit > 0) {
-      let picked: CardRow[] = [];
-      if (mode === 'due') {
-        const latest = this.memory.connection
-          .prepare(
-            `select max(group_no) as number from language_cards
-             where deck = ? and group_no > 0 and state = 'new'`,
-          )
-          .get(deck) as { number?: number } | undefined;
-        const latestNo = Number(latest?.number) || 0;
-        if (latestNo > 0) {
-          picked = this.memory.connection
+      if (open) {
+        rows.push(
+          ...(this.memory.connection
             .prepare(
               `select * from language_cards
                where deck = ? and group_no = ? and state = 'new'
                order by random() limit ?`,
             )
-            .all(deck, latestNo, newLimit) as unknown as CardRow[];
-        }
-      }
-      if (!picked.length) {
+            .all(deck, open.number, newLimit) as unknown as CardRow[]),
+        );
+      } else {
         const fresh = this.pickFreshCards(deck, newLimit);
-        if (fresh.length) picked = this.assignGroup(deck, fresh).rows;
+        if (fresh.length) rows.push(...this.assignGroup(deck, fresh).rows);
       }
-      rows.push(...picked);
     }
     return rows.map((row) => this.rowToCard(row));
   }

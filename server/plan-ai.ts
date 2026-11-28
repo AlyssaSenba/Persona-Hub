@@ -71,7 +71,7 @@ function capacityLines(capacity: PlanCapacity): string[] {
           )
           .join('、')
       : '没有可整组复习的组';
-    return `- ${deck.name}（id=${deck.deckId}，${lang}）：今天新词 ${deck.newRoom} 个，在${deck.newGroupLabel}（共 ${deck.newGroupTotal} 张，还剩 ${deck.newGroupRemaining} 张没学）；复习整组可选：${groups}；今天已复习 ${deck.todayReviewed} 张、已学新词 ${deck.todayNew} 个。`;
+    return `- ${deck.name}（id=${deck.deckId}，${lang}）：今天这组新词 ${deck.newRoom} 个（${deck.newGroupLabel}，共 ${deck.newGroupTotal} 张，还剩 ${deck.newGroupRemaining} 张没学；一组不拆，要背就背整组）；复习整组可选：${groups}；今天已复习 ${deck.todayReviewed} 张、已学新词 ${deck.todayNew} 个。`;
   });
 }
 
@@ -138,7 +138,7 @@ export async function generatePlanDraft(
     '- 只能用下面给出的真实数字。数字是 0 的类别，今天不要安排；绝对不要编词卡数、到期数、可用时长。',
     '- 每件待办要具体、可核对；标题里的数量必须和 conditionTarget 一致。',
     '- 完成条件四选一：focus_minutes（专注分钟，5–240）、language_reviews（复习往期整组，必须带 conditionDeck + conditionGroup）、language_new（学新词，必须带 conditionDeck）、manual（手动勾选，conditionTarget=0）。',
-    '- language_new：conditionTarget = 今天分到的新词数（≤ newRoom），conditionGroup = 今天这组的组号，标题写“学<第X组>的 N 个新词”。',
+    '- language_new：conditionTarget = 今天这组的整组新词数（= newRoom，不能只背组里的一部分），conditionGroup = 组号，标题写“背<第X组>（N 个）”。一组不能拆；今天要背两组/三组就分成两条/三条整组任务。',
     '- language_reviews：只选 learned=total 的“已学完”整组；conditionGroup = 组号，conditionTarget = 该组总张数，标题写“复习<第X组>（N 张）”。复习往期是整组复习，不能写“复习 5 张”这种组内部分；没学完的组不要选。',
     '- focus_minutes ≤ 今天可用分钟（没给就 ≤ 60，除非用户明确说时间充裕）。',
     '- 词表没有可整组复习的组时，不要安排复习；优先用今天分到的新词。',

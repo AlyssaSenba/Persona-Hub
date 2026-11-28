@@ -687,7 +687,7 @@ test('英语聊天纠错：关闭时不注入；三种模式各自给出规则�
 
 
 
-test('今日计划：在学词表按权重分新词，暂停的词表不进计划', () => {
+test('今日计划：新词整组续，不把一组拆开；暂停的词表不进计划', () => {
   const f = fixture();
   try {
     f.store.saveSettings({ ...f.store.settings(), dailyNew: 8, dailyReview: 30, configured: true });
@@ -695,16 +695,16 @@ test('今日计划：在学词表按权重分新词，暂停的词表不进计�
     f.store.setDeckPlan({ id: 'ja-n5', state: 'paused' });
     f.store.setDeckPlan({ id: 'daily', state: 'active', weight: 1 });
     f.store.setDeckPlan({ id: 'ielts', state: 'active', weight: 3 });
-    // 触发生成两套词卡（queue 会 seed 词表）。
+    // 触发生成两套词卡（queue 会 seed 词表并各开一组 8 张）。
     f.store.queue(new Date(), 'extra', undefined, 'ielts');
     f.store.queue(new Date(), 'extra', undefined, 'daily');
 
     const plan = f.store.plan(new Date());
     const byDeck = Object.fromEntries(plan.newWords.segments.map((s) => [s.deck, s.count]));
-    assert.equal(byDeck.ielts, 6);
-    assert.equal(byDeck.daily, 2);
-    assert.equal(plan.newWords.total, 8);
-    assert.match(plan.narration, /新词 8 个/);
+    assert.equal(byDeck.ielts, 8);
+    assert.equal(byDeck.daily, 8);
+    assert.equal(plan.newWords.total, 16, '两组都没学完，今天整组续完，不按权重拆');
+    assert.match(plan.narration, /新词 16 个/);
     assert.ok(plan.activeDecks.includes('ielts'));
     assert.ok(!plan.activeDecks.includes('cet4'));
 
@@ -713,11 +713,13 @@ test('今日计划：在学词表按权重分新词，暂停的词表不进计�
     assert.equal(decks.find((d) => d.id === 'cet4')?.state, 'paused');
 
     const session = f.store.planSession(new Date(), 'new');
-    assert.equal(session.cards.length, 8);
+    assert.equal(session.cards.length, 16);
     assert.equal(session.segments.length, 2);
-    // 分段：先雅思 6 张，再日常 2 张（不交错）。
+    // 分段：先雅思 8 张，再日常 8 张（不交错）。
     assert.equal(session.cards[0]?.deck, 'ielts');
-    assert.equal(session.cards[6]?.deck, 'daily');
+    assert.equal(session.cards[8]?.deck, 'daily');
+    assert.equal(session.cards[0]?.groupNo, 1);
+    assert.equal(session.cards[8]?.groupNo, 1);
   } finally {
     f.close();
   }
