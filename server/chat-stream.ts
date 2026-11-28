@@ -10,6 +10,7 @@ import type {
   WeatherReport,
 } from '../src/shared/types.ts';
 import { roomLabel } from '../src/shared/rooms.ts';
+import { extractTextToolCalls } from '../src/shared/toolCallText.ts';
 import {
   actionLedgerLine,
   chatToolDefinitions,
@@ -261,6 +262,8 @@ async function streamDeepSeek(
   options: {
     tools?: unknown[];
     toolChoice?: 'auto' | 'required';
+    /** 强制工具轮先攒正文，避免把 <tool_call> 文本直接流给界面。 */
+    bufferContent?: boolean;
     onToolCalls?: (calls: StreamToolCall[]) => void;
   },
   recordUsage: RecordChatUsage,
@@ -344,7 +347,7 @@ async function streamDeepSeek(
           const delta = parsed.choices?.[0]?.delta;
           if (delta?.content) {
             output += delta.content;
-            onChunk(delta.content);
+            if (!options.bufferContent) onChunk(delta.content);
           }
           for (const call of delta?.tool_calls ?? []) {
             const index = Number.isInteger(call.index) ? Number(call.index) : 0;
@@ -362,8 +365,15 @@ async function streamDeepSeek(
   } finally {
     record();
   }
+  const textCalls = extractTextToolCalls(output);
+  if (options.bufferContent && textCalls.cleaned) onChunk(textCalls.cleaned);
   const calls = [...toolCalls.values()].filter((call) => call.name);
   if (calls.length) options.onToolCalls?.(calls);
+  else if (textCalls.calls.length) {
+    options.onToolCalls?.(
+      textCalls.calls.map((call, index) => ({ id: `text-${index}`, ...call })),
+    );
+  }
 }
 
 export async function handleChatStream(
@@ -522,6 +532,7 @@ export async function handleChatStream(
         {
           tools,
           toolChoice: forceTools ? 'required' : 'auto',
+          bufferContent: forceTools,
           onToolCalls: (calls) => {
             if (controller.signal.aborted) return;
             const context = ctx.actionContext();

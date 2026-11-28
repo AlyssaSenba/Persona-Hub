@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ActionRecord, ChatMessage, MemoryCard } from '@shared/types';
 import { roomLabel } from '@shared/rooms';
+import { stripToolCallMarkup } from '@shared/toolCallText';
 import { ActionPanel } from './ActionPanel';
 import { WritingAiPanel } from './WritingAiPanel';
 import { useWritingDockContext } from '../store/writingDock';
@@ -227,7 +228,7 @@ export function ChatDock({
                     <span>{timeLabel(message.createdAt)}</span>
                   </div>
                   <div className="chat-dock-body">
-                    {message.content || (message.role === 'assistant' ? '…' : '')}
+                    {stripToolCallMarkup(message.content) || (message.role === 'assistant' ? '…' : '')}
                   </div>
                 </div>
               ))
