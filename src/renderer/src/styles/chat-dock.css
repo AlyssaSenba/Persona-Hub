@@ -275,3 +275,7 @@
 .chat-dock-writing .writing-ai-panel * {
   min-width: 0;
 }
+.chat-dock-memory ul {
+  max-height: 220px;
+  overflow-y: auto;
+}
