@@ -791,7 +791,8 @@ out/                       构建产物（git 忽略）
 - **阶段**：`plan_stages(goal_id, seq, title, focus, start_date, end_date, status)`；`currentStageOf()` 取已开始、未结束的最后一个 active 阶段；`advanceStages()` 在每次 `snapshot()` 把过期阶段标 done 并写 `plan.stage` 事件。生成提示词给每个目标写入当前阶段/“还没分阶段”；有阶段但当前没有进行中阶段的目标不排任务；没阶段的目标可让模型一次给出 2–4 个阶段建议，草稿确认时与计划同事务入库，`new:<goalId>` 临时 stageId 映射到真实 id。
 - **接口**：`GET /api/plan/today` 响应新增 `stages`、`capacity`、`progress.byDeck/languageNew`；`POST /api/plan/stage/create|update|delete|status`；`/api/plan/confirm` 接受 `stages/availableMinutes` 并做二次校验。
 - **记忆**：`rooms/plan` 增加 `plan.stage` 确定性摘要（“目标 X 进入第 N 阶段「标题」”）；聊天提示词 `/api/chat` 注入目标当前阶段 + 各词表真实容量，避免聊天里再编数量。
-- **验证**：`tests/plan.test.mts` 10 条、`tests/ui/today-plan.test.tsx` 3 条；`npm test` 326、`test:ui` 88、lint 277、typecheck/build 通过；临时复制真实库冒烟：`ja-n5 learned=5 reviewRoom=5 newRoom=2`，30 张被 400 拒绝、5 张可保存并带阶段/词表。
+- **生成参数**：`maxTokens 2000`（含阶段建议的 JSON 会被 1100 截断）；非 JSON 时服务端把前 1200 字写进 `sidecar.log` 便于定位，不含 Key。阶段建议只给“还没有 active 阶段”的目标；全部阶段已结束的目标可以接着建议新阶段，且必须从上一阶段结束日之后开始。
+- **验证**：`tests/plan.test.mts` 10 条、`tests/ui/today-plan.test.tsx` 3 条；`npm test` 326、`test:ui` 88、lint 277、typecheck/build 通过；临时复制真实库冒烟：`ja-n5 learned=5 reviewRoom=5 newRoom=2`，30 张被 400 拒绝、5 张可保存并带阶段/词表。**真实模型回归**：生成 4 条 + 9 个阶段，0 warnings（雅思新词 8、N5 新词 2、专注 60 分钟、睡前记录），确认后 stageId 4/4 命中；已有阶段后再生成 `stages=0`。
 - **边界**：`reviewRoom` 是“复习往期可复习的已学卡”上限，不等于今天到期数；多条 `focus_minutes` 任务仍共享当天总专注分钟（未拆分归属）。
 
 ---
