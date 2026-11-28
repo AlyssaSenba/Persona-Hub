@@ -85,7 +85,7 @@ server/
   routes/content.ts        GET /api/content 只读内容包目录
   routes/focus.ts          /api/focus*（状态/开始/暂停/继续/结束）
   routes/schedule.ts       /api/schedule*（任务列表/建/改/删）
-  routes/notes.ts          /api/notes*（随记列表/建/改/删）
+  routes/notes.ts          /api/notes*（随记列表/建/改/删 + 旧随记记忆预览/回填）
   routes/cycle.ts          /api/cycle*（经期历史/增删改清空）
   routes/learning.ts       /api/feedback + /api/learning*（磨合/反馈）
   routes/memory.ts         /api/memory*（快照/重建/上下文/模块 demo/更新/抽取）
@@ -109,6 +109,8 @@ server/
   modules/focus.ts         专注模块 manifest（rooms/focus）
   modules/schedule.ts      日程模块 manifest（rooms/schedule）
   modules/calendar.ts      日历模块 manifest（rooms/calendar）
+  modules/notes.ts         随记模块 manifest（rooms/notes，模型提炼）
+  note-memory.ts           随记 → 记忆候选：串行队列、版本日志、模型提炼/原文回退
   modules/demo.ts          M1 demo 模块
   memory-client.ts         模块访问记忆层的唯一入口
   memory-episodes.ts       L1 情节：模型纪要提示词/解析/覆盖校验/格式化 + raw 回退 + 查询词/评分/选择纯函数
@@ -360,7 +362,7 @@ out/                       构建产物（git 忽略）
 
 ## A18. 随记与“被看见”（2026-11-05）
 
-- 存储：`server/note-store.ts` 在 `memory.sqlite` 建 `notes(id, text, visible, sensitive, created_at, updated_at)`。随记是独立真相源：**不生成记忆卡片、不写 `memory_fts`、不写 `memory_events`**，因此“改成隐藏/删除”不存在索引或 outbox 残留。
+- 存储：`server/note-store.ts` 在 `memory.sqlite` 建 `notes(id, text, visible, sensitive, created_at, updated_at)`。随记本身是独立真相源，不写 `memory_events`；**2026-11-29 起**可见且非敏感的随记会由 `note-memory.ts` 异步提炼成 `rooms/notes` 候选卡（见 A44），隐藏/敏感随记仍然不产生任何卡片/索引。
 - 可见性：新建时默认 `visible=1`（用户 2026-11-05 确认：写完在发布前选，默认被看见）；发布后仍可改。`visible=0` 的随记只在本机，`noteStore.visible()` 是提示词唯一入口，隐藏行连候选都不参与。
 - 相关性：`server/notes.ts` 的 `selectNotesForPrompt` 对查询和随记做中文 bigram + 英文词的重合打分（带常用词停用表），最多取 3 条；用户明确问“随记/日记/笔记”时给最近 3 条可见；没有相关性就不注入，避免每轮机械提。`notePromptLines` 输出“日期：内容”，长文本截断 260 字。
 - 敏感：`isSensitiveNote` 复用 `looksSexual`/`looksIntimate` 并补健康/心理/家庭词表；敏感随记可以“被看见”，但提示词标记“只在这个话题被用户主动提起时用，不要主动提”。
@@ -368,7 +370,7 @@ out/                       构建产物（git 忽略）
 - API：`GET /api/notes`、`POST /api/notes/create|update|delete`，返回 `NoteSnapshot`（notes 倒序 + visibleCount + serverNow）。导出 JSON `version=5` 含全部随记（本地文件，含隐藏项）与行动账本。
 - UI：左侧“随记”房间 `NotesRoom.tsx`；左边列表（全部 / AI 可见 / 仅自己，带可见性和敏感标记），右边编辑器；发布前选“被 AI 看见 / 不被 AI 看见”，默认被看见，编辑时可改/删除。
 - 删除：硬删除，不保留软删除副本；隐藏随记不会进入聊天提示词、记忆检索或记忆卡片。
-- 边界：被看见的随记目前以聊天背景注入，不生成记忆卡片/不进记忆收件箱（PRD #15 的“进哪层”仍等记忆初版定稿）；不做“只给某个房间看”。
+- 边界：被看见的随记仍以聊天背景注入；**2026-11-29 起**另生成 `rooms/notes` 候选卡（模型提炼，进收件箱需确认）；隐藏/敏感永不入卡；“只给某个房间看”仍未做。
 - 验证：`tests/notes.test.mts` 5 条 + `tests/note-store.test.mts` 4 条 + HTTP 集成 1 条；当时 `npm test` 71 条通过；`npm run typecheck`、`npm run build` 通过；headless Edge + CDP 走通“默认发布可见 → 存隐藏 → 编辑 → 删除”，临时数据目录，不碰真实数据。
 
 ## A19. 首次引导（2026-11-05）
@@ -385,7 +387,7 @@ out/                       构建产物（git 忽略）
 ## A20. 工具调用与行动账本（最小切片，2026-11-05）
 
 - 目标：让 AI 能在用户确认后**真的**建任务/日程/记忆，而不是只说“我帮你建了”；不自动执行、不做多步 agent。
-- 工具：`create_task`、`create_calendar_event`、`save_memory`（记忆关闭时不提供）。定义在 `server/actions.ts` 的 `chatToolDefinitions`；由 `/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 传给模型。
+- 工具：`create_task`、`create_calendar_event`、`save_memory`（记忆关闭时不提供）。定义在 `server/actions.ts` 的 `chatToolDefinitions`；由 `/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 传给模型。A44 增 `update_cycle`（经期，非男性且开启经期时提供）。
 - 流式解析：`streamDeepSeek` 累加 `delta.tool_calls[].function.arguments`；结束时若有工具调用，走 `onToolCalls`。不支持 tools 的接口/错误会退回普通流式聊天，避免聊天整体失败。
 - 规范化：`normalizeToolCall` 只接受合法参数；任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；记忆检查 `memoryEnabled`、R18 与敏感内容；参数不合法/未知工具写入 `failed` 记录，不执行。
 - 确认：模型只生成 `action_log` 的 `proposed` 记录，SSE 发 `tool_proposal`；前端 `ActionPanel` 显示确认卡（创建任务/日程/记住这件事），“确认”才执行，“取消”只改状态。`POST /api/actions/confirm|cancel`，重复处理返回 400。
@@ -667,6 +669,31 @@ out/                       构建产物（git 忽略）
 - **UI**：`LanguageRoom.rate()` 不再对 `rating=1` 立即 `next.push`；用 `learningDue`（id → dueAt）记录待到期学习卡，完成页显示最早到期时间和“刷新学习卡”。**2.183 起**练习/词汇页每 15 秒查一次 `queue?mode=learning`，把到期卡用 `appendDueLearningCards` 追加到当前游标之后（不打断当前卡；游标之前的卡重学可再追加）。`learningMode` 按 `reps===0 || state=new/learning` 判断，两键布局用 `.lang-rating.is-learning`；今天页用 `plan.learning` 显示待到期数量和最早时间。
 - **测试**：`tests/language-srs.test.mts` 新增学习步毕业用例；`tests/language-store.test.mts` 新增“还不熟只算今天新学”、更新正确率用例；`tests/ui/language-room.test.tsx` 新增“新词两键/复习三键”两条；`tests/language-practice.test.mts` 周报先毕业再复习；`tests/language-view.test.mts` 覆盖 `appendDueLearningCards` 的游标去重。
 - **边界**：新词/复习入口仍分开（今天页“复习/新词”两张卡），练习页的 `due` 队列仍先到期复习再补新词；`review`/`weak` 模式不自动打断；离开房间/切词表后靠重新取队列或今天页提示；不加设置项，先按 10 分钟 + 1 天跑。
+
+## A44. 番茄钟 / 经期对话工具 / 随记入记忆（2026-11-29）
+
+- **番茄钟**：
+  - 数据：`focus_sessions` 补 `cycle_id`、`phase`（work/short_break/long_break）、`round_index`、`pomodoro`（JSON 参数快照），旧库启动时 `pragma table_info` + `alter table` 自动补列；老记录 phase 为空按工作段处理，不迁移。
+  - 参数：`FocusStartInput.pomodoro { workSec, shortBreakSec, longBreakSec, rounds }` 夹到工作 1–120 分钟、短休 1–30、长休 5–60、轮数 2–8；默认 25/5/15/4（前端 `focusPrefs` 记住，服务端每个阶段快照一份，自动流转不依赖前端）。
+  - 流转：`FocusStore.tick()` 在阶段到点时收尾当前段并创建下一段；工作→短休→工作…，每 `rounds` 轮工作后长休；全自动（用户选的是“全自动循环”）。下一段 `running_since` 取上一段的计划结束时间，5 秒 tick 的延迟不会累积漂移。
+  - 安全阀：迟到超过 30 秒（电脑睡眠/关应用）只收尾当前段并停循环，写 `system` 主动消息“检测到离开”，不把缺失时间补成一串番茄；`finish` 对超过计划 5 分钟的段仍按 abandoned。
+  - 统计/记忆：今日/本周/连续/按任务/最近记录都只算 `phase is null or phase='work'`；休息段只落库。`focus.completed` 只由工作段发，卡片文本带“番茄钟第 N 轮”。
+  - 通知：自动切换只发一条 `system` 主动消息（`第 N 轮完成，休息 X 分钟` / `休息结束，开始第 N 轮`）；用户手动的结束/跳过只走页面提示，避免重复气泡。
+  - UI：专注页第三段“番茄钟”，设置工作/短休/长休/轮数；运行中显示“第 2/4 轮 · 工作/短休/长休”、剩余时间、进度、暂停/继续/跳过本段/结束循环/放弃。跳过记 `abandoned`（不计完成、不写记忆）并立刻进入下一段。
+  - 边界：不做番茄钟历史轮次的热力图；结束循环后不保留“本轮完成了几段”的汇总卡（事件/统计已在）。
+- **经期对话工具**：
+  - `ActionKind` 增 `update_cycle`；`normalizeCycle` 只接受 `start|end|add|set`：日期必须是今天或过去、`add` 的结束日不早于开始、开始日不能重复、`end` 只找最近一条未写结束日且开始日不晚于该日的记录、`set` 周期 21–45 天/经期 1–10 天。预览写具体 `YYYY-MM-DD`。
+  - 执行：`executeAction` 重新校验记录仍存在/未结束/日期合法，走 `CycleStore.add|update` 并 `persistLegacyPeriodStart()`；`set` 直接写 settings（`periodCycleDays`/`periodLengthDays`）。删除不在工具内，仍去设置。
+  - 门槛/隐私：男性或 `periodEnabled=false` 时不提供工具；`ACTION_WORDS` 增加经期/月经/例假/生理期/大姨妈；账本行只写“更新了经期记录”，不回声日期；提示词里的经期摘要仍只有一句。
+  - 提示词：能力边界补“可提议记录/修改经期，需确认；不诊断、不推荐药物、不预测安全期；删除去设置”。
+- **随记入记忆**：
+  - 模块：`server/modules/notes.ts`（namespace `rooms/notes`，`note.captured` 标 `llm`，只读 scope = global/core + global/profile + rooms/notes）。
+  - 服务：`server/note-memory.ts` 不用 `memory_events`（模型提炼是异步、不能塞进 2 秒同步 worker），改为保存后进进程内串行队列；`note_memory_log(note_id, version, status, detail)` 按「随记 id + updated_at」记录 captured/empty/failed，卡片 origin 再做一层幂等。
+  - 提炼：模型 jsonMode 输出 `{facts:[{text,kind}]}` 最多 2 条；只写“可见且非敏感”的随记，隐藏/敏感不排队；无 Key/演示/预算不足/模型失败回落成原文摘要卡（confidence 0.6），不静默丢；卡片 `sourceRefs=[note:<id>]`、`context` 带来源日期、status=candidate。
+  - API/UI：`GET /api/notes/memory/preview` 给条数/跳过/样例，`POST /api/notes/memory/backfill` 排队旧随记（单次 ≤50）；随记房间“整理旧随记”先预览再确认。
+  - 记忆卡展示：设置 → 记忆的卡 meta 把 `namespace` 换成房间中文标签（核心/关于你/专注/日程/日历/外语/写作/随记），为后续“全局摘要 + 房间全量 + 房间标签”打基础。
+  - 边界：删随记不删已生成的记忆卡；改正文视为新版本会再提炼；隐藏/敏感随记永不入卡；不做 L1 情节写入。
+- **验证**：`tests/focus-store.test.mts` 新增 4 条（自动流转/长休/跳过/睡眠停/参数夹取）、`tests/actions.test.mts` 新增 4 条（经期开始/结束/补录/设置/工具门槛/账本脱敏）、`tests/note-memory.test.mts` 6 条（提炼/隐藏敏感/幂等/回退/回填/解析）。`npm test` 303、`test:ui` 85、lint 260 文件、typecheck/build 通过；headless Edge + CDP 实测番茄钟开始→跳过→结束、随记“整理旧随记”预览，0 console error。真实数据：无 Key 的临时目录下随记回落原文卡、`rooms/notes` candidate 正常。
 
 ---
 

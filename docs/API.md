@@ -60,6 +60,7 @@
 | POST | `/api/focus/pause` | `pauseFocus` | — | `FocusSnapshot` |
 | POST | `/api/focus/resume` | `resumeFocus` | — | `FocusSnapshot` |
 | POST | `/api/focus/finish` | `finishFocus` | `FocusFinishInput` | `FocusFinishResult` |
+| POST | `/api/focus/skip` | `skipFocusPhase` | — | `FocusSnapshot`（番茄钟：跳过当前阶段，不计完成） |
 | GET | `/api/schedule` | `getSchedule` | — | `ScheduleSnapshot` |
 | POST | `/api/schedule/create` | `createTask` | `TaskCreateInput` | `ScheduleSnapshot` |
 | POST | `/api/schedule/update` | `updateTask` | `TaskUpdateInput` | `ScheduleSnapshot` |
@@ -78,6 +79,8 @@
 | POST | `/api/notes/create` | `createNote` | `NoteCreateInput` | `NoteSnapshot` |
 | POST | `/api/notes/update` | `updateNote` | `NoteUpdateInput` | `NoteSnapshot` |
 | POST | `/api/notes/delete` | `deleteNote` | `{ id }` | `NoteSnapshot` |
+| GET | `/api/notes/memory/preview` | `previewNoteMemory` | — | `NoteMemoryPreview`（旧随记可整理条数/已整理/敏感跳过/前 3 条样例） |
+| POST | `/api/notes/memory/backfill` | `backfillNoteMemory` | — | `NoteMemoryBackfillResult`（排队条数 + 跳过条数） |
 | GET | `/api/writing` | `getWritingProjects` | — | `WritingSnapshot`（书架，含归档） |
 | GET | `/api/writing/project?id=` | `getWritingProject` | 作品 id | `WritingProjectDetail`（项目 + 卷/章/场景/节拍） |
 | POST | `/api/writing/project/create` | `createWritingProject` | `WritingProjectCreateInput` | `WritingProjectDetail`（自动建第一章/第一场） |
@@ -213,7 +216,7 @@ type ChatEvent =
 type ActionKind =
   | 'create_task' | 'complete_task' | 'reschedule_task' | 'delete_task'
   | 'create_calendar_event' | 'update_calendar_event' | 'delete_calendar_event'
-  | 'save_memory' | 'unknown';
+  | 'save_memory' | 'update_cycle' | 'unknown';
 type ActionStatus = 'proposed' | 'confirmed' | 'cancelled' | 'failed';
 interface ActionRecord {
   id: string; kind: ActionKind; status: ActionStatus;
@@ -631,10 +634,13 @@ interface NoteSnapshot {
 - 存储：`focus_sessions`、`tasks` 和 `memory_events` 都在 `memory.sqlite`；模块状态 + 事件用同一连接、同一事务写，模块不直接写 `memory/cards/`。
 - 专注：
   - `POST /api/focus/start`：`kind=countdown` 时 `plannedSec` 夹到 10 秒–4 小时，`countup` 时忽略；已有 running/paused 会话返回 400；`taskId` 必须指向 open 任务，服务端会把任务标题快照进会话。没有对应日程任务时可传 `taskTitle`（专注页内置的常用任务），服务端去控制字符/压平空白后最多保留 40 字，只作为会话标签写进 `task_title`，不会创建或完成 `tasks`；同时传 `taskId` 时以任务标题为准。
+  - 番茄钟（`kind=pomodoro`）：`pomodoro { workSec, shortBreakSec, longBreakSec, rounds }` 会夹到工作 1–120 分钟、短休 1–30、长休 5–60、轮数 2–8，并快照进每个阶段行（`cycle_id` / `phase` / `round_index` / `pomodoro` 四列，旧库启动时自动补列）。工作→短休→工作自动流转，每 `rounds` 轮工作后长休，然后开始新一轮。`GET /api/focus` 的 `pomodoro` 返回当前阶段、轮次和已完成工作段数；**统计/最近记录/记忆只算 `phase=work`**，休息段只落库。
+  - 自动流转由 5 秒 tick 推进；下一阶段从上一阶段的计划结束时间开始（不因 tick 晚几秒漂移）。迟到超过 30 秒（电脑睡眠、应用被关掉）只收尾当前段并停止循环，写一条 `system` 主动消息，不补算缺失时间。
+  - `POST /api/focus/skip`：番茄钟专用，当前阶段记 `abandoned`（不计完成、不写记忆），立刻进入下一阶段；普通专注调用返回 400。
   - `POST /api/focus/pause`：把当前运行段折进 `accumulatedSec`，`interruptions+1`，状态变 `paused`。
   - `POST /api/focus/resume`：重新写 `runningSince`；elapsed 仍按绝对时间算。
-  - `POST /api/focus/finish`：`abandon=true` 记 `abandoned`，否则 `completed`；倒计时记录时长夹到 `plannedSec`，超过计划 5 分钟自动记 `abandoned`（关机一夜不会再记成 1440 分钟）；elapsed ≥ 60 秒会写 `focus.completed` 事件（不足 10 分钟只记事件，不生成卡片）。倒计时到点（含暂停在 00:00）由 5 秒 tick 自动结算，并写一条 `system` 主动消息。
-  - `GET /api/focus`：返回 active、最近 8 条、今日/本周统计、连续天数、累计段数、`taskStats`（本周按任务/自由专注汇总，含今日时长与段数）；`elapsedSec` 已含当前运行段。桌宠页每秒轮询此接口（允许 Origin），据此显示/隐藏专注计时气泡。
+  - `POST /api/focus/finish`：`abandon=true` 记 `abandoned`，否则 `completed`；倒计时记录时长夹到 `plannedSec`，超过计划 5 分钟自动记 `abandoned`（关机一夜不会再记成 1440 分钟）；工作段 elapsed ≥ 60 秒会写 `focus.completed` 事件（不足 10 分钟只记事件，不生成卡片）。倒计时到点（含暂停在 00:00）由 5 秒 tick 自动结算，并写一条 `system` 主动消息；番茄钟的到点/阶段切换由 tick 统一发一条，避免重复气泡。
+  - `GET /api/focus`：返回 active、最近 8 条（只含工作段）、今日/本周统计（只算工作段）、连续天数、累计段数、`taskStats`（本周按任务/自由专注汇总，含今日时长与段数）、进行中的番茄状态 `pomodoro`；`elapsedSec` 已含当前运行段。桌宠页每秒轮询此接口（允许 Origin），据此显示/隐藏专注计时气泡。
 - 日程：
   - `POST /api/schedule/create`：标题必填，截断 120 字；`dueAt` 接受 ISO/可解析时间，空值表示没定时间；`durationMin` 0–1440；`priority` 0–3；`remind` 默认开。
   - `POST /api/schedule/update`：部分字段更新；`status` 变 `done` 时写 `completedAt` 和 `task.completed` 事件，重复完成不重复写；到期时间/提醒开关变化会重置 `remindedAt`，重新打开任务也会重置。
@@ -672,11 +678,14 @@ interface NoteSnapshot {
 
 ## A11.2 随记接口
 
-- 存储：`notes`（`id`、`text`、`visible`、`sensitive`、`created_at`、`updated_at`）在 `memory.sqlite`，由 `server/note-store.ts` 管理。随记不生成记忆卡片、不写 `memory_fts`、不写 `memory_events`。
+- 存储：`notes`（`id`、`text`、`visible`、`sensitive`、`created_at`、`updated_at`）在 `memory.sqlite`，由 `server/note-store.ts` 管理。进记忆不走 `memory_events`：`server/note-memory.ts` 在保存后把“可见且非敏感”的随记排进进程内串行队列，调模型提炼 1–2 条事实进 `rooms/notes` 候选卡；`note_memory_log` 按「随记 id + updated_at」记录 captured/empty/failed，避免重复调模型。
 - `GET /api/notes` → `NoteSnapshot`：`notes` 按创建时间倒序（本地界面会看到隐藏随记）；`visibleCount` 是其中 `visible=true` 的数量。
-- `POST /api/notes/create`：`text` 必填（1–4000 字）；`visible` 默认 `true`（用户 2026-11-05 确认：发布前可改，默认被看见）；`sensitive` 由服务端按健康/心理/家庭/亲密词表自动判断，客户端不能直接写。
-- `POST /api/notes/update`：`id` 必填；可改 `text` / `visible`；改正文会重新判断敏感；返回最新 `NoteSnapshot`。
-- `POST /api/notes/delete`：硬删除，不保留软删除副本、索引或记忆卡片。
+- `POST /api/notes/create`：`text` 必填（1–4000 字）；`visible` 默认 `true`（用户 2026-11-05 确认：发布前可改，默认被看见）；`sensitive` 由服务端按健康/心理/家庭/亲密词表自动判断，客户端不能直接写。保存后异步排队提炼，不阻塞响应。
+- `POST /api/notes/update`：`id` 必填；可改 `text` / `visible`；改正文会重新判断敏感；正文变更视为新版本、会重新提炼；隐藏/敏感版本不产生卡片。返回最新 `NoteSnapshot`。
+- `POST /api/notes/delete`：硬删除随记本身，不删之前已经确认/候选的记忆卡片（那些是“当时说过的事”）。
+- `GET /api/notes/memory/preview` → `NoteMemoryPreview`：总条数、可见数、可整理数、已整理数、待整理数、失败数、敏感/隐藏跳过数、前 3 条样例；不调模型、不写卡。
+- `POST /api/notes/memory/backfill` → `{ queued, skipped, serverNow }`：把还没处理过的可见非敏感旧随记排进队列（单次最多 50 条）。回填生成的是 candidate，用户要到设置 → 记忆收件箱确认后才会进普通注入。
+- 提炼：模型输出 `{facts:[{text,kind}]}`，最多 2 条；无 Key/演示模式/预算用完/模型失败时回落成“随记原文摘要卡”（confidence 0.6），不会静默丢。卡片 `sourceRefs` 带 `note:<id>`，`context` 写来源日期。
 - 注入：只从 `visible=1` 里按查询词面相关性挑最多 3 条（用户问“随记/日记/笔记”时给最近 3 条），放进【随记（用户允许你看见的，只在相关时用）】；没有相关性就不注入。`sensitive=1` 的行会标“不要主动提”。
 - 导出：`GET /api/export` 的 `version=5` 里含 `notes`（本地文件，隐藏项也在内；不会发给模型）、`language`（设置与词卡）与 `actions`。
 
@@ -690,17 +699,18 @@ interface NoteSnapshot {
 
 ## A11.4 工具调用与行动账本
 
-- 工具：`create_task`、`complete_task`、`reschedule_task`、`delete_task`、`create_calendar_event`、`update_calendar_event`、`delete_calendar_event`、`save_memory`（记忆关闭时不提供）。`/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 发出；模型只生成提议，不会写数据。
+- 工具：`create_task`、`complete_task`、`reschedule_task`、`delete_task`、`create_calendar_event`、`update_calendar_event`、`delete_calendar_event`、`save_memory`（记忆关闭时不提供）、`update_cycle`（经期未开启/男性时不提供）。`/api/chat` 作为 DeepSeek `tools` + `tool_choice:auto` 发出；模型只生成提议，不会写数据。工具只在带动作词（提醒/任务/日程/经期…）或上一句在问、用户短答时才随请求发送。
 - 变更类工具的参数：`complete_task { taskId?, title? }`、`reschedule_task { taskId?, title?, dueAt }`、`delete_task { taskId?, title? }`、`update_calendar_event { eventId?, title?, newTitle?, startAt?, endAt?, notes?, scope?, occurrenceDate? }`、`delete_calendar_event { eventId?, title?, scope?, occurrenceDate? }`。`title` 是**现有**任务/日程标题（可用简称），服务端按当前快照找唯一匹配；0 条或多条都写 `failed`，不猜。
+- 经期工具：`update_cycle { action: start|end|add|set, date?, endDate?, cycleDays?, periodDays? }`。`start`/`add` 记录开始（add 可带结束日），`end` 找最近一条未写结束日、开始日不晚于该日期的记录并写结束日，`set` 只改周期/经期天数（21–45 / 1–10 天）。未来日期、重复开始日、结束早于开始、已结束的记录再次结束都返回失败卡；删除不在工具范围，必须到“设置 → 关于你 → 经期”。确认卡显示具体 `YYYY-MM-DD`。
 - 重复日程：`scope` 必须是 `occurrence`（仅这一次）/ `following`（此后所有）/ `all`（整个系列），**缺省或非法直接失败卡**；`occurrenceDate` 可选（YYYY-MM-DD），用来选哪一期，不传取最近一次。`update` 的 `all` 按“这次 occurrence 的位移”换算到主事件，保留系列锚点；`following` 遇到后面已有单次例外会 400。
 - 删除的二次确认在前端：`delete_task` / `delete_calendar_event` 的确认卡第一次只进入“再确认一次”（按钮变“确定删除”），再点才调用 `POST /api/actions/confirm`；服务端不知道也不需要一个单独的两阶段接口。
 - SSE：`/api/chat` 的 `ChatEvent` 新增 `{ type: 'tool_proposal', actions: ActionRecord[] }`；正文流结束后、`done` 之前发送。
 - `GET /api/actions?limit=1..100` → `ActionSnapshot`：`action_log` 里的提议/确认/取消/失败记录，最新在前；前端“最近行动”只显示最近 3 条。
-- `POST /api/actions/confirm`：`id` 必须存在且 `status=proposed`；按 kind 执行 `ScheduleStore.create` / `ScheduleStore.update`（完成 = `status=done`，改期 = `dueAt`）/ `ScheduleStore.remove` / `CalendarStore.create` / `CalendarStore.update`（`scope` 原样传，重复日程缺 scope 直接 failed）/ `CalendarStore.remove`（`scope` + `occurrenceStart`）/ `MemoryStore.addCard`，成功写 `confirmed` + `result`，失败写 `failed` + `error`。执行前会重新校验：任务必须还存在（改期/完成还要求 `status=open`），日程必须还存在；重复日程的 action payload 必须带合法 `scope`，否则 400 + failed。重复确认/取消返回 400。返回 `{ action, message }`。
+- `POST /api/actions/confirm`：`id` 必须存在且 `status=proposed`；按 kind 执行 `ScheduleStore.create` / `ScheduleStore.update`（完成 = `status=done`，改期 = `dueAt`）/ `ScheduleStore.remove` / `CalendarStore.create` / `CalendarStore.update`（`scope` 原样传，重复日程缺 scope 直接 failed）/ `CalendarStore.remove`（`scope` + `occurrenceStart`）/ `MemoryStore.addCard` / `CycleStore.add|update`（经期；同时把 settings 的 `periodLastStart` 同步成最近一次）或写 settings（改周期/经期天数），成功写 `confirmed` + `result`，失败写 `failed` + `error`。执行前会重新校验：任务必须还存在（改期/完成还要求 `status=open`），日程必须还存在；重复日程的 action payload 必须带合法 `scope`，否则 400 + failed；经期记录必须还在、未结束、日期合法。重复确认/取消返回 400。返回 `{ action, message }`。
 - `POST /api/actions/cancel`：只把 `proposed` 改成 `cancelled`，不执行；返回最新 `ActionSnapshot`。
 - 参数规范化：任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；`reschedule_task` 的新时间与原来相同直接拒绝；`update_calendar_event` 至少改一项，只改开始时间时保持原时长，定时日程拒绝只给日期；`save_memory` 检查 `memoryEnabled`、R18 与敏感内容；非法 JSON/未知工具写 `failed` 记录，不执行。
 - 预览/账本：`preview` 写旧值 → 新值（改期、改日程、完成都带目标标题）；`payload` 存解析后的 id 和旧/新值，只由服务端执行。
-- 账本上限 200 条；提示词只注入最近 5 条 `confirmed`（`save_memory` 只写“保存了一条记忆”，不回声正文）。
+- 账本上限 200 条；提示词只注入最近 5 条 `confirmed`（`save_memory` 只写“保存了一条记忆”，不回声正文；`update_cycle` 只写“更新了经期记录”，不回声日期）。
 - 导出：`version=5` 含 `actions`。
 
 ## A11.5 日历二期：拖拽/单次例外/CSV
