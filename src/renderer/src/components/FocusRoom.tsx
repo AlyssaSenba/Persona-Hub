@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FOCUS_PRESET_TASKS } from '@shared/focus';
 import type {
+  FocusPhase,
   FocusSession,
   FocusSnapshot,
   ScheduleTask,
@@ -40,6 +41,18 @@ function statusLabel(session: FocusSession): string {
   return '已完成';
 }
 
+function phaseLabel(phase: FocusPhase | undefined): string {
+  if (phase === 'short_break') return '短休';
+  if (phase === 'long_break') return '长休';
+  return '工作';
+}
+
+/** 番茄钟阶段进度文案：第 2/4 轮 · 工作。 */
+function pomodoroPhaseText(session: FocusSession | null, rounds: number): string {
+  if (!session?.cycleId) return '';
+  return `第 ${session.roundIndex ?? 1}/${rounds} 轮 · ${phaseLabel(session.phase)}`;
+}
+
 function timeLabel(iso: string): string {
   return new Date(iso).toLocaleString('zh-CN', {
     month: 'numeric',
@@ -69,11 +82,14 @@ export function FocusRoom({ onNotice }: Props) {
   const setMinutes = useFocusPrefs((state) => state.setMinutes);
   const binding = useFocusPrefs((state) => state.binding);
   const setBinding = useFocusPrefs((state) => state.setBinding);
+  const pomodoro = useFocusPrefs((state) => state.pomodoro);
+  const setPomodoro = useFocusPrefs((state) => state.setPomodoro);
   const [clock, setClock] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState<FocusSession | null>(null);
   const [suggestTask, setSuggestTask] = useState<ScheduleTask | null>(null);
   const previousActiveRef = useRef<FocusSession | null>(null);
+  const handledWorkRef = useRef<Set<string>>(new Set());
 
   // 会话从“有”变“无”时，找 2 分钟内结束且 ≥60 秒的会话，弹完成提示。
   useEffect(() => {
@@ -97,6 +113,30 @@ export function FocusRoom({ onNotice }: Props) {
       }
     }
     previousActiveRef.current = next.active;
+  }, [focusQuery.data, tasks]);
+
+  // 番茄钟是自动流转的：工作段结束时 next.active 已经是休息段，不会走上面“变空”的分支。
+  // 这里单独找“刚完成、还没处理过”的工作段，弹出同样的完成提示与任务确认。
+  useEffect(() => {
+    const next = focusQuery.data;
+    if (!next?.pomodoro) return;
+    const lastWork = next.recent.find(
+      (session) =>
+        session.phase === 'work' &&
+        session.status === 'completed' &&
+        session.elapsedSec >= 60 &&
+        session.endedAt &&
+        Date.now() - Date.parse(session.endedAt) < 120_000 &&
+        !handledWorkRef.current.has(session.id),
+    );
+    if (!lastWork) return;
+    handledWorkRef.current.add(lastWork.id);
+    setFinished(lastWork);
+    setSuggestTask(
+      lastWork.taskId
+        ? tasks.find((task) => task.id === lastWork.taskId && task.status === 'open') ?? null
+        : null,
+    );
   }, [focusQuery.data, tasks]);
 
   useEffect(() => {
@@ -140,13 +180,30 @@ export function FocusRoom({ onNotice }: Props) {
   }
 
   async function start(): Promise<void> {
-    const plannedSec = kind === 'countdown' ? Math.max(1, Math.round(minutes)) * 60 : undefined;
     const taskId = binding.startsWith(TASK_PREFIX)
       ? binding.slice(TASK_PREFIX.length)
       : undefined;
     const taskTitle = binding.startsWith(PRESET_PREFIX)
       ? binding.slice(PRESET_PREFIX.length)
       : undefined;
+    if (kind === 'pomodoro') {
+      const workSec = Math.max(1, Math.round(pomodoro.work)) * 60;
+      const shortBreakSec = Math.max(1, Math.round(pomodoro.shortBreak)) * 60;
+      const longBreakSec = Math.max(1, Math.round(pomodoro.longBreak)) * 60;
+      const rounds = Math.max(2, Math.min(8, Math.round(pomodoro.rounds)));
+      await mutate(
+        () =>
+          window.lab.startFocus({
+            kind: 'pomodoro',
+            taskId,
+            taskTitle,
+            pomodoro: { workSec, shortBreakSec, longBreakSec, rounds },
+          }),
+        `番茄钟：工作 ${pomodoro.work} 分钟，休息 ${pomodoro.shortBreak} 分钟，${rounds} 轮后长休 ${pomodoro.longBreak} 分钟。`,
+      );
+      return;
+    }
+    const plannedSec = kind === 'countdown' ? Math.max(1, Math.round(minutes)) * 60 : undefined;
     await mutate(
       () =>
         window.lab.startFocus({
@@ -157,6 +214,11 @@ export function FocusRoom({ onNotice }: Props) {
         }),
       kind === 'countdown' ? `开始 ${minutes} 分钟专注。` : '开始正计时。',
     );
+  }
+
+  async function skipPhase(): Promise<void> {
+    if (!window.confirm('跳过这个阶段？这一段不计入完成统计。')) return;
+    await mutate(() => window.lab.skipFocusPhase(), '已跳到下一阶段。');
   }
 
   async function finish(): Promise<void> {
@@ -247,21 +309,43 @@ export function FocusRoom({ onNotice }: Props) {
             >
               正计时
             </button>
+            <button
+              type="button"
+              className={kind === 'pomodoro' ? 'on' : ''}
+              onClick={() => setKind('pomodoro')}
+              disabled={Boolean(active)}
+            >
+              番茄钟
+            </button>
           </div>
 
           <div className="focus-clock">
             {active
-              ? formatClock(active.kind === 'countdown' ? plannedRemaining : elapsed)
-              : formatClock(kind === 'countdown' ? minutes * 60 : 0)}
+              ? formatClock(active.kind === 'countup' ? elapsed : plannedRemaining)
+              : formatClock(
+                  kind === 'pomodoro'
+                    ? pomodoro.work * 60
+                    : kind === 'countdown'
+                      ? minutes * 60
+                      : 0,
+                )}
           </div>
           <p className="focus-sub">
             {active
-              ? `${running ? '正在专注' : '暂停中'}${
-                  active.taskTitle ? ` · ${active.taskTitle}` : ''
-                } · 已 ${formatMinutes(elapsed)}`
-              : kind === 'countdown'
-                ? '到点会自动结束；切页面、最小化都按绝对时间算。'
-                : '想停就停，结束时会记下实际时长。'}
+              ? `${
+                  active.cycleId
+                    ? `番茄钟 · ${pomodoroPhaseText(active, snapshot.pomodoro?.rounds ?? pomodoro.rounds)} · ${
+                        running ? '进行中' : '暂停中'
+                      }`
+                    : running
+                      ? '正在专注'
+                      : '暂停中'
+                }${active.taskTitle ? ` · ${active.taskTitle}` : ''} · 已 ${formatMinutes(elapsed)}`
+              : kind === 'pomodoro'
+                ? '工作 → 短休自动循环，每几轮后长休；到点会推送气泡。电脑睡眠或关掉应用时会自动停下，不会补算。'
+                : kind === 'countdown'
+                  ? '到点会自动结束；切页面、最小化都按绝对时间算。'
+                  : '想停就停，结束时会记下实际时长。'}
           </p>
 
           {active?.plannedSec ? (
@@ -305,6 +389,70 @@ export function FocusRoom({ onNotice }: Props) {
                   </label>
                 </div>
               ) : null}
+              {kind === 'pomodoro' ? (
+                <div className="preset-row pomodoro-setup">
+                  <label className="inline-field">
+                    <span>工作</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={pomodoro.work}
+                      onChange={(event) =>
+                        setPomodoro({
+                          work: Math.min(120, Math.max(1, Number(event.target.value) || 1)),
+                        })
+                      }
+                    />
+                    <small>分钟</small>
+                  </label>
+                  <label className="inline-field">
+                    <span>短休</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={pomodoro.shortBreak}
+                      onChange={(event) =>
+                        setPomodoro({
+                          shortBreak: Math.min(30, Math.max(1, Number(event.target.value) || 1)),
+                        })
+                      }
+                    />
+                    <small>分钟</small>
+                  </label>
+                  <label className="inline-field">
+                    <span>长休</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={60}
+                      value={pomodoro.longBreak}
+                      onChange={(event) =>
+                        setPomodoro({
+                          longBreak: Math.min(60, Math.max(5, Number(event.target.value) || 5)),
+                        })
+                      }
+                    />
+                    <small>分钟</small>
+                  </label>
+                  <label className="inline-field">
+                    <span>轮数</span>
+                    <input
+                      type="number"
+                      min={2}
+                      max={8}
+                      value={pomodoro.rounds}
+                      onChange={(event) =>
+                        setPomodoro({
+                          rounds: Math.min(8, Math.max(2, Number(event.target.value) || 2)),
+                        })
+                      }
+                    />
+                    <small>轮后长休</small>
+                  </label>
+                </div>
+              ) : null}
               <div className="focus-start-row">
                 <div className="task-pick">
                   <label className="inline-field">
@@ -336,7 +484,7 @@ export function FocusRoom({ onNotice }: Props) {
                   </small>
                 </div>
                 <button type="button" className="primary" onClick={() => void start()} disabled={busy}>
-                  开始专注
+                  {kind === 'pomodoro' ? '开始番茄钟' : '开始专注'}
                 </button>
               </div>
             </div>
@@ -361,8 +509,18 @@ export function FocusRoom({ onNotice }: Props) {
                   继续
                 </button>
               )}
+              {active?.cycleId ? (
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => void skipPhase()}
+                  disabled={busy}
+                >
+                  跳过本段
+                </button>
+              ) : null}
               <button type="button" className="primary" onClick={() => void finish()} disabled={busy}>
-                结束
+                {active?.cycleId ? '结束循环' : '结束'}
               </button>
               <button type="button" className="danger" onClick={() => void abandon()} disabled={busy}>
                 放弃
@@ -438,7 +596,10 @@ export function FocusRoom({ onNotice }: Props) {
         {finished ? (
           <div className="focus-result">
             <div>
-              <strong>刚结束：{formatMinutes(finished.elapsedSec)}</strong>
+              <strong>
+                刚结束：{formatMinutes(finished.elapsedSec)}
+                {finished.cycleId ? `（第 ${finished.roundIndex ?? 1} 轮）` : ''}
+              </strong>
               <p>
                 {finished.taskId && finished.taskTitle
                   ? `绑定的任务「${finished.taskTitle}」还在待办里。`
@@ -485,6 +646,7 @@ export function FocusRoom({ onNotice }: Props) {
                     <strong>{formatMinutes(session.elapsedSec)}</strong>
                     <p>
                       {timeLabel(session.startedAt)}
+                      {session.cycleId ? ` · 番茄钟第 ${session.roundIndex ?? 1} 轮` : ''}
                       {session.taskTitle ? ` · ${session.taskTitle}` : ''}
                       {session.interruptions ? ` · 暂停 ${session.interruptions} 次` : ''}
                     </p>

@@ -57,6 +57,14 @@ export async function handleFocusRoute(
     }
     return true;
   }
+  if (method === 'POST' && p === '/api/focus/skip') {
+    try {
+      json(res, 200, ctx.focusStore.skip());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
   if (method === 'POST' && p === '/api/focus/finish') {
     const input = (await ctx.readBody(req)) as FocusFinishInput;
     try {

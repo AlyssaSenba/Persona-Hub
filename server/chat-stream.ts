@@ -142,7 +142,7 @@ export function localTimeReply(text: string): string | null {
  * 顺带省 token：不带 tools 的请求少约 3.7k 字符。
  */
 const ACTION_WORDS =
-  /提醒|任务|待办|日程|安排|记一下|记下|记住|记着|帮我记|帮我存|完成|改期|推迟|延期|删除|删掉|取消|叫我|别忘|截止|到期|建个|加个|存一下|闹钟|定时/;
+  /提醒|任务|待办|日程|安排|记一下|记下|记住|记着|帮我记|帮我存|完成|改期|推迟|延期|删除|删掉|取消|叫我|别忘|截止|到期|建个|加个|存一下|闹钟|定时|经期|月经|例假|生理期|大姨妈/;
 const AFFIRM_REPLY = /^(行|好|可以|嗯|对|是|要|确认|建吧|删吧|好的|行吧|没问题|ok|OK)[。！!~～\s]*$/;
 
 export function shouldOfferTools(

@@ -3,6 +3,7 @@ import type {
   CalendarEditScope,
   CalendarEvent,
   CalendarEventInput,
+  CyclePeriod,
   LabSettings,
   ScheduleTask,
   TaskCreateInput,
@@ -24,6 +25,8 @@ export interface ActionContext {
   tasks: ScheduleTask[];
   /** 展开后的日历 occurrence；重复日程按 master 去重后再选具体一期。 */
   events: CalendarEvent[];
+  /** 经期历史；用于确认“结束哪一次”“补录是否重复”。 */
+  periods: CyclePeriod[];
 }
 
 export type ToolCallNormalize =
@@ -576,6 +579,7 @@ const TOOL_KINDS: ActionKind[] = [
   'update_calendar_event',
   'delete_calendar_event',
   'save_memory',
+  'update_cycle',
 ];
 
 function unknownTool(name: string): ToolCallNormalize {
@@ -702,6 +706,144 @@ function normalizeMemory(args: Record<string, unknown>, settings: LabSettings): 
   };
 }
 
+/** 本地日期键（YYYY-MM-DD）；带时间的输入按本地日历日算，非法返回 null。 */
+function parseLocalDateKey(value: unknown): string | null {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  if (DATE_ONLY.test(raw)) {
+    const date = new Date(`${raw}T12:00:00`);
+    if (!Number.isFinite(date.getTime())) return null;
+    return raw;
+  }
+  const timestamp = Date.parse(raw);
+  if (!Number.isFinite(timestamp)) return null;
+  const date = new Date(timestamp);
+  const pad = (part: number): string => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function todayKey(): string {
+  return parseLocalDateKey(new Date()) ?? '';
+}
+
+/**
+ * 经期：开始/结束/补录/改周期设置。
+ *
+ * 删除故意不做——删除是破坏性操作，保留在“设置 → 关于你 → 经期”；
+ * 这里所有动作都只生成确认卡，用户点确认后才由 executeAction 写入。
+ */
+function normalizeCycle(args: Record<string, unknown>, context?: ActionContext): ToolCallNormalize {
+  const action = String(args.action ?? '').trim();
+  const today = todayKey();
+  const periods = context?.periods ?? [];
+
+  if (action === 'set') {
+    const cycleRaw = args.cycleDays === undefined ? null : Number(args.cycleDays);
+    const periodRaw = args.periodDays === undefined ? null : Number(args.periodDays);
+    const cycleDays = cycleRaw === null ? null : Math.round(cycleRaw);
+    const periodDays = periodRaw === null ? null : Math.round(periodRaw);
+    if (cycleDays === null && periodDays === null) {
+      return { ok: false, kind: 'update_cycle', error: '要说明改周期天数还是经期天数。' };
+    }
+    if (cycleDays !== null && (!Number.isFinite(cycleDays) || cycleDays < 21 || cycleDays > 45)) {
+      return { ok: false, kind: 'update_cycle', error: '周期长度需要在 21–45 天之间。' };
+    }
+    if (periodDays !== null && (!Number.isFinite(periodDays) || periodDays < 1 || periodDays > 10)) {
+      return { ok: false, kind: 'update_cycle', error: '经期持续天数需要在 1–10 天之间。' };
+    }
+    const parts: string[] = [];
+    if (cycleDays !== null) parts.push(`周期 ${cycleDays} 天`);
+    if (periodDays !== null) parts.push(`经期 ${periodDays} 天`);
+    return {
+      ok: true,
+      draft: {
+        kind: 'update_cycle',
+        preview: `调整经期设置：${parts.join('、')}`,
+        payload: {
+          action: 'set',
+          ...(cycleDays !== null ? { cycleDays } : {}),
+          ...(periodDays !== null ? { periodDays } : {}),
+        },
+      },
+    };
+  }
+
+  if (action !== 'start' && action !== 'end' && action !== 'add') {
+    return { ok: false, kind: 'update_cycle', error: '经期操作只支持开始/结束/补录/改设置。' };
+  }
+  const date = parseLocalDateKey(args.date);
+  if (!date) {
+    return { ok: false, kind: 'update_cycle', error: '经期日期无法识别，需要具体年月日。' };
+  }
+  if (today && date > today) {
+    return { ok: false, kind: 'update_cycle', error: '不能记录未来的经期日期。' };
+  }
+
+  if (action === 'start' || action === 'add') {
+    if (periods.some((period) => period.startDate === date)) {
+      return {
+        ok: false,
+        kind: 'update_cycle',
+        error: `${date} 已经有一条经期记录了，不用重复记。`,
+      };
+    }
+    let endDate: string | undefined;
+    if (action === 'add' && args.endDate !== undefined && args.endDate !== null) {
+      const parsed = parseLocalDateKey(args.endDate);
+      if (!parsed) {
+        return { ok: false, kind: 'update_cycle', error: '经期结束日期无法识别。' };
+      }
+      if (parsed < date) {
+        return { ok: false, kind: 'update_cycle', error: '结束日期不能早于开始日期。' };
+      }
+      if (today && parsed > today) {
+        return { ok: false, kind: 'update_cycle', error: '不能记录未来的经期日期。' };
+      }
+      endDate = parsed;
+    }
+    return {
+      ok: true,
+      draft: {
+        kind: 'update_cycle',
+        preview:
+          action === 'start'
+            ? `记录经期：${date} 开始`
+            : `补录经期：${date}${endDate ? ` – ${endDate}` : ' 开始（结束日未填）'}`,
+        payload: {
+          action,
+          startDate: date,
+          ...(endDate ? { endDate } : {}),
+        },
+      },
+    };
+  }
+
+  // end：找最近一条还没写结束日、且开始日不晚于这次的记录。
+  const open = periods
+    .filter((period) => !period.endDate && period.startDate <= date)
+    .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+  if (!open) {
+    return {
+      ok: false,
+      kind: 'update_cycle',
+      error: '没有找到还没结束的经期记录；先记“今天来了”，或到设置里补录。',
+    };
+  }
+  return {
+    ok: true,
+    draft: {
+      kind: 'update_cycle',
+      preview: `结束经期：${open.startDate} – ${date}`,
+      payload: {
+        action: 'end',
+        periodId: open.id,
+        startDate: open.startDate,
+        endDate: date,
+      },
+    },
+  };
+}
+
 /** 把模型返回的 tool call 参数规范化；不合法就拒绝，不会写入任何数据。 */
 export function normalizeToolCall(
   name: string,
@@ -727,6 +869,7 @@ export function normalizeToolCall(
   if (name === 'update_calendar_event') return normalizeCalendarUpdate(args, context);
   if (name === 'delete_calendar_event') return normalizeDeleteCalendarEvent(args, context);
   if (name === 'save_memory') return normalizeMemory(args, settings);
+  if (name === 'update_cycle') return normalizeCycle(args, context);
   return unknownTool(name);
 }
 
@@ -892,6 +1035,52 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
       },
     },
   ];
+  const cycleEnabled =
+    settings.userGender !== 'male' &&
+    (settings.periodEnabled ?? settings.userGender === 'female');
+  if (cycleEnabled) {
+    tools.push({
+      type: 'function',
+      function: {
+        name: 'update_cycle',
+        description:
+          '记录或修改用户的经期（月经）历史与周期设置。只在用户明确说“今天来了/结束了/周期改成 X 天/补录上次”时调用；调用后需要用户确认，不会立即写入。删除经期记录不在工具范围内，请让用户到“设置 → 关于你 → 经期”操作。不做医学诊断、不推荐药物、不预测安全期。',
+        parameters: {
+          type: 'object',
+          properties: {
+            action: {
+              type: 'string',
+              enum: ['start', 'end', 'add', 'set'],
+              description:
+                'start=今天/某天来了；end=这次经期结束；add=补录一段历史；set=改周期或经期天数（不写历史）',
+            },
+            date: {
+              type: 'string',
+              description: '开始/结束/补录的日期（YYYY-MM-DD）；end 用结束当天。必须是今天或过去。',
+            },
+            endDate: {
+              type: 'string',
+              description: '补录（action=add）时可选：结束日期（YYYY-MM-DD）',
+            },
+            cycleDays: {
+              type: 'integer',
+              minimum: 21,
+              maximum: 45,
+              description: 'action=set 时：周期长度（天）',
+            },
+            periodDays: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 10,
+              description: 'action=set 时：经期持续（天）',
+            },
+          },
+          required: ['action'],
+          additionalProperties: false,
+        },
+      },
+    });
+  }
   if (settings.memoryEnabled) {
     tools.push({
       type: 'function',
@@ -924,5 +1113,7 @@ export function actionLedgerLine(action: {
 }): string {
   const date = action.createdAt.slice(0, 16).replace('T', ' ');
   if (action.kind === 'save_memory') return `${date} 保存了一条记忆（已确认）`;
+  // 经期日期不重复进账本行：提示词里已经有经期模块的一句摘要，避免敏感信息反复出现。
+  if (action.kind === 'update_cycle') return `${date} 更新了经期记录（已确认）`;
   return `${date} ${action.preview}（已确认）`;
 }

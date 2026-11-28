@@ -24,6 +24,7 @@ const KINDS: ActionKind[] = [
   'update_calendar_event',
   'delete_calendar_event',
   'save_memory',
+  'update_cycle',
   'unknown',
 ];
 const STATUSES: ActionStatus[] = ['proposed', 'executing', 'confirmed', 'cancelled', 'failed'];

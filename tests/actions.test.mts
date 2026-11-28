@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { CalendarEvent, LabSettings, ScheduleTask } from '../src/shared/types.ts';
+import type { CalendarEvent, CyclePeriod, LabSettings, ScheduleTask } from '../src/shared/types.ts';
 import {
   actionLedgerLine,
   chatToolDefinitions,
@@ -59,7 +59,7 @@ function event(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
 }
 
 function context(tasks: ScheduleTask[] = [], events: CalendarEvent[] = []): ActionContext {
-  return { tasks, events };
+  return { tasks, events, periods: [] };
 }
 
 /** 每周系列的一期：主事件锚点不变，occurrenceStart 随日期变。 */
@@ -740,3 +740,147 @@ test('工具时间：过去的具体钟点滚到下一个同一时刻（“今�
   assert.equal(kept.draft.payload.dueAt, futureIso);
 });
 
+
+function dayKey(offsetDays = 0): string {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const pad = (part: number): string => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function period(overrides: Partial<CyclePeriod> = {}): CyclePeriod {
+  return {
+    id: 'p1',
+    startDate: dayKey(-5),
+    endDate: '',
+    note: '',
+    source: 'manual',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+test('update_cycle：开始/结束/补录的日期校验与预览', () => {
+  const start = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'start', date: dayKey(-1) }),
+    settings(),
+    { tasks: [], events: [], periods: [] },
+  );
+  assert.equal(start.ok, true);
+  if (start.ok) {
+    assert.match(start.draft.preview, new RegExp(dayKey(-1)));
+    assert.equal(start.draft.payload.action, 'start');
+    assert.equal(start.draft.payload.startDate, dayKey(-1));
+  }
+
+  const duplicate = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'start', date: dayKey(-5) }),
+    settings(),
+    { tasks: [], events: [], periods: [period()] },
+  );
+  assert.equal(duplicate.ok, false);
+
+  const future = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'start', date: dayKey(1) }),
+    settings(),
+    { tasks: [], events: [], periods: [] },
+  );
+  assert.equal(future.ok, false);
+
+  const backfill = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'add', date: dayKey(-10), endDate: dayKey(-7) }),
+    settings(),
+    { tasks: [], events: [], periods: [] },
+  );
+  assert.equal(backfill.ok, true);
+  if (backfill.ok) {
+    assert.equal(backfill.draft.payload.endDate, dayKey(-7));
+  }
+
+  const badEnd = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'add', date: dayKey(-10), endDate: dayKey(-12) }),
+    settings(),
+    { tasks: [], events: [], periods: [] },
+  );
+  assert.equal(badEnd.ok, false);
+});
+
+test('update_cycle：结束找最近一条未结束记录，没有就失败', () => {
+  const context = {
+    tasks: [],
+    events: [],
+    periods: [period({ id: 'old', startDate: dayKey(-30), endDate: dayKey(-26) }), period({ id: 'open', startDate: dayKey(-4) })],
+  };
+  const ended = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'end', date: dayKey(-1) }),
+    settings(),
+    context,
+  );
+  assert.equal(ended.ok, true);
+  if (ended.ok) {
+    assert.equal(ended.draft.payload.periodId, 'open');
+    assert.match(ended.draft.preview, new RegExp(dayKey(-4)));
+    assert.match(ended.draft.preview, new RegExp(dayKey(-1)));
+  }
+
+  const none = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'end', date: dayKey(-1) }),
+    settings(),
+    { tasks: [], events: [], periods: [period({ endDate: dayKey(-2) })] },
+  );
+  assert.equal(none.ok, false);
+});
+
+test('update_cycle：改周期/经期天数，越界拒绝；男性不提供该工具', () => {
+  const set = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'set', cycleDays: 33, periodDays: 6 }),
+    settings(),
+    { tasks: [], events: [], periods: [] },
+  );
+  assert.equal(set.ok, true);
+  if (set.ok) {
+    assert.equal(set.draft.payload.cycleDays, 33);
+    assert.equal(set.draft.payload.periodDays, 6);
+    assert.match(set.draft.preview, /33 天/);
+  }
+
+  const tooLong = normalizeToolCall(
+    'update_cycle',
+    JSON.stringify({ action: 'set', cycleDays: 60 }),
+    settings(),
+    { tasks: [], events: [], periods: [] },
+  );
+  assert.equal(tooLong.ok, false);
+
+  const femaleTools = chatToolDefinitions(settings({ userGender: 'female' }));
+  const maleTools = chatToolDefinitions(settings({ userGender: 'male' }));
+  const disabledTools = chatToolDefinitions(
+    settings({ userGender: 'female', periodEnabled: false }),
+  );
+  const has = (tools: unknown[]): boolean =>
+    tools.some((tool) => (tool as { function?: { name?: string } }).function?.name === 'update_cycle');
+  assert.equal(has(femaleTools), true);
+  assert.equal(has(maleTools), false);
+  assert.equal(has(disabledTools), false, '用户关掉经期后不再提供工具');
+});
+
+test('行动账本：经期只写一句“更新了经期记录”，不回声日期', () => {
+  const line = actionLedgerLine({
+    kind: 'update_cycle',
+    preview: '记录经期：2026-10-01 开始',
+    createdAt: '2026-11-05T08:00:00.000Z',
+    payload: { action: 'start', startDate: '2026-10-01' },
+  });
+  assert.match(line, /更新了经期记录/);
+  assert.equal(line.includes('2026-10-01'), false);
+  assert.equal(line.includes('记录经期'), false);
+});

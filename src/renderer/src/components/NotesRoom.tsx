@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Note, NoteSnapshot } from '@shared/types';
+import type { Note, NoteMemoryPreview, NoteSnapshot } from '@shared/types';
 import { useNotesPrefs, type NotesFilter } from '../store/notesPrefs';
 
 interface Props {
@@ -50,6 +50,8 @@ export function NotesRoom({ onNotice }: Props) {
   const [text, setText] = useState('');
   const [visible, setVisible] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [memoryPreview, setMemoryPreview] = useState<NoteMemoryPreview | null>(null);
+  const [memoryBusy, setMemoryBusy] = useState(false);
 
   const notesQuery = useQuery({
     queryKey: ['notes'],
@@ -132,6 +134,36 @@ export function NotesRoom({ onNotice }: Props) {
     deleteMutation.mutate(editingId);
   }
 
+  async function openMemoryPreview(): Promise<void> {
+    setMemoryBusy(true);
+    setError('');
+    try {
+      setMemoryPreview(await window.lab.previewNoteMemory());
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setMemoryBusy(false);
+    }
+  }
+
+  async function runMemoryBackfill(): Promise<void> {
+    setMemoryBusy(true);
+    setError('');
+    try {
+      const result = await window.lab.backfillNoteMemory();
+      setMemoryPreview(null);
+      onNotice(
+        result.queued
+          ? `已开始整理 ${result.queued} 条随记；稍后到“设置 → 记忆”的收件箱查看。`
+          : '没有需要整理的随记。',
+      );
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setMemoryBusy(false);
+    }
+  }
+
   return (
     <div className="notes-room">
       <section className="notes-list-pane" aria-label="随记列表">
@@ -142,15 +174,68 @@ export function NotesRoom({ onNotice }: Props) {
               {total ? `共 ${total} 条 · ${visibleCount} 条 AI 可见` : '只存在这台电脑上'}
             </p>
           </div>
-          <button
-            type="button"
-            className="ghost small"
-            onClick={() => void notesQuery.refetch()}
-            disabled={notesQuery.isFetching}
-          >
-            刷新
-          </button>
+          <div className="notes-head-actions">
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => void openMemoryPreview()}
+              disabled={memoryBusy}
+              title="把以前“被 AI 看见”的随记整理成记忆候选"
+            >
+              整理旧随记
+            </button>
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => void notesQuery.refetch()}
+              disabled={notesQuery.isFetching}
+            >
+              刷新
+            </button>
+          </div>
         </div>
+        {memoryPreview ? (
+          <div className="notes-memory-preview">
+            <p>
+              可整理 <b>{memoryPreview.pending}</b> 条（已整理 {memoryPreview.captured} 条；敏感跳过{' '}
+              {memoryPreview.skippedSensitive} 条，仅自己跳过 {memoryPreview.skippedHidden} 条）。
+            </p>
+            {memoryPreview.sample.length ? (
+              <ul>
+                {memoryPreview.sample.map((item) => (
+                  <li key={item.id}>
+                    <span>{item.createdAt.slice(0, 10)}</span>
+                    {item.text}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">没有待整理的随记。</p>
+            )}
+            <p className="muted">
+              只会整理“AI 可见”且非敏感的随记；生成的是候选记忆，需要到“设置 →
+              记忆”收件箱里确认后才会进入日常注入。
+            </p>
+            <div className="notes-memory-actions">
+              <button
+                type="button"
+                className="primary small"
+                onClick={() => void runMemoryBackfill()}
+                disabled={memoryBusy || memoryPreview.pending === 0}
+              >
+                {memoryBusy ? '整理中…' : `整理这 ${memoryPreview.pending} 条`}
+              </button>
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => setMemoryPreview(null)}
+                disabled={memoryBusy}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="notes-filter" role="tablist" aria-label="筛选随记">
           {FILTERS.map((item) => (
             <button

@@ -45,6 +45,7 @@ import { scheduleModule } from './modules/schedule.ts';
 import { calendarModule } from './modules/calendar.ts';
 import { languageModule } from './modules/language.ts';
 import { writingModule } from './modules/writing.ts';
+import { notesModule } from './modules/notes.ts';
 import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore } from './focus-store.ts';
 import { ChatHistoryStore, normalizeChatRetention } from './chat-history.ts';
@@ -52,6 +53,7 @@ import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
 import { CycleStore } from './cycle-store.ts';
 import { NoteStore } from './note-store.ts';
+import { NoteMemory } from './note-memory.ts';
 import { WritingStore } from './writing-store.ts';
 import { LanguageStore } from './language-store.ts';
 import { IeltsLibrary } from './ielts-library.ts';
@@ -169,10 +171,20 @@ const scheduleMemoryClient = new MemoryClient(memoryStore, scheduleModule, memor
 const calendarMemoryClient = new MemoryClient(memoryStore, calendarModule, memoryEnabled);
 const languageMemoryClient = new MemoryClient(memoryStore, languageModule, memoryEnabled);
 const writingMemoryClient = new MemoryClient(memoryStore, writingModule, memoryEnabled);
+const notesMemoryClient = new MemoryClient(memoryStore, notesModule, memoryEnabled);
 const scheduleStore = new ScheduleStore(memoryStore, scheduleMemoryClient);
 const calendarStore = new CalendarStore(memoryStore, calendarMemoryClient);
 const cycleStore = new CycleStore(memoryStore);
 const noteStore = new NoteStore(memoryStore);
+const noteMemory = new NoteMemory({
+  store: memoryStore,
+  client: notesMemoryClient,
+  memoryEnabled,
+  resolveKey: () => ({ key: resolveApiKey().key }),
+  isDemoMode: () => loadSettings().demoMode,
+  budgetBlocked,
+  complete: completeDeepSeek,
+});
 const writingStore = new WritingStore(memoryStore, DATA_DIR, (summary) => {
   try {
     writingMemoryClient.ingest({
@@ -203,6 +215,8 @@ const ieltsLibrary = new IeltsLibrary(CONFIG_DIR);
 const ieltsWrong = new IeltsWrongStore(path.join(DATA_DIR, 'ielts-wrong.json'));
 const hainanStore = new HainanStore(DATA_DIR);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
+  // 番茄钟的到点/阶段切换由 tick 统一发一条，避免“专注结束”+“休息开始”两条气泡。
+  if (session.phase) return;
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
 });
@@ -212,6 +226,7 @@ memoryStore.registerModule(scheduleModule);
 memoryStore.registerModule(calendarModule);
 memoryStore.registerModule(languageModule);
 memoryStore.registerModule(writingModule);
+memoryStore.registerModule(notesModule);
 memoryStore.registerModuleState('focus', () => focusStore.contextLine());
 memoryStore.registerModuleState('schedule', () => scheduleStore.contextLine());
 memoryStore.registerModuleState('calendar', () => calendarStore.contextLine());
@@ -531,6 +546,7 @@ function actionContext(): ActionContext {
       new Date(now - 90 * 86400000).toISOString(),
       new Date(now + 90 * 86400000).toISOString(),
     ).events,
+    periods: cycleStore.list(),
   };
 }
 
@@ -682,6 +698,85 @@ function executeAction(action: ActionRecord): {
       summary,
       result: { id: eventId, title: event.title, scope: resolvedScope, deleted: true },
     };
+  }
+  if (action.kind === 'update_cycle') {
+    const mode = String(action.payload.action ?? '');
+    if (mode === 'set') {
+      const next = { ...settings };
+      let changed = false;
+      if (action.payload.cycleDays !== undefined) {
+        const value = Number(action.payload.cycleDays);
+        if (!Number.isFinite(value) || value < 21 || value > 45) {
+          throw new Error('周期长度需要在 21–45 天之间，没有保存。');
+        }
+        next.periodCycleDays = Math.round(value);
+        changed = true;
+      }
+      if (action.payload.periodDays !== undefined) {
+        const value = Number(action.payload.periodDays);
+        if (!Number.isFinite(value) || value < 1 || value > 10) {
+          throw new Error('经期持续天数需要在 1–10 天之间，没有保存。');
+        }
+        next.periodLengthDays = Math.round(value);
+        changed = true;
+      }
+      if (!changed) throw new Error('这条经期设置没有要改的内容。');
+      writeJson(SETTINGS_FILE, next);
+      return {
+        summary: `经期设置已更新：周期 ${next.periodCycleDays} 天、经期 ${next.periodLengthDays} 天。`,
+        result: {
+          cycleDays: next.periodCycleDays,
+          periodDays: next.periodLengthDays,
+        },
+      };
+    }
+    if (mode === 'start' || mode === 'add') {
+      const startDate = String(action.payload.startDate ?? '');
+      const endDate = action.payload.endDate === undefined ? '' : String(action.payload.endDate);
+      if (!isDateKey(startDate)) throw new Error('经期开始日期无效，没有记录。');
+      if (endDate && (!isDateKey(endDate) || endDate < startDate)) {
+        throw new Error('经期结束日期无效，没有记录。');
+      }
+      if (cycleStore.list().some((period) => period.startDate === startDate)) {
+        throw new Error(`${startDate} 已经有一条经期记录了，没有重复写入。`);
+      }
+      const period = cycleStore.add({ startDate, endDate });
+      persistLegacyPeriodStart();
+      return {
+        summary:
+          mode === 'start'
+            ? `已记录 ${period.startDate} 开始。`
+            : `已补录经期 ${period.startDate}${period.endDate ? `–${period.endDate}` : ''}。`,
+        result: {
+          id: period.id,
+          startDate: period.startDate,
+          endDate: period.endDate,
+        },
+      };
+    }
+    if (mode === 'end') {
+      const periodId = String(action.payload.periodId ?? '');
+      const endDate = String(action.payload.endDate ?? '');
+      const period = cycleStore.list().find((item) => item.id === periodId);
+      if (!period) throw new Error('这条经期记录已经不在了，没有改动。');
+      if (period.endDate) {
+        throw new Error('这次经期已经写过结束日了；要改请到“设置 → 关于你 → 经期”。');
+      }
+      if (!isDateKey(endDate) || endDate < period.startDate) {
+        throw new Error('经期结束日期无效，没有改动。');
+      }
+      const updated = cycleStore.update({ id: periodId, endDate });
+      persistLegacyPeriodStart();
+      return {
+        summary: `已记录经期 ${updated.startDate}–${updated.endDate}。`,
+        result: {
+          id: updated.id,
+          startDate: updated.startDate,
+          endDate: updated.endDate,
+        },
+      };
+    }
+    throw new Error('这条经期行动的操作类型无效。');
   }
   if (action.kind === 'save_memory') {
     if (!settings.memoryEnabled) throw new Error('记忆已关闭，不能保存。');
@@ -1509,7 +1604,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (
     await handleNotesRoute(
-      { readBody, noteStore, snapshot: noteSnapshot },
+      { readBody, noteStore, noteMemory, snapshot: noteSnapshot },
       req,
       res,
       url,
@@ -1703,7 +1798,8 @@ startMemoryWorker(memoryStore, memoryEnabled);
 
 const focusTimer = setInterval(() => {
   try {
-    focusStore.tick();
+    const result = focusStore.tick();
+    if (result?.notice) proactiveStore.append('system', result.notice);
   } catch {
     // 倒计时自动结束失败时保留会话，下一次 tick 再试。
   }

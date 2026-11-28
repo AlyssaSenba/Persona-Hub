@@ -62,6 +62,7 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
     // 碎片专注只保留在事件/统计里，不进收件箱。
     if (elapsedSec < FOCUS_CARD_MIN_SEC) return;
     const taskTitle = String(payload.taskTitle ?? '').trim();
+    const roundIndex = Number(payload.roundIndex) || 0;
     // 同一天两次 25 分钟专注，文本必须能区分：带上这次结束的本地时间。
     const ended = localStamp(event.occurredAt);
     store.addCard({
@@ -72,10 +73,12 @@ export function processMemoryEvent(store: MemoryStore, event: MemoryEvent): void
       origin: event.id,
       layer: 'semantic',
       kind: 'habit',
-      text: `${ended} 完成一次 ${minutesOf(elapsedSec)} 分钟专注${taskTitle ? `（${taskTitle}）` : ''}。`,
+      text: `${ended} 完成${roundIndex ? `番茄钟第 ${roundIndex} 轮` : '一次'} ${minutesOf(
+        elapsedSec,
+      )} 分钟专注${taskTitle ? `（${taskTitle}）` : ''}。`,
       subject: 'user',
-      tags: ['focus'],
-      context: '来自专注模块的完成记录',
+      tags: roundIndex ? ['focus', 'pomodoro'] : ['focus'],
+      context: roundIndex ? '来自专注模块的番茄钟完成记录' : '来自专注模块的完成记录',
       confidence: 0.9,
       sourceRefs: [event.id],
       createdAt: event.occurredAt,

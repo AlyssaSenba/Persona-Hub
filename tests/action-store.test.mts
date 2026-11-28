@@ -225,3 +225,22 @@ test('行动账本：同标题同到期 24 小时内不重复（拦模型重复�
     f.close();
   }
 });
+
+test('行动账本：经期动作也能按 update_cycle 回读并确认', () => {
+  const f = fixture();
+  try {
+    const action = f.store.propose({
+      kind: 'update_cycle',
+      preview: '记录经期：2026-11-18 开始',
+      payload: { action: 'start', startDate: '2026-11-18' },
+    });
+    assert.equal(action.kind, 'update_cycle');
+    assert.equal(f.store.list(5)[0]?.kind, 'update_cycle');
+    const confirmed = f.store.markConfirmed(action.id, { id: 'p1', startDate: '2026-11-18' });
+    assert.equal(confirmed.kind, 'update_cycle');
+    assert.equal(confirmed.status, 'confirmed');
+    assert.deepEqual(f.store.recentConfirmed().map((item) => item.kind), ['update_cycle']);
+  } finally {
+    f.close();
+  }
+});

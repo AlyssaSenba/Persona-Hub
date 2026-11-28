@@ -66,6 +66,25 @@ const CLAIM_LABEL: Record<MemoryCard['claim'], string> = {
   exchange: '问答',
 };
 
+/** 记忆卡的“房间标签”：全局卡显示核心/关于你，rooms/* 显示房间中文名。 */
+function roomLabel(namespace: string): string {
+  if (namespace === 'global/core') return '核心';
+  if (namespace.startsWith('global/profile')) return '关于你';
+  if (namespace.startsWith('global/sensitive')) return '敏感';
+  const room = namespace.startsWith('rooms/') ? namespace.slice('rooms/'.length) : '';
+  const labels: Record<string, string> = {
+    chat: '对话',
+    focus: '专注',
+    schedule: '日程',
+    calendar: '日历',
+    language: '外语',
+    writing: '写作',
+    notes: '随记',
+    demo: '示例',
+  };
+  return labels[room] ?? (namespace || '记忆');
+}
+
 function shortTime(iso: string): string {
   const at = new Date(iso);
   if (!Number.isFinite(at.getTime())) return iso.slice(0, 10) || '时间未知';
@@ -86,7 +105,7 @@ function episodeMeta(episode: MemoryEpisodeView): string {
 
 function meta(card: MemoryCard): string {
   const bits = [
-    card.namespace,
+    roomLabel(card.namespace),
     SPEAKER_LABEL[card.speaker],
     CLAIM_LABEL[card.claim],
     LAYER_LABEL[card.layer],
