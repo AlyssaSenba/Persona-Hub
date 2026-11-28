@@ -38,6 +38,7 @@ import { startNetworkMonitor } from './network.ts';
 import { ScheduledStore, startScheduledMessages } from './scheduled.ts';
 import { LearningStore } from './learning.ts';
 import { MemoryStore } from './memory.ts';
+import { MemoryRooms } from './memory-rooms.ts';
 import { MemoryClient } from './memory-client.ts';
 import { demoModule } from './modules/demo.ts';
 import { focusModule } from './modules/focus.ts';
@@ -148,6 +149,14 @@ const memoryEnabled = (): boolean => loadSettings().memoryEnabled;
 const dailyBudgetCny = (): number => loadSettings().dailyBudgetCny;
 const budgetBlocked = (): boolean =>
   budgetState(usageStore.todayCostCny(), dailyBudgetCny()).blocked;
+const memoryRooms = new MemoryRooms({
+  store: memoryStore,
+  cacheFile: path.join(CONFIG_DIR, 'memory-summaries.json'),
+  resolveKey: () => ({ key: resolveApiKey().key }),
+  isDemoMode: () => loadSettings().demoMode,
+  budgetBlocked,
+  complete: completeDeepSeek,
+});
 function budgetError(): Error {
   const budget = dailyBudgetCny();
   return new Error(
@@ -1575,6 +1584,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
       {
         readBody,
         memoryStore,
+        memoryRooms,
         demoMemoryClient,
         loadSettings,
         resolveApiKey,

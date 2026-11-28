@@ -12,6 +12,7 @@ import type {
 import { json } from '../http.ts';
 import { findDuplicateCards } from '../memory-duplicates.ts';
 import type { MemoryClient } from '../memory-client.ts';
+import type { MemoryRooms } from '../memory-rooms.ts';
 import {
   EXTRACT_CHUNK_MESSAGES,
   buildMemoryExtractionPrompt,
@@ -47,6 +48,7 @@ type CompleteFn = (
 export interface MemoryRouteContext {
   readBody: (req: http.IncomingMessage) => Promise<unknown>;
   memoryStore: MemoryStore;
+  memoryRooms: MemoryRooms;
   demoMemoryClient: MemoryClient;
   loadSettings: () => LabSettings;
   resolveApiKey: () => { key: string | null };
@@ -210,6 +212,19 @@ export async function handleMemoryRoute(
 
   if (method === 'GET' && p === '/api/memory') {
     json(res, 200, ctx.memoryStore.snapshot());
+    return true;
+  }
+  if (method === 'GET' && p === '/api/memory/rooms') {
+    json(res, 200, ctx.memoryRooms.list());
+    return true;
+  }
+  if (method === 'POST' && p === '/api/memory/rooms/summarize') {
+    const input = (await ctx.readBody(req)) as { room?: unknown };
+    try {
+      json(res, 200, await ctx.memoryRooms.summarize(String(input.room ?? '')));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return true;
   }
   if (method === 'POST' && p === '/api/memory/rebuild') {

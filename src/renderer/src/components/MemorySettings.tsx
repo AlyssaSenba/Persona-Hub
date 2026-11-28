@@ -5,6 +5,7 @@ import type {
   MemoryCard,
   MemoryDuplicatePair,
   MemoryEpisodeView,
+  MemoryRoomOverview,
   MemorySnapshot,
 } from '@shared/types';
 
@@ -137,6 +138,39 @@ export function MemorySettings({ form, onFormChange }: Props) {
   const [ignoredDuplicates, setIgnoredDuplicates] = useState<string[]>(loadIgnoredDuplicates);
   const [mergePairKey, setMergePairKey] = useState<string | null>(null);
   const [mergeText, setMergeText] = useState('');
+  const [rooms, setRooms] = useState<MemoryRoomOverview[]>([]);
+  const [roomsBusy, setRoomsBusy] = useState('');
+  const [roomsError, setRoomsError] = useState('');
+  const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
+
+  async function loadRooms(): Promise<void> {
+    try {
+      const result = await window.lab.getMemoryRooms();
+      setRooms(result.rooms);
+      setRoomsError('');
+    } catch (reason) {
+      setRoomsError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+
+  useEffect(() => {
+    if (!form.memoryEnabled) return;
+    void loadRooms();
+  }, [form.memoryEnabled, snapshot?.activeCount]);
+
+  async function summarizeRoom(room: string): Promise<void> {
+    setRoomsBusy(room);
+    setRoomsError('');
+    try {
+      const updated = await window.lab.summarizeMemoryRoom(room);
+      setRooms((current) => current.map((item) => (item.room === room ? updated : item)));
+      setNotice(`已更新「${updated.label}」的房间摘要。`);
+    } catch (reason) {
+      setRoomsError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setRoomsBusy('');
+    }
+  }
 
   async function load(): Promise<void> {
     setBusy('load');
@@ -431,7 +465,10 @@ export function MemorySettings({ form, onFormChange }: Props) {
   }
 
   const candidates = snapshot?.cards.filter((card) => card.status === 'candidate') ?? [];
-  const active = snapshot?.cards.filter((card) => card.status === 'active') ?? [];
+  const active =
+    snapshot?.cards.filter(
+      (card) => card.status === 'active' && !card.namespace.startsWith('rooms/'),
+    ) ?? [];
 
   return (
     <section className="form-section">
@@ -519,6 +556,97 @@ export function MemorySettings({ form, onFormChange }: Props) {
       {error ? <div className="inline-error">{error}</div> : null}
       {notice ? <div className="notice-line">{notice}</div> : null}
 
+      <h4>房间记忆（摘要）</h4>
+      <p className="hint">
+        全局只显示每个房间的摘要；点“查看全部”才展开这个房间的记忆。摘要由模型生成并缓存，只在你点按钮时调用；敏感/私密卡不会进摘要。
+      </p>
+      {roomsError ? <div className="inline-error">{roomsError}</div> : null}
+      {!form.memoryEnabled ? (
+        <p className="hint">记忆已关闭；打开后才会显示房间记忆。</p>
+      ) : rooms.length ? (
+        <div className="memory-room-list">
+          {rooms.map((room) => (
+            <div className="memory-room-card" key={room.room}>
+              <div className="memory-room-head">
+                <div>
+                  <strong>
+                    <span className="chat-room-chip">{room.label}</span> {room.count} 条
+                  </strong>
+                  {room.stale ? <small className="memory-room-stale">有更新，摘要可能过时</small> : null}
+                </div>
+                <div className="inline-row">
+                  <button
+                    type="button"
+                    className="ghost small"
+                    disabled={roomsBusy === room.room}
+                    onClick={() => void summarizeRoom(room.room)}
+                  >
+                    {roomsBusy === room.room
+                      ? '生成中…'
+                      : room.summary
+                        ? '刷新摘要'
+                        : '生成摘要'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() =>
+                      setExpandedRoom((current) => (current === room.room ? null : room.room))
+                    }
+                  >
+                    {expandedRoom === room.room ? '收起' : `查看全部 ${room.count} 条`}
+                  </button>
+                </div>
+              </div>
+              {room.summary ? (
+                <p className="memory-room-summary">{room.summary}</p>
+              ) : (
+                <p className="memory-room-summary muted">还没有摘要；点“生成摘要”让 AI 概括这个房间。</p>
+              )}
+              {expandedRoom === room.room ? (
+                <div className="patch-list memory-room-cards">
+                  {room.cards.map((card) =>
+                    renderCard(
+                      card,
+                      <>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          onClick={() => {
+                            setEditingId(card.id);
+                            setEditText(card.text);
+                          }}
+                        >
+                          改一下
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          disabled={busy === card.id}
+                          onClick={() => void update(card, 'archive')}
+                        >
+                          归档
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          disabled={busy === card.id}
+                          onClick={() => void update(card, 'delete')}
+                        >
+                          删除
+                        </button>
+                      </>,
+                    ),
+                  )}
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="hint">还没有房间记忆；专注/外语/日程/随记/写作/计划产生记忆后会出现在这里。</p>
+      )}
+
       <h4>收件箱（一般不会再有新卡）</h4>
       {!form.memoryEnabled ? (
         <p className="hint">记忆已关闭；打开后才会抽取和注入。</p>
@@ -564,7 +692,7 @@ export function MemorySettings({ form, onFormChange }: Props) {
         </p>
       )}
 
-      <h4>已生效</h4>
+      <h4>已生效（关于你 / 核心）</h4>
       {active.length ? (
         <div className="patch-list">
           {active.map((card) =>

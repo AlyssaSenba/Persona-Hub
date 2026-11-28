@@ -90,6 +90,8 @@ import type {
   MemoryEpisodeView,
   MemoryExtractInput,
   MemoryExtractResult,
+  MemoryRoomOverview,
+  MemoryRoomsResponse,
   MemorySnapshot,
   MemoryUpdateInput,
   NoteCreateInput,
@@ -437,6 +439,12 @@ export function createWebLab(): LabApi {
         body: JSON.stringify(input),
       }),
     getMemory: () => request<MemorySnapshot>('/api/memory'),
+    getMemoryRooms: () => request<MemoryRoomsResponse>('/api/memory/rooms'),
+    summarizeMemoryRoom: (room: string) =>
+      request<MemoryRoomOverview>('/api/memory/rooms/summarize', {
+        method: 'POST',
+        body: JSON.stringify({ room }),
+      }),
     extractMemory: (input: MemoryExtractInput) =>
       request<MemoryExtractResult>('/api/memory/extract', {
         method: 'POST',

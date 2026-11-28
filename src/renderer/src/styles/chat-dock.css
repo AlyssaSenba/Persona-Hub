@@ -194,3 +194,84 @@
     bottom: 14px;
   }
 }
+
+.chat-dock-memory {
+  margin: 8px 12px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel-2) 60%, transparent);
+}
+
+.chat-dock-memory-toggle {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-dock-memory ul {
+  display: grid;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-dock-memory li {
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.chat-dock-modes {
+  display: flex;
+  gap: 3px;
+  padding: 7px 12px 0;
+}
+
+.chat-dock-modes button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--faint);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.chat-dock-modes button.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent-text);
+}
+
+.chat-dock-writing {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 10px 10px;
+}
+
+.chat-dock-writing .writing-ai-panel {
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+.chat-dock-writing .writing-ai-panel {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.chat-dock-writing .writing-ai-panel * {
+  min-width: 0;
+}

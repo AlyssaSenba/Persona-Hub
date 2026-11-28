@@ -19,7 +19,6 @@ import {
 } from '@shared/writing';
 import { searchWritingDetail, type WritingSearchHit } from '@shared/writingSearch';
 import { WritingEditor, type WritingEditorHandle } from './WritingEditor';
-import { WritingAiPanel } from './WritingAiPanel';
 import {
   WritingExportDialog,
   WritingProjectSettingsDialog,
@@ -34,8 +33,9 @@ import { WritingPlotPanel } from './WritingPlotPanel';
 import { WritingReadingPanel } from './WritingReadingPanel';
 import { WritingReviewPanel } from './WritingReviewPanel';
 import { WritingTree } from './WritingTree';
+import { clearWritingDockContext, setWritingDockContext } from '../store/writingDock';
 
-type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'ai' | 'notes';
+type InspectorTab = 'project' | 'codex' | 'plot' | 'outline' | 'input' | 'notes';
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 type TreeEntity = 'part' | 'chapter' | 'scene';
 
@@ -173,6 +173,11 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   }, [detail, activeSceneId]);
 
   const activeScene = detail?.scenes.find((scene) => scene.id === activeSceneId) ?? null;
+
+  useEffect(() => {
+    setWritingDockContext(projectId, activeSceneId);
+    return () => clearWritingDockContext();
+  }, [projectId, activeSceneId]);
   const activeChapter =
     detail?.chapters.find((chapter) => chapter.id === activeScene?.chapterId) ?? null;
   const beats = detail?.beats.filter((beat) => beat.sceneId === activeSceneId) ?? [];
@@ -934,7 +939,6 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                   ['plot', '情节'],
                   ['outline', '大纲'],
                   ['input', '阅读'],
-                  ['ai', 'AI'],
                   ['notes', '笔记'],
                 ] as Array<[InspectorTab, string]>
               ).map(([id, label]) => (
@@ -1003,8 +1007,6 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
                 />
               ) : inspector === 'input' ? (
                 <WritingReadingPanel projectId={projectId} onNotice={onNotice} />
-              ) : inspector === 'ai' ? (
-                <WritingAiPanel projectId={projectId} sceneId={activeSceneId} onNotice={onNotice} />
               ) : (
                 <section className="writing-inspector-placeholder">
                   <h3>笔记</h3>
