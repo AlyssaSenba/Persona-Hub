@@ -23,6 +23,7 @@ import type {
   LanguagePlanSegment,
   LanguagePlanSession,
   PlanLanguageCapacity,
+  PlanLanguageGroup,
   LanguageRating,
   LanguageReadingExercise,
   LanguageReviewResult,
@@ -957,6 +958,37 @@ export class LanguageStore {
     return { due: Number(row?.due) || 0, fresh: Number(row?.fresh) || 0 };
   }
 
+  /** 最近一组还没学完的新词；有就只续这一组，不再另开一组。 */
+  private openNewGroup(deck: string): { number: number; total: number; fresh: number } | null {
+    const latest = this.memory.connection
+      .prepare(
+        `select max(group_no) as number from language_cards
+         where deck = ? and group_no > 0 and state = 'new'`,
+      )
+      .get(deck) as { number?: number } | undefined;
+    const number = Number(latest?.number) || 0;
+    if (!number) return null;
+    const row = this.memory.connection
+      .prepare(
+        `select count(*) as total,
+                sum(case when state = 'new' then 1 else 0 end) as fresh
+         from language_cards where deck = ? and group_no = ?`,
+      )
+      .get(deck, number) as { total?: number; fresh?: number } | undefined;
+    return {
+      number,
+      total: Number(row?.total) || 0,
+      fresh: Number(row?.fresh) || 0,
+    };
+  }
+
+  /** 今天还能发几个新词：续最近一组没学完的，或从没分组的卡里开新组。 */
+  private newWordAvailability(deck: string, now: Date): number {
+    const open = this.openNewGroup(deck);
+    if (open) return open.fresh;
+    return this.deckPending(deck, now).fresh;
+  }
+
   /** 最大余额法：按权重把预算分给各词表，再按“还能学的新词”截断。 */
   private allocateByWeight(
     budget: number,
@@ -1014,7 +1046,8 @@ export class LanguageStore {
       ordered.map((deck) => ({
         deck: deck.id,
         weight: deck.weight,
-        available: this.deckPending(deck.id, now).fresh,
+        // 有没学完的组时只能续这一组，不能跳过它另开一组。
+        available: this.newWordAvailability(deck.id, now),
       })),
     ).map((item) => ({
       deck: item.deck,
@@ -1145,10 +1178,71 @@ export class LanguageStore {
     const dueMap = new Map(plan.review.segments.map((segment) => [segment.deck, segment.count]));
     const newMap = new Map(plan.newWords.segments.map((segment) => [segment.deck, segment.count]));
     const reviewLeft = Math.max(0, (settings.dailyReview || 0) - plan.today.reviewed);
+
+    // 复习往期按组：只列有已学卡（reps>0）的组；最多 6 组，避免提示词膨胀。
+    const groupRows = this.memory.connection
+      .prepare(
+        `select deck, group_no as number, count(*) as total,
+                sum(case when reps > 0 then 1 else 0 end) as learned,
+                sum(case when state != 'new' and due_at <= ? then 1 else 0 end) as due
+         from language_cards
+         where deck in (${placeholders}) and group_no > 0
+         group by deck, group_no
+         having sum(case when reps > 0 then 1 else 0 end) > 0
+         order by deck asc, group_no asc`,
+      )
+      .all(now.toISOString(), ...ids) as Array<{
+      deck: string;
+      number: number;
+      total?: number;
+      learned?: number;
+      due?: number;
+    }>;
+    const groupTodayRows = this.memory.connection
+      .prepare(
+        `select c.deck, c.group_no as number, count(*) as count
+         from language_reviews r join language_cards c on c.id = r.card_id
+         where r.reviewed_at >= ? and c.deck in (${placeholders}) and c.group_no > 0
+         group by c.deck, c.group_no`,
+      )
+      .all(startOfTodayIso(now), ...ids) as Array<{
+      deck: string;
+      number: number;
+      count?: number;
+    }>;
+    const groupTodayMap = new Map(
+      groupTodayRows.map((row) => [`${row.deck}:${row.number}`, Number(row.count) || 0]),
+    );
+    const groupsByDeck = new Map<string, PlanLanguageGroup[]>();
+    for (const row of groupRows) {
+      const list = groupsByDeck.get(row.deck) ?? [];
+      if (list.length >= 6) continue;
+      list.push({
+        number: Number(row.number),
+        label: languageGroupLabel(Number(row.number)),
+        total: Math.max(0, Number(row.total) || 0),
+        learned: Math.max(0, Number(row.learned) || 0),
+        due: Math.max(0, Number(row.due) || 0),
+        todayReviewed: groupTodayMap.get(`${row.deck}:${row.number}`) ?? 0,
+      });
+      groupsByDeck.set(row.deck, list);
+    }
+    const maxGroupRows = this.memory.connection
+      .prepare(
+        `select deck, max(group_no) as number from language_cards
+         where deck in (${placeholders}) group by deck`,
+      )
+      .all(...ids) as Array<{ deck: string; number?: number }>;
+    const maxGroupMap = new Map(maxGroupRows.map((row) => [row.deck, Number(row.number) || 0]));
+
     return decks.map((deck) => {
       const cards = cardMap.get(deck.id);
       const today = todayMap.get(deck.id);
       const learned = Math.max(0, Number(cards?.learned) || 0);
+      const open = this.openNewGroup(deck.id);
+      const allocation = Math.max(0, newMap.get(deck.id) ?? 0);
+      const newRoom = open ? Math.min(allocation, open.fresh) : allocation;
+      const newGroupNo = open?.number ?? (maxGroupMap.get(deck.id) ?? 0) + 1;
       return {
         deckId: deck.id,
         name: deck.name,
@@ -1160,16 +1254,35 @@ export class LanguageStore {
         todayReviewed: Math.max(0, Number(today?.reviewed) || 0),
         todayNew: Math.max(0, Number(today?.fresh) || 0),
         todayDue: Math.max(0, dueMap.get(deck.id) ?? 0),
-        todayNewPlanned: Math.max(0, newMap.get(deck.id) ?? 0),
+        todayNewPlanned: allocation,
         // 复习往期可以复习任意已学卡，但总量受今天剩余复习额度限制。
         reviewRoom: Math.min(learned, reviewLeft),
-        // 新词按权重分配，不能承诺比今天分到的更多。
-        newRoom: Math.max(0, newMap.get(deck.id) ?? 0),
+        newRoom,
+        newGroupNo,
+        newGroupLabel: languageGroupLabel(newGroupNo),
+        newGroupTotal: open ? open.total : newRoom,
+        newGroupRemaining: open ? open.fresh : newRoom,
+        reviewGroups: groupsByDeck.get(deck.id) ?? [],
       };
     });
   }
 
-  /** 按计划取一段卡：复习按词表连续，新词按分配数量。 */
+  /** 今天页“学新词”取卡：先续最近没学完的组，没有才开一组；必须写组号。 */
+  private planNewCards(deck: LanguageDeckId, count: number): CardRow[] {
+    if (count <= 0) return [];
+    const open = this.openNewGroup(deck);
+    if (open) {
+      return this.memory.connection
+        .prepare(
+          `select * from language_cards
+           where deck = ? and group_no = ? and state = 'new' order by rowid asc limit ?`,
+        )
+        .all(deck, open.number, count) as unknown as CardRow[];
+    }
+    const fresh = this.pickFreshCards(deck, count);
+    return fresh.length ? this.assignGroup(deck, fresh).rows : [];
+  }
+
   planSession(now: Date, kind: 'review' | 'new' | 'course'): LanguagePlanSession {
     const plan = this.plan(now);
     const segments =
@@ -1178,11 +1291,7 @@ export class LanguageStore {
     for (const segment of segments) {
       const rows =
         kind === 'new'
-          ? (this.memory.connection
-              .prepare(
-                "select * from language_cards where deck = ? and state = 'new' order by rowid asc limit ?",
-              )
-              .all(segment.deck, segment.count) as unknown as CardRow[])
+          ? this.planNewCards(segment.deck, segment.count)
           : (this.memory.connection
               .prepare(
                 "select * from language_cards where deck = ? and state != 'new' and due_at <= ? order by due_at asc, rowid asc limit ?",
