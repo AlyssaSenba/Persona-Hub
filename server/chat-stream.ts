@@ -140,14 +140,47 @@ export function localTimeReply(text: string): string | null {
 }
 
 /**
- * 2026-11-29 用户决定：工具定义每轮都发给模型，由模型判断“这里适不适合加行动卡”。
- * 不再按用户句子做门槛；模型仍只能提议，用户确认后才执行。
+ * 工具只在“这句话确实要做事”时发送：带动作词，或是上一句 AI 在问、用户短答“行/好/可以”。
+ * 闲聊（“好无聊”“在吗”“讲个笑话”）不挂 7 个工具，模型就没法把它误判成建任务/建日程。
+ * 顺带省 token：不带 tools 的请求少约 3.7k 字符。
  */
+const ACTION_WORDS =
+  /提醒|任务|待办|日程|安排|目标|长期|计划|记一下|记下|记住|记着|帮我记|帮我存|完成|改期|推迟|延期|删除|删掉|取消|叫我|别忘|截止|到期|建个|加个|存一下|闹钟|定时|经期|月经|例假|生理期|大姨妈/;
+const AFFIRM_REPLY = /^(行|好|可以|嗯|对|是|要|确认|建吧|删吧|好的|行吧|没问题|ok|OK)[。！!~～\s]*$/;
+/** 上一轮已经明确在提议“建/记”，用户回“行，就这样吧/好，加吧”这类短句。 */
+const PROPOSAL_REPLY = /确认卡|要我|我建|我加|我记|我设|帮你建|帮你加|帮你记|帮你设|要建|要加|要记|要不要|需要我|挂个|设个|建个|加个/;
+const AFFIRM_START =
+  /^(行|好|可以|嗯|对|是|要|确认|没问题|ok|OK)([，,。.!！~～\s]|$|吧|的|呀|啊|呢|就|这|那|按|你|说|嗯|好|行)/i;
+const NEGATIVE = /不|别|算|取消|等等|再说|先不|不用/;
+
 export function shouldOfferTools(
-  _text: string,
-  _history: Array<{ role: string; content: string }> | undefined,
+  text: string,
+  history: Array<{ role: string; content: string }> | undefined,
 ): boolean {
-  return true;
+  if (ACTION_WORDS.test(text)) return true;
+  const trimmed = text.trim();
+  const lastAssistant = [...(history ?? [])].reverse().find((item) => item.role === 'assistant');
+  if (!lastAssistant) return false;
+  const last = lastAssistant.content;
+  const proposal = PROPOSAL_REPLY.test(last);
+  const recent = (history ?? [])
+    .slice(-6)
+    .map((item) => item.content)
+    .join('\n');
+  const inActionTalk = /目标|任务|待办|日程|计划|确认卡|建三|建两|建一/.test(recent);
+  if (AFFIRM_REPLY.test(trimmed)) {
+    return Boolean(proposal || inActionTalk || /[？?]|吗|要不要|需要我/.test(last));
+  }
+  // “行，就这样吧”“好，加吧”：短、肯定，且上一轮在提议或最近几轮在聊目标/任务/计划。
+  if (
+    (proposal || inActionTalk) &&
+    trimmed.length <= 24 &&
+    AFFIRM_START.test(trimmed) &&
+    !NEGATIVE.test(trimmed)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function toHistory(
