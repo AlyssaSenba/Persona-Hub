@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
 > 最后更新：2026-11-29 06:10（Asia/Shanghai）
-> 状态：2.131–2.199；最新 2.199 计划按真实容量生成 + 长期目标阶段。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.199（2026-11-29 06:07 热更新，pid 37240 / port 4620）；`npm test` 325、`test:ui` 88、lint 277；`main` 本地领先未 push；工作区干净。
+> 状态：2.131–2.199；最新 2.199 计划按真实容量生成 + 长期目标阶段。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.199（2026-11-29 06:09 热更新，pid 25292 / port 3147）；`npm test` 326、`test:ui` 88、lint 277；`main` 本地领先未 push；工作区干净。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -15,7 +15,7 @@
 
 ### 0.0.0 2026-11-29 06:10 最新续接（2.199 计划真实容量 + 阶段）
 
-**一句话**：用户指出“复习 30 张 N5”根本做不到；2.199 把每日计划改成**只用服务端统计的真实容量**，超容量的任务在生成/确认时被剔除并解释，并给长期目标加了**阶段**（当前阶段决定今天做什么）。源码已提交，安装版已在 06:07 热更新到 2.199（pid 37240 / port 4620），重启应用后生效。
+**一句话**：用户指出“复习 30 张 N5”根本做不到；2.199 把每日计划改成**只用服务端统计的真实容量**，超容量的任务在生成/确认时被剔除并解释，并给长期目标加了**阶段**（当前阶段决定今天做什么）。源码已提交，安装版已在 06:09 热更新到 2.199（pid 25292 / port 3147）。
 
 **用户这轮的三点要求**
 
@@ -25,8 +25,8 @@
 
 **当前版本/状态**
 
-- 源码 **2.199**；`npm test` **325**、`test:ui` **88**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
-- 安装版 **2.199**（`%LOCALAPPDATA%\PersonaHub\app`，pid 37240 / port 4620，2026-11-29 06:07 热更新；旧资源备份 `app.prev-20261129-0615`）；只改了 server/renderer，exe 未变。
+- 源码 **2.199**；`npm test` **326**、`test:ui` **88**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
+- 安装版 **2.199**（`%LOCALAPPDATA%\PersonaHub\app`，pid 25292 / port 3147，2026-11-29 06:09 热更新；旧资源备份 `app.prev-20261129-0625`）；只改了 server/renderer，exe 未变。
 - 真实数据：3 条 active 长期目标已在 `plan_goals`（英语主线标 done）；`plan_items` 之前为空（那张截图是未保存草稿）。**不要覆盖/重建真实 data。**
 - 真实容量基线（只读查库 + 临时复制冒烟）：`ja-n5` 674 张，learned 5、due 0、new 663、`reviewRoom 5`、`newRoom 2`；`ielts` learned 6、`reviewRoom 6`、`newRoom 8`。
 
@@ -253,7 +253,7 @@ git status --short      # 期望：空
 git log --oneline -8    # 最新应为 2.198 交接提交；2.197/2.198 代码见最近提交
 npm run typecheck
 npm run lint            # 277 文件
-npm test                # 325 条
+npm test                # 326 条
 npm run test:ui         # 88 条
 npm run build
 ```
@@ -337,7 +337,7 @@ npm run build           # 期望：LanguageRoom 约 542KB
 | 关键设置 | `memoryEnabled=true`、`memoryEpisodesEnabled=false`、`chatRetention=200`、`demoMode=false`（真实 Key） |
 | schema | v3（`memories.speaker/claim`、`memory_episodes.summary_kind/digest_json`） |
 
-**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 06:07 已热更新到 2.199**（pid 37240 / port 4620），资源含计划真实容量 + 阶段；上一版资源备份 `app.prev-20261129-0615`（2.198）；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
+**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 06:09 已热更新到 2.199**（pid 25292 / port 3147），资源含计划真实容量 + 阶段（含可用时间硬校验）；上一版资源备份 `app.prev-20261129-0625`（2.199 初版）；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
 
 **关键备份**
 
