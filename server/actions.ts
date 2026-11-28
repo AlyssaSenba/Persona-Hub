@@ -600,6 +600,11 @@ function normalizeTask(args: Record<string, unknown>): ToolCallNormalize {
       ? new Date(`${when.iso}T09:00:00`).toISOString()
       : nextFutureWallClock(when.iso).iso;
   }
+  const conditionType = args.conditionType === 'focus_minutes' ? 'focus_minutes' : 'manual';
+  const conditionTarget =
+    conditionType === 'focus_minutes' ? clampInt(args.conditionTarget, 1, 720, 30) : 0;
+  const conditionFocusTitle =
+    conditionType === 'focus_minutes' ? text(args.conditionFocusTitle, 40) : '';
   const payload: TaskCreateInput = {
     title,
     notes: text(args.notes, 1000),
@@ -607,12 +612,15 @@ function normalizeTask(args: Record<string, unknown>): ToolCallNormalize {
     durationMin: clampInt(args.durationMin, 0, 1440, 0),
     priority: clampInt(args.priority, 0, 3, 0) as TaskCreateInput['priority'],
     remind: true,
+    conditionType,
+    conditionTarget,
+    conditionFocusTitle,
   };
   return {
     ok: true,
     draft: {
       kind: 'create_task',
-      preview: `创建任务「${title}」${dueAt ? `，到期 ${formatDateTime(dueAt)}` : '（没定时间）'}`,
+      preview: `创建任务「${title}」${dueAt ? `，到期 ${formatDateTime(dueAt)}` : '（没定时间）'}${conditionType === 'focus_minutes' ? `，需专注 ${conditionTarget} 分钟${conditionFocusTitle ? `（${conditionFocusTitle}）` : ''}` : ''}`,
       payload: payload as unknown as Record<string, unknown>,
     },
   };
@@ -918,6 +926,21 @@ export function chatToolDefinitions(settings: LabSettings): unknown[] {
             },
             durationMin: { type: 'integer', minimum: 0, maximum: 1440 },
             priority: { type: 'integer', minimum: 0, maximum: 3, description: '0 普通，3 最高' },
+            conditionType: {
+              type: 'string',
+              enum: ['manual', 'focus_minutes'],
+              description: '完成条件：manual 手动勾选；focus_minutes 需专注满 N 分钟',
+            },
+            conditionTarget: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 720,
+              description: 'conditionType=focus_minutes 时需要的专注分钟数',
+            },
+            conditionFocusTitle: {
+              type: 'string',
+              description: '只统计这个专注任务名的分钟数；留空=任意专注',
+            },
             notes: { type: 'string' },
           },
           required: ['title'],

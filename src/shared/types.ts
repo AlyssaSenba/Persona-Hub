@@ -1438,6 +1438,9 @@ export interface LanguageWeekly {
 export type TaskStatus = 'open' | 'done' | 'cancelled';
 export type TaskPriority = 0 | 1 | 2 | 3;
 
+/** 普通日程任务的完成条件：手动勾选，或累计专注满 N 分钟（可限定专注任务）。 */
+export type TaskConditionType = 'manual' | 'focus_minutes';
+
 export interface ScheduleTask {
   id: string;
   title: string;
@@ -1448,6 +1451,10 @@ export interface ScheduleTask {
   priority: TaskPriority;
   tags: string[];
   status: TaskStatus;
+  conditionType: TaskConditionType;
+  conditionTarget: number;
+  /** 只统计这个专注任务名的分钟数；空字符串=任意专注。 */
+  conditionFocusTitle: string;
   /** 到点是否通过主动消息提醒。 */
   remind: boolean;
   remindedAt: string | null;
@@ -1679,6 +1686,9 @@ export interface TaskCreateInput {
   priority?: TaskPriority;
   tags?: string[];
   remind?: boolean;
+  conditionType?: TaskConditionType;
+  conditionTarget?: number;
+  conditionFocusTitle?: string;
 }
 
 export interface TaskUpdateInput {
@@ -1691,6 +1701,9 @@ export interface TaskUpdateInput {
   tags?: string[];
   remind?: boolean;
   status?: TaskStatus;
+  conditionType?: TaskConditionType;
+  conditionTarget?: number;
+  conditionFocusTitle?: string;
 }
 
 export interface MemoryExtractInput {

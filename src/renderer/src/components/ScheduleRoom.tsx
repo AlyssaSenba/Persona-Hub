@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ScheduleSnapshot, ScheduleTask, TaskPriority } from '@shared/types';
+import type {
+  ScheduleSnapshot,
+  ScheduleTask,
+  TaskConditionType,
+  TaskPriority,
+} from '@shared/types';
 
 interface Props {
   onNotice: (text: string) => void;
@@ -14,6 +19,9 @@ interface FormState {
   durationMin: number;
   priority: TaskPriority;
   remind: boolean;
+  conditionType: TaskConditionType;
+  conditionTarget: number;
+  conditionFocusTitle: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -23,6 +31,9 @@ const EMPTY_FORM: FormState = {
   durationMin: 30,
   priority: 0,
   remind: true,
+  conditionType: 'manual',
+  conditionTarget: 30,
+  conditionFocusTitle: '',
 };
 
 const PRIORITY_LABEL: Record<TaskPriority, string> = {
@@ -174,6 +185,9 @@ export function ScheduleRoom({ onNotice }: Props) {
         durationMin: form.durationMin,
         priority: form.priority,
         remind: form.remind,
+        conditionType: form.conditionType,
+        conditionTarget: form.conditionTarget,
+        conditionFocusTitle: form.conditionFocusTitle.trim(),
       };
       const next = editingId
         ? await window.lab.updateTask({ id: editingId, ...input })
@@ -198,6 +212,9 @@ export function ScheduleRoom({ onNotice }: Props) {
       durationMin: task.durationMin,
       priority: task.priority,
       remind: task.remind,
+      conditionType: task.conditionType,
+      conditionTarget: task.conditionTarget || 30,
+      conditionFocusTitle: task.conditionFocusTitle,
     });
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -318,6 +335,49 @@ export function ScheduleRoom({ onNotice }: Props) {
                 <option value={3}>最高</option>
               </select>
             </label>
+            <label className="field">
+              <span>完成条件</span>
+              <select
+                value={form.conditionType}
+                onChange={(event) =>
+                  updateForm({ conditionType: event.target.value as TaskConditionType })
+                }
+              >
+                <option value="manual">手动勾选</option>
+                <option value="focus_minutes">专注满 N 分钟</option>
+              </select>
+            </label>
+            {form.conditionType === 'focus_minutes' ? (
+              <>
+                <label className="field">
+                  <span>需要专注（分钟）</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={720}
+                    value={form.conditionTarget}
+                    onChange={(event) =>
+                      updateForm({
+                        conditionTarget: Math.min(
+                          720,
+                          Math.max(1, Number(event.target.value) || 1),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span>只算这个专注任务（可选）</span>
+                  <input
+                    type="text"
+                    value={form.conditionFocusTitle}
+                    maxLength={40}
+                    placeholder="例如：运动；留空=任意专注"
+                    onChange={(event) => updateForm({ conditionFocusTitle: event.target.value })}
+                  />
+                </label>
+              </>
+            ) : null}
             <label className="field field-wide">
               <span>备注（可选）</span>
               <textarea
@@ -383,10 +443,23 @@ export function ScheduleRoom({ onNotice }: Props) {
                     <button
                       type="button"
                       className={`task-check ${task.status === 'done' ? 'on' : ''}`}
-                      aria-label={task.status === 'done' ? '重新打开' : '标记完成'}
+                      aria-label={
+                        task.status === 'done'
+                          ? '重新打开'
+                          : task.conditionType === 'focus_minutes'
+                            ? `专注满 ${task.conditionTarget} 分钟后自动完成`
+                            : '标记完成'
+                      }
                       aria-pressed={task.status === 'done'}
+                      title={
+                        task.status === 'open' && task.conditionType === 'focus_minutes'
+                          ? `专注满 ${task.conditionTarget} 分钟后自动完成`
+                          : undefined
+                      }
                       onClick={() => void toggle(task)}
-                      disabled={busy}
+                      disabled={
+                        busy || (task.status === 'open' && task.conditionType === 'focus_minutes')
+                      }
                     >
                       {task.status === 'done' ? '✓' : ''}
                     </button>
@@ -400,6 +473,12 @@ export function ScheduleRoom({ onNotice }: Props) {
                       <p className="task-meta">
                         <span className={isOverdue(task) ? 'overdue' : ''}>{dueText(task.dueAt)}</span>
                         {task.durationMin ? <span>预计 {task.durationMin} 分钟</span> : null}
+                        {task.conditionType === 'focus_minutes' ? (
+                          <span>
+                            需专注 {task.conditionTarget} 分钟
+                            {task.conditionFocusTitle ? ` · ${task.conditionFocusTitle}` : ''}
+                          </span>
+                        ) : null}
                         {task.remind && task.dueAt ? <span>会提醒</span> : null}
                       </p>
                       {task.notes ? <p className="task-notes">{task.notes}</p> : null}

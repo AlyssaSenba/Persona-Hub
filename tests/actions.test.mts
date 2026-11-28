@@ -22,6 +22,9 @@ function task(overrides: Partial<ScheduleTask> = {}): ScheduleTask {
     priority: 0,
     tags: [],
     status: 'open',
+    conditionType: 'manual',
+    conditionTarget: 0,
+    conditionFocusTitle: '',
     remind: true,
     remindedAt: null,
     source: 'manual',
@@ -906,4 +909,23 @@ test('create_goal：长期目标标题必填，预览带期限', () => {
   );
   assert.equal(missing.ok, false);
   if (!missing.ok) assert.equal(missing.kind, 'create_goal');
+});
+
+test('create_task：可带专注完成条件', () => {
+  const result = normalizeToolCall(
+    'create_task',
+    JSON.stringify({
+      title: '运动',
+      conditionType: 'focus_minutes',
+      conditionTarget: 30,
+      conditionFocusTitle: '运动',
+    }),
+    settings(),
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.draft.payload.conditionType, 'focus_minutes');
+    assert.equal(result.draft.payload.conditionTarget, 30);
+    assert.match(result.draft.preview, /需专注 30 分钟/);
+  }
 });
