@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { shouldOfferTools } from '../server/chat-stream.ts';
+import { shouldForceToolCall, shouldOfferTools } from '../server/chat-stream.ts';
 
 const question = [{ role: 'assistant', content: '要我现在就把这条定下来吗？' }];
 
@@ -52,4 +52,15 @@ test('上一轮在提议建/记时，短肯定句也要挂工具', () => {
     { role: 'assistant', content: '为什么都是三个月？' },
   ];
   assert.equal(shouldOfferTools('行，就这样吧', goalTalk), true);
+});
+
+test('上一轮明确提议、用户只回好时，强制模型调工具', () => {
+  const proposal = [{ role: 'assistant', content: '那我建三条，确认卡会弹出来。' }];
+  const retry = [{ role: 'assistant', content: '好，我再提一次。这次就一条，先试英语主线，看卡出不出来。' }];
+  assert.equal(shouldForceToolCall('好', proposal), true);
+  assert.equal(shouldForceToolCall('好', retry), true);
+  assert.equal(shouldForceToolCall('好，加吧', proposal), true);
+  assert.equal(shouldForceToolCall('好', [{ role: 'assistant', content: '今天风挺大。' }]), false);
+  assert.equal(shouldForceToolCall('好累', proposal), false);
+  assert.equal(shouldForceToolCall('不行，先别建', proposal), false);
 });
