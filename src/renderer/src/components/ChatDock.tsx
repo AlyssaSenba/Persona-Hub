@@ -180,7 +180,7 @@ export function ChatDock({
               </button>
               {showMemory ? (
                 <ul>
-                  {memory.slice(0, 12).map((card) => (
+                  {memory.map((card) => (
                     <li key={card.id}>{card.text}</li>
                   ))}
                 </ul>
