@@ -795,6 +795,17 @@ out/                       构建产物（git 忽略）
 - **验证**：`tests/plan.test.mts` 10 条、`tests/ui/today-plan.test.tsx` 3 条；`npm test` 326、`test:ui` 88、lint 277、typecheck/build 通过；临时复制真实库冒烟：`ja-n5 learned=5 reviewRoom=5 newRoom=2`，30 张被 400 拒绝、5 张可保存并带阶段/词表。**真实模型回归**：生成 4 条 + 9 个阶段，0 warnings（雅思新词 8、N5 新词 2、专注 60 分钟、睡前记录），确认后 stageId 4/4 命中；已有阶段后再生成 `stages=0`。
 - **边界**：`reviewRoom` 是“复习往期可复习的已学卡”上限，不等于今天到期数；多条 `focus_minutes` 任务仍共享当天总专注分钟（未拆分归属）。
 
+## A55. 外语按组进入计划 + 草稿阶段可编辑（2026-11-29）
+
+- **分组事实**：外语的新词是“发下来的一批 = 一组”，复习往期按组整组复习；真实库 N5 第 1 组 8 张（已学 1、剩 7）、第 2 组 10 张已学完；雅思第 1 组 10 张已学完、第 2 组 10 张未学。
+- **容量**：`PlanLanguageCapacity` 增加 `newGroupNo/newGroupLabel/newGroupTotal/newGroupRemaining` 和 `reviewGroups[{number,label,total,learned,due,todayReviewed}]`。`openNewGroup()` 找“还有 new 卡的最大组号”，`newWordAvailability()` 让 `plan()` 的新词预算只能续这一组；`newRoom = min(按权重分配, 组剩余)`，所以计划不会承诺比今天实际能发的更多。
+- **发组**：`planSession('new')` 先续开放组，没有才 `pickFreshCards + assignGroup`；修正了“今天页学的新词不进组、复习往期看不到”的旧问题。
+- **条件**：`plan_items.condition_group`（启动补列）。`language_reviews` 必须绑一个 `learned === total` 的整组，`conditionTarget` 必须等于组总张数；组内部分张数、没学完的组会被剔除并写警告。`language_new` 自动带今天这组的组号（展示用，判定仍按词表 todayNew）。`evaluate()` 对复习条目只数该组今天的复习（含由 new 转学的卡）。
+- **展示**：提示词、`basis`、容量面板、条目文案都带组名；例如“复习雅思第一组（10 张）”“学第二组的 8 个新词”。复习组最多给 6 个，避免提示词膨胀。
+- **草稿阶段可编辑**：`TodayPlanPanel` 的阶段建议改为输入框（标题/重点/起止日）+ 逐条移除；保存前本地校验名称/日期/重叠/开始日，服务端 `normalizePlanDraft` 再校验一次。
+- **验证**：`tests/plan.test.mts` 12 条、`tests/ui/today-plan.test.tsx` 4 条；`npm test` 329、`test:ui` 89、lint 277、typecheck/build 通过。真实模型（临时真实库 + Key）生成 4 条 + 9 阶段、0 warnings：雅思第一组复习 10 张（group=1）、雅思第二组新词 8 个（group=2）、专注 30 分钟、睡前记录。
+- **边界**：复习只接受已学完的整组；超过 6 个组时只把前 6 组给模型；多专注任务共享当天总分钟仍未拆。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

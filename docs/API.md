@@ -678,11 +678,11 @@ interface NoteSnapshot {
 
 ## A10.1 每日计划接口（2026-11-29，2.199 起按真实容量 + 阶段）
 
-- 存储：`plan_goals`、`plan_stages`、`plan_days`、`plan_items` 在 `memory.sqlite`；`plan_items` 有 `condition_type`（focus_minutes / language_reviews / language_new / manual）、`condition_target`、`condition_deck`、`stage_id`、`status`（open/done/skipped/rolled）、`completion_source`、`rollover_count`、`order_index`。
-- 真实容量：`PlanToday.capacity` 由 `LanguageStore.planCapacity()` + 当天专注/近 7 天计划统计组成；每个在学词表给 `learned/due/newCount/todayReviewed/todayNew/todayDue/todayNewPlanned/reviewRoom/newRoom`。`reviewRoom = min(已学, dailyReview − 今天已复习)`；`newRoom` 是 `plan()` 按权重分到的新词数，不是设置里的每日上限。
-- `GET /api/plan/today` → `PlanToday`：今日计划 + 目标 + `stages` + `capacity` + `progress {focusMinutes, languageReviews, languageNew, byDeck}`；读取时先 `advanceStages`（过期阶段标 done）、把上一份未完成计划顺延到今天（最多 3 次，之后 `rolled`），再按当天专注/外语统计自动完成满足条件的项。外语条目只按自己的 `condition_deck` 判定；旧条目没绑词表才用跨词表总数。
-- `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；提示词带真实容量、当前阶段、近 7 天完成/顺延、今天的日程/待办；模型输出 3–5 条草稿 + 可选的 2–4 个阶段建议，**只返回不写库**。服务端按容量硬校验：超出 `reviewRoom/newRoom`、没写词表、专注超过可用分钟、目标当前没有进行中阶段、标题数字大于容量 → 剔除并返回 `warnings`；全部不成立直接 400。无 Key/演示/预算不足也直接 400。
-- `POST /api/plan/confirm`：按**最新**容量再校验一次（`dropped>0` 直接 400，不静默保存），然后同事务写入阶段建议与当天条目、写 `plan.generated`；同一天再次确认会替换当天条目。
+- 存储：`plan_goals`、`plan_stages`、`plan_days`、`plan_items` 在 `memory.sqlite`；`plan_items` 有 `condition_type`（focus_minutes / language_reviews / language_new / manual）、`condition_target`、`condition_deck`、`condition_group`、`stage_id`、`status`（open/done/skipped/rolled）、`completion_source`、`rollover_count`、`order_index`。
+- 真实容量：`PlanToday.capacity` 由 `LanguageStore.planCapacity()` + 当天专注/近 7 天计划统计组成；每个在学词表给 `learned/due/newCount/todayReviewed/todayNew/todayDue/todayNewPlanned/reviewRoom/newRoom`，以及**按组**的 `newGroupNo/newGroupLabel/newGroupTotal/newGroupRemaining` 和 `reviewGroups[{number,label,total,learned,due,todayReviewed}]`。`newRoom` 只会续“最近一组还没学完的新词”，不会跳过它另开一组。
+- `GET /api/plan/today` → `PlanToday`：今日计划 + 目标 + `stages` + `capacity` + `progress {focusMinutes, languageReviews, languageNew, byDeck}`；读取时先 `advanceStages`（过期阶段标 done）、把上一份未完成计划顺延到今天（最多 3 次，之后 `rolled`），再按当天专注/外语统计自动完成满足条件的项。外语复习条目只按自己的 `condition_deck + condition_group` 判定；旧条目没绑组才退回跨词表总数。
+- `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；提示词带真实容量（含每组的已学/到期/今天已复习）、当前阶段、近 7 天完成/顺延、今天的日程/待办；模型输出 3–5 条草稿 + 可选的 2–4 个阶段建议，**只返回不写库**。服务端按容量硬校验：超出 `reviewRoom/newRoom`、外语没写词表、复习不是“已学完的整组”或 target 不等于组总张数、专注超过可用分钟、目标当前没有进行中阶段、标题数字大于/小于条件 → 剔除并返回 `warnings`；全部不成立直接 400。无 Key/演示/预算不足也直接 400。
+- `POST /api/plan/confirm`：按**最新**容量再校验一次（`dropped>0` 直接 400，不静默保存），然后同事务写入阶段建议与当天条目、写 `plan.generated`；草稿里的阶段建议可以在 UI 里改标题/重点/起止日或移除，服务端会重新校验日期与重叠。同一天再次确认会替换当天条目。
 - `POST /api/plan/stage/create|update|delete|status`：阶段 CRUD；一个目标最多 6 个阶段，同一目标日期不能重叠；`status` 只有 active/done。阶段日期过了会在下次读取时自动标 done 并写 `plan.stage` 事件。
 - `POST /api/plan/item/schedule`：把计划项放进日程；建 `dueAt=当天 20:00` 的任务（时长=专注目标或 25 分钟，tag=plan），回写 `plan_items.task_id`；重复调用幂等。
 - `POST /api/plan/item/complete|skip`：手动完成/跳过；自动完成只由 GET 的 evaluate 触发（`completion_source=auto`）。只有 `manual` 条件的条目在 UI 显示“完成”按钮，避免绕过专注/外语条件。
