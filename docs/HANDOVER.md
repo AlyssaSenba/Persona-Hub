@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-29 07:15（Asia/Shanghai）
-> 状态：2.131–2.203；最新 2.203 计划输入框样式统一（仅 CSS）。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.203（2026-11-29 07:14 热更新，pid 41488 / port 40885）；`npm test` 330、`test:ui` 89、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
+> 最后更新：2026-11-29 07:39（Asia/Shanghai）
+> 状态：2.131–2.204；最新 2.204 今天页恢复日期标题。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.204（2026-11-29 07:38 热更新，pid 41120 / port 8846）；`npm test` 330、`test:ui` 90、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -20,7 +20,7 @@
 **当前版本/状态**
 
 - 源码 **2.202**；`npm test` **330**、`test:ui` **89**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
-- 安装版 **2.203**（`%LOCALAPPDATA%\PersonaHub\app`，pid 41488 / port 40885，2026-11-29 07:14 热更新；旧资源备份 `app.prev-20261129-0705`）。
+- 安装版 **2.204**（`%LOCALAPPDATA%\PersonaHub\app`，pid 41120 / port 8846，2026-11-29 07:38 热更新；旧资源备份 `app.prev-20261129-0740`）。
 - 真实数据：`plan_goals` 4 条（3 active）；`plan_stages` 目前 0 条，等用户在目标卡里确认/新增。**不要覆盖/重建真实 data。**
 
 **2.202 改了什么 / 确认了什么**
@@ -33,6 +33,10 @@
 **2.203 样式（仅 CSS）**
 
 - 计划页“补充今天的情况/今天可用”那一行的输入框原来没吃到统一输入样式，和“长期目标”输入框不一致；已把 `.plan-generate-row/.plan-note-row/.plan-empty/.plan-goal-form/.plan-stage-form/.plan-draft-stage-row` 的 input 统一为长期目标输入框样式（padding 7/9、1px 边框、radius 8、panel 背景、12px、focus 只换边框色）。字段/布局/宽度不变。
+
+**2.204 今天页日期标题**
+
+- 今天页原来用 `.is-today .calendar-toolbar { display:none }` 把标题和工具一起藏了；改成只隐藏 `.calendar-tools`，保留日期标题。今天页的标题/日期按**今天**计算（与“今日计划 · 日期”一致），日历页仍按选中日期。UI 测试 +1（`test:ui` 90）。
 
 **下一轮第一件事**
 
@@ -367,7 +371,7 @@ git log --oneline -8    # 最新应为 2.198 交接提交；2.197/2.198 代码�
 npm run typecheck
 npm run lint            # 277 文件
 npm test                # 329 条
-npm run test:ui         # 89 条
+npm run test:ui         # 90 条
 npm run build
 ```
 
@@ -434,7 +438,7 @@ git log --oneline -8    # 期望：最新为本次交接文档提交
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 277 files, 0 告警
 npm test                # 期望：329 条全过（约 13s）
-npm run test:ui         # 期望：89 条全过（22 个文件，maxWorkers=4）
+npm run test:ui         # 期望：90 条全过（22 个文件，maxWorkers=4）
 npm run build           # 期望：LanguageRoom 约 542KB
 ```
 
@@ -450,7 +454,7 @@ npm run build           # 期望：LanguageRoom 约 542KB
 | 关键设置 | `memoryEnabled=true`、`memoryEpisodesEnabled=false`、`chatRetention=200`、`demoMode=false`（真实 Key） |
 | schema | v3（`memories.speaker/claim`、`memory_episodes.summary_kind/digest_json`） |
 
-**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 07:14 已热更新到 2.203**（pid 41488 / port 40885），资源含计划输入框样式统一；上一版资源备份 `app.prev-20261129-0705`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
+**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 07:38 已热更新到 2.204**（pid 41120 / port 8846），资源含今天页日期标题 + 计划输入框样式统一；上一版资源备份 `app.prev-20261129-0740`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
 
 **关键备份**
 
