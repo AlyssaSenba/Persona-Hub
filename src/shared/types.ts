@@ -934,6 +934,13 @@ export interface PlanStageUpdateInput {
   endDate?: string;
 }
 
+/** AI 给某个长期目标直接拆分出来的阶段草稿；确认前不写库。 */
+export interface PlanStageDraft {
+  goalId: string;
+  stages: PlanDraftStage[];
+  warnings: string[];
+}
+
 /** 外语模块：英语/日语词汇；阅读/写作只做雅思。 */
 export type LanguageId = 'en' | 'ja';
 export type LanguageDeckId = string;
@@ -2382,6 +2389,8 @@ export interface LabApi {
   updatePlanStage(input: PlanStageUpdateInput): Promise<PlanToday>;
   deletePlanStage(id: string): Promise<PlanToday>;
   setPlanStageStatus(id: string, status: PlanStageStatus): Promise<PlanToday>;
+  generatePlanStages(goalId: string): Promise<PlanStageDraft>;
+  savePlanStages(goalId: string, stages: PlanDraftStage[]): Promise<PlanToday>;
   getLanguage(): Promise<LanguageSnapshot>;
   getLanguageState(): Promise<LanguageState>;
   saveLanguageSettings(input: LanguageSettings): Promise<LanguageSnapshot>;

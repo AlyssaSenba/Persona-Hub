@@ -825,6 +825,41 @@ export class PlanStore {
     return next;
   }
 
+  /** AI 直接分阶段：确认后一次性写入（不覆盖已有阶段）；返回实际写入的阶段。 */
+  addStages(goalId: string, raw: unknown): PlanStage[] {
+    const goal = this.getGoal(String(goalId ?? ''));
+    if (!goal) throw new Error('找不到这个长期目标。');
+    const existing = this.stagesFor(goal.id);
+    if (existing.length >= MAX_STAGES_PER_GOAL) {
+      throw new Error(`一个目标最多 ${MAX_STAGES_PER_GOAL} 个阶段。`);
+    }
+    const normalized = normalizeStageDrafts(raw, [goal], existing, planDateKey());
+    if (!normalized.stages.length) {
+      throw new Error(normalized.warnings[0] ?? '没有可保存的阶段。');
+    }
+    if (existing.length + normalized.stages.length > MAX_STAGES_PER_GOAL) {
+      throw new Error(`一个目标最多 ${MAX_STAGES_PER_GOAL} 个阶段。`);
+    }
+    const created: PlanStage[] = [];
+    this.memory.transaction(() => {
+      for (const proposal of normalized.stages) {
+        const stage = this.insertStage(
+          {
+            goalId: goal.id,
+            title: proposal.title,
+            focus: proposal.focus,
+            startDate: proposal.startDate,
+            endDate: proposal.endDate,
+          },
+          existing.length + created.length,
+        );
+        created.push(stage);
+        this.ingestStage(stage, goal, 'start');
+      }
+    });
+    return created;
+  }
+
   private ingestStage(stage: PlanStage, goal: PlanGoal, phase: 'start' | 'done'): void {
     try {
       this.client.ingest({

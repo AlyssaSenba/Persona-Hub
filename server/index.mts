@@ -52,7 +52,7 @@ import { startMemoryWorker } from './memory-worker.ts';
 import { FocusStore } from './focus-store.ts';
 import { PlanStore } from './plan-store.ts';
 import { planDateKey } from './plan-store.ts';
-import { generatePlanDraft } from './plan-ai.ts';
+import { generatePlanDraft, generateStageDraft } from './plan-ai.ts';
 import { ChatHistoryStore, normalizeChatRetention } from './chat-history.ts';
 import { ScheduleStore } from './schedule-store.ts';
 import { CalendarStore } from './calendar-store.ts';
@@ -1690,6 +1690,16 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
               budgetBlocked,
             },
           ),
+        generateStages: (goalId) => {
+          const goal = planStore.getGoal(goalId);
+          if (!goal) throw new Error('找不到这个长期目标。');
+          return generateStageDraft(goal, planStore.stagesFor(goalId), {
+            complete: completeDeepSeek,
+            resolveKey: () => ({ key: resolveApiKey().key }),
+            isDemoMode: () => loadSettings().demoMode,
+            budgetBlocked,
+          });
+        },
         scheduleItem: (id) => {
           const item = planStore.getItem(id);
           if (!item) throw new Error('找不到这条今日待办。');

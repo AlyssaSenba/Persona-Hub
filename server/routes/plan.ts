@@ -1,9 +1,11 @@
 import type http from 'node:http';
 import type {
   PlanDraft,
+  PlanDraftStage,
   PlanGenerateInput,
   PlanGoalInput,
   PlanGoalStatus,
+  PlanStageDraft,
   PlanStageInput,
   PlanStageStatus,
   PlanStageUpdateInput,
@@ -17,6 +19,7 @@ export interface PlanRouteContext {
   planStore: PlanStore;
   snapshot: () => PlanToday;
   generate: (input: PlanGenerateInput) => Promise<PlanDraft>;
+  generateStages: (goalId: string) => Promise<PlanStageDraft>;
   scheduleItem: (id: string) => void;
 }
 
@@ -138,6 +141,25 @@ export async function handlePlanRoute(
     const input = (await ctx.readBody(req)) as { id?: unknown; status?: unknown };
     try {
       ctx.planStore.setStageStatus(String(input.id ?? ''), String(input.status ?? '') as PlanStageStatus);
+      json(res, 200, ctx.snapshot());
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+  if (method === 'POST' && p === '/api/plan/goal/stages/generate') {
+    const input = (await ctx.readBody(req)) as { goalId?: unknown };
+    try {
+      json(res, 200, await ctx.generateStages(String(input.goalId ?? '')));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+  if (method === 'POST' && p === '/api/plan/goal/stages/confirm') {
+    const input = (await ctx.readBody(req)) as { goalId?: unknown; stages?: PlanDraftStage[] };
+    try {
+      ctx.planStore.addStages(String(input.goalId ?? ''), input.stages);
       json(res, 200, ctx.snapshot());
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });

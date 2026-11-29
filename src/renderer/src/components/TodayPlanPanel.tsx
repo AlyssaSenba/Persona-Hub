@@ -4,8 +4,10 @@ import type {
   PlanCapacity,
   PlanDraft,
   PlanDraftItem,
+  PlanDraftStage,
   PlanGoal,
   PlanStage,
+  PlanStageDraft,
   PlanToday,
 } from '@shared/types';
 
@@ -126,14 +128,14 @@ function completionHint(
   return '怎么完成：做完后点右侧“完成”（手动勾选）。';
 }
 
-function draftStageError(draft: PlanDraft, today: string): string {  const stages = draft.stages ?? [];
+function stageRowsError(stages: PlanDraftStage[], today: string): string {
   for (const stage of stages) {
     if (stage.title.trim().length < 2) return '阶段名至少写 2 个字。';
     if (!stage.startDate || !stage.endDate) return '阶段起止日都要填。';
     if (stage.startDate < today) return `阶段「${stage.title}」开始日不能早于今天。`;
     if (stage.startDate > stage.endDate) return `阶段「${stage.title}」结束日不能早于开始日。`;
   }
-  const byGoal = new Map<string, typeof stages>();
+  const byGoal = new Map<string, PlanDraftStage[]>();
   for (const stage of stages) {
     const list = byGoal.get(stage.goalId) ?? [];
     list.push(stage);
@@ -150,6 +152,10 @@ function draftStageError(draft: PlanDraft, today: string): string {  const stage
     }
   }
   return '';
+}
+
+function draftStageError(draft: PlanDraft, today: string): string {
+  return stageRowsError(draft.stages ?? [], today);
 }
 
 export function TodayPlanPanel({ onNotice }: Props) {
@@ -171,6 +177,8 @@ export function TodayPlanPanel({ onNotice }: Props) {
     startDate: dateKey(),
     endDate: shiftDate(30),
   });
+  /** “AI 直接分”返回的阶段草稿；确认前不写库。 */
+  const [stageAi, setStageAi] = useState<PlanStageDraft | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -399,6 +407,59 @@ export function TodayPlanPanel({ onNotice }: Props) {
     }
   }
 
+  async function generateStages(goal: PlanGoal): Promise<void> {
+    setBusy(`ai-${goal.id}`);
+    setError('');
+    try {
+      setStageAi(await window.lab.generatePlanStages(goal.id));
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function updateStageAi(index: number, patch: Partial<PlanDraftStage>): void {
+    setStageAi((current) =>
+      current
+        ? {
+            ...current,
+            stages: current.stages.map((stage, cursor) =>
+              cursor === index ? { ...stage, ...patch } : stage,
+            ),
+          }
+        : current,
+    );
+  }
+
+  function removeStageAi(index: number): void {
+    setStageAi((current) =>
+      current
+        ? { ...current, stages: current.stages.filter((_, cursor) => cursor !== index) }
+        : current,
+    );
+  }
+
+  async function saveStageAi(goal: PlanGoal): Promise<void> {
+    if (!stageAi) return;
+    const problem = stageRowsError(stageAi.stages, today);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setBusy(`save-ai-${goal.id}`);
+    setError('');
+    try {
+      apply(await window.lab.savePlanStages(goal.id, stageAi.stages));
+      setStageAi(null);
+      onNotice(`「${goal.title}」的阶段已保存。`);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy('');
+    }
+  }
+
   if (query.isPending) {
     return <p className="hint">正在读取今日计划…</p>;
   }
@@ -439,6 +500,7 @@ export function TodayPlanPanel({ onNotice }: Props) {
                       aria-expanded={open}
                       onClick={() => {
                         setOpenStageGoal(open ? '' : goal.id);
+                        setStageAi(null);
                         setStageForm({
                           title: '',
                           focus: '',
@@ -514,14 +576,120 @@ export function TodayPlanPanel({ onNotice }: Props) {
                           })}
                         </ul>
                       ) : (
-                        <p className="muted">还没有阶段。可以现在手加，也可以让 AI 下次安排时一并建议。</p>
+                        <div className="plan-stage-empty-row">
+                          <p className="muted">还没有阶段。可以现在手加，也可以让 AI 直接分。</p>
+                          <button
+                            type="button"
+                            className="primary small"
+                            disabled={busy === `ai-${goal.id}`}
+                            onClick={() => void generateStages(goal)}
+                          >
+                            {busy === `ai-${goal.id}` ? 'AI 分阶段中…' : 'AI 直接分'}
+                          </button>
+                        </div>
                       )}
-                      <div className="plan-stage-form">
-                        <input
-                          type="text"
-                          value={stageForm.title}
-                          maxLength={40}
-                          placeholder="阶段名，例如：只读结构、不逐字翻译"
+                      {stageAi?.goalId === goal.id ? (
+                        <div className="plan-stage-ai">
+                          <strong>AI 直接分的阶段（可改，确认后保存）</strong>
+                          {stageAi.warnings.length ? (
+                            <div className="plan-warnings" role="status">
+                              <strong>有建议没采用：</strong>
+                              <ul>
+                                {stageAi.warnings.map((warning) => (
+                                  <li key={warning}>{warning}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
+                          <ul className="plan-draft-stages">
+                            {stageAi.stages.map((stage, index) => (
+                              <li key={`ai-stage-${index}`} className="plan-draft-stage">
+                                <div className="plan-draft-stage-head">
+                                  <span>第 {index + 1} 阶段</span>
+                                  <button
+                                    type="button"
+                                    className="ghost small"
+                                    onClick={() => removeStageAi(index)}
+                                  >
+                                    移除
+                                  </button>
+                                </div>
+                                <div className="plan-draft-stage-row">
+                                  <input
+                                    type="text"
+                                    value={stage.title}
+                                    maxLength={40}
+                                    placeholder="阶段名"
+                                    onChange={(event) =>
+                                      updateStageAi(index, { title: event.target.value })
+                                    }
+                                  />
+                                  <input
+                                    type="text"
+                                    value={stage.focus}
+                                    maxLength={200}
+                                    placeholder="这一阶段重点"
+                                    onChange={(event) =>
+                                      updateStageAi(index, { focus: event.target.value })
+                                    }
+                                  />
+                                </div>
+                                <div className="plan-draft-stage-row">
+                                  <input
+                                    type="date"
+                                    value={stage.startDate}
+                                    onChange={(event) =>
+                                      updateStageAi(index, { startDate: event.target.value })
+                                    }
+                                  />
+                                  <span>到</span>
+                                  <input
+                                    type="date"
+                                    value={stage.endDate}
+                                    onChange={(event) =>
+                                      updateStageAi(index, { endDate: event.target.value })
+                                    }
+                                  />
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="plan-stage-ai-actions">
+                            <button
+                              type="button"
+                              className="primary small"
+                              disabled={
+                                busy === `save-ai-${goal.id}` || !stageAi.stages.length
+                              }
+                              onClick={() => void saveStageAi(goal)}
+                            >
+                              {busy === `save-ai-${goal.id}` ? '保存中…' : '保存这些阶段'}
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost small"
+                              disabled={busy === `ai-${goal.id}`}
+                              onClick={() => void generateStages(goal)}
+                            >
+                              重新分
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost small"
+                              onClick={() => setStageAi(null)}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                      {stageAi?.goalId === goal.id ? null : (
+                        <div className="plan-stage-form">
+                          <input
+                            type="text"
+                            value={stageForm.title}
+                            maxLength={40}
+                            placeholder="阶段名，例如：只读结构、不逐字翻译"
                           onChange={(event) =>
                             setStageForm((current) => ({ ...current, title: event.target.value }))
                           }
@@ -564,6 +732,7 @@ export function TodayPlanPanel({ onNotice }: Props) {
                           </button>
                         </div>
                       </div>
+                      )}
                     </div>
                   ) : null}
                 </li>

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { MemoryClient } from '../server/memory-client.ts';
 import { MemoryStore } from '../server/memory.ts';
 import { planModule } from '../server/modules/plan.ts';
-import { generatePlanDraft } from '../server/plan-ai.ts';
+import { generatePlanDraft, generateStageDraft } from '../server/plan-ai.ts';
 import {
   normalizePlanDraft,
   PlanStore,
@@ -637,6 +637,75 @@ test('阶段：没分阶段的目标可以在保存计划时一起建阶段并�
     const stages = f.store.stagesFor(goal.id);
     assert.equal(stages.length, 2);
     assert.equal(saved.items[0]?.stageId, stages[0]!.id);
+  } finally {
+    f.close();
+  }
+});
+
+test('AI 直接分阶段：只出草稿，确认后写入，已有阶段不覆盖', async () => {
+  const goal: PlanGoal = {
+    id: 'g1',
+    title: '一个月内把未命名小说推进到告白',
+    why: '把主线推到关键节点',
+    horizon: '这个月',
+    status: 'active',
+    source: 'chat',
+    createdAt: '',
+    updatedAt: '',
+  };
+  let prompt = '';
+  const draft = await generateStageDraft(goal, [], {
+    complete: async (_key, messages) => {
+      prompt = messages.map((message) => message.content).join('\n');
+      return JSON.stringify({
+        stages: [
+          {
+            goalId: 'g1',
+            title: '定告白场景',
+            focus: '确定告白发生的地点、时间和在场人',
+            startDate: '2026-11-29',
+            endDate: '2026-12-15',
+          },
+          {
+            goalId: 'g1',
+            title: '铺情绪线',
+            focus: '从误会到松动，安排三次情绪转折',
+            startDate: '2026-12-16',
+            endDate: '2027-01-10',
+          },
+          {
+            goalId: 'g1',
+            title: '写告白正文',
+            focus: '完成告白场景并读一遍顺不顺',
+            startDate: '2027-01-11',
+            endDate: '2027-01-31',
+          },
+        ],
+      });
+    },
+    resolveKey: () => ({ key: 'test-key' }),
+    isDemoMode: () => false,
+    budgetBlocked: () => false,
+  });
+  assert.match(prompt, /一个月内把未命名小说推进到告白/);
+  assert.equal(draft.goalId, 'g1');
+  assert.equal(draft.stages.length, 3);
+  assert.equal(draft.stages[0]?.startDate, '2026-11-29');
+
+  const f = fixture();
+  try {
+    const storedGoal = goalOf(f.store, goal.title);
+    const stages = draft.stages.map((stage) => ({ ...stage, goalId: storedGoal.id }));
+    const created = f.store.addStages(storedGoal.id, stages);
+    assert.equal(created.length, 3);
+    assert.equal(f.store.stagesFor(storedGoal.id).length, 3);
+    assert.equal(f.store.snapshot('2026-11-29').stages.length, 3);
+    assert.throws(
+      () => f.store.addStages(storedGoal.id, stages),
+      /已经有阶段/,
+      '有 active 阶段时不能再覆盖/追加',
+    );
+    assert.equal(f.store.stagesFor(storedGoal.id).length, 3);
   } finally {
     f.close();
   }
