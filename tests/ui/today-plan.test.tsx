@@ -155,6 +155,27 @@ beforeEach(() => {
     createPlanStage: vi.fn(async () => snapshot),
     deletePlanStage: vi.fn(async () => snapshot),
     setPlanStageStatus: vi.fn(async () => snapshot),
+    generatePlanStages: vi.fn(async () => ({
+      goalId: 'g1',
+      stages: [
+        {
+          goalId: 'g1',
+          title: '先定告白场景',
+          focus: '确定地点、时间和在场人',
+          startDate: '2026-11-29',
+          endDate: '2026-12-15',
+        },
+        {
+          goalId: 'g1',
+          title: '铺情绪线',
+          focus: '安排三次转折',
+          startDate: '2026-12-16',
+          endDate: '2027-01-31',
+        },
+      ],
+      warnings: [],
+    })),
+    savePlanStages: vi.fn(async () => snapshot),
   };
   Object.defineProperty(window, 'lab', { value: lab, configurable: true });
 });
@@ -208,5 +229,21 @@ describe('TodayPlanPanel', () => {
     const sent = lab.confirmPlan.mock.calls[0]?.[0] as PlanDraft;
     expect(sent.stages?.[0]?.title).toBe('只学高频词');
     expect(sent.stages?.[0]?.endDate).toBe('2027-01-15');
+  });
+
+  it('没有阶段的目标可以用 AI 直接分，改完再保存', async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: '分阶段' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'AI 直接分' }));
+    const titleInput = await screen.findByDisplayValue('先定告白场景');
+    fireEvent.change(titleInput, { target: { value: '先定告白地点' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存这些阶段' }));
+    await waitFor(() => expect(lab.savePlanStages).toHaveBeenCalled());
+    const [goalId, stages] = lab.savePlanStages.mock.calls[0] as [
+      string,
+      Array<{ title: string }>,
+    ];
+    expect(goalId).toBe('g1');
+    expect(stages[0]?.title).toBe('先定告白地点');
   });
 });

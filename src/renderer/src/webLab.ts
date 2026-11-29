@@ -32,9 +32,11 @@ import type {
   FocusStartInput,
   LabApi,
   PlanDraft,
+  PlanDraftStage,
   PlanGenerateInput,
   PlanGoalInput,
   PlanGoalStatus,
+  PlanStageDraft,
   PlanStageInput,
   PlanStageStatus,
   PlanStageUpdateInput,
@@ -584,6 +586,16 @@ export function createWebLab(): LabApi {
       request<PlanToday>('/api/plan/stage/status', {
         method: 'POST',
         body: JSON.stringify({ id, status }),
+      }),
+    generatePlanStages: (goalId: string) =>
+      request<PlanStageDraft>('/api/plan/goal/stages/generate', {
+        method: 'POST',
+        body: JSON.stringify({ goalId }),
+      }),
+    savePlanStages: (goalId: string, stages: PlanDraftStage[]) =>
+      request<PlanToday>('/api/plan/goal/stages/confirm', {
+        method: 'POST',
+        body: JSON.stringify({ goalId, stages }),
       }),
     getLanguage: () => request<LanguageSnapshot>('/api/language'),
     getLanguageState: () => request<LanguageState>('/api/language/state'),

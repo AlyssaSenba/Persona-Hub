@@ -1031,6 +1031,40 @@
   gap: 6px;
 }
 
+.plan-stage-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.plan-stage-empty-row p {
+  margin: 0;
+}
+
+.plan-stage-ai {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.plan-stage-ai > strong {
+  font-size: 12px;
+}
+
+.plan-stage-ai .plan-warnings {
+  margin: 0;
+}
+
+.plan-stage-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .plan-stage-form input {
   min-width: 0;
   padding: 6px 8px;
