@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-29 21:44（Asia/Shanghai）
-> 状态：2.131–2.205；最新 2.205 计划条目补“怎么完成”提示。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.205（2026-11-29 21:43 热更新，pid 23476 / port 44880）；`npm test` 330、`test:ui` 90、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
+> 最后更新：2026-11-29 22:36（Asia/Shanghai）
+> 状态：2.131–2.206；最新 2.206 外语词表页不混其他词表、今天页按词表分开做。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.206（2026-11-29 22:34 热更新，pid 10908 / port 45966）；`npm test` 330、`test:ui` 90、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -20,7 +20,7 @@
 **当前版本/状态**
 
 - 源码 **2.202**；`npm test` **330**、`test:ui` **89**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
-- 安装版 **2.205**（`%LOCALAPPDATA%\PersonaHub\app`，pid 23476 / port 44880，2026-11-29 21:43 热更新；旧资源备份 `app.prev-20261129-2145`）。
+- 安装版 **2.206**（`%LOCALAPPDATA%\PersonaHub\app`，pid 10908 / port 45966，2026-11-29 22:34 热更新；旧资源备份 `app.prev-20261129-2240`）。
 - 真实数据：`plan_goals` 4 条（3 active）；`plan_stages` 目前 0 条，等用户在目标卡里确认/新增。**不要覆盖/重建真实 data。**
 
 **2.202 改了什么 / 确认了什么**
@@ -41,6 +41,12 @@
 **2.205 计划怎么完成**
 
 - 已保存/草稿的今日计划项增加一行“怎么完成”：新词去外语→今天点“学新词”背完整组；复习去外语→练习→复习往期选整组；专注去专注累计满 N 分钟；手动点右侧“完成”。只加文案，不加跳转按钮；已完成/跳过/回池不显示。
+
+**2.206 外语按词表分开做**
+
+- `startPlan(kind, deck?)` 现在先按词表过滤 planSession 的 cards/segments，再 `saveLanguageSettings({deck})` 切到该词表，最后进练习页；词表页不会再出现别的词表的卡。
+- “今天”页大按钮默认做第一个词表；多个词表时显示“复习/新词按词表分开做”的 chip（雅思 10、日语 N5 7）。综合计划仍留在今天。
+- 只改 `settings.deck` 与队列，不删/不重置 cards/reviews/FSRS/计划完成；已背完的不会重背。
 
 **下一轮第一件事**
 
@@ -458,7 +464,7 @@ npm run build           # 期望：LanguageRoom 约 542KB
 | 关键设置 | `memoryEnabled=true`、`memoryEpisodesEnabled=false`、`chatRetention=200`、`demoMode=false`（真实 Key） |
 | schema | v3（`memories.speaker/claim`、`memory_episodes.summary_kind/digest_json`） |
 
-**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 21:43 已热更新到 2.205**（pid 23476 / port 44880），资源含计划“怎么完成”提示 + 今天页日期标题 + 输入框样式；上一版资源备份 `app.prev-20261129-2145`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
+**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 22:34 已热更新到 2.206**（pid 10908 / port 45966），资源含外语按词表分开做 + 计划“怎么完成”提示 + 今天页日期标题 + 输入框样式；上一版资源备份 `app.prev-20261129-2240`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
 
 **关键备份**
 
