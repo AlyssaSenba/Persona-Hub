@@ -191,6 +191,7 @@ describe('TodayPlanPanel', () => {
     await waitFor(() => expect(lab.generatePlan).toHaveBeenCalled());
     expect(await screen.findByText(/不成立：日语 N5 第二组一共 10 张/)).toBeTruthy();
     expect(screen.getByText(/依据：日语 N5 第二组（共 10 张/)).toBeTruthy();
+    expect(screen.getByText(/怎么完成：去「外语」→「练习」/)).toBeTruthy();
     expect(screen.getByText('AI 建议把目标拆成这些阶段（可以直接改，保存计划时一起保存）')).toBeTruthy();
   });
 
