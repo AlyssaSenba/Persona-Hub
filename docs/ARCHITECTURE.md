@@ -829,7 +829,7 @@ out/                       构建产物（git 忽略）
 
 ## A58. 阶段编辑器“AI 直接分”（2026-11-29）
 
-- **入口**：目标卡“阶段”展开后，没有进行中阶段时显示“AI 直接分”；点击调用 `POST /api/plan/goal/stages/generate {goalId}`。
+- **入口**：目标卡“阶段”展开后，目标还没有阶段时显示“AI 直接分”；点击调用 `POST /api/plan/goal/stages/generate {goalId}`。
 - **生成**：`server/plan-ai.ts` 的 `generateStageDraft(goal, existing, deps)` 走同一套 Key/演示/预算门槛，提示词要求 2–4 个阶段、从今天开始、日期不重叠、不超过今天+365、只写阶段重点；返回 `PlanStageDraft { goalId, stages, warnings }`，**不写库**。`normalizeStageDrafts` 会丢掉非法/重叠/过早的阶段，少于 2 个直接报错。
 - **确认**：`POST /api/plan/goal/stages/confirm {goalId, stages}` → `PlanStore.addStages` 再跑一次 `normalizeStageDrafts`，已有 active 阶段会拒绝覆盖，最多 6 个；事务内插入并写 `plan.stage` 事件。UI 草稿可改标题/重点/起止日、移除，保存前本地 `stageRowsError` 校验。
 - **不碰其他数据**：只写 `plan_stages`，不改 `plan_items`、外语词卡/复习/FSRS 或已完成计划。

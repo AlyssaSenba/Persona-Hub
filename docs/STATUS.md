@@ -2357,7 +2357,7 @@
 - **实现**：
   - 新接口 `POST /api/plan/goal/stages/generate {goalId}`：模型把单个目标拆成 2–4 个阶段（从今天开始、日期不重叠、不超过一年、每阶段一句话重点），**只返回草稿**；无 Key/演示/预算不足直接 400。
   - 新接口 `POST /api/plan/goal/stages/confirm {goalId, stages}` → `PlanStore.addStages`：服务端按 `normalizeStageDrafts` 再校验，已有 active 阶段时拒绝覆盖；一次最多写到 6 个阶段。
-  - 阶段编辑器在没有进行中阶段时显示“AI 直接分”；生成后草稿可改标题/重点/起止日、逐条移除，底部“保存这些阶段 / 重新分 / 取消”；有 warnings 显示；确认后才写库。
+  - 阶段编辑器在目标还没有阶段时显示“AI 直接分”；生成后草稿可改标题/重点/起止日、逐条移除，底部“保存这些阶段 / 重新分 / 取消”；有 warnings 显示；确认后才写库。
 - **真实模型回归**（临时复制真实库 + Key）：对“一个月内把未命名小说推进到告白”生成 3 个阶段（补全主线与人物动机 / 完成告白前铺垫章节 / 写完告白场景并通读），0 warnings；确认后入库，原有 3 个目标阶段未被覆盖。
 - **不重背/不覆盖**：只写 `plan_stages`，不触碰 `plan_items`、外语词卡、复习记录或 FSRS；已有 active 阶段的目标不会出现“AI 直接分”。
 - **验证**：`tests/plan.test.mts` 新增“AI 直接分阶段：只出草稿，确认后写入，已有阶段不覆盖”；`tests/ui/today-plan.test.tsx` 新增“没有阶段的目标可以用 AI 直接分，改完再保存”；`npm test` 330 → **331**、`test:ui` 90 → **91**、lint 277、typecheck/build 通过；`build:app` 后热更新到 2.207。

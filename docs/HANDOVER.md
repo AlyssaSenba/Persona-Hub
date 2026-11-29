@@ -50,7 +50,7 @@
 
 **2.207 阶段 AI 直接分**
 
-- 阶段编辑器在目标没有进行中阶段时显示“AI 直接分”；调用 `/api/plan/goal/stages/generate`（2–4 个阶段，从今天、日期不重叠、不超过一年），返回可编辑草稿；确认走 `/api/plan/goal/stages/confirm` → `PlanStore.addStages`。
+- 阶段编辑器在目标还没有阶段时显示“AI 直接分”；调用 `/api/plan/goal/stages/generate`（2–4 个阶段，从今天、日期不重叠、不超过一年），返回可编辑草稿；确认走 `/api/plan/goal/stages/confirm` → `PlanStore.addStages`。
 - 草稿可改标题/重点/起止日、逐条移除；保存前本地校验，服务端再校验；已有 active 阶段不会被覆盖，最多 6 个。
 - 真实模型（临时真实库 + Key）：对“一个月内把未命名小说推进到告白”生成 3 个阶段、0 warnings；确认后入库，原目标阶段未动。
 - 只写 `plan_stages`，不碰 `plan_items`/外语/复习/FSRS。
