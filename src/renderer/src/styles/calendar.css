@@ -1181,6 +1181,10 @@
   color: color-mix(in srgb, var(--accent-text) 60%, var(--faint));
 }
 
+.plan-how {
+  color: color-mix(in srgb, var(--accent-text) 45%, var(--faint));
+}
+
 .plan-goal.done {
   opacity: 0.6;
 }

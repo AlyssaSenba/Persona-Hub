@@ -102,8 +102,31 @@ function groupLabelFor(
   return undefined;
 }
 
-function draftStageError(draft: PlanDraft, today: string): string {
-  const stages = draft.stages ?? [];
+function completionHint(
+  item: {
+    conditionType: PlanDraftItem['conditionType'];
+    conditionTarget: number;
+    conditionDeck?: string;
+    conditionGroup?: number;
+  },
+  deckName?: string,
+  groupLabel?: string,
+): string {
+  if (item.conditionType === 'language_new') {
+    const group = `${deckName ? `${deckName} ` : ''}${groupLabel ?? '今天这组'}`;
+    return `怎么完成：去「外语」→「今天」点“学新词”，背完「${group}」（整组 ${item.conditionTarget} 个）；整组背完自动打勾，不要中途拆组。`;
+  }
+  if (item.conditionType === 'language_reviews') {
+    const group = `${deckName ? `${deckName} ` : ''}${groupLabel ?? '对应词组'}`;
+    return `怎么完成：去「外语」→「练习」→“复习往期”，选「${group}」整组复习（${item.conditionTarget} 张）；整组复习完自动打勾。`;
+  }
+  if (item.conditionType === 'focus_minutes') {
+    return `怎么完成：去「专注」开始专注，今天累计满 ${item.conditionTarget} 分钟自动打勾。`;
+  }
+  return '怎么完成：做完后点右侧“完成”（手动勾选）。';
+}
+
+function draftStageError(draft: PlanDraft, today: string): string {  const stages = draft.stages ?? [];
   for (const stage of stages) {
     if (stage.title.trim().length < 2) return '阶段名至少写 2 个字。';
     if (!stage.startDate || !stage.endDate) return '阶段起止日都要填。';
@@ -730,6 +753,11 @@ export function TodayPlanPanel({ onNotice }: Props) {
                                 ? ' · 已回池'
                                 : ''}
                         </small>
+                        {item.status === 'open' ? (
+                          <small className="plan-how">
+                            {completionHint(item, deck, groupLabel)}
+                          </small>
+                        ) : null}
                       </div>
                     </div>
                     {item.status === 'open' ? (
@@ -892,6 +920,9 @@ export function TodayPlanPanel({ onNotice }: Props) {
                           {item.notes ? ` · ${item.notes}` : ''}
                         </small>
                         {item.basis ? <small className="plan-basis">依据：{item.basis}</small> : null}
+                        <small className="plan-how">
+                          {completionHint(item, deck, groupLabel)}
+                        </small>
                       </div>
                     </div>
                     <button
