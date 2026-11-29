@@ -684,6 +684,8 @@ interface NoteSnapshot {
 - `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；提示词带真实容量（含每组的总张数/已学/到期/今天已复习）、当前阶段、近 7 天完成/顺延、今天的日程/待办；模型输出 3–5 条草稿 + 可选的 2–4 个阶段建议，**只返回不写库**。服务端按容量硬校验：外语没写词表、新词 target 不等于整组剩余、复习不是“已学完的整组”或 target 不等于组总张数、专注超过可用分钟、目标当前没有进行中阶段、标题数字大于/小于条件 → 剔除并返回 `warnings`；全部不成立直接 400。无 Key/演示/预算不足也直接 400。
 - `POST /api/plan/confirm`：按**最新**容量再校验一次（`dropped>0` 直接 400，不静默保存），然后同事务写入阶段建议与当天条目、写 `plan.generated`；草稿里的阶段建议可以在 UI 里改标题/重点/起止日或移除，服务端会重新校验日期与重叠。同一天再次确认会替换当天条目。
 - `POST /api/plan/stage/create|update|delete|status`：阶段 CRUD；一个目标最多 6 个阶段，同一目标日期不能重叠；`status` 只有 active/done。阶段日期过了会在下次读取时自动标 done 并写 `plan.stage` 事件。**阶段是持久数据**：`/api/plan/confirm` 只替换当天 `plan_items`，从不删/改 `plan_stages`；有 active 阶段的目标再收到阶段建议会忽略；标 done 的阶段仍全量返回、可继续编辑/删除。
+- `POST /api/plan/goal/stages/generate {goalId}`：用模型给单个目标拆 2–4 个阶段（从今天开始、日期不重叠、不超过一年），**只返回草稿** `{ goalId, stages, warnings }`，不写库；无 Key/演示/预算不足 400。
+- `POST /api/plan/goal/stages/confirm {goalId, stages}`：服务端用 `normalizeStageDrafts` 再校验后一次性写入；已有 active 阶段会拒绝覆盖，最多 6 个；写 `plan.stage` 事件。
 - `POST /api/plan/item/schedule`：把计划项放进日程；建 `dueAt=当天 20:00` 的任务（时长=专注目标或 25 分钟，tag=plan），回写 `plan_items.task_id`；重复调用幂等。
 - `POST /api/plan/item/complete|skip`：手动完成/跳过；自动完成只由 GET 的 evaluate 触发（`completion_source=auto`）。只有 `manual` 条件的条目在 UI 显示“完成”按钮，避免绕过专注/外语条件。
 - `POST /api/plan/goal/create|status`：手动建目标/改 active-done-paused；AI 侧走 `create_goal` 确认卡（见 A11.4）。

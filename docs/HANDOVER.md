@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-29 22:36（Asia/Shanghai）
-> 状态：2.131–2.206；最新 2.206 外语词表页不混其他词表、今天页按词表分开做。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.206（2026-11-29 22:34 热更新，pid 10908 / port 45966）；`npm test` 330、`test:ui` 90、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
+> 最后更新：2026-11-29 23:32（Asia/Shanghai）
+> 状态：2.131–2.207；最新 2.207 阶段编辑器“AI 直接分”。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.207（2026-11-29 23:30 热更新，pid 17352 / port 24152）；`npm test` 331、`test:ui` 91、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -11,7 +11,7 @@
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：`main` 本地领先未 push；源码/安装版都到 **2.202**（阶段持久化 + 新词整组）。`npm test` **330**、`test:ui` **89**、lint **277 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.202），再读 §0.0.0d（2.201）与 §0.15/§0.16。** `git status` 干净；根目录 `初版图标.png` 不要删。
+**当前没有半成品代码**：`main` 本地领先未 push；源码/安装版都到 **2.207**（阶段 AI 直接分 + 外语词表分开 + 新词整组）。`npm test` **331**、`test:ui` **91**、lint **277 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.207），再读 §0.0.0d（2.201）与 §0.15/§0.16。** `git status` 干净；根目录 `初版图标.png` 不要删。
 
 ### 0.0.0 2026-11-29 06:47 最新续接（2.202 阶段持久化）
 
@@ -20,7 +20,7 @@
 **当前版本/状态**
 
 - 源码 **2.202**；`npm test` **330**、`test:ui` **89**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
-- 安装版 **2.206**（`%LOCALAPPDATA%\PersonaHub\app`，pid 10908 / port 45966，2026-11-29 22:34 热更新；旧资源备份 `app.prev-20261129-2240`）。
+- 安装版 **2.207**（`%LOCALAPPDATA%\PersonaHub\app`，pid 17352 / port 24152，2026-11-29 23:30 热更新；旧资源备份 `app.prev-20261129-2330`）。
 - 真实数据：`plan_goals` 4 条（3 active）；`plan_stages` 目前 0 条，等用户在目标卡里确认/新增。**不要覆盖/重建真实 data。**
 
 **2.202 改了什么 / 确认了什么**
@@ -47,6 +47,13 @@
 - `startPlan(kind, deck?)` 现在先按词表过滤 planSession 的 cards/segments，再 `saveLanguageSettings({deck})` 切到该词表，最后进练习页；词表页不会再出现别的词表的卡。
 - “今天”页大按钮默认做第一个词表；多个词表时显示“复习/新词按词表分开做”的 chip（雅思 10、日语 N5 7）。综合计划仍留在今天。
 - 只改 `settings.deck` 与队列，不删/不重置 cards/reviews/FSRS/计划完成；已背完的不会重背。
+
+**2.207 阶段 AI 直接分**
+
+- 阶段编辑器在目标没有进行中阶段时显示“AI 直接分”；调用 `/api/plan/goal/stages/generate`（2–4 个阶段，从今天、日期不重叠、不超过一年），返回可编辑草稿；确认走 `/api/plan/goal/stages/confirm` → `PlanStore.addStages`。
+- 草稿可改标题/重点/起止日、逐条移除；保存前本地校验，服务端再校验；已有 active 阶段不会被覆盖，最多 6 个。
+- 真实模型（临时真实库 + Key）：对“一个月内把未命名小说推进到告白”生成 3 个阶段、0 warnings；确认后入库，原目标阶段未动。
+- 只写 `plan_stages`，不碰 `plan_items`/外语/复习/FSRS。
 
 **下一轮第一件事**
 
@@ -380,8 +387,8 @@ git status --short      # 期望：空
 git log --oneline -8    # 最新应为 2.198 交接提交；2.197/2.198 代码见最近提交
 npm run typecheck
 npm run lint            # 277 文件
-npm test                # 329 条
-npm run test:ui         # 90 条
+npm test                # 331 条
+npm run test:ui         # 91 条
 npm run build
 ```
 
@@ -447,8 +454,8 @@ git status --short      # 期望：空
 git log --oneline -8    # 期望：最新为本次交接文档提交
 npm run typecheck       # 期望：无 TS 错误
 npm run lint            # 期望：Checked 277 files, 0 告警
-npm test                # 期望：329 条全过（约 13s）
-npm run test:ui         # 期望：90 条全过（22 个文件，maxWorkers=4）
+npm test                # 期望：331 条全过（约 13s）
+npm run test:ui         # 期望：91 条全过（22 个文件，maxWorkers=4）
 npm run build           # 期望：LanguageRoom 约 542KB
 ```
 
@@ -464,7 +471,7 @@ npm run build           # 期望：LanguageRoom 约 542KB
 | 关键设置 | `memoryEnabled=true`、`memoryEpisodesEnabled=false`、`chatRetention=200`、`demoMode=false`（真实 Key） |
 | schema | v3（`memories.speaker/claim`、`memory_episodes.summary_kind/digest_json`） |
 
-**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 22:34 已热更新到 2.206**（pid 10908 / port 45966），资源含外语按词表分开做 + 计划“怎么完成”提示 + 今天页日期标题 + 输入框样式；上一版资源备份 `app.prev-20261129-2240`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
+**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-29 23:30 已热更新到 2.207**（pid 17352 / port 24152），资源含阶段“AI 直接分” + 外语按词表分开做 + 计划“怎么完成” + 今天页日期标题 + 输入框样式；上一版资源备份 `app.prev-20261129-2330`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
 
 **关键备份**
 
