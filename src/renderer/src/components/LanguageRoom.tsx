@@ -321,22 +321,48 @@ export function LanguageRoom({ onNotice }: Props) {
     if (roomTab === 'today') void loadPlan();
   }, [roomTab, loadPlan]);
 
-  /** 从今天页开始一项：取这一段的卡，切到词汇页连续清完。 */
-  async function startPlan(kind: 'review' | 'new' | 'course'): Promise<void> {
+  /** 从今天页开始一项：只取一个词表的卡，先切到该词表，再进词汇页。 */
+  async function startPlan(
+    kind: 'review' | 'new' | 'course',
+    deckId?: LanguageDeckId,
+  ): Promise<void> {
     setBusy(true);
     try {
       const session = await window.lab.getLanguagePlanSession(kind);
-      if (!session.cards.length) {
-        onNotice('这一项今天没有卡了。');
+      const targetDeck = deckId ?? session.segments[0]?.deck;
+      const cards = targetDeck
+        ? session.cards.filter((card) => card.deck === targetDeck)
+        : session.cards;
+      const segments = targetDeck
+        ? session.segments.filter((segment) => segment.deck === targetDeck)
+        : session.segments;
+      if (!cards.length) {
+        onNotice('这个词表今天没有卡了。');
         await loadPlan();
         return;
       }
-      setQueue(session.cards);
+      // 跨词表的综合队列只属于“今天”；词表页一次只做一个词表，先切过去。
+      if (targetDeck && snapshot?.settings && targetDeck !== snapshot.settings.deck) {
+        const next = await window.lab.saveLanguageSettings({
+          ...snapshot.settings,
+          deck: targetDeck,
+          configured: true,
+        });
+        applySnapshot(next);
+        setForm(next.settings);
+        setGroups([]);
+        setGroupsOpen(false);
+        setActiveGroup(null);
+        setImportDeck('');
+        setImportPreview(null);
+        setSelectedLines(new Set());
+      }
+      setQueue(cards);
       setIndex(0);
       setRevealed(false);
       setQueueMode('due');
       setActiveGroup(null);
-      setPlanHeader({ kind, segments: session.segments });
+      setPlanHeader({ kind, segments });
       setRoomTab('practice');
       setTab('vocab');
     } catch (error) {
@@ -1041,7 +1067,7 @@ export function LanguageRoom({ onNotice }: Props) {
               setRoomTab('practice');
               setTab(target as typeof activeTab);
             }}
-            onStart={(kind) => void startPlan(kind)}
+            onStart={(kind, deck) => void startPlan(kind, deck)}
             onOpenDecks={() => setRoomTab('library')}
           />
         ) : roomTab === 'library' ? (

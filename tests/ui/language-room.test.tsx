@@ -230,11 +230,11 @@ describe('LanguageRoom', () => {
     expect(lab.getLanguageState).toHaveBeenCalledTimes(2);
   });
 
-  it('今天的计划跨词表时，卡片按自己的语言显示：英语卡不给日语开关，并标出来源词表', async () => {
+  it('今天的计划按词表分开做：跨词表卡不混进当前词表', async () => {
     const now = new Date().toISOString();
     const segments = [
-      { deck: 'ielts', name: '雅思', count: 6 },
-      { deck: 'ja-n5', name: '日语 N5', count: 2 },
+      { deck: 'ielts', name: '雅思', count: 1 },
+      { deck: 'ja-n5', name: '日语 N5', count: 1 },
     ];
     state = {
       settings: settings({ configured: true, deck: 'ja-n5' }),
@@ -251,8 +251,8 @@ describe('LanguageRoom', () => {
     };
     const plan: LanguagePlan = {
       ...emptyPlan(),
-      narration: '新词 8 个（雅思 6、日语 N5 2）',
-      newWords: { total: 8, segments },
+      narration: '新词 2 个（雅思 1、日语 N5 1）',
+      newWords: { total: 2, segments },
       activeDecks: ['ielts', 'ja-n5'],
       decks: [
         { deck: 'ielts', name: '雅思', due: 0, new: 1625, weight: 3 },
@@ -282,17 +282,23 @@ describe('LanguageRoom', () => {
     renderRoom();
     fireEvent.click(await screen.findByRole('button', { name: /新词/ }));
 
-    // 第一张是雅思的英语卡：显示英语，不出现日语三段式开关，卡头标“雅思”。
+    // 点大按钮先做权重最高的雅思：只拿雅思卡，并切到雅思词表，不混日语。
     expect(await screen.findByText('abbreviation')).toBeTruthy();
     expect(screen.queryByRole('group', { name: '日语显示方式' })).toBeNull();
-    expect(screen.getByTitle('这张卡来自这个词表').textContent).toBe('雅思');
+    expect(screen.queryByTitle('这张卡来自这个词表')).toBeNull();
+    expect(lab.saveLanguageSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ deck: 'ielts', configured: true }),
+    );
 
-    // 翻到第二张日语卡：开关回来，切“假名”后正面跟着换成假名。
-    fireEvent.click(screen.getByRole('button', { name: '显示答案' }));
-    fireEvent.click(await screen.findByRole('button', { name: /记住了/ }));
+    // 回到今天，按词表选日语：切到日语词表后才出现日语卡和假名开关。
+    fireEvent.click(screen.getByRole('tab', { name: '今天' }));
+    fireEvent.click(await screen.findByRole('button', { name: /日语 N5/ }));
     expect(await screen.findByText('漢字')).toBeTruthy();
     const toggle = await screen.findByRole('group', { name: '日语显示方式' });
     expect(toggle).toBeTruthy();
+    expect(lab.saveLanguageSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ deck: 'ja-n5', configured: true }),
+    );
     fireEvent.click(screen.getByRole('button', { name: '假名' }));
     expect(await screen.findByText('かんじ')).toBeTruthy();
   });
