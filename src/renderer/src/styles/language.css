@@ -3231,6 +3231,19 @@
   gap: 12px;
 }
 
+.lang-plan-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.lang-plan-split .lang-plan-chip {
+  padding: 4px 10px;
+}
+
 .lang-plan-learning {
   margin: 10px 0 0;
   padding: 8px 10px;

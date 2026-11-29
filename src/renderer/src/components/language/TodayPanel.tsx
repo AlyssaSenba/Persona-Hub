@@ -7,7 +7,7 @@ interface TodayPanelProps {
   decks: LanguageDeck[];
   extras: Array<{ key: string; label: string; tab: string }>;
   onExtra: (tab: string) => void;
-  onStart: (kind: 'review' | 'new' | 'course') => void;
+  onStart: (kind: 'review' | 'new' | 'course', deck?: string) => void;
   onOpenDecks: () => void;
 }
 
@@ -87,6 +87,40 @@ export function TodayPanel({
             </button>
           </div>
         )}
+
+        {hasReview && review.segments.length > 1 ? (
+          <div className="lang-plan-split">
+            <span className="muted">复习按词表分开做</span>
+            {review.segments.map((segment) => (
+              <button
+                key={`review-${segment.deck}`}
+                type="button"
+                className="lang-plan-chip"
+                onClick={() => onStart('review', segment.deck)}
+                disabled={busy}
+              >
+                {segment.name} {segment.count}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {hasNew && newWords.segments.length > 1 ? (
+          <div className="lang-plan-split">
+            <span className="muted">新词按词表分开做</span>
+            {newWords.segments.map((segment) => (
+              <button
+                key={`new-${segment.deck}`}
+                type="button"
+                className="lang-plan-chip"
+                onClick={() => onStart('new', segment.deck)}
+                disabled={busy}
+              >
+                {segment.name} {segment.count}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         {plan.learning?.count ? (
           <p className="lang-plan-learning">
