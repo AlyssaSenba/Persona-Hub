@@ -315,4 +315,51 @@ describe('TodayPlanPanel', () => {
     expect(screen.getByText('昨天完成的事')).toBeTruthy();
     expect(screen.getByText('11月29日')).toBeTruthy();
   });
+
+  it('新词待办按当时那一组显示，不跟着今天的新组改名', async () => {
+    lab.getPlanToday = vi.fn(async () => ({
+      ...snapshot,
+      capacity: {
+        ...capacity,
+        languages: [
+          {
+            ...capacity.languages[0]!,
+            // 今天已经推进到第三组；待办记的是第一组。
+            newGroupNo: 3,
+            newGroupLabel: '第三组',
+            reviewGroups: [
+              { number: 1, label: '第一组', total: 8, learned: 8, due: 0, todayReviewed: 7 },
+              { number: 2, label: '第二组', total: 10, learned: 10, due: 0, todayReviewed: 0 },
+            ],
+          },
+        ],
+      },
+      plan: {
+        date: '2026-11-29',
+        brief: '背第一组',
+        createdAt: '',
+        updatedAt: '',
+        items: [
+          {
+            id: 'ja-1',
+            date: '2026-11-29',
+            title: '背第一组（7 个）',
+            notes: '',
+            conditionType: 'language_new' as const,
+            conditionTarget: 7,
+            conditionDeck: 'ja-n5',
+            conditionGroup: 1,
+            status: 'done' as const,
+            completionSource: 'auto' as const,
+            rolloverCount: 0,
+            createdAt: '',
+            updatedAt: '',
+          },
+        ],
+      },
+    }));
+    renderPanel();
+    expect(await screen.findByText(/日语 N5 第一组 新词 ≥ 7 个/)).toBeTruthy();
+    expect(screen.queryByText(/日语 N5 第三组 新词/)).toBeNull();
+  });
 });
