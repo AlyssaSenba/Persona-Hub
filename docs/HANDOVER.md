@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-30 12:20（Asia/Shanghai）
-> 状态：2.131–2.212；最新 2.212 P1 收尾（跨天历史 + 阶段接着分 + 归档折叠 + 作品随记）。源码/安装版 **2.212**（2026-11-30 12:18 热更新）；`npm test` 336、`test:ui` 98、lint 278；`main` 本地领先未 push；工作区干净（提交后）。
+> 最后更新：2026-11-30 13:55（Asia/Shanghai）
+> 状态：2.131–2.213；最新 2.213 专注待办按归属判定（per-item）。源码 **2.213**；安装版待热更新（仍是 2.212）；`npm test` 338、`test:ui` 99、lint 279；`main` 本地领先未 push；工作区干净（提交后）。
 > 用途：上下文重置 / 换新会话时，**先读 §0.0.0（2.212 最新续接）**，再按指针读细节；§0.0.0-old 是 2.202 历史，数据已过时。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -11,21 +11,21 @@
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：`main` 本地领先未 push；源码/安装版都到 **2.212**（2.210 页签修复 + 2.211 组名修复 + 2.212 计划 P1 收尾 + 作品随记）。`npm test` **336**、`test:ui` **98**、lint **278 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.212 当前），再读 §0.0.0-old（2.202 历史，数据已过时）与 §0.0.0d（2.201 外语整组）；不要执行历史节里的待办。** `git status` 干净；根目录 `初版图标.png` 不要删。
+**当前没有半成品代码**：`main` 本地领先未 push；源码到 **2.213**（2.210 页签修复 + 2.211 组名修复 + 2.212 计划 P1 收尾 + 作品随记 + 2.213 专注归属），安装版仍是 **2.212**（待热更新）。`npm test` **338**、`test:ui` **99**、lint **279 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.212 当前），再读 §0.0.0-old（2.202 历史，数据已过时）与 §0.0.0d（2.201 外语整组）；不要执行历史节里的待办。** `git status` 干净；根目录 `初版图标.png` 不要删。
 
 > 新会话开场可直接发：**“读 docs/HANDOVER.md §0.0.0，按 2.212 继续；P0 已验收、P1 已做 6–10，不要重做 2.202–2.212；未授权不要 push。”**
 
-### 0.0.0 2026-11-30 12:20 最新续接（2.212）
+### 0.0.0 2026-11-30 13:55 最新续接（2.213）
 
-**一句话**：本会话先做 **P0 验收**（写作页签 / 今日计划归档 / 外语按词表 / 阶段 AI 直接分），顺手清掉日程 3 条旧 open 任务，并修了“新词待办组名跟着今天新组改名”（2.211）；随后做 **P1 的 6–10**：计划跨天历史页、阶段“接着分”、今日归档折叠、写作右栏长内容复核、作品随记（写作 notes 页签）。P1 只剩 11（同词表多组）和 12（专注 per-item 归属）。`npm test` 336、`test:ui` 98、lint 278、typecheck/build 全过；工作区干净、未 push。
+**一句话**：本会话先做 **P0 验收**（写作页签 / 今日计划归档 / 外语按词表 / 阶段 AI 直接分），顺手清掉日程 3 条旧 open 任务，并修了“新词待办组名跟着今天新组改名”（2.211）；随后做 **P1 的 6–10**（计划跨天历史、阶段“接着分”、今日归档折叠、写作长内容复核、作品随记）和 **12 完整版**（专注待办按 per-item 归属：`focus_sessions.plan_item_id` + `progress.byItem`）。P1 只剩 11（同词表多组，用户明确不做）。`npm test` 338、`test:ui` 99、lint 279、typecheck/build 全过；工作区干净、未 push。
 
 **当前版本 / 运行态**
 
-- 源码/安装版：**2.212**。安装版 `%LOCALAPPDATA%\PersonaHub\app\app`，2026-11-30 12:18 热更新，pid **20280** / port **21227**，旧资源备份 `app.prev-20261130-1218`（更早 `app.prev-20261130-1200`、`app.prev-20261130-0958`）；exe 仍是 2.181 图标版本，未重打包 exe。安装版启动后已自动建 `writing_notes` 表。
+- 源码 **2.213** / 安装版 **2.212**（待热更新）。安装版 `%LOCALAPPDATA%\PersonaHub\app\app`，2026-11-30 12:18 热更新，pid **20280** / port **21227**，旧资源备份 `app.prev-20261130-1218`（更早 `app.prev-20261130-1200`、`app.prev-20261130-0958`）；exe 仍是 2.181 图标版本，未重打包 exe。安装版启动后已自动建 `writing_notes` 表；2.213 启动时会给 `focus_sessions` 补 `plan_item_id` 列（旧会话为空 = 无归属）。
 - 安装版进程/端口可能因用户重启变化；不要盲信上面的 pid/port，先 `Get-Process persona-hub` 与 `data\logs\sidecar.log` 确认，再用实际端口验证。
 - 真实数据在 `%LOCALAPPDATA%\PersonaHub\data`，**不要覆盖/重建**；测试用临时复制库（见 §0.7）。
 - `main` 本地领先未 push；本轮提交：`9c26709`（P1 收尾：历史/接着分/折叠/随记 + 文档）、`e584a95`（新词待办组名）、`4fe6d76`（2.211 文档 + P0 验收）、`c0018c7`（写作 CSS）、`8511e33`（2.210 文档）…（更早见 git log）。
-- 测试：服务端 **336**（`npm test`）、组件 **98**（`npm run test:ui`）、lint **278 文件 0 告警**；`npm run typecheck`、`npm run build`、`npm run build:app` 通过；安装 renderer 与 `out/renderer` 的 js 资源哈希一致。
+- 测试：服务端 **338**（`npm test`）、组件 **99**（`npm run test:ui`）、lint **279 文件 0 告警**；`npm run typecheck`、`npm run build` 通过；2.213 的 build:app/安装资源待热更新。
 
 **本轮已交付（用户可见）**
 
@@ -45,6 +45,7 @@
     - **阶段接着分**：没有 active 阶段（全 done）时也显示“AI 直接分”，提示从“最后一个结束日之后”开始；`generateStageDraft` 提示词/校验起点 = `max(今天, 最后结束日+1)`，早了会被拦下写 warnings。
     - **归档折叠**：当天“已完成 / 已归档（N）”可收起/展开，默认展开，收起后仍显示“已收起 + 展开”。
     - **作品随记**：写作右栏“笔记”页签从占位变成可用面板（`writing_notes` 表、按作品隔离、写/改/删 + 标签 + 日期、删除有确认框、空内容拒绝），删作品一起清。
+13. **2.213 专注待办按归属判定（完整版）**：`focus_sessions.plan_item_id` + `FocusSession/FocusStartInput.planItemId`；专注页下拉框新增“今日专注待办”，开始前校验“今天 / open / 专注类”，标题用待办标题；待办已放进日程时自动带上 `taskId`。判定改成 `byPlanItem[item.id] + byTaskId[item.taskId]`，不再用当天总分钟；`PlanToday.progress.byItem` 给页面显示“归属/目标”，“怎么完成”改成“去专注→选今日专注待办·这条”，结束时提示“这一段记在「标题」里了”。没归属的会话只算总时长，旧数据不回填。
 
 **本轮 P0 验收结果（2026-11-30；在临时数据目录 + headless Edge CDP 上做，真实数据只读复制）**
 
@@ -63,6 +64,7 @@
 - **历史**：`/api/plan/history` 只读，不移动、不改状态、不删旧数据；一次最多 180 天/500 条。
 - **今日归档**：默认展开，收起只影响显示，数据不动。
 - **作品随记**：`writing_notes` 只属于当前作品，删作品一起清；不进正文/导出/全局随记。
+- **专注归属**：专注类待办只认绑定了这条待办的会话（`focus_sessions.plan_item_id`，或已放进日程的任务 id）；不绑定/自由专注只算当天总时长，不勾任何待办；旧会话无归属、不补算。
 - **写作**：页签栏固定高度，active 背景不再溢出；不改作品/大纲数据。
 
 **用户偏好 / 产品原则（本轮反复确认过的）**
@@ -83,12 +85,12 @@
 - 写作作品 3 本：灿烂千阳、无名之诗、未命名；不要删除/覆盖。
 - 外语真实组：`ja-n5` 已学 18（第一组 8、第二组 10 都已学完，今天新词预算用完、第三组还没开）；`ielts` 已学 30（前三组各 10 已学完）。这些数字会随用户学习变化，必须每次用 `planCapacity()`/真实接口重算，不能写死。
 - 今日/昨天 `plan_items` 里已有完成归档；不要为了“清理”删 `done/skipped/rolled`。
-- 2026-11-30 12:00 实况：日程 `tasks` **0 条 open**（两条过期提醒标 done、`日语小任务（N5）` 删除，备份在 `backups-manual\memory-before-task-cleanup-20261130034731.sqlite`）；今天 plan 4 条全 done，11-29 两条 done；`writing_notes` 表已建但还没有记录（作品随记是 2.212 才做的）。
+- 2026-11-30 12:00 实况：日程 `tasks` **0 条 open**（两条过期提醒标 done、`日语小任务（N5）` 删除，备份在 `backups-manual\memory-before-task-cleanup-20261130034731.sqlite`）；今天 plan 4 条全 done，11-29 两条 done；`writing_notes` 表已建但还没有记录（作品随记是 2.212 才做的）；`focus_sessions.plan_item_id` 2.213 才加，此前 8 段老会话都没有归属。
 - 外语：`ja-n5` 已学 18（第一组 8、第二组 10 都已学完，今天新词预算用完、第三组还没开）；`ielts` 已学 30（前三组各 10 已学完）。这些数字会随用户学习变化，必须每次用 `planCapacity()`/真实接口重算，不能写死。
 
 **关键文件地图（改前先看）**
 
-- 计划后端：`server/plan-store.ts`（`normalizePlanDraft/normalizeStageDrafts`、`savePlan` 只删 open、`archive()`、`addStages()`、`saveStages` 只认 active、`carryOver` 只搬 open）；`server/plan-ai.ts`（`generatePlanDraft`、`generateStageDraft`）；`server/routes/plan.ts`（`/api/plan/goal/stages/generate|confirm`、`/api/plan/today`）。
+- 计划后端：`server/plan-store.ts`（`normalizePlanDraft/normalizeStageDrafts`、`savePlan` 只删 open、`archive()`、`history()`、`addStages()`、`saveStages` 只认 active、`carryOver` 只搬 open、`attributedFocusMinutes`）；`server/plan-ai.ts`（`generatePlanDraft`、`generateStageDraft`）；`server/routes/plan.ts`（`/api/plan/goal/stages/generate|confirm`、`/api/plan/today`、`/api/plan/history`）。
 - 计划前端：`src/renderer/src/components/TodayPlanPanel.tsx`（阶段编辑器/AI 直接分、今日归档段、最近完成、`completionHint`、`stageRowsError`）；`src/shared/types.ts`（`PlanToday.archive`、`PlanStageDraft`、LabApi 方法）；`src/renderer/src/webLab.ts`（两个 stage AI 请求）。
 - 外语：`src/renderer/src/components/LanguageRoom.tsx`（`startPlan(kind, deck?)` 过滤+切 deck）；`src/renderer/src/components/language/TodayPanel.tsx`（按词表 chip）；`server/language-store.ts`（`planCapacity`/整组）。
 - 写作：`src/renderer/src/components/WritingWorkspace.tsx`（右栏 tabs/`InspectorTab`）；`src/renderer/src/styles/writing.css`（`.writing-inspector-tabs` 的 `flex:0 0 auto`）；`docs/WRITING_MODULE.md`。
@@ -104,14 +106,14 @@
 4. ~~阶段 AI 直接分~~ 已完成：有 active 阶段的目标不显示按钮；无阶段目标显示；无 Key/演示模式明确报错，不伪造。
 5. 如果用户提交新截图，先判断是**数据/逻辑**还是 **CSS 布局**；CSS 布局可用 Edge headless + CDP 的 computed geometry 复现（见 §0.7 末尾）。
 
-**P1 功能缺口（2026-11-30：6–10 已做，只剩 11–12）**
+**P1 功能缺口（2026-11-30：6–10、12 已做；只剩 11，用户明确不做）**
 6. ~~跨天完整历史页~~ 已完成（2.212）：`GET /api/plan/history?from=&to=` 只读、含未完成、≤180 天/500 条；今日页“查更早的计划记录”，默认 30 天。
 7. ~~阶段“接着分”~~ 已完成（2.212）：无 active 阶段（全 done）也显示“AI 直接分”，提示从最后一个结束日之后开始；提示词/校验起点 `max(今天, 最后结束日+1)`。
 8. ~~今日归档折叠~~ 已完成（2.212）：当天归档段可收起/展开，默认展开，不默认藏完成记录。
 9. ~~写作 notes 页签~~ 已完成（2.212）：`writing_notes` + `WritingNotesPanel`，写/改/删/标签/日期，按作品隔离，删作品一起清。
 10. ~~写作其他布局~~ 已完成复核（2.212）：1440 宽下“设定/情节/大纲/阅读/笔记”逐个点，长内容（大纲 scrollHeight 3378）时 `tabs 35 / btn 27`、正文在 body 内滚动，无挤压。
-11. **同一词表多组**：当前综合计划可给多个词表各一组；同一词表多组未预排（用户可从外语房间“再来一组新词”）。若用户要求一天背同词表两组，改 `planCapacity`/`plan()` 前先确认真实组容量。
-12. **专注多任务归属**：多条 `focus_minutes` 仍共享当天专注总分钟，没有 per-item attribution；要做得加 session→item 绑定。
+11. **同一词表多组**（用户 2026-11-30 明确不做）：当前综合计划可给多个词表各一组；同一词表多组未预排。若哪天要做，改 `planCapacity`/`plan()` 前先确认真实组容量；这次已解释清楚概念，未动代码。
+12. ~~专注多任务归属~~ 已完成（2.213）：`focus_sessions.plan_item_id` + `PlanFacts.focusByPlanItem/focusByTaskId` + `progress.byItem`；E2E 验证“绑定 6 分钟只勾这条 / 不绑定 10 分钟不勾”。
 13. ~~时间敏感测试审计~~ 已巡（2.212）：`http-security.test.mts` 的经期预测、`plan.test.mts` 的 AI 阶段/历史都用 `todayKey`/`planDateKey()`/`shiftDateKey()` 动态算；本轮新增测试也全部相对日期。以后遇到“昨天/今天”固定日期断言，先改成相对日期，不要写死。
 
 **P2 可延后**

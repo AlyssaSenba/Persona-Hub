@@ -2403,6 +2403,16 @@
 - **作品随记（写作 notes 页签）**：新增 `writing_notes`（`project_id`，只属于当前作品；删作品一起清）+ `getWritingNotes/createWritingNote/updateWritingNote/deleteWritingNote`；面板支持写/改/删（删除有确认框）、标签、日期，空内容拒绝。之前是“作品内随记，下一轮接入”占位。
 - **验证**：临时数据目录 + headless Edge CDP——历史默认 30 天查出 11-29 两条；归档收起后 `.plan-item.done` 0 条、展开回到 4 条；把小说目标阶段全标 done 后出现“已有阶段都结束了… + AI 直接分”；写作“笔记”页签写入一条测试随记并回显（1 条 · 标签 · 日期）；写作右栏 6 个页签在长内容（大纲 scrollHeight 3378）下仍是 tabs 35 / btn 27、不溢出。`npm test` 336、`test:ui` 98、lint 278、typecheck/build 通过。
 
+### 2.213 专注待办按自己的归属判定（per-item attribution，2026-11-30）
+
+- **问题**：所有 `focus_minutes` 待办共用一个“当天总专注分钟”。计划里有“写大纲 30 分钟”和“读论文 20 分钟”时，只做了前者 35 分钟，两条都会自动打勾；完成记录和实际做的事对不上。
+- **数据**：`focus_sessions` 加 `plan_item_id`（旧库启动自动补列）；`FocusSession` / `FocusStartInput` 增加 `planItemId`。
+- **开始**：专注页“绑定任务”新增“今日专注待办”分组（今天的 `open` + `focus_minutes` 条目）；开始传 `planItemId` 时校验“存在 / open / 专注类”，会话标题用待办标题；待办已经放进日程（`task_id`）时自动把这段也绑到那条任务。
+- **判定**：`FocusStore.todayAttribution()` 只统计完成的工作段，返回 `byPlanItem` 与 `byTaskId`（同一段只算一次：带计划项归 item，否则归 task）；`PlanFacts` 增加 `focusByPlanItem` / `focusByTaskId`，`PlanStore.evaluate` 用 `attributedFocusMinutes(item)`（分钟）判定，不再用当天总数；`PlanToday.progress.byItem` 给 UI 显示每条归属分钟。
+- **UI**：计划页专注条目显示 `归属/目标`（如 12/30）；“怎么完成”改成“去「专注」→「绑定任务」里选「今日专注待办 · 这条」”；专注结束提示“这一段记在「标题」里了”。
+- **兼容**：旧会话没有归属，不计入任何待办（只算 `progress.focusMinutes` 和统计）；已完成状态不回退。
+- **验证**：临时库 E2E——绑定 6 分钟 → 条目 `done`、`byItem=6`、当天总 36；不绑定 10 分钟 → 条目仍 `open`、`byItem=0`、当天总 46；对已完成待办开始专注返回 400“这条待办已经完成或跳过了”。`npm test` 338、`test:ui` 99、lint 279、typecheck/build 通过。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。

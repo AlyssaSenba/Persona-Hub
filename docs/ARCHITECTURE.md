@@ -881,6 +881,15 @@ out/                       构建产物（git 忽略）
 - **UI**：`WritingNotesPanel` 放在右栏“笔记”页签（替换占位）：上方 textarea + 标签 + “记一条”，下方列表支持编辑/删除（`useWritingConfirm` 确认）、显示标签与日期；不写正文、不进导出。
 - **边界**：不和全局“随记”房间混，也不自动进记忆；AI 侧栏目前不读这些随记。
 
+## A65. 专注待办按归属判定（2026-11-30）
+
+- **背景**：`plan_items.condition_type='focus_minutes'` 原来用“当天总专注分钟”判定，所有专注待办共享同一段时长，两条会互相借分钟。
+- **数据**：`focus_sessions.plan_item_id text`（`FocusStore` 建表 + `ensureColumn` 迁移，旧库自动补）；`FocusSession.planItemId`、`FocusStartInput.planItemId`。
+- **归属**：`FocusStore.todayAttribution()` 按 `completed` + 今天 + `phase is null or 'work'` 聚合，返回 `{ byPlanItem, byTaskId }`；同一段只记一次——有 `plan_item_id` 归 item，否则有 `task_id` 归 task。`index.mts` 把这两张表塞进 `PlanFacts`，`PlanStore` 用 `attributedFocusMinutes(item) = byPlanItem[item.id] + byTaskId[item.taskId]`（秒→分钟）判定。
+- **接口**：`POST /api/focus/start` 接受 `planItemId`，校验今天、open、`focus_minutes`；待办有 `task_id` 且没传 `taskId` 时自动绑定该任务；标题优先任务标题、其次待办标题。
+- **展示**：`PlanToday.progress.byItem[planItemId]`；计划页显示“归属/目标”；专注页下拉框新增“今日专注待办”分组；结束时提示“这一段记在「标题」里了”。
+- **边界**：没归属的会话（自由专注、只绑常用任务标签、旧数据）只进总专注/统计，不勾任何待办；把待办放进日程后，专注只绑任务（不带 planItemId）也能通过 `byTaskId` 计入。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

@@ -661,6 +661,7 @@ interface NoteSnapshot {
 - 存储：`focus_sessions`、`tasks` 和 `memory_events` 都在 `memory.sqlite`；模块状态 + 事件用同一连接、同一事务写，模块不直接写 `memory/cards/`。
 - 专注：
   - `POST /api/focus/start`：`kind=countdown` 时 `plannedSec` 夹到 10 秒–4 小时，`countup` 时忽略；已有 running/paused 会话返回 400；`taskId` 必须指向 open 任务，服务端会把任务标题快照进会话。没有对应日程任务时可传 `taskTitle`（专注页内置的常用任务），服务端去控制字符/压平空白后最多保留 40 字，只作为会话标签写进 `task_title`，不会创建或完成 `tasks`；同时传 `taskId` 时以任务标题为准。
+  - **按待办归属（2.213）**：可传 `planItemId`，指向今天一条 `open` 且 `condition_type=focus_minutes` 的今日待办；服务端写 `focus_sessions.plan_item_id`，并用待办标题作会话标题（优先任务标题）。这条待办已放进日程（`task_id`）且没显式传 `taskId` 时，会自动把这段专注也绑到那条任务；已完成的待办 / 非专注待办 / 不存在的 id 一律 400。`GET /api/focus` 的每个 session 带 `planItemId`；`GET /api/plan/today` 的 `progress.byItem[planItemId]` 是这条待办实际归属的分钟数，`progress.focusMinutes` 仍是当天总专注。
   - 番茄钟（`kind=pomodoro`）：`pomodoro { workSec, shortBreakSec, longBreakSec, rounds }` 会夹到工作 1–120 分钟、短休 1–30、长休 5–60、轮数 2–8，并快照进每个阶段行（`cycle_id` / `phase` / `round_index` / `pomodoro` 四列，旧库启动时自动补列）。工作→短休→工作自动流转，每 `rounds` 轮工作后长休，然后开始新一轮。`GET /api/focus` 的 `pomodoro` 返回当前阶段、轮次和已完成工作段数；**统计/最近记录/记忆只算 `phase=work`**，休息段只落库。
   - 自动流转由 5 秒 tick 推进；下一阶段从上一阶段的计划结束时间开始（不因 tick 晚几秒漂移）。迟到超过 30 秒（电脑睡眠、应用被关掉）只收尾当前段并停止循环，写一条 `system` 主动消息，不补算缺失时间。
   - `POST /api/focus/skip`：番茄钟专用，当前阶段记 `abandoned`（不计完成、不写记忆），立刻进入下一阶段；普通专注调用返回 400。
@@ -689,7 +690,7 @@ interface NoteSnapshot {
 - `POST /api/plan/goal/stages/generate {goalId}`：用模型给单个目标拆 2–4 个阶段（从今天开始、日期不重叠、不超过一年），**只返回草稿** `{ goalId, stages, warnings }`，不写库；无 Key/演示/预算不足 400。目标已有阶段但全部 done 时（2.212）也允许接着分：提示词和校验起点改成 `max(今天, 最后一个阶段结束日 + 1)`，早于这个日期的建议会被拦下并写进 `warnings`。
 - `POST /api/plan/goal/stages/confirm {goalId, stages}`：服务端用 `normalizeStageDrafts` 再校验后一次性写入；已有 active 阶段会拒绝覆盖，最多 6 个；写 `plan.stage` 事件。
 - `POST /api/plan/item/schedule`：把计划项放进日程；建 `dueAt=当天 20:00` 的任务（时长=专注目标或 25 分钟，tag=plan），回写 `plan_items.task_id`；重复调用幂等。
-- `POST /api/plan/item/complete|skip`：手动完成/跳过；自动完成只由 GET 的 evaluate 触发（`completion_source=auto`）。只有 `manual` 条件的条目在 UI 显示“完成”按钮，避免绕过专注/外语条件。
+- `POST /api/plan/item/complete|skip`：手动完成/跳过；自动完成只由 GET 的 evaluate 触发（`completion_source=auto`）。只有 `manual` 条件的条目在 UI 显示“完成”按钮，避免绕过专注/外语条件。**专注类条目（2.213）只按 `focus_sessions.plan_item_id`（没有则按已放进日程的 `task_id`）归属的分钟数判定**，不再拿当天总专注顶；没归属的会话只计入 `progress.focusMinutes`。
 - `POST /api/plan/goal/create|status`：手动建目标/改 active-done-paused；AI 侧走 `create_goal` 确认卡（见 A11.4）。
 - 记忆：`plan.generated|completed|rolled|stage` 由 worker 生成 `rooms/plan` 卡片（默认 active）；长期目标写 goal 类卡。
 

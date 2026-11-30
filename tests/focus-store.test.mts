@@ -102,6 +102,30 @@ test('专注任务快照：绑定日程任务时保留 taskId 和标题，重复
   }
 });
 
+test('专注归属：绑定今日待办后按 item 累计，任务会话单独算', () => {
+  const f = fixture();
+  try {
+    const run = (input: { planItemId?: string; taskId?: string }, seconds: number): void => {
+      f.store.start({ kind: 'countup', ...input }, '写大纲');
+      shiftRunning(f.memory, seconds);
+      f.store.finish({});
+    };
+    run({ planItemId: 'item-a' }, 600);
+    run({ planItemId: 'item-a' }, 300);
+    run({ taskId: 'task-1' }, 240);
+    run({}, 120);
+
+    const attribution = f.store.todayAttribution();
+    assert.equal(attribution.byPlanItem['item-a'], 900);
+    assert.equal(attribution.byTaskId['task-1'], 240);
+    const recent = f.store.state().recent;
+    assert.equal(recent.some((session) => session.planItemId === 'item-a'), true);
+    assert.equal(recent[0]?.planItemId, undefined, '自由专注没有归属');
+  } finally {
+    f.close();
+  }
+});
+
 test('专注按任务统计：本周分组、今日时长、自由专注和聊天摘要', () => {
   const f = fixture();
   try {

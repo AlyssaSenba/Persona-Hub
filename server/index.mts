@@ -235,11 +235,17 @@ const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   const minutes = Math.max(1, Math.round(session.elapsedSec / 60));
   proactiveStore.append('system', `专注结束：${minutes} 分钟。`);
 });
-const planStore = new PlanStore(memoryStore, planMemoryClient, () => ({
-  focusMinutes: Math.round(focusStore.state().stats.todaySec / 60),
-  // 计划只能用词表今天真实能做的事，不再用“当前选中词表”的统计。
-  languages: languageStore.planCapacity(),
-}));
+const planStore = new PlanStore(memoryStore, planMemoryClient, () => {
+  // 每条专注待办只认自己归属到的会话；没归属的分钟只算“今天专注了多久”。
+  const attribution = focusStore.todayAttribution();
+  return {
+    focusMinutes: Math.round(focusStore.state().stats.todaySec / 60),
+    focusByPlanItem: attribution.byPlanItem,
+    focusByTaskId: attribution.byTaskId,
+    // 计划只能用词表今天真实能做的事，不再用“当前选中词表”的统计。
+    languages: languageStore.planCapacity(),
+  };
+});
 scheduleStore.setFocusReader(() => focusStore.todayByTask());
 scheduleStore.setCompletionListener((task) => {
   try {
@@ -1619,7 +1625,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
   }
   if (
     await handleFocusRoute(
-      { readBody, focusStore, scheduleStore },
+      { readBody, focusStore, scheduleStore, planStore },
       req,
       res,
       url,

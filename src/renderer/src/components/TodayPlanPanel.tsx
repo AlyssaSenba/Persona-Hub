@@ -151,7 +151,7 @@ function completionHint(
     return `怎么完成：去「外语」→「练习」→“复习往期”，选「${group}」整组复习（${item.conditionTarget} 张）；整组复习完自动打勾。`;
   }
   if (item.conditionType === 'focus_minutes') {
-    return `怎么完成：去「专注」开始专注，今天累计满 ${item.conditionTarget} 分钟自动打勾。`;
+    return `怎么完成：去「专注」→「绑定任务」里选「今日专注待办 · 这条」，累计满 ${item.conditionTarget} 分钟自动打勾；不绑定就不算进这条。`;
   }
   return '怎么完成：做完后点右侧“完成”（手动勾选）。';
 }
@@ -992,7 +992,7 @@ export function TodayPlanPanel({ onNotice }: Props) {
                         <small>
                           {condition.label}
                           {item.conditionType === 'focus_minutes'
-                            ? ` · ${snapshot.progress.focusMinutes}/${item.conditionTarget}`
+                            ? ` · ${snapshot.progress.byItem?.[item.id] ?? 0}/${item.conditionTarget}`
                             : item.conditionType === 'language_reviews' ||
                                 item.conditionType === 'language_new'
                               ? ` · ${progressCount}/${item.conditionTarget}`

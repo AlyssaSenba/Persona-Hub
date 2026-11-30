@@ -363,6 +363,36 @@ describe('TodayPlanPanel', () => {
     expect(screen.queryByText(/日语 N5 第三组 新词/)).toBeNull();
   });
 
+  it('专注待办显示自己归属的分钟，不是当天总专注', async () => {
+    lab.getPlanToday = vi.fn(async () => ({
+      ...snapshot,
+      progress: { ...snapshot.progress, focusMinutes: 55, byItem: { 'focus-1': 12 } },
+      plan: {
+        date: '2026-11-29',
+        brief: '写大纲',
+        createdAt: '',
+        updatedAt: '',
+        items: [
+          {
+            id: 'focus-1',
+            date: '2026-11-29',
+            title: '写大纲',
+            notes: '',
+            conditionType: 'focus_minutes' as const,
+            conditionTarget: 30,
+            status: 'open' as const,
+            rolloverCount: 0,
+            createdAt: '',
+            updatedAt: '',
+          },
+        ],
+      },
+    }));
+    renderPanel();
+    expect(await screen.findByText(/专注 ≥ 30 分钟 · 12\/30/)).toBeTruthy();
+    expect(screen.getByText(/怎么完成：去「专注」→「绑定任务」里选「今日专注待办/)).toBeTruthy();
+  });
+
   it('阶段都结束的目标仍能 AI 直接分，并提示从结束日之后开始', async () => {
     lab.getPlanToday = vi.fn(async () => ({
       ...snapshot,

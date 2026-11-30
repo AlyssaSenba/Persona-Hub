@@ -141,7 +141,10 @@ test('每日计划：生成→确认→专注条件自动完成→记忆事件',
     assert.equal(today.plan?.items.find((item) => item.title.startsWith('背'))?.status, 'done');
     assert.equal(today.plan?.items.find((item) => item.title.startsWith('精听'))?.status, 'open');
 
-    f.setFacts({ focusMinutes: 31 });
+    // 2.213 起专注条件只认归属到这条待办的会话。
+    const listenItem = saved.items.find((item) => item.title.startsWith('精听'));
+    assert.ok(listenItem);
+    f.setFacts({ focusMinutes: 31, focusByPlanItem: { [listenItem.id]: 31 * 60 } });
     today = f.store.snapshot();
     assert.equal(today.plan?.items.find((item) => item.title.startsWith('精听'))?.status, 'done');
     assert.equal(
@@ -966,4 +969,41 @@ test('阶段都结束后可以接着分：从最后一个结束日之后开始',
     f.close();
   }
 });
+
+test('专注待办按自己的归属判定，不再拿当天总分钟互借', () => {
+  const f = fixture();
+  try {
+    const saved = f.store.savePlan({
+      date: planDateKey(),
+      brief: '两条专注',
+      source: 'manual',
+      items: [
+        { title: '写大纲', conditionType: 'focus_minutes', conditionTarget: 30 },
+        { title: '读论文', conditionType: 'focus_minutes', conditionTarget: 20 },
+      ],
+    });
+    const [outline, paper] = saved.items;
+    assert.ok(outline && paper);
+
+    // 当天总专注 35 分钟，全部归属“写大纲”：读论文不能被顺手勾掉。
+    f.setFacts({ focusMinutes: 35, focusByPlanItem: { [outline.id]: 35 * 60 } });
+    let snap = f.store.snapshot();
+    assert.equal(snap.plan?.items.find((item) => item.id === outline.id)?.status, 'done');
+    assert.equal(snap.plan?.items.find((item) => item.id === paper.id)?.status, 'open');
+    assert.equal(snap.progress.byItem?.[outline.id], 35);
+    assert.equal(snap.progress.byItem?.[paper.id], 0);
+
+    // 只有这段属于读论文才勾它。
+    f.setFacts({
+      focusMinutes: 55,
+      focusByPlanItem: { [outline.id]: 35 * 60, [paper.id]: 20 * 60 },
+    });
+    snap = f.store.snapshot();
+    assert.equal(snap.plan?.items.find((item) => item.id === paper.id)?.status, 'done');
+    assert.equal(snap.progress.byItem?.[paper.id], 20);
+  } finally {
+    f.close();
+  }
+});
+
 
