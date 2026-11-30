@@ -95,6 +95,21 @@ function capacityDeck(capacity: PlanCapacity | null | undefined, deckId?: string
   return capacity.languages.find((entry) => entry.deckId === deckId);
 }
 
+/** 1 → 第一组（和服务端 `languageGroupLabel` 同一套映射；渲染进程不能 import 服务端代码）。 */
+function groupNumberLabel(number: number): string {
+  const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  if (!Number.isFinite(number) || number <= 0) return '未分组';
+  if (number < 10) return `第${digits[number]}组`;
+  if (number === 10) return '第十组';
+  if (number < 20) return `第十${digits[number - 10]}组`;
+  if (number < 100) {
+    const tens = Math.floor(number / 10);
+    const ones = number % 10;
+    return `第${digits[tens]}十${ones ? digits[ones] : ''}组`;
+  }
+  return `第${number}组`;
+}
+
 function groupLabelFor(
   capacity: PlanCapacity | null | undefined,
   item: { conditionType: PlanDraftItem['conditionType']; conditionDeck?: string; conditionGroup?: number },
@@ -105,7 +120,14 @@ function groupLabelFor(
     if (!item.conditionGroup) return undefined;
     return deck.reviewGroups.find((group) => group.number === item.conditionGroup)?.label;
   }
-  if (item.conditionType === 'language_new') return deck.newGroupLabel;
+  if (item.conditionType === 'language_new') {
+    // 待办里记的是“当时要背的组”；用今天的当前新组会给昨天的待办贴错组名（2.211 修）。
+    if (!item.conditionGroup) return deck.newGroupLabel;
+    return (
+      deck.reviewGroups.find((group) => group.number === item.conditionGroup)?.label ??
+      groupNumberLabel(item.conditionGroup)
+    );
+  }
   return undefined;
 }
 
