@@ -852,6 +852,13 @@ out/                       构建产物（git 忽略）
 - **边界**：超过 7 天的历史仍在库中但不在此列表；没有分页/全量历史页。
 - **验证**：`tests/plan.test.mts` 新增“昨天已完成的计划保留在最近归档，不显示今天的未完成”；`tests/ui/today-plan.test.tsx` 新增“昨天已完成的计划在‘最近完成’归档里，带日期”；`npm test` 333、`test:ui` 93。
 
+## A61. 写作右栏页签被压扁的修复（2026-11-30）
+
+- **现象**：写作右栏“作品/设定/情节/大纲/阅读/笔记”中，选中“大纲”时 active 背景高出页签、顶到面板上沿。
+- **根因**：`.writing-inspector` 是 flex column，`.writing-inspector-tabs` 默认可收缩；`overflow-x:auto` 让自动最小高度变 0。大纲正文很长时页签栏被压到 16.67px，而按钮高 27px，背景溢出。
+- **修复**：`.writing-inspector-tabs { flex: 0 0 auto; }`，页签栏保持自然高度（35px），正文在 `.writing-inspector-body` 内滚动。
+- **验证**：浏览器 computed geometry 修复前 parent h=16.67/button h=27，修复后 parent h=35、button y=184（在栏内）；安装 CSS 为 `.writing-inspector-tabs{flex:none;...}`。无单测（happy-dom 不做布局）。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

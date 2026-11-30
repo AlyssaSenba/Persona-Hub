@@ -1,7 +1,7 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-30 08:46（Asia/Shanghai）
-> 状态：2.131–2.209；最新 2.209 昨天已完成进“最近完成”归档。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.209（2026-11-30 08:44 热更新，pid 16888 / port 17206）；`npm test` 333、`test:ui` 93、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
+> 最后更新：2026-11-30 09:59（Asia/Shanghai）
+> 状态：2.131–2.210；最新 2.210 写作右栏页签被压扁、active 背景溢出修复。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.210（2026-11-30 09:58 热更新，pid 42924 / port 31961）；`npm test` 333、`test:ui` 93、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
 > 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
@@ -11,7 +11,7 @@
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：`main` 本地领先未 push；源码/安装版都到 **2.209**（最近完成归档 + 重新安排保留已完成 + 阶段 AI 直接分）。`npm test` **333**、`test:ui` **93**、lint **277 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.209），再读 §0.0.0d（2.201）与 §0.15/§0.16。** `git status` 干净；根目录 `初版图标.png` 不要删。
+**当前没有半成品代码**：`main` 本地领先未 push；源码/安装版都到 **2.210**（写作右栏页签修复 + 最近完成归档 + 阶段 AI 直接分）。`npm test` **333**、`test:ui` **93**、lint **277 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.210），再读 §0.0.0d（2.201）与 §0.15/§0.16。** `git status` 干净；根目录 `初版图标.png` 不要删。
 
 ### 0.0.0 2026-11-29 06:47 最新续接（2.202 阶段持久化）
 
@@ -20,7 +20,7 @@
 **当前版本/状态**
 
 - 源码 **2.202**；`npm test` **330**、`test:ui` **89**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
-- 安装版 **2.209**（`%LOCALAPPDATA%\PersonaHub\app`，pid 16888 / port 17206，2026-11-30 08:44 热更新；旧资源备份 `app.prev-20261130-0845`）。
+- 安装版 **2.210**（`%LOCALAPPDATA%\PersonaHub\app`，pid 42924 / port 31961，2026-11-30 09:58 热更新；旧资源备份 `app.prev-20261130-0958`）。
 - 真实数据：`plan_goals` 4 条（3 active）；`plan_stages` 目前 0 条，等用户在目标卡里确认/新增。**不要覆盖/重建真实 data。**
 
 **2.202 改了什么 / 确认了什么**
@@ -67,6 +67,11 @@
 - `PlanToday.archive` = 过去 7 天（不含今天）的 `done/skipped/rolled`，只读；`PlanStore.archive()` 按日期倒序最多 50 条。
 - 今日计划页底部折叠“最近完成 / 已归档（过去 7 天）”，显示日期/标题/条件/完成来源；没有今天计划时默认展开。
 - 昨天的完成项本来就在 `plan_items`（有 date），只是 UI 不显示；现在能在归档里看到，不会被顺延/重做；超过 7 天仍保留但不列出。
+
+**2.210 写作右栏页签修复**
+
+- `.writing-inspector-tabs` 在 flex column 里被正文挤到 16.67px，按钮实际 27px，active 背景溢出到面板上沿；加 `flex: 0 0 auto` 固定页签栏，正文继续在 body 内滚动。
+- 浏览器 computed geometry 修复前 parent h=16.67/button h=27，修复后 parent h=35、button y=184；无逻辑/数据改动。
 
 **下一轮第一件事**
 
@@ -484,7 +489,7 @@ npm run build           # 期望：LanguageRoom 约 542KB
 | 关键设置 | `memoryEnabled=true`、`memoryEpisodesEnabled=false`、`chatRetention=200`、`demoMode=false`（真实 Key） |
 | schema | v3（`memories.speaker/claim`、`memory_episodes.summary_kind/digest_json`） |
 
-**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-30 08:44 已热更新到 2.209**（pid 16888 / port 17206），资源含最近完成归档 + 重新安排保留已完成 + 阶段“AI 直接分” + 外语按词表分开做 + 计划“怎么完成” + 今天页日期标题 + 输入框样式；上一版资源备份 `app.prev-20261130-0845`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
+**安装版**：`%LOCALAPPDATA%\PersonaHub\app`，**2026-11-30 09:58 已热更新到 2.210**（pid 42924 / port 31961），资源含写作右栏页签修复 + 最近完成归档 + 重新安排保留已完成 + 阶段“AI 直接分” + 外语按词表分开做 + 计划“怎么完成” + 今天页日期标题 + 输入框样式；上一版资源备份 `app.prev-20261130-0958`；exe 未变（仍是 2.181 图标版本）；只改 server/renderer 时按 §0.7 热更新。
 
 **关键备份**
 
