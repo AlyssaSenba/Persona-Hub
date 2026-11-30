@@ -956,6 +956,52 @@
   list-style: none;
 }
 
+.plan-history {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+}
+
+.plan-history summary {
+  cursor: pointer;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.plan-history-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-history-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.plan-history-date {
+  flex-shrink: 0;
+  width: 52px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.plan-history-list strong {
+  display: block;
+  font-size: 12px;
+}
+
+.plan-history-list small {
+  display: block;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
 .plan-goal {
   display: flex;
   flex-wrap: wrap;

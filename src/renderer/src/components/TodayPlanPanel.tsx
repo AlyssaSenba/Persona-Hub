@@ -38,6 +38,11 @@ function shiftDate(days: number): string {
   return dateKey(date);
 }
 
+function shortDate(value: string): string {
+  const [, month, day] = value.split('-');
+  return `${Number(month)}月${Number(day)}日`;
+}
+
 function itemCondition(
   type: PlanDraftItem['conditionType'],
   target: number,
@@ -1002,6 +1007,36 @@ export function TodayPlanPanel({ onNotice }: Props) {
               </label>
             </div>
           </>
+        ) : null}
+
+        {!draft && (snapshot?.archive?.length ?? 0) ? (
+          <details className="plan-history" open={!snapshot?.plan}>
+            <summary>最近完成 / 已归档（过去 7 天） {snapshot?.archive?.length ?? 0}</summary>
+            <ul className="plan-history-list">
+              {(snapshot?.archive ?? []).map((item) => (
+                <li key={item.id}>
+                  <span className="plan-history-date">{shortDate(item.date)}</span>
+                  <div>
+                    <strong>{item.title}</strong>
+                    <small>
+                      {itemCondition(item.conditionType, item.conditionTarget).label}
+                      {' · '}
+                      {item.status === 'done'
+                        ? '已完成'
+                        : item.status === 'skipped'
+                          ? '已跳过'
+                          : '已回池'}
+                      {item.status === 'done'
+                        ? item.completionSource === 'auto'
+                          ? '（自动判定）'
+                          : '（手动确认）'
+                        : ''}
+                    </small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
         ) : null}
 
         {draft ? (

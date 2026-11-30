@@ -867,6 +867,8 @@ export interface PlanToday {
   };
   /** 服务端算出来的“今天真实能做什么”，AI 生成与页面展示都用它。 */
   capacity: PlanCapacity | null;
+  /** 过去 7 天（不含今天）已完成/跳过/回池的归档，按日期倒序。 */
+  archive: PlanItem[];
   serverNow: string;
 }
 

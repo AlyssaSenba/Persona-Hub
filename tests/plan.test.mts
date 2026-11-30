@@ -758,6 +758,57 @@ test('重新安排只替换未完成；已完成留在当天归档', () => {
   }
 });
 
+test('昨天已完成的计划保留在最近归档，不显示今天的未完成', () => {
+  const f = fixture();
+  try {
+    const today = planDateKey();
+    const yesterday = shiftDateKey(today, -1);
+    const older = shiftDateKey(today, -10);
+    f.store.savePlan({
+      date: yesterday,
+      brief: '昨天',
+      source: 'manual',
+      items: [{ title: '昨天完成的事', conditionType: 'manual', conditionTarget: 0 }],
+    });
+    const yesterdayItem = f.store.getPlan(yesterday)!.items[0]!;
+    f.store.completeItem(yesterdayItem.id, 'manual');
+
+    f.store.savePlan({
+      date: older,
+      brief: '更早',
+      source: 'manual',
+      items: [{ title: '更早完成的事', conditionType: 'manual', conditionTarget: 0 }],
+    });
+    f.store.completeItem(f.store.getPlan(older)!.items[0]!.id, 'manual');
+
+    f.store.savePlan({
+      date: today,
+      brief: '今天',
+      source: 'manual',
+      items: [{ title: '今天还没做的事', conditionType: 'manual', conditionTarget: 0 }],
+    });
+
+    const snapshot = f.store.snapshot(today);
+    assert.ok(
+      snapshot.archive.some((item) => item.title === '昨天完成的事'),
+      '昨天的完成记录在最近归档里',
+    );
+    assert.equal(
+      snapshot.archive.some((item) => item.title === '更早完成的事'),
+      false,
+      '超过 7 天不进最近归档，但数据仍在库里',
+    );
+    assert.equal(
+      snapshot.archive.some((item) => item.title === '今天还没做的事'),
+      false,
+      '今天的未完成不在历史归档里',
+    );
+    assert.equal(snapshot.plan?.items[0]?.status, 'open');
+  } finally {
+    f.close();
+  }
+});
+
 test('AI 生成：提示词带真实容量，做不到的任务被拦下并写原因', async () => {
   const goal: PlanGoal = {
     id: 'g1',
