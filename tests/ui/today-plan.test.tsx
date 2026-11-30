@@ -110,6 +110,7 @@ const snapshot: PlanToday = {
     byDeck: { 'ja-n5': { reviewed: 0, newWords: 0 } },
   },
   capacity,
+  archive: [],
   serverNow: '2026-11-29T06:00:00.000Z',
 };
 
@@ -288,5 +289,30 @@ describe('TodayPlanPanel', () => {
     expect(await screen.findByText(/已完成 \/ 已归档（1）/)).toBeTruthy();
     expect(screen.getByText('新安排的事')).toBeTruthy();
     expect(screen.getByText('睡前记录今天的入睡时间')).toBeTruthy();
+  });
+
+  it('昨天已完成的计划在“最近完成”归档里，带日期', async () => {
+    lab.getPlanToday = vi.fn(async () => ({
+      ...snapshot,
+      archive: [
+        {
+          id: 'yesterday-1',
+          date: '2026-11-29',
+          title: '昨天完成的事',
+          notes: '',
+          conditionType: 'manual' as const,
+          conditionTarget: 0,
+          status: 'done' as const,
+          completionSource: 'manual' as const,
+          rolloverCount: 0,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+    }));
+    renderPanel();
+    expect(await screen.findByText(/最近完成 \/ 已归档（过去 7 天） 1/)).toBeTruthy();
+    expect(screen.getByText('昨天完成的事')).toBeTruthy();
+    expect(screen.getByText('11月29日')).toBeTruthy();
   });
 });

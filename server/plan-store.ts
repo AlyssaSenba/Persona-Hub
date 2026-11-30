@@ -929,6 +929,22 @@ export class PlanStore {
     };
   }
 
+  /** 过去 N 天（不含今天）的完成/跳过/回池归档；只读，不移动也不删除。 */
+  archive(date = planDateKey(), days = 7): PlanItem[] {
+    if (!isDateKey(date)) return [];
+    const since = shiftDateKey(date, -Math.max(1, Math.min(30, Math.round(days))));
+    const rows = this.memory.connection
+      .prepare(
+        `select * from plan_items
+         where date < ? and date >= ?
+           and status in ('done', 'skipped', 'rolled')
+         order by date desc, coalesce(completed_at, updated_at) desc, order_index asc
+         limit 50`,
+      )
+      .all(date, since) as unknown as PlanItemRow[];
+    return rows.map((row) => this.itemRow(row));
+  }
+
   private ensureDay(date: string, brief = ''): void {
     const now = new Date().toISOString();
     this.memory.connection
@@ -1261,6 +1277,7 @@ export class PlanStore {
         ),
       },
       capacity: this.capacity(date, facts),
+      archive: this.archive(date),
       serverNow: new Date().toISOString(),
     };
   }

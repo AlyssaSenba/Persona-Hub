@@ -143,6 +143,7 @@ beforeEach(() => {
         byDeck: {},
       },
       capacity: null,
+      archive: [],
       serverNow: new Date().toISOString(),
     })),
   };
