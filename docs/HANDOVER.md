@@ -1,19 +1,166 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-30 09:59（Asia/Shanghai）
-> 状态：2.131–2.210；最新 2.210 写作右栏页签被压扁、active 背景溢出修复。8/11 已全部落地（每日待办、房间聊天、房间记忆摘要、写作助手并入、抽屉确认卡、计划项进日程、任务条件、计划联动）。当前安装版 2.210（2026-11-30 09:58 热更新，pid 42924 / port 31961）；`npm test` 333、`test:ui` 93、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
-> 用途：上下文重置 / 换新会话时，**先读本节**，再按指针读细节。
+> 最后更新：2026-11-30 11:03（Asia/Shanghai）
+> 状态：2.131–2.210；最新 2.210 写作右栏页签背景溢出修复。当前安装版 2.210（2026-11-30 09:58 热更新，pid 42924 / port 31961）；`npm test` 333、`test:ui` 93、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
+> 用途：上下文重置 / 换新会话时，**先读 §0.0.0（2.210 最新续接）**，再按指针读细节；§0.0.0-old 是 2.202 历史，数据已过时。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-29 05:45 交接版）
+## 0. 新会话入口（2026-11-30 11:03 交接版）
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：`main` 本地领先未 push；源码/安装版都到 **2.210**（写作右栏页签修复 + 最近完成归档 + 阶段 AI 直接分）。`npm test` **333**、`test:ui` **93**、lint **277 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.210），再读 §0.0.0d（2.201）与 §0.15/§0.16。** `git status` 干净；根目录 `初版图标.png` 不要删。
+**当前没有半成品代码**：`main` 本地领先未 push；源码/安装版都到 **2.210**（写作右栏页签修复 + 最近完成归档 + 阶段 AI 直接分）。`npm test` **333**、`test:ui` **93**、lint **277 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.210 当前），再读 §0.0.0-old（2.202 历史，数据已过时）与 §0.0.0d（2.201 外语整组）；不要执行历史节里的待办。** `git status` 干净；根目录 `初版图标.png` 不要删。
 
-### 0.0.0 2026-11-29 06:47 最新续接（2.202 阶段持久化）
+> 新会话开场可直接发：**“读 docs/HANDOVER.md §0.0.0，按 2.210 继续；先做 P0 验收，不要重做 2.202–2.210；未授权不要 push。”**
+
+### 0.0.0 2026-11-30 11:03 最新续接（2.210）
+
+**一句话**：本会话把“阶段持久化 → 计划真实容量/按组 → 计划怎么完成 → 外语按词表分开 → 阶段 AI 直接分 → 重新安排保留已完成 → 最近完成归档 → 写作页签溢出”这一串真实问题收尾到 **2.210**。当前没有半成品代码；源码/安装版一致；`npm test` 333、`test:ui` 93、lint 277、typecheck/build 全过；工作区干净、未 push。新会话不要重做 2.202–2.210，先做验收和下面的待办。
+
+**当前版本 / 运行态**
+
+- 源码/安装版：**2.210**。安装版 `%LOCALAPPDATA%\PersonaHub\app\app`，2026-11-30 09:58 热更新，pid **42924** / port **31961**，旧资源备份 `app.prev-20261130-0958`；exe 仍是 2.181 图标版本，未重打包 exe。
+- 安装版进程/端口可能因用户重启变化；不要盲信上面的 pid/port，先 `Get-Process persona-hub` 与 `data\logs\sidecar.log` 确认，再用实际端口验证。
+- 真实数据在 `%LOCALAPPDATA%\PersonaHub\data`，**不要覆盖/重建**；测试用临时复制库（见 §0.7）。
+- `main` 本地领先未 push；本轮提交：`c0018c7`（写作 CSS）、`8511e33`（2.210 文档）、`c487a6f`（最近完成归档）、`9d7e914`（2.209 文档）、`f911f35`（重新安排保留已完成）、`1d94208`（2.208 文档）、`2edcd7b`（AI 直接分）、`7cca100`（2.207 文档）、`e6de948`（2.206 文档）。
+- 测试：服务端 **333**（`npm test`）、组件 **93**（`npm run test:ui`）、lint **277 文件 0 告警**；`npm run typecheck`、`npm run build`、`npm run build:app` 均通过。
+
+**本轮已交付（用户可见）**
+
+1. **2.202 阶段持久化**：`plan_stages` 独立存储；`savePlan` 只替换当天 `plan_items`，不删/改阶段；过期只标 `done`，仍显示可编辑；阶段全结束后可接新阶段，旧 done 不覆盖。
+2. **2.203 输入框统一**：计划页“补充今天的情况/今天可用/长期目标/阶段”输入框统一为同一套 padding/边框/背景/focus 样式，仅样式。
+3. **2.204 今天页日期标题**：今天页保留日期标题，只隐藏工具栏；标题/日期按今天算，日历页按选中日期。
+4. **2.205 “怎么完成”**：今日计划每条未完成项多一行“怎么完成：去哪个房间→点哪里→什么算完成”；新词/复习/专注/手动四类；草稿也显示；已完成/跳过/回池不显示。
+5. **2.206 外语按词表分开做**：`startPlan(kind, deck?)` 先按词表过滤 cards/segments，再切 `settings.deck` 进练习页；“今天”页多词表时显示“复习/新词按词表分开做”chip；只改 deck+队列，不重置 cards/reviews/FSRS/完成。
+6. **2.207 阶段 AI 直接分**：目标还没有阶段时，阶段编辑器出现“AI 直接分”；`POST /api/plan/goal/stages/generate` 返回 2–4 个可编辑阶段草稿（不写库），确认走 `/api/plan/goal/stages/confirm` → `PlanStore.addStages`；已有 active 阶段拒绝覆盖，最多 6 个；真实模型对小说目标生成 3 阶段、0 warnings（临时库验证，真实库未写）。
+7. **2.208 重新安排保留已完成**：`savePlan` 只删当天 `status='open'`；`done/skipped/rolled` 留在当天“已完成 / 已归档（N）”段；重新安排先出草稿，保存才替换未完成；取消不变。
+8. **2.209 最近完成归档**：`PlanToday.archive` = 过去 7 天（不含今天）的 done/skipped/rolled，只读最多 50 条；今日计划页折叠“最近完成 / 已归档（过去 7 天）”，带日期/标题/条件/完成来源；没有今天计划时默认展开。昨天完成项不会丢/不会重做。
+9. **2.210 写作右栏页签**：`.writing-inspector-tabs` 被 flex 正文挤到 16.67px、active 背景（按钮 27px）溢出面板上沿；加 `flex: 0 0 auto` 固定页签栏，正文在 body 内滚动。浏览器 computed geometry 修复前 parent h=16.67/button h=27，修复后 parent h=35、button y=184。
+10. **P1 的【…】说明**：不是功能改动，`docs/JA_CONTENT_REVIEW.md` §3.1 补了词性缩写表（名/形/形动/自动/他动/他动3/副/连体/接续）；聊天里已解释。
+
+**本轮明确承诺的行为（不要回退）**
+
+- **重新安排今天**：只替换未完成（open）；已完成/跳过/回池保留归档；点“重新安排”不保存时不动现有计划。
+- **昨天已完成的 plan**：数据一直在 `plan_items`（带 date），不删除、不搬、不重做；2.209 起在“最近完成”里可见；只有 7 天窗口，超过 7 天仍在库但不列出。
+- **外语**：词表页一次只做一个词表，跨词表综合队列只属于“今天”；只切 deck/队列，已背完的卡不重背；不做任何学习状态重置。
+- **阶段**：阶段永不因次日安排被覆盖；只有 active 阶段阻止新阶段建议；AI 直接分只返回草稿，必须用户确认才写。
+- **写作**：页签栏固定高度，active 背景不再溢出；不改作品/大纲数据。
+
+**用户偏好 / 产品原则（本轮反复确认过的）**
+
+- 计划必须从**用户的真实情况**出发：真实外语容量、真实分组、真实已完成进度；不能写“复习 30 张”这种用户根本没有的数字，也不能说空话。`persona.md` 有“不编数字”规则。
+- 长期目标要能**分阶段**、阶段能编辑、能一直显示、不被第二天重新安排覆盖；阶段是结构，不是每日任务。
+- 外语单词**按整组**：要背就背第一组/两组/三组，不能从一组中间挑几个；新词/复习都必须整组。
+- “今天”是综合计划（可跨词表）；**词表页一次只做一个词表**，不同词表的卡不能混在同一个词表页。
+- 已完成/已学过的**不能重做**；重新安排今天只替换未完成，完成记录要归档可见。
+- AI 只提议，**用户确认才写库**；没 Key/演示/预算不足要明确报错，不伪造。
+- 每条计划要说清“怎么完成”（去哪个房间、点哪里、什么算完成），不要只给标题。
+
+**真实数据事实（截至 2026-11-30 交接；用户可能已继续操作，写前重新查，不要按这些数字写死）**
+
+- `plan_goals` 5 条：4 active（小说告白、学术文章、N5 常用词、入睡时间）+ 1 done（英语主线：雅思）。
+- `plan_stages` 7 条：学术 3、N5 2、入睡 2；**小说目标当时还没有阶段**（用户可点“AI 直接分”或手加）；英语主线 done 无阶段。
+- 真实库的 AI 直接分测试用的是**临时复制库**，不是真实库；不要以为小说阶段已经写进真实库。
+- 写作作品 3 本：灿烂千阳、无名之诗、未命名；不要删除/覆盖。
+- 外语真实组：`ja-n5` 第一组 8（已学 1、剩 7）、第二组 10（已学完）；`ielts` 第一组 10（已学完）、第二组 10（剩 10）。这些数字会随用户学习变化，必须每次用 `planCapacity()`/真实接口重算，不能写死。
+- 今日/昨天 `plan_items` 里已有完成归档；不要为了“清理”删 `done/skipped/rolled`。
+
+**关键文件地图（改前先看）**
+
+- 计划后端：`server/plan-store.ts`（`normalizePlanDraft/normalizeStageDrafts`、`savePlan` 只删 open、`archive()`、`addStages()`、`saveStages` 只认 active、`carryOver` 只搬 open）；`server/plan-ai.ts`（`generatePlanDraft`、`generateStageDraft`）；`server/routes/plan.ts`（`/api/plan/goal/stages/generate|confirm`、`/api/plan/today`）。
+- 计划前端：`src/renderer/src/components/TodayPlanPanel.tsx`（阶段编辑器/AI 直接分、今日归档段、最近完成、`completionHint`、`stageRowsError`）；`src/shared/types.ts`（`PlanToday.archive`、`PlanStageDraft`、LabApi 方法）；`src/renderer/src/webLab.ts`（两个 stage AI 请求）。
+- 外语：`src/renderer/src/components/LanguageRoom.tsx`（`startPlan(kind, deck?)` 过滤+切 deck）；`src/renderer/src/components/language/TodayPanel.tsx`（按词表 chip）；`server/language-store.ts`（`planCapacity`/整组）。
+- 写作：`src/renderer/src/components/WritingWorkspace.tsx`（右栏 tabs/`InspectorTab`）；`src/renderer/src/styles/writing.css`（`.writing-inspector-tabs` 的 `flex:0 0 auto`）；`docs/WRITING_MODULE.md`。
+- 测试：`tests/plan.test.mts`（阶段/归档/重新安排）、`tests/ui/today-plan.test.tsx`（AI 分阶段/归档/最近完成）、`tests/ui/language-room.test.tsx`（按词表分开）、`tests/ui/calendar-room.test.tsx`（今天日期）、`tests/http-security.test.mts`（经期日期已动态化）。
+- 文档：`docs/STATUS.md` 2.202–2.210、`docs/ARCHITECTURE.md` A54–A61、`docs/DECISIONS.md` D153–D160、`docs/API.md` A10.1、`docs/JA_CONTENT_REVIEW.md` §3.1。
+
+**下一轮待办（按优先级；新会话从这里开始）**
+
+**P0 验收 / 防回归**
+1. 打开安装版 2.210：写作右栏“作品/设定/情节/大纲/阅读/笔记”逐个点，确认 2.210 页签背景不再高出栏；其他页签/窄窗口（≤1300px 抽屉）也看一遍。
+2. 今日计划：确认“已完成 / 已归档（N）”段和底部“最近完成 / 已归档（过去 7 天）”都能看到昨天完成项；点“重新安排今天”生成草稿→保存，确认已完成项不消失（如果用户今天有新完成项）。
+3. 外语：在“今天”页看多词表 chip，点“日语 N5 / 雅思”分别进入，确认右侧词表跟着切、练习页只出该词表卡、已背完的组不重新出现。
+4. 阶段：没有阶段的小说目标点“AI 直接分”，确认可改/保存/取消；已有 active 阶段的目标不应出现按钮，服务端也不应覆盖。
+5. 如果用户提交新截图，先判断是**数据/逻辑**还是 **CSS 布局**；CSS 布局可用 Edge headless + CDP 的 computed geometry 复现（见 §0.7 末尾）。
+
+**P1 功能缺口（还没做，按需做）**
+6. **跨天完整历史页**：现在只有“过去 7 天、最多 50 条、不含今天”的最近完成；没有分页/日期筛选/更早历史。若用户要“所有历史”，加 `GET /api/plan/history?from=&to=` 或扩 `PlanToday.archive` + 页面，不要删旧数据。
+7. **阶段“接着分”**：UI 只在目标**完全没有阶段**时显示“AI 直接分”；如果阶段都 done，目前只能手动加。`PlanStore.addStages`/`normalizeStageDrafts` 已支持接在 done 后面，可把按钮扩展到“无 active 阶段”并提示从最后一个结束日之后开始；要补 UI + 测试。
+8. **今日归档折叠**：目前是“已完成 / 已归档（N）”标题段，不是 `<details>`；若用户觉得长，可折叠，但不要默认藏掉完成记录。
+9. **写作 notes 页签**：`WritingWorkspace` 里 notes 还是“作品内随记，下一轮接入”占位；若用户要，接现有 notes 数据/组件，先读 `docs/WRITING_MODULE.md`。
+10. **写作其他布局**：2.210 只修了页签栏；设定/情节/阅读/笔记内容很长时是否还有 flex 挤压，逐页看 computed height。
+11. **同一词表多组**：当前综合计划可给多个词表各一组；同一词表多组未预排（用户可从外语房间“再来一组新词”）。若用户要求一天背同词表两组，改 `planCapacity`/`plan()` 前先确认真实组容量。
+12. **专注多任务归属**：多条 `focus_minutes` 仍共享当天专注总分钟，没有 per-item attribution；要做得加 session→item 绑定。
+13. **时间敏感测试审计**：`tests/http-security.test.mts` 的经期预测已改成按当天动态算（2026-11-30 修复）；`tests/plan.test.mts` 的 AI 阶段日期已改成 `planDateKey()/shiftDateKey` 动态。以后遇到“昨天/今天”固定日期断言，先改成相对日期，不要写死。
+
+**P2 可延后**
+14. 真实模型回归：阶段 prompt、计划 prompt 改动后，用临时真实库 + Key 跑一次，记录输出；不要把真实数据写坏。
+15. 文档同步：每个版本更新 `STATUS.md`、`HANDOVER.md`、`README.md` 版本/测试数；涉及 API/架构/决策时同步 `API.md`/`ARCHITECTURE.md`/`DECISIONS.md`。
+
+**文档指针（按顺序读）**
+
+- 本文件 §0.0.0（当前）→ §0.0.0-old（2.202 历史，数据看当前节）→ §0.0.0d（2.201 外语整组）。
+- `docs/STATUS.md`：2.202–2.210 每个版本的“问题/根因/修复/验证”；最上面是当前版本。
+- `docs/ARCHITECTURE.md`：A54–A61（计划真实容量/阶段/外语分组/归档/写作页签）。
+- `docs/DECISIONS.md`：D153–D160（阶段持久化、外语整组、AI 直接分、归档取舍）。
+- `docs/API.md`：§A10.1 计划接口（含 `archive`、`goal/stages/generate|confirm`）。
+- `docs/JA_CONTENT_REVIEW.md` §3.1：词性缩写。
+- `docs/WRITING_MODULE.md`：写作模块结构与已知边界（改写作前必读）。
+- `README.md`：版本、测试数、快速命令。
+
+**部署 / 热更新（只改 server/renderer 时）**
+
+```powershell
+npm run typecheck
+npm run lint
+npm test
+npm run test:ui
+npm run build
+npm run build:app          # 必须！只 build 不会更新 src-tauri/resources/app
+# 停 app → 备份 → 替换 %LOCALAPPDATA%\PersonaHub\app\app → 启动
+```
+
+- 2.210 已按此流程验证：安装 CSS 含 `.writing-inspector-tabs{flex:none;...}`；安装 server 含 `archive()` 与 `delete ... status='open'`。
+- 替换前备份为 `app.prev-YYYYMMDD-HHmm`；当前备份 `app.prev-20261130-0958`。
+- 安装后先看 `sidecar.log` 端口，再 `curl` 首页拿 `assets/index-*.css`，确认新规则真的被服务；不要只看 `out/`。
+- exe 未变，不需要重装；改 Tauri 壳/图标才需要重新打包 exe。
+
+**Git / 协作**
+
+- 当前分支 `main`，本地领先未 push；用户未授权 push 时**不要 push**。
+- 提交信息用中文说明真实意图；禁止 agent/co-author 署名；用户 GitHub 账号是唯一贡献者。
+- 每个逻辑变更一个提交；工作完成后 `git status` 必须干净。
+- 不要提交 `.env`、`data`、构建产物、`node_modules`、本地数据库。
+
+**坑 / 硬约束（重复但重要）**
+
+- **不要重置学习状态**：`language_cards`/`language_reviews`/FSRS/计划完成不能为了“修 UI”清空；2.206 只切 deck/队列。
+- **不要删已完成**：`savePlan` 只删 `open`；`carryOver` 只搬 `open`；归档只读。
+- **不要伪造数字**：计划里“复习 30 张/新词 10 个”必须来自 `planCapacity()`/服务端真实容量；模型写超会被硬校验剔除并写 warnings；`persona.md` 有“不编数字”规则。
+- **中文文件不要用 PowerShell `Set-Content`/`Add-Content`**（曾导致乱码）；用 `write`/`edit` 或 Node/Python UTF-8。
+- **`npm run build` 后必须 `npm run build:app`**；只 build 会让安装版资源停在旧版本（2.203/2.204 踩过）。
+- 布局 bug 用浏览器 computed geometry 验证；happy-dom 不做布局，不能靠 UI 单测覆盖 CSS 高度。
+- 测试有日期依赖：经期预测/阶段日期已改成动态；以后不要写死 2026-11-29/30。
+- 真实数据只读复制：临时库放 `%TEMP%`，测试完删除；不要用真实库做写测试。
+
+**交接自检命令**
+
+```powershell
+git status --short
+git log --oneline -10
+npm run typecheck
+npm run lint
+npm test
+npm run test:ui
+Get-Process persona-hub | Select-Object Id,StartTime
+Get-Content (Join-Path $env:LOCALAPPDATA 'PersonaHub\data\logs\sidecar.log') -Tail 5
+```
+
+### 0.0.0-old 2026-11-29 06:47（历史：2.202 阶段持久化；数据已过时）
+
+> 以下是 2.202 当时的交接原文，保留作背景；其中“plan_stages 0 条/源码 2.202”等数据已过时，当前数据看上一节。新会话不要从这里开始执行。
 
 **一句话**：用户确认“分阶段后第二天让 AI 重新安排会不会被覆盖、还能不能一直显示/编辑”。答案：**不会覆盖**。阶段存在 `plan_stages`，`savePlan` 只替换当天 `plan_items`，从不删/改阶段；有 active 阶段时模型再给建议会被忽略；过期只标 done，仍显示可编辑。顺手修了“阶段全部结束后新阶段保存被跳过”的不一致。
 
@@ -21,7 +168,7 @@
 
 - 源码 **2.202**；`npm test` **330**、`test:ui` **89**、lint **277**、typecheck/build 通过；`main` 本地提交未 push。
 - 安装版 **2.210**（`%LOCALAPPDATA%\PersonaHub\app`，pid 42924 / port 31961，2026-11-30 09:58 热更新；旧资源备份 `app.prev-20261130-0958`）。
-- 真实数据：`plan_goals` 4 条（3 active）；`plan_stages` 目前 0 条，等用户在目标卡里确认/新增。**不要覆盖/重建真实 data。**
+- 真实数据（2.202 当时）：`plan_goals` 4 条（3 active）；`plan_stages` 当时 0 条。**当前实际是 5 goals / 7 stages，见 §0.0.0；不要再用这行数字。** 不要覆盖/重建真实 data。
 
 **2.202 改了什么 / 确认了什么**
 
@@ -73,7 +220,7 @@
 - `.writing-inspector-tabs` 在 flex column 里被正文挤到 16.67px，按钮实际 27px，active 背景溢出到面板上沿；加 `flex: 0 0 auto` 固定页签栏，正文继续在 body 内滚动。
 - 浏览器 computed geometry 修复前 parent h=16.67/button h=27，修复后 parent h=35、button y=184；无逻辑/数据改动。
 
-**下一轮第一件事**
+**历史待办（2.202 当时；已完成/不要重做，当前待办看 §0.0.0）**
 
 1. 用户验收：在目标卡里确认一个阶段 → 第二天点“让 AI 安排今天”（即使模型又给阶段建议）→ 阶段仍是原 id/标题，不重复、不被替换；刷新后仍在。
 2. 改阶段标题/结束日 → 刷新后仍是改后的值；过期后卡片显示“已完成”，仍可编辑/删除。
