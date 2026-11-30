@@ -6,6 +6,7 @@ import type {
   PlanDraftItem,
   PlanDraftStage,
   PlanGoal,
+  PlanItem,
   PlanStage,
   PlanStageDraft,
   PlanToday,
@@ -208,6 +209,14 @@ export function TodayPlanPanel({ onNotice }: Props) {
   const [stageAi, setStageAi] = useState<PlanStageDraft | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  /** 当天“已完成 / 已归档”段默认展开，用户自己收起时才折叠。 */
+  const [archivedOpen, setArchivedOpen] = useState(true);
+  /** 跨天历史：默认最近 30 天，可改范围再查。 */
+  const [historyFrom, setHistoryFrom] = useState(shiftDate(-30));
+  const [historyTo, setHistoryTo] = useState(shiftDate(-1));
+  const [historyItems, setHistoryItems] = useState<PlanItem[] | null>(null);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyError, setHistoryError] = useState('');
 
   const snapshot = query.data ?? null;
   const loadError = query.error ? errorText(query.error) : '';
@@ -278,6 +287,27 @@ export function TodayPlanPanel({ onNotice }: Props) {
       setError(errorText(reason));
     } finally {
       setBusy('');
+    }
+  }
+
+  async function loadHistory(): Promise<void> {
+    setHistoryError('');
+    if (!historyFrom || !historyTo) {
+      setHistoryError('先选开始和结束日期。');
+      return;
+    }
+    if (historyFrom > historyTo) {
+      setHistoryError('开始日期不能晚于结束日期。');
+      return;
+    }
+    setHistoryBusy(true);
+    try {
+      const items = await window.lab.getPlanHistory(historyFrom, historyTo);
+      setHistoryItems(items);
+    } catch (reason) {
+      setHistoryError(errorText(reason));
+    } finally {
+      setHistoryBusy(false);
     }
   }
 
@@ -496,8 +526,11 @@ export function TodayPlanPanel({ onNotice }: Props) {
   const openPlanItems = planItems.filter((item) => item.status === 'open');
   const archivedPlanItems = planItems.filter((item) => item.status !== 'open');
   // 未完成在前；已完成/跳过/回池放同一列表的“归档”段，重新安排也不会删它们。
-  const orderedPlanItems = [...openPlanItems, ...archivedPlanItems];
-  const firstArchivedIndex = orderedPlanItems.findIndex((item) => item.status !== 'open');
+  // 归档段可收起，但默认展开——完成记录不能被默认藏掉。
+  const visiblePlanItems = archivedOpen
+    ? [...openPlanItems, ...archivedPlanItems]
+    : openPlanItems;
+  const firstArchivedIndex = visiblePlanItems.findIndex((item) => item.status !== 'open');
 
   return (
     <div className="plan-panel">
@@ -608,9 +641,14 @@ export function TodayPlanPanel({ onNotice }: Props) {
                             );
                           })}
                         </ul>
-                      ) : (
+                      ) : null}
+                      {stages.some((stage) => stage.status === 'active') ? null : (
                         <div className="plan-stage-empty-row">
-                          <p className="muted">还没有阶段。可以现在手加，也可以让 AI 直接分。</p>
+                          <p className="muted">
+                            {stages.length
+                              ? `已有阶段都结束了。可以从 ${stages.at(-1)?.endDate ?? today} 之后接着让 AI 分下一批，也可以手加。`
+                              : '还没有阶段。可以现在手加，也可以让 AI 直接分。'}
+                          </p>
                           <button
                             type="button"
                             className="primary small"
@@ -900,7 +938,7 @@ export function TodayPlanPanel({ onNotice }: Props) {
               <p className="muted">今天没有未完成的待办；以下是已完成 / 已归档。</p>
             ) : null}
             <ul className="plan-item-list">
-              {orderedPlanItems.map((item, itemIndex) => {
+              {visiblePlanItems.map((item, itemIndex) => {
                 const deck = capacityDeckName(capacity, item.conditionDeck);
                 const groupLabel = groupLabelFor(capacity, item);
                 const condition = itemCondition(
@@ -933,7 +971,15 @@ export function TodayPlanPanel({ onNotice }: Props) {
                   <Fragment key={item.id}>
                     {itemIndex === firstArchivedIndex ? (
                       <li className="plan-archive-head">
-                        已完成 / 已归档（{archivedPlanItems.length}）
+                        <span>已完成 / 已归档（{archivedPlanItems.length}）</span>
+                        <button
+                          type="button"
+                          className="ghost small"
+                          aria-expanded={archivedOpen}
+                          onClick={() => setArchivedOpen(false)}
+                        >
+                          收起
+                        </button>
                       </li>
                     ) : null}
                     <li className={`plan-item ${item.status}`}>
@@ -1007,6 +1053,19 @@ export function TodayPlanPanel({ onNotice }: Props) {
                   </Fragment>
                 );
               })}
+              {!archivedOpen && archivedPlanItems.length ? (
+                <li className="plan-archive-head">
+                  <span>已完成 / 已归档（{archivedPlanItems.length}）· 已收起</span>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    aria-expanded={archivedOpen}
+                    onClick={() => setArchivedOpen(true)}
+                  >
+                    展开
+                  </button>
+                </li>
+              ) : null}
             </ul>
             <div className="plan-note-row">
               <input
@@ -1058,6 +1117,64 @@ export function TodayPlanPanel({ onNotice }: Props) {
                 </li>
               ))}
             </ul>
+          </details>
+        ) : null}
+
+        {!draft ? (
+          <details className="plan-history">
+            <summary>查更早的计划记录</summary>
+            <div className="plan-history-range">
+              <input
+                type="date"
+                value={historyFrom}
+                max={historyTo}
+                onChange={(event) => setHistoryFrom(event.target.value)}
+              />
+              <span>到</span>
+              <input
+                type="date"
+                value={historyTo}
+                min={historyFrom}
+                max={today}
+                onChange={(event) => setHistoryTo(event.target.value)}
+              />
+              <button
+                type="button"
+                className="ghost small"
+                disabled={historyBusy}
+                onClick={() => void loadHistory()}
+              >
+                {historyBusy ? '查询中…' : '查询'}
+              </button>
+            </div>
+            {historyError ? <div className="inline-error">{historyError}</div> : null}
+            {historyItems === null ? (
+              <p className="muted">默认查最近 30 天；一次最多 180 天。只读，不改任何记录。</p>
+            ) : historyItems.length === 0 ? (
+              <p className="muted">这段时间没有计划记录。</p>
+            ) : (
+              <ul className="plan-history-list">
+                {historyItems.map((item) => (
+                  <li key={item.id}>
+                    <span className="plan-history-date">{shortDate(item.date)}</span>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <small>
+                        {itemCondition(item.conditionType, item.conditionTarget).label}
+                        {' · '}
+                        {item.status === 'done'
+                          ? '已完成'
+                          : item.status === 'skipped'
+                            ? '已跳过'
+                            : item.status === 'rolled'
+                              ? '已回池'
+                              : '未完成'}
+                      </small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </details>
         ) : null}
 

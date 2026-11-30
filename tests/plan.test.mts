@@ -877,3 +877,93 @@ test('AI 生成：提示词带真实容量，做不到的任务被拦下并写�
   assert.match((draft.warnings ?? []).join('\n'), /30/);
   assert.equal(draft.stages?.length, 1);
 });
+
+test('跨天历史：按范围只读返回，含未完成，日期有上限', () => {
+  const f = fixture();
+  try {
+    const today = planDateKey();
+    const yesterday = shiftDateKey(today, -1);
+    f.store.savePlan({
+      date: yesterday,
+      brief: '昨天',
+      source: 'manual',
+      items: [
+        { title: '昨天完成的事', conditionType: 'manual', conditionTarget: 0 },
+        { title: '昨天没做完的事', conditionType: 'manual', conditionTarget: 0 },
+      ],
+    });
+    const items = f.store.getPlan(yesterday)!.items;
+    f.store.completeItem(items[0]!.id);
+    const history = f.store.history(shiftDateKey(today, -7), yesterday);
+    assert.equal(history.length, 2);
+    assert.equal(history[0]?.status, 'done');
+    assert.equal(history[1]?.status, 'open');
+    // 只读：查完状态不变，也没被搬到今天。
+    const after = f.store.getPlan(yesterday)!.items;
+    assert.equal(after.filter((item) => item.status === 'open').length, 1);
+    assert.throws(() => f.store.history(yesterday, shiftDateKey(today, 1)), /今天以前/);
+    assert.throws(() => f.store.history(yesterday, shiftDateKey(today, -30)), /开始日期/);
+    assert.throws(() => f.store.history(shiftDateKey(today, -200), today), /180/);
+    assert.throws(() => f.store.history('bad', today), /YYYY-MM-DD/);
+  } finally {
+    f.close();
+  }
+});
+
+test('阶段都结束后可以接着分：从最后一个结束日之后开始', async () => {
+  const f = fixture();
+  try {
+    const today = planDateKey();
+    const goal = f.store.addGoal({ title: '把小说推进到告白', horizon: 'month' }, 'manual');
+    const firstStage = f.store.addStage({
+      goalId: goal.id,
+      title: '梳理人物关系',
+      focus: '写大纲',
+      startDate: shiftDateKey(today, -20),
+      endDate: shiftDateKey(today, -1),
+    });
+    f.store.setStageStatus(firstStage.id, 'done');
+
+    let prompt = '';
+    const draft = await generateStageDraft(goal, f.store.stagesFor(goal.id), {
+      complete: async (_key, messages) => {
+        prompt = messages.map((message) => message.content).join('\n');
+        return JSON.stringify({
+          stages: [
+            {
+              goalId: goal.id,
+              title: '铺情绪线',
+              focus: '安排三次转折',
+              startDate: today,
+              endDate: shiftDateKey(today, 20),
+            },
+            {
+              goalId: goal.id,
+              title: '写告白正文',
+              focus: '写完读一遍',
+              startDate: shiftDateKey(today, 21),
+              endDate: shiftDateKey(today, 40),
+            },
+          ],
+        });
+      },
+      resolveKey: () => ({ key: 'test-key' }),
+      isDemoMode: () => false,
+      budgetBlocked: () => false,
+    });
+    assert.match(prompt, /已有阶段到/);
+    assert.match(prompt, /新阶段最早开始日/);
+    assert.equal(draft.stages[0]?.startDate, today);
+    assert.equal(draft.stages.length, 2);
+
+    const created = f.store.addStages(goal.id, draft.stages);
+    assert.equal(created.length, 2);
+    const stages = f.store.stagesFor(goal.id);
+    assert.equal(stages.length, 3, '旧 done 阶段保留，新阶段接在后面');
+    assert.equal(stages[0]?.status, 'done');
+    assert.equal(stages[1]?.title, '铺情绪线');
+  } finally {
+    f.close();
+  }
+});
+

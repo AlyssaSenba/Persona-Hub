@@ -1,31 +1,31 @@
 # HANDOVER — 会话交接与继续开发指南
 
-> 最后更新：2026-11-30 12:05（Asia/Shanghai）
-> 状态：2.131–2.211；最新 2.211 新词待办组名修复（P0 验收时发现）。源码/安装版都到 **2.211**（2026-11-30 12:00 热更新）；`npm test` 333、`test:ui` 94、lint 277；`main` 本地领先未 push；工作区干净（提交后）。
-> 用途：上下文重置 / 换新会话时，**先读 §0.0.0（2.211 最新续接）**，再按指针读细节；§0.0.0-old 是 2.202 历史，数据已过时。
+> 最后更新：2026-11-30 12:20（Asia/Shanghai）
+> 状态：2.131–2.212；最新 2.212 P1 收尾（跨天历史 + 阶段接着分 + 归档折叠 + 作品随记）。源码 **2.212**；安装版待热更新（仍是 2.211）；`npm test` 336、`test:ui` 98、lint 278；`main` 本地领先未 push；工作区干净（提交后）。
+> 用途：上下文重置 / 换新会话时，**先读 §0.0.0（2.212 最新续接）**，再按指针读细节；§0.0.0-old 是 2.202 历史，数据已过时。
 > 原则：本文件只做“入口 + 当前状态 + 未完成清单 + 踩坑”；具体实现细节以 `docs/STATUS.md`（2.x 小节）、`docs/DECISIONS.md`、`docs/ARCHITECTURE.md`、`docs/API.md`、`docs/WRITING_MODULE.md` 为准。
 
 ---
 
-## 0. 新会话入口（2026-11-30 11:03 交接版）
+## 0. 新会话入口（2026-11-30 12:20 交接版）
 
 ### 0.0 先看这一条
 
-**当前没有半成品代码**：`main` 本地领先未 push；源码/安装版都到 **2.211**（2.210 写作右栏页签修复 + 2.211 新词待办组名修复）。`npm test` **333**、`test:ui` **94**、lint **277 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.211 当前），再读 §0.0.0-old（2.202 历史，数据已过时）与 §0.0.0d（2.201 外语整组）；不要执行历史节里的待办。** `git status` 干净；根目录 `初版图标.png` 不要删。
+**当前没有半成品代码**：`main` 本地领先未 push；源码到 **2.212**（2.210 页签修复 + 2.211 组名修复 + 2.212 计划 P1 收尾 + 作品随记），安装版仍是 **2.211**（待热更新）。`npm test` **336**、`test:ui` **98**、lint **278 文件**、typecheck/build 全过。**新会话先读 §0.0.0（2.212 当前），再读 §0.0.0-old（2.202 历史，数据已过时）与 §0.0.0d（2.201 外语整组）；不要执行历史节里的待办。** `git status` 干净；根目录 `初版图标.png` 不要删。
 
-> 新会话开场可直接发：**“读 docs/HANDOVER.md §0.0.0，按 2.211 继续；P0 已验收完，不要重做 2.202–2.211；未授权不要 push。”**
+> 新会话开场可直接发：**“读 docs/HANDOVER.md §0.0.0，按 2.212 继续；P0 已验收、P1 已做 6–10，不要重做 2.202–2.212；未授权不要 push。”**
 
-### 0.0.0 2026-11-30 12:05 最新续接（2.211）
+### 0.0.0 2026-11-30 12:20 最新续接（2.212）
 
-**一句话**：本会话按交接做 **P0 验收**（写作页签 / 今日计划归档 / 外语按词表 / 阶段 AI 直接分），并顺手清掉日程里 3 条旧 open 任务；验收发现“新词待办组名跟着今天新组改名”的显示 bug，已修成 **2.211** 并热更新到安装版。`npm test` 333、`test:ui` 94、lint 277、typecheck/build 全过；工作区干净、未 push。新会话不要重做 2.202–2.211。
+**一句话**：本会话先做 **P0 验收**（写作页签 / 今日计划归档 / 外语按词表 / 阶段 AI 直接分），顺手清掉日程 3 条旧 open 任务，并修了“新词待办组名跟着今天新组改名”（2.211）；随后做 **P1 的 6–10**：计划跨天历史页、阶段“接着分”、今日归档折叠、写作右栏长内容复核、作品随记（写作 notes 页签）。P1 只剩 11（同词表多组）和 12（专注 per-item 归属）。`npm test` 336、`test:ui` 98、lint 278、typecheck/build 全过；工作区干净、未 push。
 
 **当前版本 / 运行态**
 
-- 源码/安装版：**2.211**。安装版 `%LOCALAPPDATA%\PersonaHub\app\app`，2026-11-30 12:00 热更新，pid **6636** / port **20953**，旧资源备份 `app.prev-20261130-1200`（再早一份 `app.prev-20261130-0958`）；exe 仍是 2.181 图标版本，未重打包 exe。
+- 源码 **2.212** / 安装版 **2.211**（待热更新）。安装版 `%LOCALAPPDATA%\PersonaHub\app\app`，2026-11-30 12:00 热更新，pid **6636** / port **20953**，旧资源备份 `app.prev-20261130-1200`（再早一份 `app.prev-20261130-0958`）；exe 仍是 2.181 图标版本，未重打包 exe。
 - 安装版进程/端口可能因用户重启变化；不要盲信上面的 pid/port，先 `Get-Process persona-hub` 与 `data\logs\sidecar.log` 确认，再用实际端口验证。
 - 真实数据在 `%LOCALAPPDATA%\PersonaHub\data`，**不要覆盖/重建**；测试用临时复制库（见 §0.7）。
 - `main` 本地领先未 push；本轮提交：`e584a95`（新词待办组名）、`4fe6d76`（2.211 文档 + P0 验收）、`c0018c7`（写作 CSS）、`8511e33`（2.210 文档）、`c487a6f`（最近完成归档）、`9d7e914`（2.209 文档）、`f911f35`（重新安排保留已完成）、`1d94208`（2.208 文档）、`2edcd7b`（AI 直接分）、`7cca100`（2.207 文档）、`e6de948`（2.206 文档）。
-- 测试：服务端 **333**（`npm test`）、组件 **94**（`npm run test:ui`）、lint **277 文件 0 告警**；`npm run typecheck`、`npm run build`、`npm run build:app` 均通过；已把新资源替换到安装版（`app.prev-20261130-1200` 备份），安装 renderer 与 `out/renderer` 的 js 资源哈希一致。
+- 测试：服务端 **336**（`npm test`）、组件 **98**（`npm run test:ui`）、lint **278 文件 0 告警**；`npm run typecheck`、`npm run build` 通过；build:app/安装资源在 2.211 热更新过，2.212 待热更新。
 
 **本轮已交付（用户可见）**
 
@@ -40,6 +40,11 @@
 9. **2.210 写作右栏页签**：`.writing-inspector-tabs` 被 flex 正文挤到 16.67px、active 背景（按钮 27px）溢出面板上沿；加 `flex: 0 0 auto` 固定页签栏，正文在 body 内滚动。浏览器 computed geometry 修复前 parent h=16.67/button h=27，修复后 parent h=35、button y=184。
 10. **P1 的【…】说明**：不是功能改动，`docs/JA_CONTENT_REVIEW.md` §3.1 补了词性缩写表（名/形/形动/自动/他动/他动3/副/连体/接续）；聊天里已解释。
 11. **2.211 新词待办组名修复**：P0 验收发现今日计划标题“背第一组（7 个）”的条件行显示成“日语 N5 第三组 新词 ≥ 7 个”（用户背完第一组后词表推进到第三组，旧待办被套上当前新组名，“怎么完成”也指错组）。`TodayPlanPanel.groupLabelFor()` 改成按待办自己的 `condition_group` 取组名（先查该词表 `reviewGroups`，否则本地 `groupNumberLabel()` 兜底），服务端/数据不动；`tests/ui/today-plan.test.tsx` +1。
+12. **2.212 P1 收尾（四件）**：
+    - **跨天历史**：`GET /api/plan/history?from=&to=`（只读、含未完成、≤180 天/500 条、`to ≤ 今天`）；今日计划页“查更早的计划记录”，默认最近 30 天，可改范围；不删不改旧数据。
+    - **阶段接着分**：没有 active 阶段（全 done）时也显示“AI 直接分”，提示从“最后一个结束日之后”开始；`generateStageDraft` 提示词/校验起点 = `max(今天, 最后结束日+1)`，早了会被拦下写 warnings。
+    - **归档折叠**：当天“已完成 / 已归档（N）”可收起/展开，默认展开，收起后仍显示“已收起 + 展开”。
+    - **作品随记**：写作右栏“笔记”页签从占位变成可用面板（`writing_notes` 表、按作品隔离、写/改/删 + 标签 + 日期、删除有确认框、空内容拒绝），删作品一起清。
 
 **本轮 P0 验收结果（2026-11-30；在临时数据目录 + headless Edge CDP 上做，真实数据只读复制）**
 
@@ -84,8 +89,8 @@
 - 计划前端：`src/renderer/src/components/TodayPlanPanel.tsx`（阶段编辑器/AI 直接分、今日归档段、最近完成、`completionHint`、`stageRowsError`）；`src/shared/types.ts`（`PlanToday.archive`、`PlanStageDraft`、LabApi 方法）；`src/renderer/src/webLab.ts`（两个 stage AI 请求）。
 - 外语：`src/renderer/src/components/LanguageRoom.tsx`（`startPlan(kind, deck?)` 过滤+切 deck）；`src/renderer/src/components/language/TodayPanel.tsx`（按词表 chip）；`server/language-store.ts`（`planCapacity`/整组）。
 - 写作：`src/renderer/src/components/WritingWorkspace.tsx`（右栏 tabs/`InspectorTab`）；`src/renderer/src/styles/writing.css`（`.writing-inspector-tabs` 的 `flex:0 0 auto`）；`docs/WRITING_MODULE.md`。
-- 测试：`tests/plan.test.mts`（阶段/归档/重新安排）、`tests/ui/today-plan.test.tsx`（AI 分阶段/归档/最近完成）、`tests/ui/language-room.test.tsx`（按词表分开）、`tests/ui/calendar-room.test.tsx`（今天日期）、`tests/http-security.test.mts`（经期日期已动态化）。
-- 文档：`docs/STATUS.md` 2.202–2.211、`docs/ARCHITECTURE.md` A54–A62、`docs/DECISIONS.md` D153–D160、`docs/API.md` A10.1、`docs/JA_CONTENT_REVIEW.md` §3.1。
+- 测试：`tests/plan.test.mts`（阶段/归档/重新安排/跨天历史/接着分）、`tests/ui/today-plan.test.tsx`（AI 分阶段/归档折叠/最近完成/更早历史）、`tests/writing.test.mts`（作品/阅读/随记）、`tests/ui/writing-notes.test.tsx`（作品随记面板）、`tests/ui/language-room.test.tsx`（按词表分开）、`tests/ui/calendar-room.test.tsx`（今天日期）、`tests/http-security.test.mts`（经期日期已动态化）。
+- 文档：`docs/STATUS.md` 2.202–2.212、`docs/ARCHITECTURE.md` A54–A64、`docs/DECISIONS.md` D153–D160、`docs/API.md` A10.1、`docs/WRITING_MODULE.md` §17、`docs/JA_CONTENT_REVIEW.md` §3.1。
 
 **下一轮待办（按优先级；新会话从这里开始）**
 
@@ -96,15 +101,15 @@
 4. ~~阶段 AI 直接分~~ 已完成：有 active 阶段的目标不显示按钮；无阶段目标显示；无 Key/演示模式明确报错，不伪造。
 5. 如果用户提交新截图，先判断是**数据/逻辑**还是 **CSS 布局**；CSS 布局可用 Edge headless + CDP 的 computed geometry 复现（见 §0.7 末尾）。
 
-**P1 功能缺口（还没做，按需做）**
-6. **跨天完整历史页**：现在只有“过去 7 天、最多 50 条、不含今天”的最近完成；没有分页/日期筛选/更早历史。若用户要“所有历史”，加 `GET /api/plan/history?from=&to=` 或扩 `PlanToday.archive` + 页面，不要删旧数据。
-7. **阶段“接着分”**：UI 只在目标**完全没有阶段**时显示“AI 直接分”；如果阶段都 done，目前只能手动加。`PlanStore.addStages`/`normalizeStageDrafts` 已支持接在 done 后面，可把按钮扩展到“无 active 阶段”并提示从最后一个结束日之后开始；要补 UI + 测试。
-8. **今日归档折叠**：目前是“已完成 / 已归档（N）”标题段，不是 `<details>`；若用户觉得长，可折叠，但不要默认藏掉完成记录。
-9. **写作 notes 页签**：`WritingWorkspace` 里 notes 还是“作品内随记，下一轮接入”占位；若用户要，接现有 notes 数据/组件，先读 `docs/WRITING_MODULE.md`。
-10. **写作其他布局**：2.210 只修了页签栏；设定/情节/阅读/笔记内容很长时是否还有 flex 挤压，逐页看 computed height。
+**P1 功能缺口（2026-11-30：6–10 已做，只剩 11–12）**
+6. ~~跨天完整历史页~~ 已完成（2.212）：`GET /api/plan/history?from=&to=` 只读、含未完成、≤180 天/500 条；今日页“查更早的计划记录”，默认 30 天。
+7. ~~阶段“接着分”~~ 已完成（2.212）：无 active 阶段（全 done）也显示“AI 直接分”，提示从最后一个结束日之后开始；提示词/校验起点 `max(今天, 最后结束日+1)`。
+8. ~~今日归档折叠~~ 已完成（2.212）：当天归档段可收起/展开，默认展开，不默认藏完成记录。
+9. ~~写作 notes 页签~~ 已完成（2.212）：`writing_notes` + `WritingNotesPanel`，写/改/删/标签/日期，按作品隔离，删作品一起清。
+10. ~~写作其他布局~~ 已完成复核（2.212）：1440 宽下“设定/情节/大纲/阅读/笔记”逐个点，长内容（大纲 scrollHeight 3378）时 `tabs 35 / btn 27`、正文在 body 内滚动，无挤压。
 11. **同一词表多组**：当前综合计划可给多个词表各一组；同一词表多组未预排（用户可从外语房间“再来一组新词”）。若用户要求一天背同词表两组，改 `planCapacity`/`plan()` 前先确认真实组容量。
 12. **专注多任务归属**：多条 `focus_minutes` 仍共享当天专注总分钟，没有 per-item attribution；要做得加 session→item 绑定。
-13. **时间敏感测试审计**：`tests/http-security.test.mts` 的经期预测已改成按当天动态算（2026-11-30 修复）；`tests/plan.test.mts` 的 AI 阶段日期已改成 `planDateKey()/shiftDateKey` 动态。以后遇到“昨天/今天”固定日期断言，先改成相对日期，不要写死。
+13. ~~时间敏感测试审计~~ 已巡（2.212）：`http-security.test.mts` 的经期预测、`plan.test.mts` 的 AI 阶段/历史都用 `todayKey`/`planDateKey()`/`shiftDateKey()` 动态算；本轮新增测试也全部相对日期。以后遇到“昨天/今天”固定日期断言，先改成相对日期，不要写死。
 
 **P2 可延后**
 14. 真实模型回归：阶段 prompt、计划 prompt 改动后，用临时真实库 + Key 跑一次，记录输出；不要把真实数据写坏。
@@ -113,10 +118,10 @@
 **文档指针（按顺序读）**
 
 - 本文件 §0.0.0（当前）→ §0.0.0-old（2.202 历史，数据看当前节）→ §0.0.0d（2.201 外语整组）。
-- `docs/STATUS.md`：2.202–2.211 每个版本的“问题/根因/修复/验证”；最上面是当前版本。
-- `docs/ARCHITECTURE.md`：A54–A61（计划真实容量/阶段/外语分组/归档/写作页签）。
+- `docs/STATUS.md`：2.202–2.212 每个版本的“问题/根因/修复/验证”；最上面是当前版本。
+- `docs/ARCHITECTURE.md`：A54–A64（计划真实容量/阶段/外语分组/归档/写作页签/计划 P1/作品随记）。
 - `docs/DECISIONS.md`：D153–D160（阶段持久化、外语整组、AI 直接分、归档取舍）。
-- `docs/API.md`：§A10.1 计划接口（含 `archive`、`goal/stages/generate|confirm`）。
+- `docs/API.md`：§A10.1 计划接口（含 `archive`、`history`、`goal/stages/generate|confirm`）。
 - `docs/JA_CONTENT_REVIEW.md` §3.1：词性缩写。
 - `docs/WRITING_MODULE.md`：写作模块结构与已知边界（改写作前必读）。
 - `README.md`：版本、测试数、快速命令。

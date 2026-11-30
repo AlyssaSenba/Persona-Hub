@@ -866,6 +866,21 @@ out/                       构建产物（git 忽略）
 - **修复**：`language_new` 先按 `condition_group` 在该词表 `reviewGroups` 找同号组名，找不到用渲染层 `groupNumberLabel()`（1→第一组，与服务端 `languageGroupLabel` 一致）兜底；`condition_group` 为空才退回 `newGroupLabel`。`completionHint` 复用同一个组名，所以“怎么完成”也指对组。
 - **边界**：服务端/数据不变（`condition_group` 本来就是当时组号）；组名映射在渲染层保留一份（不能 import server），由 UI 测试保护。
 
+## A63. 计划页 P1 收尾：跨天历史 / 接着分 / 归档折叠（2026-11-30）
+
+- **跨天历史**：`PlanStore.history(from, to)` 直接查 `plan_items`（含 open），`order by date desc, order_index`，`limit 500`；路由 `GET /api/plan/history` 只做参数校验（`YYYY-MM-DD`、`from ≤ to`、`to ≤ 今天`、≤180 天）。只读，不触发 `carryOver`/自动完成，不改任何状态。
+- **UI**：今日计划页在“最近完成 / 已归档（过去 7 天）”下方加第二个 `<details>`“查更早的计划记录”，默认 30 天范围；查询结果复用 `.plan-history-list` 样式，状态显示 未完成/已完成/已跳过/已回池。
+- **接着分**：阶段编辑器原先按“有没有阶段”决定显示“AI 直接分”，改成“有没有 active 阶段”；有 done 阶段时同时显示提示“已有阶段都结束了。可以从 X 之后接着让 AI 分下一批”。`generateStageDraft` 用 `floor = max(今天, 最后结束日+1)` 作提示词与 `normalizeStageDrafts` 的下界，避免模型给重叠/过去的日期；写库仍只走 `addStages`（有 active 阶段会拒绝）。
+- **归档折叠**：当天归档段头变成可点击的“已完成 / 已归档（N）· 收起/展开”，`archivedOpen` 默认 true；收起只影响渲染，数据不动。
+- **验证**：`tests/plan.test.mts` 新增“跨天历史”“阶段都结束后接着分”；`tests/ui/today-plan.test.tsx` +3（接着分按钮、归档收起/展开、更早历史）。
+
+## A64. 作品随记（写作 notes 页签，2026-11-30）
+
+- **数据**：`writing_notes(id, project_id, text, tags, created_at, updated_at)` 在 `memory.sqlite`；`create table if not exists` 随 `WritingStore` 迁移创建；删作品时按 `project_id` 一起清（`deleteProject` 补了一行）。
+- **接口**：`GET /api/writing/notes?projectId=`、`POST /api/writing/note/{create,update,delete}`，返回最新 `{ notes, serverNow }`；按 `project_id` 隔离，空文本 400。
+- **UI**：`WritingNotesPanel` 放在右栏“笔记”页签（替换占位）：上方 textarea + 标签 + “记一条”，下方列表支持编辑/删除（`useWritingConfirm` 确认）、显示标签与日期；不写正文、不进导出。
+- **边界**：不和全局“随记”房间混，也不自动进记忆；AI 侧栏目前不读这些随记。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

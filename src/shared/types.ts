@@ -2010,6 +2010,33 @@ export interface WritingReadingUpdateInput {
   reflection?: string;
 }
 
+/** 作品内随记：只属于当前作品，不和全局“随记”房间混。 */
+export interface WritingNote {
+  id: string;
+  projectId: string;
+  text: string;
+  tags: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WritingNotesSnapshot {
+  notes: WritingNote[];
+  serverNow: string;
+}
+
+export interface WritingNoteCreateInput {
+  projectId: string;
+  text: string;
+  tags?: string;
+}
+
+export interface WritingNoteUpdateInput {
+  id: string;
+  text?: string;
+  tags?: string;
+}
+
 export type WritingAiMode = 'review' | 'brainstorm';
 
 /** 写作侧栏的一轮对话：角色只允许 user/assistant。 */
@@ -2380,6 +2407,8 @@ export interface LabApi {
   /** 番茄钟专用：结束当前阶段（不计完成），立刻进入下一阶段。 */
   skipFocusPhase(): Promise<FocusSnapshot>;
   getPlanToday(): Promise<PlanToday>;
+  /** 跨天历史：只读，一次最多 180 天；返回含未完成的条目。 */
+  getPlanHistory(from: string, to: string): Promise<PlanItem[]>;
   generatePlan(input?: PlanGenerateInput): Promise<PlanDraft>;
   confirmPlan(draft: PlanDraft): Promise<PlanToday>;
   completePlanItem(id: string): Promise<PlanToday>;
@@ -2582,6 +2611,10 @@ export interface LabApi {
   createWritingReading(input: WritingReadingCreateInput): Promise<WritingReadingSnapshot>;
   updateWritingReading(input: WritingReadingUpdateInput): Promise<WritingReadingSnapshot>;
   deleteWritingReading(id: string): Promise<WritingReadingSnapshot>;
+  getWritingNotes(projectId: string): Promise<WritingNotesSnapshot>;
+  createWritingNote(input: WritingNoteCreateInput): Promise<WritingNotesSnapshot>;
+  updateWritingNote(input: WritingNoteUpdateInput): Promise<WritingNotesSnapshot>;
+  deleteWritingNote(id: string): Promise<WritingNotesSnapshot>;
   writeWithWritingAi(input: WritingAiInput): Promise<WritingAiResult>;
   /** 流式版本：每段增量回调 onChunk；signal 用于“停止生成”。 */
   streamWritingAi(

@@ -5,6 +5,7 @@ import type {
   PlanGenerateInput,
   PlanGoalInput,
   PlanGoalStatus,
+  PlanItem,
   PlanStageDraft,
   PlanStageInput,
   PlanStageStatus,
@@ -21,6 +22,7 @@ export interface PlanRouteContext {
   generate: (input: PlanGenerateInput) => Promise<PlanDraft>;
   generateStages: (goalId: string) => Promise<PlanStageDraft>;
   scheduleItem: (id: string) => void;
+  history: (from: string, to: string) => PlanItem[];
 }
 
 /** 每日计划：今天、生成草稿、确认、完成/跳过、长期目标。 */
@@ -36,6 +38,14 @@ export async function handlePlanRoute(
 
   if (method === 'GET' && p === '/api/plan/today') {
     json(res, 200, ctx.snapshot());
+    return true;
+  }
+  if (method === 'GET' && p === '/api/plan/history') {
+    try {
+      json(res, 200, ctx.history(url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? ''));
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return true;
   }
   if (method === 'POST' && p === '/api/plan/generate') {

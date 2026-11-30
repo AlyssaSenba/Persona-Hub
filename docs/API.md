@@ -64,6 +64,7 @@
 | POST | `/api/focus/finish` | `finishFocus` | `FocusFinishInput` | `FocusFinishResult` |
 | POST | `/api/focus/skip` | `skipFocusPhase` | — | `FocusSnapshot`（番茄钟：跳过当前阶段，不计完成） |
 | GET | `/api/plan/today` | `getPlanToday` | — | `PlanToday`（今日计划 + 目标/阶段 + 真实容量 + 进度） |
+| GET | `/api/plan/history?from=&to=` | `getPlanHistory` | — | `PlanItem[]`（只读跨天记录，含未完成，最多 180 天/500 条） |
 | POST | `/api/plan/generate` | `generatePlan` | `PlanGenerateInput` | `PlanDraft`（只生成草稿，不写库；含 warnings/basis/capacity） |
 | POST | `/api/plan/confirm` | `confirmPlan` | `PlanDraft` | `PlanToday`（按最新容量二次校验） |
 | POST | `/api/plan/item/complete` | `completePlanItem` | `{ id }` | `PlanToday` |
@@ -681,10 +682,11 @@ interface NoteSnapshot {
 - 存储：`plan_goals`、`plan_stages`、`plan_days`、`plan_items` 在 `memory.sqlite`；`plan_items` 有 `condition_type`（focus_minutes / language_reviews / language_new / manual）、`condition_target`、`condition_deck`、`condition_group`、`stage_id`、`status`（open/done/skipped/rolled）、`completion_source`、`rollover_count`、`order_index`。
 - 真实容量：`PlanToday.capacity` 由 `LanguageStore.planCapacity()` + 当天专注/近 7 天计划统计组成；每个在学词表给 `learned/due/newCount/todayReviewed/todayNew/todayDue/todayNewPlanned/reviewRoom/newRoom`，以及**按组**的 `newGroupNo/newGroupLabel/newGroupTotal/newGroupRemaining` 和 `reviewGroups[{number,label,total,learned,due,todayReviewed}]`。`newRoom = newGroupRemaining`：一组不拆，今天要背就背整组；已有没学完的组会先整组续完，剩余预算才开整组新组（每组=dailyNew）。
 - `GET /api/plan/today` → `PlanToday`：今日计划 + 目标 + `stages` + `capacity` + `progress {focusMinutes, languageReviews, languageNew, byDeck}` + `archive`（过去 7 天不含今天的 `done/skipped/rolled`，只读，最多 50 条）；读取时先 `advanceStages`（过期阶段标 done）、把上一份未完成计划顺延到今天（最多 3 次，之后 `rolled`），再按当天专注/外语统计自动完成满足条件的项。外语复习条目只按自己的 `condition_deck + condition_group` 判定；旧条目没绑组才退回跨词表总数。
+- `GET /api/plan/history?from=&to=`（2.212）：只读跨天记录，返回 `PlanItem[]`（含 `open`），按日期倒序、当天按 `order_index`；`from/to` 必须是 `YYYY-MM-DD`，`from ≤ to`、`to ≤ 今天`、跨度 ≤ 180 天，最多 500 条，否则 400。不移动/不改状态；更早的数据仍在库。
 - `POST /api/plan/generate`：需要真实 Key、非演示、未超预算、至少一个 active 目标；提示词带真实容量（含每组的总张数/已学/到期/今天已复习）、当前阶段、近 7 天完成/顺延、今天的日程/待办；模型输出 3–5 条草稿 + 可选的 2–4 个阶段建议，**只返回不写库**。服务端按容量硬校验：外语没写词表、新词 target 不等于整组剩余、复习不是“已学完的整组”或 target 不等于组总张数、专注超过可用分钟、目标当前没有进行中阶段、标题数字大于/小于条件 → 剔除并返回 `warnings`；全部不成立直接 400。无 Key/演示/预算不足也直接 400。
 - `POST /api/plan/confirm`：按**最新**容量再校验一次（`dropped>0` 直接 400，不静默保存），然后同事务写入阶段建议与当天条目、写 `plan.generated`；草稿里的阶段建议可以在 UI 里改标题/重点/起止日或移除，服务端会重新校验日期与重叠。同一天再次确认**只替换 `status='open'` 的条目**，`done/skipped/rolled` 保留为当天归档。
 - `POST /api/plan/stage/create|update|delete|status`：阶段 CRUD；一个目标最多 6 个阶段，同一目标日期不能重叠；`status` 只有 active/done。阶段日期过了会在下次读取时自动标 done 并写 `plan.stage` 事件。**阶段是持久数据**：`/api/plan/confirm` 只替换当天 `plan_items`，从不删/改 `plan_stages`；有 active 阶段的目标再收到阶段建议会忽略；标 done 的阶段仍全量返回、可继续编辑/删除。
-- `POST /api/plan/goal/stages/generate {goalId}`：用模型给单个目标拆 2–4 个阶段（从今天开始、日期不重叠、不超过一年），**只返回草稿** `{ goalId, stages, warnings }`，不写库；无 Key/演示/预算不足 400。
+- `POST /api/plan/goal/stages/generate {goalId}`：用模型给单个目标拆 2–4 个阶段（从今天开始、日期不重叠、不超过一年），**只返回草稿** `{ goalId, stages, warnings }`，不写库；无 Key/演示/预算不足 400。目标已有阶段但全部 done 时（2.212）也允许接着分：提示词和校验起点改成 `max(今天, 最后一个阶段结束日 + 1)`，早于这个日期的建议会被拦下并写进 `warnings`。
 - `POST /api/plan/goal/stages/confirm {goalId, stages}`：服务端用 `normalizeStageDrafts` 再校验后一次性写入；已有 active 阶段会拒绝覆盖，最多 6 个；写 `plan.stage` 事件。
 - `POST /api/plan/item/schedule`：把计划项放进日程；建 `dueAt=当天 20:00` 的任务（时长=专注目标或 25 分钟，tag=plan），回写 `plan_items.task_id`；重复调用幂等。
 - `POST /api/plan/item/complete|skip`：手动完成/跳过；自动完成只由 GET 的 evaluate 触发（`completion_source=auto`）。只有 `manual` 条件的条目在 UI 显示“完成”按钮，避免绕过专注/外语条件。
@@ -838,6 +840,7 @@ interface NoteSnapshot {
 - 搜索：前端 `searchWritingDetail(detail, query)` 只吃已加载的当前作品详情，无独立 API；匹配章节/场景/梗概/正文，点结果切场景并 `revealText()`。
 - 每日目标：`GET /api/writing/stats?projectId=` 返回 `{ projectId, dailyGoal, today, todayWords, todayGoalMet, streak, days:[{day,words,goalMet}] }`；`saveScene` 只把正向字数 delta 写 `writing_daily_stats`（本地日），导入历史正文不补记。
 - 阅读输入：`GET /api/writing/readings?projectId=` 返回 `{ readings, serverNow }`；`reading/create|update|delete` 维护 `{ title, author, status:'reading'|'done'|'paused', excerpt, why, reflection }`，均返回最新 snapshot；按 `project_id` 隔离。
+- 作品随记（2.212）：`GET /api/writing/notes?projectId=` 返回 `{ notes, serverNow }`；`note/create|update|delete` 维护 `{ text, tags }`，均返回最新 snapshot；`writing_notes` 按 `project_id` 隔离，删作品时一起清，空内容 400。只属于当前作品，不和全局“随记”房间混。
 - 写作侧栏 AI：`POST /api/writing/ai`，`{ projectId, sceneId, mode:'review'|'brainstorm', prompt?, history? }` → `{ text, model:'deepseek-flash', mode }`。`history` 是 `{ role:'user'|'assistant', content }[]`，服务端只取最近 6 条、每条截 2000 字，插在 system 与当前场景上下文之间（2.163）。服务端只组当前作品/场景、章/前场梗概、节拍、场景备注、相关 Codex；需真实 API Key、非演示模式、预算未用完；用量 kind=`writing_ai`，不写聊天/记忆。
 - 写作侧栏 AI 流式（2.155）：`POST /api/writing/ai/stream`，body 同上；返回 `text/event-stream`，事件为 `data: {"type":"chunk","text":"…"}`、`data: {"type":"done","text":"全文","model":"deepseek-flash","mode":"…"}`、`data: {"type":"error","error":"…"}`。校验与同步版一致；上游报错也走 SSE error，HTTP 状态已是 200。用量仍记 `writing_ai`（有 usage 用真值，否则估算）。
 - Codex：

@@ -11,6 +11,7 @@ import {
   normalizePlanDraft,
   normalizeStageDrafts,
   planDateKey,
+  shiftDateKey,
 } from './plan-store.ts';
 
 interface PlanAiContext {
@@ -126,6 +127,12 @@ export async function generateStageDraft(
   if (deps.isDemoMode()) throw new Error('演示模式不能拆分阶段；先关掉演示模式。');
   if (deps.budgetBlocked()) throw new Error('今天的模型预算用完了，暂时不能拆分阶段。');
   const date = planDateKey();
+  // 已有阶段都结束时，新一批只能接在最后一个结束日之后；结束日还在未来也不是从今天开始。
+  const lastEnd = existing
+    .map((stage) => stage.endDate)
+    .sort()
+    .at(-1);
+  const floor = lastEnd && lastEnd >= date ? shiftDateKey(lastEnd, 1) : date;
   const existingText = existing.length
     ? existing
         .map(
@@ -141,7 +148,7 @@ export async function generateStageDraft(
         '你是用户的长期目标拆分助手。把一个长期目标拆成 2–4 个阶段，只输出 JSON。',
         '规则：',
         '- 每个阶段有 title（2–40 字）、focus（一句话说明这一阶段重点）、startDate/endDate（YYYY-MM-DD）。',
-        `- 从今天（${date}）开始；阶段日期不重叠；最后一个阶段不超过今天 + 365 天。`,
+        `- ${existing.length ? `已有阶段到 ${lastEnd} 结束，新阶段从 ${floor} 开始` : `从今天（${date}）开始`}；阶段日期不重叠；最后一个阶段不超过今天 + 365 天。`,
         '- 第一阶段是 2–4 周内能完成的最小一步；不要写每天做什么，不要写空话。',
         '- 已有阶段不要覆盖，只能接在最后一个阶段结束日之后。',
         '- 只输出：{"stages":[{"goalId":"目标 id","title":"...","focus":"...","startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD"}]}',
@@ -151,6 +158,7 @@ export async function generateStageDraft(
       role: 'user',
       content: [
         `今天：${date}`,
+        `新阶段最早开始日：${floor}`,
         `目标：${goal.title}`,
         goal.why ? `为什么/标准：${goal.why}` : '',
         `期限：${goal.horizon}`,
@@ -172,7 +180,7 @@ export async function generateStageDraft(
     console.error('[plan] stage model returned non-JSON:', raw.slice(0, 1200));
     throw new Error('模型返回的阶段格式不对，请再试一次。');
   }
-  const normalized = normalizeStageDrafts(parsed.stages, [goal], existing, date);
+  const normalized = normalizeStageDrafts(parsed.stages, [goal], existing, floor);
   if (normalized.stages.length < 2) {
     throw new Error(
       normalized.warnings[0] ?? 'AI 没给出至少 2 个阶段，请再试一次；也可以手动加。',

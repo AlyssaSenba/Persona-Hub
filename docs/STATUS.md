@@ -2395,6 +2395,14 @@
 - **修复**：`groupLabelFor()` 优先用 `conditionGroup`——先在该词表 `reviewGroups` 里找同号组名，找不到再用 `groupNumberLabel()`（与服务端 `languageGroupLabel` 同一套映射）兜底；只有没存组号时才用 `newGroupLabel`。服务端不改，`plan_items.condition_group` 存的本来就是当时组号。
 - **验证**：临时数据目录 + headless Edge CDP：同一份真实数据下条件行从“日语 N5 第三组 新词 ≥ 9 个”变回“日语 N5 第一组 新词 ≥ 9 个”，“怎么完成”同步改回第一组；`tests/ui/today-plan.test.tsx` 新增 1 条（今天已推进到第三组，待办仍显示第一组）；`npm test` 333、`test:ui` 94、lint 277、typecheck/build 通过。
 
+### 2.212 P1 计划页收尾：跨天历史 + 阶段接着分 + 归档折叠 + 作品随记（2026-11-30）
+
+- **跨天历史**：`PlanStore.history(from, to)` + `GET /api/plan/history`（只读、含未完成、`to ≤ 今天`、跨度 ≤ 180 天、最多 500 条）。今日计划页“最近完成”下面新增“查更早的计划记录”，默认最近 30 天，可改日期范围再查；不移动、不改状态、不删旧数据。
+- **阶段接着分**：原来只有“完全没有阶段”才显示“AI 直接分”；现在**没有 active 阶段**（全 done）也显示，并提示“已有阶段都结束了。可以从 <最后一个结束日> 之后接着让 AI 分下一批”。`generateStageDraft` 的提示词与 normalize 起点改成 `max(今天, 最后一个结束日 + 1)`；模型给早了会被拦下并写 warnings；`addStages` 仍只在没有 active 阶段时写入。
+- **今日归档折叠**：当天“已完成 / 已归档（N）”段可收起/展开，默认展开（不默认藏完成记录）；收起后仍显示“已收起 + 展开”。
+- **作品随记（写作 notes 页签）**：新增 `writing_notes`（`project_id`，只属于当前作品；删作品一起清）+ `getWritingNotes/createWritingNote/updateWritingNote/deleteWritingNote`；面板支持写/改/删（删除有确认框）、标签、日期，空内容拒绝。之前是“作品内随记，下一轮接入”占位。
+- **验证**：临时数据目录 + headless Edge CDP——历史默认 30 天查出 11-29 两条；归档收起后 `.plan-item.done` 0 条、展开回到 4 条；把小说目标阶段全标 done 后出现“已有阶段都结束了… + AI 直接分”；写作“笔记”页签写入一条测试随记并回显（1 条 · 标签 · 日期）；写作右栏 6 个页签在长内容（大纲 scrollHeight 3378）下仍是 tabs 35 / btn 27、不溢出。`npm test` 336、`test:ui` 98、lint 278、typecheck/build 通过。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。

@@ -29,6 +29,10 @@ import type {
   WritingPartCreateInput,
   WritingPartUpdateInput,
   WritingPlanningState,
+  WritingNote,
+  WritingNoteCreateInput,
+  WritingNotesSnapshot,
+  WritingNoteUpdateInput,
   WritingPlotEvent,
   WritingPlotEventCreateInput,
   WritingPlotEventStatus,
@@ -297,6 +301,15 @@ interface ReadingRow {
   updated_at: string;
 }
 
+interface NoteRow {
+  id: string;
+  project_id: string;
+  text: string;
+  tags: string;
+  created_at: string;
+  updated_at: string;
+}
+
 interface CodexEntryRow {
   id: string;
   project_id: string;
@@ -481,6 +494,16 @@ export class WritingStore {
         updated_at text not null
       );
       create index if not exists writing_readings_project on writing_readings(project_id, updated_at desc);
+
+      create table if not exists writing_notes(
+        id text primary key,
+        project_id text not null,
+        text text not null,
+        tags text not null default '',
+        created_at text not null,
+        updated_at text not null
+      );
+      create index if not exists writing_notes_project on writing_notes(project_id, updated_at desc);
       create index if not exists writing_beats_scene on writing_beats(scene_id, sort_order);
 
       create table if not exists writing_codex_entries(
@@ -988,6 +1011,69 @@ export class WritingStore {
     return this.readingSnapshot(row.project_id);
   }
 
+  /** 作品内随记：只属于当前作品；不和全局“随记”房间混。 */
+  notesSnapshot(projectId: string): WritingNotesSnapshot {
+    this.projectRow(projectId);
+    const rows = this.db
+      .prepare('select * from writing_notes where project_id = ? order by updated_at desc, id')
+      .all(projectId) as unknown as NoteRow[];
+    return { notes: rows.map((row) => this.toNote(row)), serverNow: nowIso() };
+  }
+
+  createNote(input: WritingNoteCreateInput): WritingNotesSnapshot {
+    this.projectRow(input.projectId);
+    const body = text(input.text, MAX_TEXT);
+    if (!body) throw new Error('随记不能是空的。');
+    const now = nowIso();
+    this.db
+      .prepare(
+        `insert into writing_notes(id, project_id, text, tags, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(randomUUID(), input.projectId, body, text(input.tags, MAX_TITLE), now, now);
+    return this.notesSnapshot(input.projectId);
+  }
+
+  updateNote(input: WritingNoteUpdateInput): WritingNotesSnapshot {
+    const row = this.noteRow(input.id);
+    const body = input.text === undefined ? row.text : text(input.text, MAX_TEXT);
+    if (!body) throw new Error('随记不能是空的。');
+    this.db
+      .prepare('update writing_notes set text = ?, tags = ?, updated_at = ? where id = ?')
+      .run(
+        body,
+        input.tags === undefined ? row.tags : text(input.tags, MAX_TITLE),
+        nowIso(),
+        input.id,
+      );
+    return this.notesSnapshot(row.project_id);
+  }
+
+  deleteNote(id: string): WritingNotesSnapshot {
+    const row = this.noteRow(id);
+    this.db.prepare('delete from writing_notes where id = ?').run(id);
+    return this.notesSnapshot(row.project_id);
+  }
+
+  private noteRow(id: string): NoteRow {
+    const row = this.db.prepare('select * from writing_notes where id = ?').get(id) as unknown as
+      | NoteRow
+      | undefined;
+    if (!row) throw new Error('找不到这条随记。');
+    return row;
+  }
+
+  private toNote(row: NoteRow): WritingNote {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      text: row.text,
+      tags: row.tags,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
   private readingRow(id: string): ReadingRow {
     const row = this.db.prepare('select * from writing_readings where id = ?').get(id) as unknown as
       | ReadingRow
@@ -1144,6 +1230,7 @@ export class WritingStore {
       this.db.prepare('delete from writing_plotlines where project_id = ?').run(id);
       this.db.prepare('delete from writing_beats where project_id = ?').run(id);
       this.db.prepare('delete from writing_readings where project_id = ?').run(id);
+      this.db.prepare('delete from writing_notes where project_id = ?').run(id);
       this.db.prepare('delete from writing_daily_stats where project_id = ?').run(id);
       this.db.prepare('delete from writing_scenes where project_id = ?').run(id);
       this.db.prepare('delete from writing_chapters where project_id = ?').run(id);

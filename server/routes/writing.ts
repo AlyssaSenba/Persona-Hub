@@ -22,6 +22,8 @@ import type {
   WritingPlotlineUpdateInput,
   WritingReadingCreateInput,
   WritingReadingUpdateInput,
+  WritingNoteCreateInput,
+  WritingNoteUpdateInput,
   WritingProjectArchiveInput,
   WritingProjectCreateInput,
   WritingProjectUpdateInput,
@@ -195,6 +197,24 @@ export async function handleWritingRoute(
     }
     if (method === 'POST' && p === '/api/writing/reading/delete') {
       json(res, 200, ctx.writingStore.deleteReading(idOf(body)));
+      return true;
+    }
+    if (method === 'GET' && p === '/api/writing/notes') {
+      const projectId = url.searchParams.get('projectId')?.trim() ?? '';
+      if (!projectId) return error(res, '缺少作品 id。');
+      json(res, 200, ctx.writingStore.notesSnapshot(projectId));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/note/create') {
+      json(res, 200, ctx.writingStore.createNote(body as WritingNoteCreateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/note/update') {
+      json(res, 200, ctx.writingStore.updateNote(body as WritingNoteUpdateInput));
+      return true;
+    }
+    if (method === 'POST' && p === '/api/writing/note/delete') {
+      json(res, 200, ctx.writingStore.deleteNote(idOf(body)));
       return true;
     }
     if (method === 'POST' && p === '/api/writing/ai') {

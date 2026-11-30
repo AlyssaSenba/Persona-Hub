@@ -31,6 +31,7 @@ import { WritingGlossary } from './WritingGlossaryPanel';
 import { WritingOutlinePanel } from './WritingOutlinePanel';
 import { WritingPlotPanel } from './WritingPlotPanel';
 import { WritingReadingPanel } from './WritingReadingPanel';
+import { WritingNotesPanel } from './WritingNotesPanel';
 import { WritingReviewPanel } from './WritingReviewPanel';
 import { WritingTree } from './WritingTree';
 import { clearWritingDockContext, setWritingDockContext } from '../store/writingDock';
@@ -1008,11 +1009,7 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
               ) : inspector === 'input' ? (
                 <WritingReadingPanel projectId={projectId} onNotice={onNotice} />
               ) : (
-                <section className="writing-inspector-placeholder">
-                  <h3>笔记</h3>
-                  <p>作品内随记，下一轮接入。</p>
-                  <p className="hint">先保留页签位置，避免以后改布局。</p>
-                </section>
+                <WritingNotesPanel projectId={projectId} onNotice={onNotice} />
               )}
             </div>
           </aside>
