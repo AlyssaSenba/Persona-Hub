@@ -668,6 +668,8 @@ export interface FocusSession {
   status: FocusSessionStatus;
   taskId?: string;
   taskTitle?: string;
+  /** 这段专注归属的今日计划项；没有就是自由专注/普通任务。 */
+  planItemId?: string;
   interruptions: number;
   note: string;
   createdAt: string;
@@ -716,6 +718,8 @@ export interface FocusStartInput {
   taskId?: string;
   /** 没有对应日程任务时的会话标签（如内置常用任务），最多 40 字。 */
   taskTitle?: string;
+  /** 归属到今天某条“专注 ≥N 分钟”的待办；只影响这条待办的完成判定。 */
+  planItemId?: string;
   /** kind=pomodoro 时必填：工作/短休/长休时长与轮数。 */
   pomodoro?: FocusPomodoroConfig;
 }
@@ -864,6 +868,8 @@ export interface PlanToday {
     languageReviews: number;
     languageNew: number;
     byDeck: Record<string, { reviewed: number; newWords: number }>;
+    /** 每条专注待办实际归属到的分钟数（byItem[planItemId]）；没归属的会话不算。 */
+    byItem?: Record<string, number>;
   };
   /** 服务端算出来的“今天真实能做什么”，AI 生成与页面展示都用它。 */
   capacity: PlanCapacity | null;

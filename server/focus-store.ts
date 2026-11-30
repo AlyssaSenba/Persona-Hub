@@ -44,6 +44,7 @@ interface FocusRow {
   status: string;
   task_id: string | null;
   task_title: string | null;
+  plan_item_id: string | null;
   interruptions: number;
   note: string;
   created_at: string;
@@ -151,6 +152,7 @@ export class FocusStore {
         status text not null,
         task_id text,
         task_title text,
+        plan_item_id text,
         interruptions integer not null default 0,
         note text not null default '',
         created_at text not null,
@@ -164,6 +166,8 @@ export class FocusStore {
     this.ensureColumn('phase', 'phase text');
     this.ensureColumn('round_index', 'round_index integer');
     this.ensureColumn('pomodoro', 'pomodoro text');
+    // 2.213：这段专注归属哪条今日待办；老数据为空，按“自由专注”处理。
+    this.ensureColumn('plan_item_id', 'plan_item_id text');
     this.reconcileStaleCountup();
   }
 
@@ -227,6 +231,7 @@ export class FocusStore {
           : 'completed',
       taskId: row.task_id ?? undefined,
       taskTitle: row.task_title ?? undefined,
+      planItemId: row.plan_item_id ?? undefined,
       interruptions: Math.max(0, Number(row.interruptions) || 0),
       note: row.note ?? '',
       createdAt: row.created_at,
@@ -332,6 +337,36 @@ export class FocusStore {
     return result;
   }
 
+  /**
+   * 今天每段完成专注的归属：按计划项、按日程任务分别累计秒数。
+   * 只算完成的工作段；没绑计划项的会话不会出现在 byPlanItem 里（自由专注）。
+   */
+  todayAttribution(): {
+    byPlanItem: Record<string, number>;
+    byTaskId: Record<string, number>;
+  } {
+    const today = startOfToday().toISOString();
+    const rows = this.memory.connection
+      .prepare(
+        `select plan_item_id as item, task_id as task, sum(accumulated_sec) as sec
+         from focus_sessions
+         where status='completed' and ended_at >= ?
+           and (phase is null or phase='work')
+         group by plan_item_id, task_id`,
+      )
+      .all(today) as unknown as Array<{ item: string | null; task: string | null; sec: number }>;
+    const byPlanItem: Record<string, number> = {};
+    const byTaskId: Record<string, number> = {};
+    for (const row of rows) {
+      const sec = Math.max(0, Number(row.sec) || 0);
+      if (sec <= 0) continue;
+      // 同一段只记一次：带计划项时按计划项算；只有任务时才算到任务上。
+      if (row.item) byPlanItem[row.item] = (byPlanItem[row.item] ?? 0) + sec;
+      else if (row.task) byTaskId[row.task] = (byTaskId[row.task] ?? 0) + sec;
+    }
+    return { byPlanItem, byTaskId };
+  }
+
   private taskStats(): FocusTaskStat[] {
     const today = startOfToday().toISOString();
     const week = startOfWeek().toISOString();
@@ -417,6 +452,7 @@ export class FocusStore {
   start(input: FocusStartInput, taskTitle?: string): FocusSnapshot {
     if (this.activeRow()) throw new Error('已经有一段专注在进行，先结束或放弃它。');
     const taskId = input.taskId ? String(input.taskId).slice(0, 80) : null;
+    const planItemId = input.planItemId ? String(input.planItemId).slice(0, 80) : null;
     // 日程任务保留完整标题快照（最多 120 字）；常用任务标签最多 40 字。
     const title = normalizeFocusTaskTitle(taskTitle, MAX_SNAPSHOT_TASK_TITLE) ?? null;
     if (input.kind === 'pomodoro') {
@@ -427,6 +463,7 @@ export class FocusStore {
         startAt: nowIso(),
         taskId,
         taskTitle: title,
+        planItemId,
         cycleId: randomUUID(),
         phase: 'work',
         roundIndex: 1,
@@ -443,6 +480,7 @@ export class FocusStore {
       startAt: nowIso(),
       taskId,
       taskTitle: title,
+      planItemId,
     });
     return this.state();
   }
@@ -453,6 +491,7 @@ export class FocusStore {
     startAt: string;
     taskId: string | null;
     taskTitle: string | null;
+    planItemId?: string | null;
     cycleId?: string;
     phase?: FocusPhase;
     roundIndex?: number;
@@ -464,9 +503,9 @@ export class FocusStore {
       .prepare(
         `insert into focus_sessions(
           id, kind, planned_sec, accumulated_sec, running_since, started_at, ended_at,
-          status, task_id, task_title, interruptions, note, created_at, updated_at,
+          status, task_id, task_title, plan_item_id, interruptions, note, created_at, updated_at,
           cycle_id, phase, round_index, pomodoro
-        ) values (?, ?, ?, 0, ?, ?, null, 'running', ?, ?, 0, '', ?, ?, ?, ?, ?, ?)`,
+        ) values (?, ?, ?, 0, ?, ?, null, 'running', ?, ?, ?, 0, '', ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -476,6 +515,7 @@ export class FocusStore {
         input.startAt,
         input.taskId,
         input.taskTitle,
+        input.planItemId ?? null,
         now,
         now,
         input.cycleId ?? null,

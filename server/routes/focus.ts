@@ -2,12 +2,14 @@ import type http from 'node:http';
 import type { FocusFinishInput, FocusStartInput } from '../../src/shared/types.ts';
 import { normalizeFocusTaskTitle, type FocusStore } from '../focus-store.ts';
 import { json } from '../http.ts';
+import type { PlanStore } from '../plan-store.ts';
 import type { ScheduleStore } from '../schedule-store.ts';
 
 export interface FocusRouteContext {
   readBody: (req: http.IncomingMessage) => Promise<unknown>;
   focusStore: FocusStore;
   scheduleStore: ScheduleStore;
+  planStore: PlanStore;
 }
 
 /** 专注：状态、开始/暂停/继续/结束。 */
@@ -28,13 +30,27 @@ export async function handleFocusRoute(
   if (method === 'POST' && p === '/api/focus/start') {
     const input = (await ctx.readBody(req)) as FocusStartInput;
     try {
+      const planItem = input.planItemId ? ctx.planStore.getItem(String(input.planItemId)) : null;
+      if (input.planItemId) {
+        if (!planItem) throw new Error('要归属的今日待办不存在。');
+        if (planItem.status !== 'open') throw new Error('这条待办已经完成或跳过了。');
+        if (planItem.conditionType !== 'focus_minutes') {
+          throw new Error('只有“专注 ≥N 分钟”的待办能绑定专注。');
+        }
+        // 计划项已经放进日程时，顺手把这段专注也绑到那条任务上（结束会问要不要完成）。
+        if (!input.taskId && planItem.taskId) input.taskId = planItem.taskId;
+      }
       const task = input.taskId ? ctx.scheduleStore.get(String(input.taskId)) : null;
       if (input.taskId && (!task || task.status !== 'open')) {
         json(res, 400, { error: '绑定的任务不存在或已经完成。' });
         return true;
       }
       // 有日程任务时以任务标题快照为准；没有时允许用内置常用任务标签绑定。
-      const taskTitle = task ? task.title : normalizeFocusTaskTitle(input.taskTitle);
+      const taskTitle = task
+        ? task.title
+        : planItem
+          ? planItem.title
+          : normalizeFocusTaskTitle(input.taskTitle);
       json(res, 200, ctx.focusStore.start(input, taskTitle));
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : String(error) });

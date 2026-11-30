@@ -21,7 +21,12 @@ import type { MemoryStore } from './memory.ts';
 
 /** 每天由 index 注入的外部事实：专注分钟 + 各词表真实容量。 */
 export interface PlanFacts {
+  /** 今天所有专注的总分钟（自由专注也算）；页面展示用。 */
   focusMinutes: number;
+  /** 归属到每条计划项的秒数（focus_sessions.plan_item_id）；没归属的不计入。 */
+  focusByPlanItem?: Record<string, number>;
+  /** 只绑了日程任务、没绑计划项的秒数，按 taskId；用来给“放进日程”的待办补归属。 */
+  focusByTaskId?: Record<string, number>;
   languages: PlanLanguageCapacity[];
 }
 
@@ -477,6 +482,13 @@ export function normalizePlanDraft(
     dropped: Math.max(0, rawItems.length - items.length),
     warnings,
   };
+}
+
+/** 这条专注待办实际归属了多少分钟：先按计划项，再补“放进日程”任务的分钟。 */
+export function attributedFocusMinutes(item: PlanItem, facts: PlanFacts): number {
+  const byItem = facts.focusByPlanItem?.[item.id] ?? 0;
+  const byTask = item.taskId ? (facts.focusByTaskId?.[item.taskId] ?? 0) : 0;
+  return Math.max(0, Math.round((byItem + byTask) / 60));
 }
 
 export class PlanStore {
@@ -1114,7 +1126,8 @@ export class PlanStore {
     for (const item of plan.items) {
       if (item.status !== 'open') continue;
       if (item.conditionType === 'focus_minutes') {
-        if (facts.focusMinutes >= item.conditionTarget) {
+        // 只看这条待办自己归属到的专注分钟，不再拿当天总专注分钟顶。
+        if (attributedFocusMinutes(item, facts) >= item.conditionTarget) {
           if (this.completeRow(item, 'auto')) changed += 1;
         }
         continue;
@@ -1283,11 +1296,17 @@ export class PlanStore {
     this.carryOver(date);
     const facts = this.facts();
     this.evaluate(date, facts);
+    const plan = this.getPlan(date);
+    const byItem: Record<string, number> = {};
+    for (const item of plan?.items ?? []) {
+      if (item.conditionType !== 'focus_minutes') continue;
+      byItem[item.id] = attributedFocusMinutes(item, facts);
+    }
     return {
       date,
       goals: this.goals(),
       stages: this.allStages(),
-      plan: this.getPlan(date),
+      plan,
       progress: {
         focusMinutes: Math.max(0, Math.round(facts.focusMinutes)),
         languageReviews: facts.languages.reduce((sum, entry) => sum + entry.todayReviewed, 0),
@@ -1298,6 +1317,7 @@ export class PlanStore {
             { reviewed: entry.todayReviewed, newWords: entry.todayNew },
           ]),
         ),
+        byItem,
       },
       capacity: this.capacity(date, facts),
       archive: this.archive(date),

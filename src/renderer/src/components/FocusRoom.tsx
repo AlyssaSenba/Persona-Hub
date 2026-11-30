@@ -13,9 +13,10 @@ interface Props {
   onNotice: (text: string) => void;
 }
 
-/** 下拉框里的值：preset:学习 / task:<id>，空串表示不绑定。 */
+/** 下拉框里的值：preset:学习 / task:<id> / plan:<今日待办 id>，空串表示不绑定。 */
 const PRESET_PREFIX = 'preset:';
 const TASK_PREFIX = 'task:';
+const PLAN_PREFIX = 'plan:';
 
 function formatClock(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -74,8 +75,21 @@ export function FocusRoom({ onNotice }: Props) {
     queryFn: () => window.lab.getSchedule(),
     staleTime: 30_000,
   });
+  // 今天的“专注 ≥N 分钟”待办：绑定后这段专注只算这条待办。
+  const planQuery = useQuery({
+    queryKey: ['plan-today'],
+    queryFn: () => window.lab.getPlanToday(),
+    staleTime: 15_000,
+  });
   const snapshot = focusQuery.data ?? null;
   const tasks: ScheduleTask[] = scheduleQuery.data?.tasks ?? [];
+  const focusPlanItems = useMemo(
+    () =>
+      (planQuery.data?.plan?.items ?? []).filter(
+        (item) => item.status === 'open' && item.conditionType === 'focus_minutes',
+      ),
+    [planQuery.data],
+  );
   const kind = useFocusPrefs((state) => state.kind);
   const setKind = useFocusPrefs((state) => state.setKind);
   const minutes = useFocusPrefs((state) => state.minutes);
@@ -180,6 +194,14 @@ export function FocusRoom({ onNotice }: Props) {
   }
 
   async function start(): Promise<void> {
+    const planItemId = binding.startsWith(PLAN_PREFIX)
+      ? binding.slice(PLAN_PREFIX.length)
+      : undefined;
+    const planItem = planItemId ? focusPlanItems.find((item) => item.id === planItemId) : undefined;
+    if (planItemId && !planItem) {
+      onNotice('这条今日待办已经完成或不存在了，换一条再开始。');
+      return;
+    }
     const taskId = binding.startsWith(TASK_PREFIX)
       ? binding.slice(TASK_PREFIX.length)
       : undefined;
@@ -197,6 +219,7 @@ export function FocusRoom({ onNotice }: Props) {
             kind: 'pomodoro',
             taskId,
             taskTitle,
+            planItemId,
             pomodoro: { workSec, shortBreakSec, longBreakSec, rounds },
           }),
         `番茄钟：工作 ${pomodoro.work} 分钟，休息 ${pomodoro.shortBreak} 分钟，${rounds} 轮后长休 ${pomodoro.longBreak} 分钟。`,
@@ -211,8 +234,13 @@ export function FocusRoom({ onNotice }: Props) {
           plannedSec,
           taskId,
           taskTitle,
+          planItemId,
         }),
-      kind === 'countdown' ? `开始 ${minutes} 分钟专注。` : '开始正计时。',
+      planItem
+        ? `开始专注：${planItem.title}。`
+        : kind === 'countdown'
+          ? `开始 ${minutes} 分钟专注。`
+          : '开始正计时。',
     );
   }
 
@@ -228,13 +256,19 @@ export function FocusRoom({ onNotice }: Props) {
       previousActiveRef.current = result.state.active;
       queryClient.setQueryData(['focus'], result.state);
       setFinished(result.finished);
+      void queryClient.invalidateQueries({ queryKey: ['plan-today'] });
       if (result.finished?.taskId && result.finished.elapsedSec >= 60) {
         const task = tasks.find((item) => item.id === result.finished?.taskId && item.status === 'open');
         setSuggestTask(task ?? null);
       } else {
         setSuggestTask(null);
       }
-      onNotice('这一段记下了。');
+      const attributed = result.finished?.planItemId
+        ? (planQuery.data?.plan?.items ?? []).find(
+            (item) => item.id === result.finished?.planItemId,
+          )
+        : null;
+      onNotice(attributed ? `这一段记在「${attributed.title}」里了。` : '这一段记下了。');
     } catch (reason) {
       onNotice(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -459,6 +493,15 @@ export function FocusRoom({ onNotice }: Props) {
                     <span>绑定任务（可选）</span>
                     <select value={binding} onChange={(event) => setBinding(event.target.value)}>
                       <option value="">不绑定</option>
+                      {focusPlanItems.length > 0 ? (
+                        <optgroup label="今日专注待办">
+                          {focusPlanItems.map((item) => (
+                            <option key={item.id} value={`${PLAN_PREFIX}${item.id}`}>
+                              {item.title}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
                       <optgroup label="常用">
                         {FOCUS_PRESET_TASKS.map((preset) => (
                           <option key={preset} value={`${PRESET_PREFIX}${preset}`}>
@@ -478,9 +521,11 @@ export function FocusRoom({ onNotice }: Props) {
                     </select>
                   </label>
                   <small className="task-pick-note">
-                    {openTasks.length > 0
-                      ? '常用任务不用建待办；日程待办结束后会问要不要完成。'
-                      : '日程里还没有待办：先选常用任务，或到日程里新建。'}
+                    {focusPlanItems.length > 0
+                      ? '选“今日专注待办”后，这一段只算那条待办；不绑定不算进任何待办。'
+                      : openTasks.length > 0
+                        ? '常用任务不用建待办；日程待办结束后会问要不要完成。'
+                        : '日程里还没有待办：先选常用任务，或到日程里新建。'}
                   </small>
                 </div>
                 <button type="button" className="primary" onClick={() => void start()} disabled={busy}>
