@@ -11,6 +11,7 @@ import {
   normalizePlanDraft,
   PlanStore,
   planDateKey,
+  shiftDateKey,
   type PlanFacts,
 } from '../server/plan-store.ts';
 import type {
@@ -654,6 +655,12 @@ test('AI 直接分阶段：只出草稿，确认后写入，已有阶段不覆�
     updatedAt: '',
   };
   let prompt = '';
+  const today = planDateKey();
+  const stage1End = shiftDateKey(today, 16);
+  const stage2Start = shiftDateKey(today, 17);
+  const stage2End = shiftDateKey(today, 41);
+  const stage3Start = shiftDateKey(today, 42);
+  const stage3End = shiftDateKey(today, 62);
   const draft = await generateStageDraft(goal, [], {
     complete: async (_key, messages) => {
       prompt = messages.map((message) => message.content).join('\n');
@@ -663,22 +670,22 @@ test('AI 直接分阶段：只出草稿，确认后写入，已有阶段不覆�
             goalId: 'g1',
             title: '定告白场景',
             focus: '确定告白发生的地点、时间和在场人',
-            startDate: '2026-11-29',
-            endDate: '2026-12-15',
+            startDate: today,
+            endDate: stage1End,
           },
           {
             goalId: 'g1',
             title: '铺情绪线',
             focus: '从误会到松动，安排三次情绪转折',
-            startDate: '2026-12-16',
-            endDate: '2027-01-10',
+            startDate: stage2Start,
+            endDate: stage2End,
           },
           {
             goalId: 'g1',
             title: '写告白正文',
             focus: '完成告白场景并读一遍顺不顺',
-            startDate: '2027-01-11',
-            endDate: '2027-01-31',
+            startDate: stage3Start,
+            endDate: stage3End,
           },
         ],
       });
@@ -690,7 +697,7 @@ test('AI 直接分阶段：只出草稿，确认后写入，已有阶段不覆�
   assert.match(prompt, /一个月内把未命名小说推进到告白/);
   assert.equal(draft.goalId, 'g1');
   assert.equal(draft.stages.length, 3);
-  assert.equal(draft.stages[0]?.startDate, '2026-11-29');
+  assert.equal(draft.stages[0]?.startDate, today);
 
   const f = fixture();
   try {
@@ -699,13 +706,53 @@ test('AI 直接分阶段：只出草稿，确认后写入，已有阶段不覆�
     const created = f.store.addStages(storedGoal.id, stages);
     assert.equal(created.length, 3);
     assert.equal(f.store.stagesFor(storedGoal.id).length, 3);
-    assert.equal(f.store.snapshot('2026-11-29').stages.length, 3);
+    assert.equal(f.store.snapshot(today).stages.length, 3);
     assert.throws(
       () => f.store.addStages(storedGoal.id, stages),
       /已经有阶段/,
       '有 active 阶段时不能再覆盖/追加',
     );
     assert.equal(f.store.stagesFor(storedGoal.id).length, 3);
+  } finally {
+    f.close();
+  }
+});
+
+test('重新安排只替换未完成；已完成留在当天归档', () => {
+  const f = fixture();
+  try {
+    const goal = goalOf(f.store);
+    f.store.savePlan({
+      date: '2026-11-30',
+      brief: '从昨天顺延',
+      source: 'manual',
+      items: [
+        { title: '已完成的顺手事', goalId: goal.id, conditionType: 'manual', conditionTarget: 0 },
+        { title: '没做完的事', goalId: goal.id, conditionType: 'manual', conditionTarget: 0 },
+      ],
+    });
+    const before = f.store.getPlan('2026-11-30')!;
+    const done = before.items.find((item) => item.title === '已完成的顺手事')!;
+    f.store.completeItem(done.id, 'manual');
+
+    f.store.savePlan({
+      date: '2026-11-30',
+      brief: '重新安排',
+      source: 'manual',
+      items: [
+        { title: '新安排的事', goalId: goal.id, conditionType: 'manual', conditionTarget: 0 },
+      ],
+    });
+    const after = f.store.getPlan('2026-11-30')!;
+    const titles = after.items.map((item) => item.title);
+    assert.ok(titles.includes('已完成的顺手事'), '已完成的任务不能被重新安排删掉');
+    assert.ok(titles.includes('新安排的事'));
+    assert.equal(titles.includes('没做完的事'), false, '未完成的任务被新计划替换');
+    assert.equal(
+      after.items.find((item) => item.title === '已完成的顺手事')?.status,
+      'done',
+    );
+    assert.equal(after.brief, '重新安排');
   } finally {
     f.close();
   }
