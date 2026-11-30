@@ -836,6 +836,14 @@ out/                       构建产物（git 忽略）
 - **真实模型**（临时真实库 + Key）：对“一个月内把未命名小说推进到告白”生成 3 个阶段、0 warnings；确认后入库，原有其他目标的阶段未动。
 - **验证**：`tests/plan.test.mts` 新增“AI 直接分阶段：只出草稿，确认后写入，已有阶段不覆盖”；`tests/ui/today-plan.test.tsx` 新增“没有阶段的目标可以用 AI 直接分，改完再保存”；`npm test` 331、`test:ui` 91、lint 277、typecheck/build 通过。
 
+## A59. 重新安排保留已完成 + 今日归档（2026-11-30）
+
+- **问题**：`savePlan` 原来 `delete from plan_items where date = ?`，确认新计划会删掉当天所有条目，包括已完成/跳过/顺延回池的；用户从昨天顺延、今天已完成的“睡前记录”会在点“重新安排今天→保存”后消失。
+- **修复**：`savePlan` 只删 `status='open'` 的条目；`done/skipped/rolled` 保留在当天 `plan_items`，作为归档数据。`carryOver` 仍只搬 open，已完成的不会被第二天再搬一次。
+- **UI**：`TodayPlanPanel` 把 `open` 放前面，`done/skipped/rolled` 归到“已完成 / 已归档（N）”段；没有未完成时提示“今天没有未完成的待办；以下是已完成 / 已归档”，归档仍显示。
+- **明确行为**：点“重新安排今天”只生成草稿，不动现有计划；点“保存这份计划”才替换**未完成**项。已完成任务不消失、不重做、不影响外语/专注/FSRS。
+- **验证**：`tests/plan.test.mts` 新增“重新安排只替换未完成；已完成留在当天归档”；`tests/ui/today-plan.test.tsx` 新增“已完成的任务在‘已归档’段显示”；`npm test` 332、`test:ui` 92、lint 277、typecheck/build 通过。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
