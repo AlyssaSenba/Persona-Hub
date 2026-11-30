@@ -859,6 +859,13 @@ out/                       构建产物（git 忽略）
 - **修复**：`.writing-inspector-tabs { flex: 0 0 auto; }`，页签栏保持自然高度（35px），正文在 `.writing-inspector-body` 内滚动。
 - **验证**：浏览器 computed geometry 修复前 parent h=16.67/button h=27，修复后 parent h=35、button y=184（在栏内）；安装 CSS 为 `.writing-inspector-tabs{flex:none;...}`。无单测（happy-dom 不做布局）。
 
+## A62. 新词待办的组名按“当时那一组”（2026-11-30）
+
+- **现象**：今日计划标题“背第一组（7 个）”，条件行却是“日语 N5 第三组 新词 ≥ 7 个”（P0 验收发现）。
+- **根因**：`TodayPlanPanel.groupLabelFor()` 渲染 `language_new` 时直接用 `deck.newGroupLabel`（当前新组），忽略待办自己存的 `condition_group`；用户背完第一组、词表推进到第三组后，旧待办被改名。
+- **修复**：`language_new` 先按 `condition_group` 在该词表 `reviewGroups` 找同号组名，找不到用渲染层 `groupNumberLabel()`（1→第一组，与服务端 `languageGroupLabel` 一致）兜底；`condition_group` 为空才退回 `newGroupLabel`。`completionHint` 复用同一个组名，所以“怎么完成”也指对组。
+- **边界**：服务端/数据不变（`condition_group` 本来就是当时组号）；组名映射在渲染层保留一份（不能 import server），由 UI 测试保护。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

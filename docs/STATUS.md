@@ -2388,6 +2388,13 @@
 - **修复**：`.writing-inspector-tabs { flex: 0 0 auto; }`，页签栏不再被正文挤扁；正文继续在 `.writing-inspector-body` 内滚动。
 - **验证**：浏览器 computed geometry 修复前 parent h=16.67 / button h=27，修复后 parent h=35、button y=184（在栏内）；build/build:app 后安装资源里规则为 `.writing-inspector-tabs{flex:none;...}`。无单测（happy-dom 不做布局），其余 333/93 不变。
 
+### 2.211 新词待办按“当时那一组”显示（2026-11-30）
+
+- **P0 验收发现**：今日计划里“背第一组（7 个）”的条件行显示成“日语 N5 第三组 新词 ≥ 7 个”——标题说第一组，条件说第三组；“怎么完成”也会指到第三组。
+- **根因**：`TodayPlanPanel.groupLabelFor()` 对 `language_new` 直接用 `deck.newGroupLabel`（今天当前的新组），没用待办自己存的 `conditionGroup`。今天把第一组背完后词表推进到第三组，这条待办就被贴上了新组名。
+- **修复**：`groupLabelFor()` 优先用 `conditionGroup`——先在该词表 `reviewGroups` 里找同号组名，找不到再用 `groupNumberLabel()`（与服务端 `languageGroupLabel` 同一套映射）兜底；只有没存组号时才用 `newGroupLabel`。服务端不改，`plan_items.condition_group` 存的本来就是当时组号。
+- **验证**：临时数据目录 + headless Edge CDP：同一份真实数据下条件行从“日语 N5 第三组 新词 ≥ 9 个”变回“日语 N5 第一组 新词 ≥ 9 个”，“怎么完成”同步改回第一组；`tests/ui/today-plan.test.tsx` 新增 1 条（今天已推进到第三组，待办仍显示第一组）；`npm test` 333、`test:ui` 94、lint 277、typecheck/build 通过。
+
 ## 3. 注意与备注
 
 - **不要用 PowerShell `Set-Content` 改源码**：会把 UTF-8 中文写成乱码（GBK），本次拆 `routes/language-ai.ts` 时踩过一次，整文件重写才恢复。改源码只用 `edit`/`write` 工具，或 Node `fs.writeFileSync(..., 'utf8')`；`Get-Content` 显示中文乱码不代表文件坏了，以 `read` 工具为准。
