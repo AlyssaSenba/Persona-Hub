@@ -972,6 +972,8 @@
   gap: 2px;
   padding: 8px 8px 0;
   overflow-x: auto;
+  /* 右栏是 flex column，正文再长也不能把页签栏压扁；否则 active 背景会溢出到面板上方。 */
+  flex: 0 0 auto;
 }
 
 .writing-inspector-tabs button {
