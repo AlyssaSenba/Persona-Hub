@@ -362,4 +362,98 @@ describe('TodayPlanPanel', () => {
     expect(await screen.findByText(/日语 N5 第一组 新词 ≥ 7 个/)).toBeTruthy();
     expect(screen.queryByText(/日语 N5 第三组 新词/)).toBeNull();
   });
+
+  it('阶段都结束的目标仍能 AI 直接分，并提示从结束日之后开始', async () => {
+    lab.getPlanToday = vi.fn(async () => ({
+      ...snapshot,
+      stages: [
+        {
+          id: 's0',
+          goalId: 'g1',
+          index: 0,
+          title: '先学常用词',
+          focus: '每天 3 个',
+          startDate: '2026-11-01',
+          endDate: '2026-11-20',
+          status: 'done' as const,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+    }));
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: '阶段' }));
+    expect(await screen.findByText(/已有阶段都结束了。可以从 2026-11-20 之后/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'AI 直接分' })).toBeTruthy();
+  });
+
+  it('已归档段可以收起再展开，完成记录不被删掉', async () => {
+    lab.getPlanToday = vi.fn(async () => ({
+      ...snapshot,
+      plan: {
+        date: '2026-11-29',
+        brief: '今天',
+        createdAt: '',
+        updatedAt: '',
+        items: [
+          {
+            id: 'open-1',
+            date: '2026-11-29',
+            title: '新安排的事',
+            notes: '',
+            conditionType: 'manual' as const,
+            conditionTarget: 0,
+            status: 'open' as const,
+            rolloverCount: 0,
+            createdAt: '',
+            updatedAt: '',
+          },
+          {
+            id: 'done-1',
+            date: '2026-11-29',
+            title: '已经做完的事',
+            notes: '',
+            conditionType: 'manual' as const,
+            conditionTarget: 0,
+            status: 'done' as const,
+            completionSource: 'manual' as const,
+            rolloverCount: 0,
+            createdAt: '',
+            updatedAt: '',
+          },
+        ],
+      },
+    }));
+    renderPanel();
+    expect(await screen.findByText('已经做完的事')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '收起' }));
+    expect(screen.queryByText('已经做完的事')).toBeNull();
+    expect(screen.getByText(/已收起/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '展开' }));
+    expect(await screen.findByText('已经做完的事')).toBeTruthy();
+  });
+
+  it('可以按日期范围查更早的计划记录', async () => {
+    lab.getPlanHistory = vi.fn(async () => [
+      {
+        id: 'old-1',
+        date: '2026-11-20',
+        title: '更早完成的事',
+        notes: '',
+        conditionType: 'manual' as const,
+        conditionTarget: 0,
+        status: 'done' as const,
+        completionSource: 'manual' as const,
+        rolloverCount: 0,
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]);
+    renderPanel();
+    expect(await screen.findByText('查更早的计划记录')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '查询' }));
+    await waitFor(() => expect(lab.getPlanHistory).toHaveBeenCalled());
+    expect(await screen.findByText('更早完成的事')).toBeTruthy();
+    expect(screen.getByText('11月20日')).toBeTruthy();
+  });
 });

@@ -1721,6 +1721,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
           });
           planStore.setTaskId(item.id, task.id);
         },
+        history: (from, to) => planStore.history(from, to),
       },
       req,
       res,

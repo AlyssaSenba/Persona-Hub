@@ -220,7 +220,7 @@ export function normalizeStageDrafts(
       continue;
     }
     if (draft.startDate < date) {
-      warnings.push(`阶段「${draft.title}」开始日早于今天，没有采用。`);
+      warnings.push(`阶段「${draft.title}」开始日早于 ${date}，没有采用。`);
       continue;
     }
     if (draft.endDate > shiftDateKey(date, 365)) {
@@ -942,6 +942,29 @@ export class PlanStore {
          limit 50`,
       )
       .all(date, since) as unknown as PlanItemRow[];
+    return rows.map((row) => this.itemRow(row));
+  }
+
+  /**
+   * 跨天历史：按日期范围只读查询（含未完成），最多 180 天 / 500 条。
+   * 只读，不移动、不改状态；超过 180 天的数据仍在库，只是这个入口不一次全拉。
+   */
+  history(from: string, to: string): PlanItem[] {
+    if (!isDateKey(from) || !isDateKey(to)) throw new Error('日期格式要是 YYYY-MM-DD。');
+    if (from > to) throw new Error('开始日期不能晚于结束日期。');
+    if (to > planDateKey()) throw new Error('只能查今天以前的记录。');
+    const span = Math.round(
+      (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000,
+    );
+    if (span > 180) throw new Error('一次最多查 180 天。');
+    const rows = this.memory.connection
+      .prepare(
+        `select * from plan_items
+         where date >= ? and date <= ?
+         order by date desc, order_index asc
+         limit 500`,
+      )
+      .all(from, to) as unknown as PlanItemRow[];
     return rows.map((row) => this.itemRow(row));
   }
 

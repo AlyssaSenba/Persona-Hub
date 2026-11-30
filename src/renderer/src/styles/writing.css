@@ -2166,3 +2166,85 @@
 .writing-export-error-hint {
   color: var(--danger);
 }
+
+/* 作品随记（2.212）：只属于当前作品，编辑器风格的轻量列表。 */
+.writing-notes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.writing-note-form,
+.writing-note-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.writing-note-form textarea,
+.writing-note-edit textarea {
+  width: 100%;
+  min-height: 58px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.writing-note-form-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.writing-note-form-foot input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.writing-note-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.writing-note {
+  padding: 7px 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 45%, transparent);
+}
+
+.writing-note-text {
+  margin: 0 0 5px;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.writing-note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.writing-note-actions {
+  display: flex;
+  gap: 4px;
+}

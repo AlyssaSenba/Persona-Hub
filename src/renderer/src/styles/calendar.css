@@ -949,6 +949,10 @@
 }
 
 .plan-archive-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 6px;
   padding: 2px 2px 0;
   color: var(--faint);
@@ -963,9 +967,32 @@
   border-radius: 9px;
 }
 
+.plan-history + .plan-history {
+  margin-top: 6px;
+}
+
 .plan-history summary {
   cursor: pointer;
   color: var(--faint);
+  font-size: 12px;
+}
+
+.plan-history-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.plan-history-range input[type='date'] {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
   font-size: 12px;
 }
 

@@ -36,6 +36,7 @@ import type {
   PlanGenerateInput,
   PlanGoalInput,
   PlanGoalStatus,
+  PlanItem,
   PlanStageDraft,
   PlanStageInput,
   PlanStageStatus,
@@ -134,6 +135,9 @@ import type {
   WritingReadingCreateInput,
   WritingReadingSnapshot,
   WritingReadingUpdateInput,
+  WritingNoteCreateInput,
+  WritingNotesSnapshot,
+  WritingNoteUpdateInput,
   WritingReorderInput,
   WritingScene,
   WritingSceneCreateInput,
@@ -532,6 +536,10 @@ export function createWebLab(): LabApi {
         body: '{}',
       }),
     getPlanToday: () => request<PlanToday>('/api/plan/today'),
+    getPlanHistory: (from: string, to: string) =>
+      request<PlanItem[]>(
+        `/api/plan/history?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      ),
     generatePlan: (input: PlanGenerateInput = {}) =>
       request<PlanDraft>('/api/plan/generate', {
         method: 'POST',
@@ -1064,6 +1072,23 @@ export function createWebLab(): LabApi {
       }),
     deleteWritingReading: (id: string) =>
       request<WritingReadingSnapshot>('/api/writing/reading/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      }),
+    getWritingNotes: (projectId: string) =>
+      request<WritingNotesSnapshot>(`/api/writing/notes?projectId=${encodeURIComponent(projectId)}`),
+    createWritingNote: (input: WritingNoteCreateInput) =>
+      request<WritingNotesSnapshot>('/api/writing/note/create', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateWritingNote: (input: WritingNoteUpdateInput) =>
+      request<WritingNotesSnapshot>('/api/writing/note/update', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    deleteWritingNote: (id: string) =>
+      request<WritingNotesSnapshot>('/api/writing/note/delete', {
         method: 'POST',
         body: JSON.stringify({ id }),
       }),

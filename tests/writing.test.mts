@@ -583,3 +583,37 @@ test('写作：删作品按 project_id 清理，不影响另一本', () => {
     assert.equal(freshB.scenes[0]?.contentMd, 'B 的内容');
   });
 });
+
+test('写作：作品随记增删改，只属于当前作品', () => {
+  withStores((writing) => {
+    const a = writing.createProject({ title: '随记 A' });
+    const b = writing.createProject({ title: '随记 B' });
+    const created = writing.createNote({
+      projectId: a.project.id,
+      text: '这一章要让雨一直下',
+      tags: '氛围,雨',
+    });
+    assert.equal(created.notes.length, 1);
+    assert.equal(created.notes[0]?.tags, '氛围,雨');
+    assert.equal(writing.notesSnapshot(b.project.id).notes.length, 0);
+
+    const updated = writing.updateNote({
+      id: created.notes[0]!.id,
+      text: '这一章要让雨一直下，直到告白',
+    });
+    assert.equal(updated.notes[0]?.text, '这一章要让雨一直下，直到告白');
+    assert.equal(updated.notes[0]?.tags, '氛围,雨');
+
+    assert.throws(
+      () => writing.createNote({ projectId: a.project.id, text: '   ' }),
+      /随记不能是空的/,
+    );
+
+    writing.deleteNote(created.notes[0]!.id);
+    assert.equal(writing.notesSnapshot(a.project.id).notes.length, 0);
+
+    writing.createNote({ projectId: a.project.id, text: '删除作品时一起清' });
+    writing.deleteProject(a.project.id);
+    assert.throws(() => writing.notesSnapshot(a.project.id), /没有找到/);
+  });
+});
