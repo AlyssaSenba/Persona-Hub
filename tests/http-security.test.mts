@@ -329,6 +329,10 @@ test('首次引导状态：新数据从 0 开始，完成后为 1，重置只改
 });
 
 test('经期历史持久化、中位数预测、日历只读虚拟事件与增删改', async () => {
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
   async function post(pathname: string, body: unknown) {
     return fetch(`http://127.0.0.1:${port}${pathname}`, {
       method: 'POST',
@@ -381,7 +385,15 @@ test('经期历史持久化、中位数预测、日历只读虚拟事件与增�
   // 倒序返回，最新在前。
   assert.equal(cycle.periods[0]?.startDate, '2026-11-01');
   assert.equal(cycle.state.lastStart, '2026-11-01');
-  assert.equal(cycle.state.nextStart, '2026-11-29');
+  let expectedNextStart = '2026-11-29';
+  while (expectedNextStart < todayKey) {
+    const next = new Date(`${expectedNextStart}T12:00:00`);
+    next.setDate(next.getDate() + 28);
+    expectedNextStart = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(
+      next.getDate(),
+    ).padStart(2, '0')}`;
+  }
+  assert.equal(cycle.state.nextStart, expectedNextStart);
   assert.equal(cycle.state.cycleSampleCount, 2);
   assert.equal(cycle.state.medianCycleDays, 28);
   assert.equal(cycle.state.predictionSource, 'history');
@@ -400,13 +412,13 @@ test('经期历史持久化、中位数预测、日历只读虚拟事件与增�
     events: Array<{ id: string; source: string; startAt: string; endAt: string; title: string }>;
   };
   const cycleEvents = snapshot.events.filter((event) => event.source === 'cycle');
+  // 预测事件只显示今天及以后；昨天（11-29）在今天会被过滤掉，不能写死三条。
+  const expectedCycle = [['2026-11-01', '2026-11-06', '经期']];
+  if ('2026-11-29' >= todayKey) expectedCycle.push(['2026-11-29', '2026-12-04', '预计经期']);
+  if ('2026-12-27' >= todayKey) expectedCycle.push(['2026-12-27', '2027-01-01', '预计经期']);
   assert.deepEqual(
     cycleEvents.map((event) => [event.startAt, event.endAt, event.title]),
-    [
-      ['2026-11-01', '2026-11-06', '经期'],
-      ['2026-11-29', '2026-12-04', '预计经期'],
-      ['2026-12-27', '2027-01-01', '预计经期'],
-    ],
+    expectedCycle,
   );
 
   const firstId = cycle.periods[2]?.id ?? '';

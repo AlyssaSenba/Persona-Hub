@@ -246,4 +246,47 @@ describe('TodayPlanPanel', () => {
     expect(goalId).toBe('g1');
     expect(stages[0]?.title).toBe('先定告白地点');
   });
+
+  it('已完成的任务在“已归档”段显示，不和未完成混在一起', async () => {
+    lab.getPlanToday = vi.fn(async () => ({
+      ...snapshot,
+      plan: {
+        date: '2026-11-29',
+        brief: '从昨天顺延',
+        createdAt: '2026-11-29T00:00:00.000Z',
+        updatedAt: '2026-11-29T00:00:00.000Z',
+        items: [
+          {
+            id: 'open-1',
+            date: '2026-11-29',
+            title: '新安排的事',
+            notes: '',
+            conditionType: 'manual' as const,
+            conditionTarget: 0,
+            status: 'open' as const,
+            rolloverCount: 0,
+            createdAt: '',
+            updatedAt: '',
+          },
+          {
+            id: 'done-1',
+            date: '2026-11-29',
+            title: '睡前记录今天的入睡时间',
+            notes: '',
+            conditionType: 'manual' as const,
+            conditionTarget: 0,
+            status: 'done' as const,
+            completionSource: 'manual' as const,
+            rolloverCount: 1,
+            createdAt: '',
+            updatedAt: '',
+          },
+        ],
+      },
+    }));
+    renderPanel();
+    expect(await screen.findByText(/已完成 \/ 已归档（1）/)).toBeTruthy();
+    expect(screen.getByText('新安排的事')).toBeTruthy();
+    expect(screen.getByText('睡前记录今天的入睡时间')).toBeTruthy();
+  });
 });

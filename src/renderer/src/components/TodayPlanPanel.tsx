@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   PlanCapacity,
@@ -465,6 +465,12 @@ export function TodayPlanPanel({ onNotice }: Props) {
   }
 
   const capacity = draft?.capacity ?? snapshot?.capacity ?? null;
+  const planItems = snapshot?.plan?.items ?? [];
+  const openPlanItems = planItems.filter((item) => item.status === 'open');
+  const archivedPlanItems = planItems.filter((item) => item.status !== 'open');
+  // 未完成在前；已完成/跳过/回池放同一列表的“归档”段，重新安排也不会删它们。
+  const orderedPlanItems = [...openPlanItems, ...archivedPlanItems];
+  const firstArchivedIndex = orderedPlanItems.findIndex((item) => item.status !== 'open');
 
   return (
     <div className="plan-panel">
@@ -863,8 +869,11 @@ export function TodayPlanPanel({ onNotice }: Props) {
         {!draft && snapshot?.plan ? (
           <>
             <p className="plan-brief">{snapshot.plan.brief}</p>
+            {openPlanItems.length === 0 && archivedPlanItems.length ? (
+              <p className="muted">今天没有未完成的待办；以下是已完成 / 已归档。</p>
+            ) : null}
             <ul className="plan-item-list">
-              {snapshot.plan.items.map((item) => {
+              {orderedPlanItems.map((item, itemIndex) => {
                 const deck = capacityDeckName(capacity, item.conditionDeck);
                 const groupLabel = groupLabelFor(capacity, item);
                 const condition = itemCondition(
@@ -894,7 +903,13 @@ export function TodayPlanPanel({ onNotice }: Props) {
                   ? (snapshot?.stages.find((entry) => entry.id === item.stageId) ?? null)
                   : null;
                 return (
-                  <li key={item.id} className={`plan-item ${item.status}`}>
+                  <Fragment key={item.id}>
+                    {itemIndex === firstArchivedIndex ? (
+                      <li className="plan-archive-head">
+                        已完成 / 已归档（{archivedPlanItems.length}）
+                      </li>
+                    ) : null}
+                    <li className={`plan-item ${item.status}`}>
                     <div className="plan-item-main">
                       <span className={`plan-check ${done ? 'done' : ''}`} aria-hidden="true">
                         {done ? '✓' : ''}
@@ -962,6 +977,7 @@ export function TodayPlanPanel({ onNotice }: Props) {
                       </div>
                     ) : null}
                   </li>
+                  </Fragment>
                 );
               })}
             </ul>

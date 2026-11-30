@@ -948,6 +948,14 @@
   list-style: none;
 }
 
+.plan-archive-head {
+  margin-top: 6px;
+  padding: 2px 2px 0;
+  color: var(--faint);
+  font-size: 11px;
+  list-style: none;
+}
+
 .plan-goal {
   display: flex;
   flex-wrap: wrap;

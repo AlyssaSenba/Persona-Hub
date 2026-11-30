@@ -1190,7 +1190,10 @@ export class PlanStore {
     const now = new Date().toISOString();
     this.memory.transaction(() => {
       const stageMap = this.saveStages(normalized.draft, goals);
-      this.memory.connection.prepare('delete from plan_items where date = ?').run(date);
+      // 重新安排只替换今天的“未完成”待办；已完成/跳过/回池的留在当天做归档，不删。
+      this.memory.connection
+        .prepare("delete from plan_items where date = ? and status = 'open'")
+        .run(date);
       this.memory.connection
         .prepare(
           `insert into plan_days(date, brief, created_at, updated_at)
