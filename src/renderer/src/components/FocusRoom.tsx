@@ -5,7 +5,6 @@ import type {
   FocusPhase,
   FocusSession,
   FocusSnapshot,
-  PlanItem,
   ScheduleTask,
 } from '@shared/types';
 import { useFocusPrefs } from '../store/focusPrefs';
@@ -84,12 +83,18 @@ export function FocusRoom({ onNotice }: Props) {
   });
   const snapshot = focusQuery.data ?? null;
   const tasks: ScheduleTask[] = scheduleQuery.data?.tasks ?? [];
+  // 专注待办优先列；手动待办单独一组，AI 只给每条待办一种条件。
   const focusPlanItems = useMemo(
     () =>
       (planQuery.data?.plan?.items ?? []).filter(
-        (item) =>
-          item.status === 'open' &&
-          (item.conditionType === 'focus_minutes' || item.conditionType === 'manual'),
+        (item) => item.status === 'open' && item.conditionType === 'focus_minutes',
+      ),
+    [planQuery.data],
+  );
+  const manualPlanItems = useMemo(
+    () =>
+      (planQuery.data?.plan?.items ?? []).filter(
+        (item) => item.status === 'open' && item.conditionType === 'manual',
       ),
     [planQuery.data],
   );
@@ -105,7 +110,6 @@ export function FocusRoom({ onNotice }: Props) {
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState<FocusSession | null>(null);
   const [suggestTask, setSuggestTask] = useState<ScheduleTask | null>(null);
-  const [suggestPlanItem, setSuggestPlanItem] = useState<PlanItem | null>(null);
   const previousActiveRef = useRef<FocusSession | null>(null);
   const handledWorkRef = useRef<Set<string>>(new Set());
 
@@ -169,14 +173,16 @@ export function FocusRoom({ onNotice }: Props) {
   useEffect(() => {
     if (!binding) return;
     const valid = binding.startsWith(PLAN_PREFIX)
-      ? focusPlanItems.some((item) => item.id === binding.slice(PLAN_PREFIX.length))
+      ? [...focusPlanItems, ...manualPlanItems].some(
+          (item) => item.id === binding.slice(PLAN_PREFIX.length),
+        )
       : binding.startsWith(TASK_PREFIX)
         ? tasks.some(
             (task) => task.id === binding.slice(TASK_PREFIX.length) && task.status === 'open',
           )
         : true;
     if (!valid) setBinding('');
-  }, [binding, focusPlanItems, tasks, setBinding]);
+  }, [binding, focusPlanItems, manualPlanItems, tasks, setBinding]);
 
   const activeStatus = snapshot?.active?.status ?? null;
   useEffect(() => {
@@ -215,7 +221,9 @@ export function FocusRoom({ onNotice }: Props) {
     const planItemId = binding.startsWith(PLAN_PREFIX)
       ? binding.slice(PLAN_PREFIX.length)
       : undefined;
-    const planItem = planItemId ? focusPlanItems.find((item) => item.id === planItemId) : undefined;
+    const planItem = planItemId
+      ? [...focusPlanItems, ...manualPlanItems].find((item) => item.id === planItemId)
+      : undefined;
     if (planItemId && !planItem) {
       onNotice('这条今日待办已经完成或不存在了，换一条再开始。');
       return;
@@ -286,13 +294,27 @@ export function FocusRoom({ onNotice }: Props) {
             (item) => item.id === result.finished?.planItemId,
           )
         : null;
-      // 手动待办没有自动条件：专注结束只提醒，确认后才勾掉。
-      if (attributed && attributed.status === 'open' && attributed.conditionType === 'manual') {
-        setSuggestPlanItem(attributed);
+      // 手动待办没有自动条件：这段专注结束就直接勾掉（≥60 秒，避免误点）。
+      if (
+        attributed &&
+        attributed.status === 'open' &&
+        attributed.conditionType === 'manual' &&
+        result.finished &&
+        result.finished.elapsedSec >= 60
+      ) {
+        try {
+          await window.lab.completePlanItem(attributed.id);
+          await queryClient.invalidateQueries({ queryKey: ['plan-today'] });
+          setBinding('');
+          onNotice(`这一段记在「${attributed.title}」里了，待办已勾完成。`);
+        } catch (reason) {
+          onNotice(
+            `这一段记在「${attributed.title}」里了；自动勾待办失败：${reason instanceof Error ? reason.message : String(reason)}`,
+          );
+        }
       } else {
-        setSuggestPlanItem(null);
+        onNotice(attributed ? `这一段记在「${attributed.title}」里了。` : '这一段记下了。');
       }
-      onNotice(attributed ? `这一段记在「${attributed.title}」里了。` : '这一段记下了。');
     } catch (reason) {
       onNotice(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -309,7 +331,6 @@ export function FocusRoom({ onNotice }: Props) {
       queryClient.setQueryData(['focus'], result.state);
       setFinished(null);
       setSuggestTask(null);
-      setSuggestPlanItem(null);
       onNotice('这一段已放弃。');
     } catch (reason) {
       onNotice(reason instanceof Error ? reason.message : String(reason));
@@ -327,19 +348,6 @@ export function FocusRoom({ onNotice }: Props) {
       setBinding('');
       await queryClient.invalidateQueries({ queryKey: ['focus'] });
       await queryClient.invalidateQueries({ queryKey: ['schedule'] });
-    } catch (reason) {
-      onNotice(reason instanceof Error ? reason.message : String(reason));
-    }
-  }
-
-  async function completeSuggestedPlanItem(): Promise<void> {
-    if (!suggestPlanItem) return;
-    try {
-      await window.lab.completePlanItem(suggestPlanItem.id);
-      onNotice('待办已完成。');
-      setSuggestPlanItem(null);
-      setBinding('');
-      await queryClient.invalidateQueries({ queryKey: ['plan-today'] });
     } catch (reason) {
       onNotice(reason instanceof Error ? reason.message : String(reason));
     }
@@ -532,13 +540,19 @@ export function FocusRoom({ onNotice }: Props) {
                     <select value={binding} onChange={(event) => setBinding(event.target.value)}>
                       <option value="">不绑定</option>
                       {focusPlanItems.length > 0 ? (
-                        <optgroup label="今日待办">
+                        <optgroup label="今日专注待办">
                           {focusPlanItems.map((item) => (
                             <option key={item.id} value={`${PLAN_PREFIX}${item.id}`}>
-                              {item.title}
-                              {item.conditionType === 'focus_minutes'
-                                ? ` · 专注 ${item.conditionTarget} 分钟`
-                                : ' · 手动'}
+                              {item.title} · 专注 {item.conditionTarget} 分钟
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
+                      {manualPlanItems.length > 0 ? (
+                        <optgroup label="今日手动待办">
+                          {manualPlanItems.map((item) => (
+                            <option key={item.id} value={`${PLAN_PREFIX}${item.id}`}>
+                              {item.title} · 手动
                             </option>
                           ))}
                         </optgroup>
@@ -562,8 +576,8 @@ export function FocusRoom({ onNotice }: Props) {
                     </select>
                   </label>
                   <small className="task-pick-note">
-                    {focusPlanItems.length > 0
-                      ? '选“今日待办”后，专注会记到那条待办上；手动待办结束后会问要不要勾完成。'
+                    {focusPlanItems.length || manualPlanItems.length
+                      ? '选今日待办后，专注会记到那条上；专注待办按分钟自动打勾，手动待办结束后直接勾。'
                       : openTasks.length > 0
                         ? '常用任务不用建待办；日程待办结束后会问要不要完成。'
                         : '日程里还没有待办：先选常用任务，或到日程里新建。'}
@@ -711,31 +725,6 @@ export function FocusRoom({ onNotice }: Props) {
                 完成
               </button>
               <button type="button" className="ghost small" onClick={() => setSuggestTask(null)}>
-                先不
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {suggestPlanItem ? (
-          <div className="focus-suggest">
-            <div>
-              <strong>要把「{suggestPlanItem.title}」标记完成吗？</strong>
-              <p>这条待办是手动勾选；这段专注只记了时间，确认后才会勾掉。</p>
-            </div>
-            <div className="inline-row">
-              <button
-                type="button"
-                className="primary small"
-                onClick={() => void completeSuggestedPlanItem()}
-              >
-                完成
-              </button>
-              <button
-                type="button"
-                className="ghost small"
-                onClick={() => setSuggestPlanItem(null)}
-              >
                 先不
               </button>
             </div>

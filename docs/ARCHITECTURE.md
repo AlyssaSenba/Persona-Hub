@@ -898,6 +898,13 @@ out/                       构建产物（git 忽略）
 - **日程时长**：`ScheduleRoom` 的 `updateForm` 在 `conditionType=focus_minutes` 时把 `durationMin` 同步成 `conditionTarget`，输入框禁用；编辑已有任务时也按目标回填。
 - **计划去重**：`savePlan` 先取当天 `status='done'` 的标题集合，新条目同名则丢弃；全部同名时抛“已经完成过了”，不清空当天未完成。
 
+## A67. 外语今天侧栏 / 专注待办分组 / 手动待办直勾（2026-12-03）
+
+- **今天侧栏**：`TodayPanel` 的 `aside.lang-plan-side` 改成“今天进度”：`plan.today.reviewed / (reviewed + review.total)` 与 `today.newWords / (newWords + newWords.total)` 两条 `.lang-plan-bar`，下面“还剩 N”；`plan.today.streakDays`、`accuracy` 两项；`workingDecks = plan.decks.filter(due>0 || new>0).slice(0,2)` 才列分表。
+- **专注分组**：`FocusRoom` 拆成 `focusPlanItems`（`focus_minutes`）和 `manualPlanItems`（`manual`）两组，专注组排在前面；一条待办按自己的条件只进一组。绑定校验同时认这两组。
+- **直勾**：`finish()` 里若 `planItemId` 指向的 open 手动待办且 `elapsedSec >= 60`，直接 `completePlanItem` + 刷新 `plan-today` 并清空绑定；不满足 60 秒只提示“记在…里了”。
+- **边界**：外语类待办仍不能绑专注；专注类待办结束仍由 `progress.byItem` 自动判定，不走直勾。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
