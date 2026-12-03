@@ -970,6 +970,48 @@ test('阶段都结束后可以接着分：从最后一个结束日之后开始',
   }
 });
 
+test('重新安排不会把今天已完成的待办再加一遍', () => {
+  const f = fixture();
+  try {
+    const date = planDateKey();
+    const saved = f.store.savePlan({
+      date,
+      brief: '第一次',
+      source: 'manual',
+      items: [{ title: '记录今晚入睡时间', conditionType: 'manual', conditionTarget: 0 }],
+    });
+    f.store.completeItem(saved.items[0]!.id, 'manual');
+
+    f.store.savePlan({
+      date,
+      brief: '重新安排',
+      source: 'manual',
+      items: [
+        { title: '记录今晚入睡时间', conditionType: 'manual', conditionTarget: 0 },
+        { title: '读一篇论文', conditionType: 'manual', conditionTarget: 0 },
+      ],
+    });
+    const items = f.store.getPlan(date)!.items;
+    assert.equal(items.filter((item) => item.title === '记录今晚入睡时间').length, 1);
+    assert.equal(items.find((item) => item.title === '记录今晚入睡时间')?.status, 'done');
+    assert.equal(items.some((item) => item.title === '读一篇论文' && item.status === 'open'), true);
+
+    // 全是已经完成过的条目：直接拒绝，不把今天的计划清空。
+    assert.throws(
+      () =>
+        f.store.savePlan({
+          date,
+          brief: '全重复',
+          source: 'manual',
+          items: [{ title: '记录今晚入睡时间', conditionType: 'manual', conditionTarget: 0 }],
+        }),
+      /已经完成/,
+    );
+  } finally {
+    f.close();
+  }
+});
+
 test('专注待办按自己的归属判定，不再拿当天总分钟互借', () => {
   const f = fixture();
   try {

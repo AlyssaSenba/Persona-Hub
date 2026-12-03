@@ -163,7 +163,16 @@ export function ScheduleRoom({ onNotice }: Props) {
   }, [visible, filter, doneTasks, now, todayEnd]);
 
   function updateForm(patch: Partial<FormState>): void {
-    setForm((current) => ({ ...current, ...patch }));
+    setForm((current) => {
+      const next = { ...current, ...patch };
+      // 完成条件选“专注满 N 分钟”时，预计时长自动跟着专注目标，不用再手动调。
+      if (next.conditionType === 'focus_minutes') {
+        if (patch.conditionTarget !== undefined || patch.conditionType !== undefined) {
+          next.durationMin = Math.max(1, next.conditionTarget);
+        }
+      }
+      return next;
+    });
   }
 
   function resetForm(): void {
@@ -209,7 +218,8 @@ export function ScheduleRoom({ onNotice }: Props) {
       title: task.title,
       notes: task.notes,
       dueAt: toLocalInput(task.dueAt),
-      durationMin: task.durationMin,
+      durationMin:
+        task.conditionType === 'focus_minutes' ? task.conditionTarget || 30 : task.durationMin,
       priority: task.priority,
       remind: task.remind,
       conditionType: task.conditionType,
@@ -310,12 +320,16 @@ export function ScheduleRoom({ onNotice }: Props) {
               />
             </label>
             <label className="field">
-              <span>预计时长（分钟）</span>
+              <span>
+                预计时长（分钟）
+                {form.conditionType === 'focus_minutes' ? ' · 跟随专注目标' : ''}
+              </span>
               <input
                 type="number"
                 min={0}
                 max={1440}
                 value={form.durationMin}
+                disabled={form.conditionType === 'focus_minutes'}
                 onChange={(event) =>
                   updateForm({ durationMin: Math.max(0, Number(event.target.value) || 0) })
                 }
