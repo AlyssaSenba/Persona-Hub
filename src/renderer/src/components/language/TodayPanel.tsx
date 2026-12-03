@@ -195,71 +195,67 @@ export function TodayPanel({
       </div>
 
       <aside className="lang-plan-side" aria-label="今天进度">
-        <h4>今天进度</h4>
+        <div className="lang-progress-head">
+          <h4>今天进度</h4>
+          <span className="lang-progress-summary">
+            连续 {plan.today.streakDays} 天 · 正确率 {Math.round(plan.today.accuracy * 100)}%
+          </span>
+        </div>
 
-        <div className="lang-plan-bar-row">
-          <div className="lang-plan-bar-head">
-            <span>复习</span>
-            <b>
+        <div className="lang-progress-grid">
+          <div className="lang-progress-row">
+            <span className="lang-progress-label">复习</span>
+            <b className="lang-progress-value">
               {plan.today.reviewed} / {reviewTotal}
             </b>
+            <div
+              className="lang-progress-track"
+              role="progressbar"
+              aria-label="复习进度"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={reviewPercent}
+            >
+              <i style={{ width: `${reviewPercent}%` }} />
+            </div>
+            <small className="lang-progress-hint">
+              {hasReview ? `还剩 ${review.total} 张` : '没有到期'}
+            </small>
           </div>
-          <div
-            className="lang-plan-bar"
-            role="progressbar"
-            aria-label="复习进度"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={reviewPercent}
-          >
-            <i style={{ width: `${reviewPercent}%` }} />
-          </div>
-          <small>{hasReview ? `还剩 ${review.total} 张到期` : '今天没有到期'}</small>
-        </div>
 
-        <div className="lang-plan-bar-row">
-          <div className="lang-plan-bar-head">
-            <span>新词</span>
-            <b>
+          <div className="lang-progress-row">
+            <span className="lang-progress-label">新词</span>
+            <b className="lang-progress-value">
               {plan.today.newWords} / {newTotal}
             </b>
-          </div>
-          <div
-            className="lang-plan-bar"
-            role="progressbar"
-            aria-label="新词进度"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={newPercent}
-          >
-            <i style={{ width: `${newPercent}%` }} />
-          </div>
-          <small>{hasNew ? `还剩 ${newWords.total} 个新词` : '新词已学完'}</small>
-        </div>
-
-        <div className="lang-plan-metrics lang-plan-metrics-two">
-          <div className="lang-plan-metric">
-            <span>连续</span>
-            <b>{plan.today.streakDays} 天</b>
-          </div>
-          <div className="lang-plan-metric">
-            <span>正确率</span>
-            <b>{Math.round(plan.today.accuracy * 100)}%</b>
+            <div
+              className="lang-progress-track"
+              role="progressbar"
+              aria-label="新词进度"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={newPercent}
+            >
+              <i style={{ width: `${newPercent}%` }} />
+            </div>
+            <small className="lang-progress-hint">
+              {hasNew ? `还剩 ${newWords.total} 个` : '已学完'}
+            </small>
           </div>
         </div>
 
-        <div className="lang-plan-side-decks">
-          <span className="muted">分表</span>
+        <div className="lang-progress-decks">
+          <span>分表</span>
           {workingDecks.length ? (
             workingDecks.map((item) => (
-              <div className="lang-plan-deck-row" key={item.deck}>
-                <span className="lang-plan-deck-name">{item.name}</span>
-                <span className="lang-plan-deck-num">到期 {item.due}</span>
-                <span className="lang-plan-deck-num">新 {item.new}</span>
-              </div>
+              <span className="lang-deck-pill" key={item.deck}>
+                {item.name}
+                <b>到期 {item.due}</b>
+                <b>新 {item.new}</b>
+              </span>
             ))
           ) : (
-            <p className="muted">今天没有到期或新词</p>
+            <span className="muted">今天没有到期或新词</span>
           )}
         </div>
       </aside>
