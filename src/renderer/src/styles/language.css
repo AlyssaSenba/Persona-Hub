@@ -3194,58 +3194,117 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 今天进度条（2.215）：复习/新词各一条，分表只留还有事的词表。 */
-.lang-plan-bar-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.lang-plan-bar-head {
+/* 今天进度（2.215）：两条进度 + 分表胶囊；避免和词汇页顶部的 .lang-plan-bar 撞类名。 */
+.lang-progress-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--muted);
+  gap: 12px;
 }
 
-.lang-plan-bar-head b {
-  font-size: 14px;
+.lang-progress-summary {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lang-progress-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 28px;
+}
+
+.lang-progress-row {
+  display: grid;
+  grid-template-columns: 34px auto minmax(0, 1fr) auto;
+  grid-template-areas: 'label value track hint';
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .lang-progress-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lang-progress-label {
+  grid-area: label;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.lang-progress-value {
+  grid-area: value;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
-.lang-plan-bar {
-  height: 6px;
+.lang-progress-track {
+  grid-area: track;
+  height: 8px;
   border-radius: 999px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--border) 65%, transparent);
+  background: color-mix(in srgb, var(--border) 55%, transparent);
 }
 
-.lang-plan-bar i {
+.lang-progress-track i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: linear-gradient(
+    90deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 55%, #fff)
+  );
 }
 
-.lang-plan-bar-row small {
+.lang-progress-hint {
+  grid-area: hint;
   font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.lang-progress-decks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
   color: var(--muted);
 }
 
-.lang-plan-metrics-two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.lang-deck-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  font-size: 12px;
 }
 
-.lang-plan-side-decks {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+.lang-deck-pill b {
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .lang-progress-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'label value hint'
+      'track track track';
+    row-gap: 6px;
+  }
 }
 
 .lang-plan-side-hint {

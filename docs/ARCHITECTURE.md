@@ -905,6 +905,12 @@ out/                       构建产物（git 忽略）
 - **直勾**：`finish()` 里若 `planItemId` 指向的 open 手动待办且 `elapsedSec >= 60`，直接 `completePlanItem` + 刷新 `plan-today` 并清空绑定；不满足 60 秒只提示“记在…里了”。
 - **边界**：外语类待办仍不能绑专注；专注类待办结束仍由 `progress.byItem` 自动判定，不走直勾。
 
+## A68. 今天进度条（2026-12-03）
+
+- **类名**：`.lang-progress-head/-summary/-grid/-row/-label/-value/-track/-hint`、`.lang-deck-pill`。**不要**复用 `.lang-plan-bar`（词汇页顶部“今天 · 复习 …”条在用，2.215 踩过覆盖）。
+- **结构**：`TodayPanel` 的 `aside.lang-plan-side` = 标题行 + `.lang-progress-grid`（两栏，每栏 label/value/track/hint 四列）+ 分表胶囊。
+- **宽度**：`>900px` 两栏、`≤900px` 单栏、`≤760px` 条占一整行。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）
