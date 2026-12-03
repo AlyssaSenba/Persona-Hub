@@ -390,7 +390,7 @@ describe('TodayPlanPanel', () => {
     }));
     renderPanel();
     expect(await screen.findByText(/专注 ≥ 30 分钟 · 12\/30/)).toBeTruthy();
-    expect(screen.getByText(/怎么完成：去「专注」→「绑定任务」里选「今日专注待办/)).toBeTruthy();
+    expect(screen.getByText(/怎么完成：去「专注」→「绑定任务」里选「今日待办/)).toBeTruthy();
   });
 
   it('阶段都结束的目标仍能 AI 直接分，并提示从结束日之后开始', async () => {

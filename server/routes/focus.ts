@@ -34,8 +34,8 @@ export async function handleFocusRoute(
       if (input.planItemId) {
         if (!planItem) throw new Error('要归属的今日待办不存在。');
         if (planItem.status !== 'open') throw new Error('这条待办已经完成或跳过了。');
-        if (planItem.conditionType !== 'focus_minutes') {
-          throw new Error('只有“专注 ≥N 分钟”的待办能绑定专注。');
+        if (planItem.conditionType !== 'focus_minutes' && planItem.conditionType !== 'manual') {
+          throw new Error('外语类的待办请在「外语」房间做，不能绑专注。');
         }
         // 计划项已经放进日程时，顺手把这段专注也绑到那条任务上（结束会问要不要完成）。
         if (!input.taskId && planItem.taskId) input.taskId = planItem.taskId;

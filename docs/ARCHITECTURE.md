@@ -890,6 +890,14 @@ out/                       构建产物（git 忽略）
 - **展示**：`PlanToday.progress.byItem[planItemId]`；计划页显示“归属/目标”；专注页下拉框新增“今日专注待办”分组；结束时提示“这一段记在「标题」里了”。
 - **边界**：没归属的会话（自由专注、只绑常用任务标签、旧数据）只进总专注/统计，不勾任何待办；把待办放进日程后，专注只绑任务（不带 planItemId）也能通过 `byTaskId` 计入。
 
+## A66. 专注绑手动待办 / 词汇页瘦身 / 日程时长跟随（2026-12-03）
+
+- **词汇页**：`LanguageRoom` 的 vocab 分支删掉“今天的三件事”和统计条（与“今天”页重复）；练习页只保留计划条、复习往期、词卡。`stats` 仍用于“这一组完成”文案。
+- **专注绑定**：`/api/focus/start` 的 `planItemId` 从只收 `focus_minutes` 扩到 `focus_minutes | manual`；`FocusRoom` 的“今日待办”同时列这两类（外语类仍不收）。手动待办结束后弹 `suggestPlanItem` 完成建议 → `completePlanItem`；专注类仍由 `progress.byItem` 自动判定。
+- **遗留绑定**：绑定持久化在 `persona.focusPrefs`，选项不存在（昨天/已完成/已删）时自动清空，避免“开始专注”报“待办不存在”。
+- **日程时长**：`ScheduleRoom` 的 `updateForm` 在 `conditionType=focus_minutes` 时把 `durationMin` 同步成 `conditionTarget`，输入框禁用；编辑已有任务时也按目标回填。
+- **计划去重**：`savePlan` 先取当天 `status='done'` 的标题集合，新条目同名则丢弃；全部同名时抛“已经完成过了”，不清空当天未完成。
+
 ---
 
 # 第二部分：规划设计（P1 及以后；记忆 M0/M1、专注/日程/日历 v1 有实现，其余待做）

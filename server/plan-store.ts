@@ -1240,6 +1240,18 @@ export class PlanStore {
       );
     }
     const now = new Date().toISOString();
+    // 今天已经完成的条目不再重排（模型偶尔会把做完的又给一遍，会出现“已完成 + 未完成”两条同名）。
+    const doneTitles = new Set(
+      (
+        this.memory.connection
+          .prepare("select title from plan_items where date = ? and status = 'done'")
+          .all(date) as Array<{ title: string }>
+      ).map((row) => row.title),
+    );
+    const freshItems = normalized.draft.items.filter((item) => !doneTitles.has(item.title));
+    if (!freshItems.length) {
+      throw new Error('这些待办今天已经完成过了，不用再排；可以直接做下一件。');
+    }
     this.memory.transaction(() => {
       const stageMap = this.saveStages(normalized.draft, goals);
       // 重新安排只替换今天的“未完成”待办；已完成/跳过/回池的留在当天做归档，不删。
@@ -1253,7 +1265,7 @@ export class PlanStore {
            on conflict(date) do update set brief = excluded.brief, updated_at = excluded.updated_at`,
         )
         .run(date, normalized.draft.brief, now, now);
-      normalized.draft.items.forEach((item, index) => {
+      freshItems.forEach((item, index) => {
         const stageId = item.stageId?.startsWith('new:')
           ? (stageMap.get(item.stageId) ?? null)
           : (item.stageId ?? null);
@@ -1285,7 +1297,7 @@ export class PlanStore {
         id: `plan.generated:${date}:${now}`,
         kind: 'plan.generated',
         occurredAt: now,
-        payload: { date, brief: normalized.draft.brief, count: normalized.draft.items.length },
+        payload: { date, brief: normalized.draft.brief, count: freshItems.length },
       });
     });
     return this.getPlan(date)!;
