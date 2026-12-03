@@ -42,6 +42,14 @@ export function TodayPanel({
   const hasReview = review.total > 0;
   const hasNew = newWords.total > 0;
   const hasCourse = plan.course.length > 0;
+  const reviewTotal = plan.today.reviewed + review.total;
+  const newTotal = plan.today.newWords + newWords.total;
+  const percent = (done: number, total: number): number =>
+    total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  const reviewPercent = percent(plan.today.reviewed, reviewTotal);
+  const newPercent = percent(plan.today.newWords, newTotal);
+  // 分表进度只留今天确实还有事的词表（最多 2 行），其他的去「资料」看。
+  const workingDecks = plan.decks.filter((item) => item.due > 0 || item.new > 0).slice(0, 2);
   const nameOf = (id: string): string =>
     decks.find((deck) => deck.id === id)?.name ??
     plan.review.segments.find((segment) => segment.deck === id)?.name ??
@@ -186,33 +194,50 @@ export function TodayPanel({
         </div>
       </div>
 
-      <aside className="lang-plan-side" aria-label="分表进度">
-        <h4>分表进度</h4>
-        {plan.decks.length ? (
-          plan.decks.map((item) => (
-            <div className="lang-plan-deck-row" key={item.deck}>
-              <span className="lang-plan-deck-name">{item.name}</span>
-              <span className="lang-plan-deck-num">到期 {item.due}</span>
-              <span className="lang-plan-deck-num">新 {item.new}</span>
-            </div>
-          ))
-        ) : (
-          <p className="muted">还没有在学词表</p>
-        )}
+      <aside className="lang-plan-side" aria-label="今天进度">
+        <h4>今天进度</h4>
 
-        <div className="lang-plan-metrics">
-          <div className="lang-plan-metric">
+        <div className="lang-plan-bar-row">
+          <div className="lang-plan-bar-head">
             <span>复习</span>
             <b>
-              {plan.today.reviewed} / {plan.today.reviewed + review.total}
+              {plan.today.reviewed} / {reviewTotal}
             </b>
           </div>
-          <div className="lang-plan-metric">
+          <div
+            className="lang-plan-bar"
+            role="progressbar"
+            aria-label="复习进度"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={reviewPercent}
+          >
+            <i style={{ width: `${reviewPercent}%` }} />
+          </div>
+          <small>{hasReview ? `还剩 ${review.total} 张到期` : '今天没有到期'}</small>
+        </div>
+
+        <div className="lang-plan-bar-row">
+          <div className="lang-plan-bar-head">
             <span>新词</span>
             <b>
-              {plan.today.newWords} / {plan.today.newWords + newWords.total}
+              {plan.today.newWords} / {newTotal}
             </b>
           </div>
+          <div
+            className="lang-plan-bar"
+            role="progressbar"
+            aria-label="新词进度"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={newPercent}
+          >
+            <i style={{ width: `${newPercent}%` }} />
+          </div>
+          <small>{hasNew ? `还剩 ${newWords.total} 个新词` : '新词已学完'}</small>
+        </div>
+
+        <div className="lang-plan-metrics lang-plan-metrics-two">
           <div className="lang-plan-metric">
             <span>连续</span>
             <b>{plan.today.streakDays} 天</b>
@@ -221,6 +246,21 @@ export function TodayPanel({
             <span>正确率</span>
             <b>{Math.round(plan.today.accuracy * 100)}%</b>
           </div>
+        </div>
+
+        <div className="lang-plan-side-decks">
+          <span className="muted">分表</span>
+          {workingDecks.length ? (
+            workingDecks.map((item) => (
+              <div className="lang-plan-deck-row" key={item.deck}>
+                <span className="lang-plan-deck-name">{item.name}</span>
+                <span className="lang-plan-deck-num">到期 {item.due}</span>
+                <span className="lang-plan-deck-num">新 {item.new}</span>
+              </div>
+            ))
+          ) : (
+            <p className="muted">今天没有到期或新词</p>
+          )}
         </div>
       </aside>
     </div>
