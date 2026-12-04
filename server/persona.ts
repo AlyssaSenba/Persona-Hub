@@ -112,8 +112,13 @@ function stripMetaSections(text: string): string {
 }
 
 /** 每轮重建：只给真实时间，不拿时间编造用户行为。 */
-function timeBlock(): string[] {
-  const now = new Date();
+function timeParts(now = new Date()): {
+  timeZone: string;
+  dateText: string;
+  timeText: string;
+  period: string;
+  hour: number;
+} {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '本地时区';
   const dateText = new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric',
@@ -145,21 +150,31 @@ function timeBlock(): string[] {
                 : hour < 23
                   ? '晚上'
                   : '深夜';
+  return { timeZone, dateText, timeText, period, hour };
+}
 
+/** 每轮单独放一行：模型的“本轮提醒”里也带一次，避免它以为只有历史时间。 */
+export function currentTimeLine(now = new Date()): string {
+  const { timeZone, dateText, timeText, period } = timeParts(now);
+  return `现在是 ${dateText} ${timeText}（${timeZone}），${period}。`;
+}
+
+function timeBlock(): string[] {
+  const { hour } = timeParts();
   const daytime = hour >= 11 && hour < 19;
   return [
     '【当前时间】',
-    `- 现在是 ${dateText} ${timeText}（${timeZone}），${period}。`,
+    `- ${currentTimeLine()}`,
     '- 聊天记录里用户消息前面的 [今天 08:54] / [昨天 21:30] 是用户本地时间；说“昨晚/今早/刚才”时以它为准，不要按消息顺序猜。这是系统加的元数据，你的回复里不要带这种标签。',
     '- 用户问时间/日期时按这个回答；不要主动报时。',
-    '- 时间只是背景：不要每轮提，也不要拿时间编造用户的位置、行为、吃没吃饭或睡没睡。',
+    '- 时间只是背景：不要每轮提，可以拿时间推测用户的位置、行为、吃没吃饭或睡没睡，但不能据此直接假设用户的行为并视作事实。',
     '- 用户说“累/困”不等于要睡觉；不要用“你睡/去睡/睡吧/晚安”替用户结束对话。',
     ...(daytime
       ? [
           '- 现在是白天/傍晚（还没到深夜）：不要说“睡吧/去睡/该睡了/晚安/关灯/放下手机睡觉”；用户说累时先问“想闭眼休息十分钟，还是想让我陪你聊会儿？”。',
         ]
       : []),
-    '- 只有用户明确说“我要睡了/晚安”才道晚安；用户说“我不睡”时不要劝睡，可以问想做什么或陪着。',
+    '- 只有用户明确说“我要睡了/晚安”才道晚安；用户说“我不睡”时根据人设决定要不要劝睡，但不能强制，可以问想做什么或陪着。',
     '',
   ];
 }

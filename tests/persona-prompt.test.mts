@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildSystemPrompt } from '../server/persona.ts';
+import { buildSystemPrompt, currentTimeLine } from '../server/persona.ts';
 import type { LabSettings } from '../src/shared/types.ts';
 
 const settings = {
@@ -40,4 +40,12 @@ test('系统提示词明确禁止猜用户在哪/在做什么，课表只能当�
   assert.match(prompt, /日程\/课表只说明“安排”/);
   assert.match(prompt, /不要说“你肯定在教室\/在路上”/);
   assert.match(prompt, /猜错被指出就直接说“我猜的\/说错了”/);
+});
+
+test('每轮时间行带日期/时刻/时区，且能单独取出', () => {
+  const line = currentTimeLine(new Date('2026-12-04T08:36:00+08:00'));
+  assert.match(line, /^现在是 .*08:36（.+），.+。$/);
+  const prompt = buildSystemPrompt('人设正文', settings, []);
+  assert.match(prompt, /【当前时间】/);
+  assert.match(prompt, /现在是 .*（.+），/);
 });
