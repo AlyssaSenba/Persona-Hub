@@ -30,7 +30,7 @@ import type { NoteStore } from './note-store.ts';
 import type { PlanStore } from './plan-store.ts';
 import { notePromptLines } from './notes.ts';
 import type { ProactiveStore } from './proactive.ts';
-import { buildSystemPrompt } from './persona.ts';
+import { buildSystemPrompt, currentTimeLine } from './persona.ts';
 import { handleSchedulingMessage, type ScheduledStore } from './scheduled.ts';
 import type { ScheduleStore } from './schedule-store.ts';
 import type { WritingStore } from './writing-store.ts';
@@ -519,7 +519,7 @@ export async function handleChatStream(
         {
           role: 'system',
           content:
-            '【本轮提醒】用户此刻在哪、在做什么、和谁在一起，你都不知道；不要用“你已经…/你在…/人已经在…/在路上/在教室/刚坐下”这类事实句。日程/课表只是安排，不代表用户去了。用户说“你说呢/猜/？”不等于告诉你答案，不要替他编；直接说猜不到，或再问一句。',
+            `【本轮提醒】${currentTimeLine()} 用户此刻在哪、在做什么、和谁在一起，你都不知道；不要用“你已经…/你在…/人已经在…/在路上/在教室/刚坐下”这类事实句。可以结合时间和课表推测（说成“这会儿课应该开始了”这种推测），或者直接问一句。日程/课表只是安排，不代表用户去了。用户说“你说呢/猜/？”不等于告诉你答案，不要替他编；直接说猜不到，或再问一句。`,
         },
         { role: 'user', content: `[${messageTimeLabel(now.toISOString(), now)}] ${input.text}` },
       ];
