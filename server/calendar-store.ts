@@ -1074,6 +1074,6 @@ export class CalendarStore {
     const next = events[0];
     return `今天 ${events.length} 个日程；最近 ${eventTimeText(next)} ${next.title}${
       next.recurrence === 'none' ? '' : `（${recurrenceText(next.recurrence)}）`
-    }。`;
+    }。这些只是安排，不代表用户已经去了或在现场。`;
   }
 }

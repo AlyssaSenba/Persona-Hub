@@ -516,6 +516,11 @@ export async function handleChatStream(
           content: systemPrompt,
         },
         ...(gap.resetHistory ? [] : toHistory(input.history, now)),
+        {
+          role: 'system',
+          content:
+            '【本轮提醒】用户此刻在哪、在做什么、和谁在一起，你都不知道；不要用“你已经…/你在…/人已经在…/在路上/在教室/刚坐下”这类事实句。日程/课表只是安排，不代表用户去了。用户说“你说呢/猜/？”不等于告诉你答案，不要替他编；直接说猜不到，或再问一句。',
+        },
         { role: 'user', content: `[${messageTimeLabel(now.toISOString(), now)}] ${input.text}` },
       ];
       if (ctx.budgetBlocked()) throw ctx.budgetError();
