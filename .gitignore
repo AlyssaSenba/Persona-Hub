@@ -1,51 +1,53 @@
-# dependencies
-node_modules/
-.pnpm-store/
+# 只放三类东西：个人隐私与安全密钥、可复现的依赖/构建/中间产物、体积过大的数据资产。
+# 运行时目录用 / 锚定在仓库根：开发模式下 DATA_DIR 就是仓库根（server/index.mts），
+# 安装版的同一批目录在 %LOCALAPPDATA%\PersonaHub\data，不在仓库内。
+# 大体积资产（data/、hainan/、src-tauri/target/、src-tauri/resources/）只在本机存在，仓库不留副本。
 
-# build output
-dist/
-out/
-build/
-release/
-*.tsbuildinfo
+########## 1. 个人隐私与安全密钥 ##########
 
-# runtime data (private: memory, chat, credentials, backups)
-data/
-memory/
-learning/
-config/
-backups/
-exports/
-logs/
-tmp/
-# dev sidecar writes this into the repo root
-proactive.json
-scheduled.json
-chat.json
-chat-archive/
-*.sqlite
-*.sqlite3
-*.db
-
-# secrets
+# 密钥与凭据
 .env
 .env.*
 !.env.example
-secrets/
+/secrets/
 
-# editor / OS
-.vscode/
-.idea/
+# 运行时私有数据：记忆、聊天、备份、学习记录、试题目录、本机网络信息
+/data/
+/config/
+/memory/
+/learning/
+/backups/
+/exports/
+/logs/
+/cache/
+/chat-archive/
+/hainan/
+/网络诊断/
+
+# 运行时单文件状态（含 SQLite 及其 -wal/-shm/-journal 旁文件）
+/chat.json
+/proactive.json
+/scheduled.json
+/restore-pending.json
+/ielts-wrong.json
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+*.log
+
+########## 2. 可复现的依赖、构建与中间产物 ##########
+
+node_modules/
+out/
+*.tsbuildinfo
+*.tmp
+
+########## 3. 本地环境与编辑器（本机文件，不属于项目） ##########
+
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# logs
-*.log
-npm-debug.log*
-
-# experiment outputs (generated transcripts/reports)
-experiments/self-anchor/out/
-
-# local network diagnostics (含本机网络信息，只作排障样本)
-网络诊断/
+.vscode/
+.idea/
