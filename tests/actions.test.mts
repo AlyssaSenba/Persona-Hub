@@ -180,7 +180,7 @@ test('complete_task：唯一匹配才提议，找不到/重名/已完成都进�
 test('reschedule_task：只改到期时间，预览是旧值 → 新值', () => {
   const ok = normalizeToolCall(
     'reschedule_task',
-    JSON.stringify({ title: '周报', dueAt: '2026-12-07T15:00:00+08:00' }),
+    JSON.stringify({ title: '周报', dueAt: '2099-12-07T15:00:00+08:00' }),
     settings(),
     context([task()]),
   );
@@ -190,7 +190,7 @@ test('reschedule_task：只改到期时间，预览是旧值 → 新值', () => 
   const payload = ok.draft.payload as { taskId: string; fromDueAt: string; toDueAt: string };
   assert.equal(payload.taskId, 'task-1');
   assert.equal(payload.fromDueAt, '2026-11-06T07:00:00.000Z');
-  assert.equal(payload.toDueAt, '2026-12-07T07:00:00.000Z');
+  assert.equal(payload.toDueAt, '2099-12-07T07:00:00.000Z');
   assert.match(ok.draft.preview, /→/);
   assert.match(ok.draft.preview, /周报/);
 
