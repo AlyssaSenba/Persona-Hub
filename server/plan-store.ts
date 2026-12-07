@@ -145,6 +145,17 @@ function conditionTarget(type: PlanConditionType, target: unknown): number {
   return Math.min(100, Math.max(1, number));
 }
 
+/** 从标题/备注里读时长：40 分钟、1 小时、半小时。读不到返回 0。 */
+function durationFromText(...values: string[]): number {
+  const text = values.join(' ');
+  const hour = text.match(/(\d+(?:\.\d+)?)\s*(?:个)?\s*小时/);
+  if (hour) return Math.round(Number(hour[1]) * 60);
+  if (/半\s*(?:个)?\s*小时/.test(text)) return 30;
+  const minute = text.match(/(\d+)\s*分钟/);
+  if (minute) return Number(minute[1]);
+  return 0;
+}
+
 function stageError(input: {
   title: string;
   focus: string;
@@ -344,7 +355,8 @@ export function normalizePlanDraft(
     const item = value as Record<string, unknown>;
     const title = text(item.title, 80);
     if (!title) continue;
-    const conditionType = CONDITION_TYPES.includes(String(item.conditionType) as PlanConditionType)
+    const notes = text(item.notes, 300);
+    let conditionType = CONDITION_TYPES.includes(String(item.conditionType) as PlanConditionType)
       ? (String(item.conditionType) as PlanConditionType)
       : 'manual';
     const goalId = String(item.goalId ?? '');
@@ -362,6 +374,13 @@ export function normalizePlanDraft(
         ? text(item.conditionDeck, 80)
         : '';
     let target = conditionTarget(conditionType, item.conditionTarget);
+    if (conditionType === 'manual') {
+      const minutes = durationFromText(title, notes);
+      if (minutes > 0) {
+        conditionType = 'focus_minutes';
+        target = conditionTarget('focus_minutes', minutes);
+      }
+    }
 
     if (conditionType === 'focus_minutes') {
       if (availableMinutes && target > availableMinutes) {
@@ -457,7 +476,7 @@ export function normalizePlanDraft(
     const basis = basisFor(conditionType, target, conditionDeck, stage, conditionGroup);
     items.push({
       title,
-      notes: text(item.notes, 300),
+      notes,
       ...(goal ? { goalId } : {}),
       ...(stage ? { stageId: stage.id } : {}),
       conditionType,

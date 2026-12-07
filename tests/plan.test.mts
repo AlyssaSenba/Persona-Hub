@@ -117,6 +117,40 @@ test('每日计划草稿：条件夹取、非法目标丢弃、最多 6 条', ()
   assert.equal(draft.items[2]?.conditionTarget, 0);
 });
 
+test('带时长的待办自动改成专注条件', () => {
+  const goals = [
+    {
+      id: 'g1',
+      title: '英语提升',
+      why: '',
+      horizon: 'month',
+      status: 'active' as const,
+      source: 'manual' as const,
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+  const { draft } = normalizePlanDraft(
+    {
+      brief: '今天先做基线',
+      items: [
+        { title: '听力基线（40 分钟）', goalId: 'g1', conditionType: 'manual' },
+        { title: '整理书桌', goalId: 'g1', conditionType: 'manual' },
+        { title: '读一篇论文', notes: '预计 1 小时', goalId: 'g1', conditionType: 'manual' },
+        { title: '记录今晚入睡时间', goalId: 'g1', conditionType: 'manual' },
+      ],
+    },
+    goals,
+    '2026-11-29',
+  );
+  assert.equal(draft.items[0]?.conditionType, 'focus_minutes');
+  assert.equal(draft.items[0]?.conditionTarget, 40);
+  assert.equal(draft.items[1]?.conditionType, 'manual');
+  assert.equal(draft.items[2]?.conditionType, 'focus_minutes');
+  assert.equal(draft.items[2]?.conditionTarget, 60);
+  assert.equal(draft.items[3]?.conditionType, 'manual');
+});
+
 test('每日计划：生成→确认→专注条件自动完成→记忆事件', () => {
   const f = fixture();
   try {
