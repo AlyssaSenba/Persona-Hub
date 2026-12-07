@@ -22,6 +22,8 @@ function fixture(): { dir: string; close: () => void } {
   fs.writeFileSync(path.join(dir, 'chat.json'), '[]');
   fs.mkdirSync(path.join(dir, 'hainan', 'mos'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'hainan', 'mos', 'listening.wav'), Buffer.from('wav'));
+  fs.mkdirSync(path.join(dir, 'ielts-writing'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ielts-writing', 'progress.json'), '{"favorites":[]}');
   fs.writeFileSync(path.join(dir, 'ielts-wrong.json'), '[]');
   fs.writeFileSync(path.join(dir, 'memory.sqlite'), Buffer.from('sqlite'));
   fs.writeFileSync(path.join(dir, 'persona.md'), '# persona');
@@ -35,11 +37,12 @@ function fixture(): { dir: string; close: () => void } {
   };
 }
 
-test('备份包含海南课程/雅思错题本，排除 Key 与日志', () => {
+test('备份包含海南课程/雅思错题本/写作素材，排除 Key 与日志', () => {
   const f = fixture();
   try {
     const result = createBackup(f.dir, 'manual');
     assert.ok(result.files.includes('hainan/'));
+    assert.ok(result.files.includes('ielts-writing/'));
     assert.ok(result.files.includes('ielts-wrong.json'));
     assert.ok(result.files.includes('memory.sqlite'));
     assert.ok(!result.files.includes('.env'));

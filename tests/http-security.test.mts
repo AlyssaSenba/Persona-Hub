@@ -82,6 +82,44 @@ before(async () => {
   fs.mkdirSync(path.join(ieltsRoot, '剑15'), { recursive: true });
   fs.writeFileSync(path.join(ieltsRoot, '剑15', 'IELTS15_test1_audio1.mp3'), Buffer.from('abcd'));
   fs.writeFileSync(path.join(ieltsRoot, '剑15', '剑桥雅思真题15.pdf'), Buffer.from('%PDF-1.4\n'));
+  fs.mkdirSync(path.join(dir, 'ielts-writing'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'ielts-writing', 'corpus.json'),
+    JSON.stringify({
+      version: 1,
+      source: '测试素材',
+      updatedAt: '2026-12-07T00:00:00.000Z',
+      topics: [
+        {
+          id: 'education',
+          title: 'Education',
+          titleZh: '教育',
+          blocks: [{ kind: 'point', level: 2, text: 'broaden knowledge' }],
+        },
+      ],
+      words: [
+        {
+          id: 'w-education-01',
+          categoryId: 'education',
+          category: 'Education',
+          categoryZh: '教育类',
+          en: 'curriculum',
+          zh: '课程体系',
+        },
+      ],
+      patterns: [
+        {
+          id: 'p-001',
+          fnZh: '重要',
+          fn: 'Importance',
+          pattern: '___ be of paramount importance',
+          usage: '极重要',
+          example: 'Education is of paramount importance.',
+        },
+      ],
+    }),
+    'utf8',
+  );
   child = spawn(
     process.execPath,
     ['--experimental-strip-types', '--no-warnings', path.join(process.cwd(), 'server', 'index.mts')],
@@ -1504,6 +1542,38 @@ test('雅思本地真题：扫描、Range、练习记录、路径拒绝', async 
     JSON.stringify({ book: 15, test: 1, task: 1, text: 'word '.repeat(60) }),
   );
   assert.equal(reviewTask1.status, 400);
+
+  const corpus = await raw('GET', '/api/ielts/writing/corpus', {}, '');
+  assert.equal(corpus.status, 200);
+  const corpusBody = JSON.parse(corpus.text) as {
+    available: boolean;
+    corpus: { topics: unknown[]; words: unknown[]; patterns: unknown[] };
+    progress: { favorites: string[] };
+  };
+  assert.equal(corpusBody.available, true);
+  assert.equal(corpusBody.corpus.topics.length, 1);
+  assert.equal(corpusBody.corpus.words.length, 1);
+  assert.equal(corpusBody.corpus.patterns.length, 1);
+  assert.deepEqual(corpusBody.progress.favorites, []);
+
+  const corpusProgress = await raw(
+    'POST',
+    '/api/ielts/writing/corpus/progress',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ favorites: ['p-001', 'nope', 'p-001'] }),
+  );
+  assert.equal(corpusProgress.status, 200);
+  assert.deepEqual(
+    (JSON.parse(corpusProgress.text) as { progress: { favorites: string[] } }).progress.favorites,
+    ['p-001'],
+  );
+  const corpusBad = await raw(
+    'POST',
+    '/api/ielts/writing/corpus/progress',
+    { 'Content-Type': 'application/json' },
+    JSON.stringify({ favorites: 'p-001' }),
+  );
+  assert.equal(corpusBad.status, 400);
 
   const pageMissing = await raw('GET', '/api/ielts/page?book=15&test=1&page=12', {}, '');
   assert.equal(pageMissing.status, 404);

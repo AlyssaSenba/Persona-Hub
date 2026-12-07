@@ -12,6 +12,7 @@ import { ExternalLink } from './ExternalLink';
 import { apiAssetUrl } from '../../apiUrl';
 import { WritingPanel } from './IeltsPanels';
 import { WritingFeedbackView } from './WritingFeedbackView';
+import { IeltsCorpusPanel } from './IeltsCorpusPanel';
 
 function clock(total: number): string {
   const value = Math.max(0, Math.floor(total));
@@ -48,7 +49,7 @@ interface PendingDraft {
 
 /** 本地剑雅写作：Task 1/2 题面 + 持久化草稿 + Task 2 真题 AI 四维批改。 */
 export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
-  const [mode, setMode] = useState<'cambridge' | 'practice'>('cambridge');
+  const [mode, setMode] = useState<'cambridge' | 'practice' | 'corpus'>('cambridge');
   const [library, setLibrary] = useState<IeltsLibrarySnapshot | null>(null);
   const [book, setBook] = useState<number | null>(null);
   const [activeTest, setActiveTest] = useState<IeltsTestInfo | null>(null);
@@ -64,8 +65,11 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
   const [savedAt, setSavedAt] = useState('');
   const [chartNotes, setChartNotes] = useState('');
   const [error, setError] = useState('');
+  const [pendingInsert, setPendingInsert] = useState<{ text: string; caret: number } | null>(null);
   const pendingRef = useRef<PendingDraft | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastCursorRef = useRef<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -91,6 +95,20 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!pendingInsert || mode !== 'cambridge') return;
+    updateDraft(pendingInsert.text);
+    const caret = pendingInsert.caret;
+    setPendingInsert(null);
+    requestAnimationFrame(() => {
+      const element = textareaRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(caret, caret);
+      lastCursorRef.current = caret;
+    });
+  }, [pendingInsert, mode]);
 
   useEffect(() => {
     return () => {
@@ -232,6 +250,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     setPagesError(false);
     setReview(null);
     setError('');
+    lastCursorRef.current = null;
     syncSaveIndicator(test.book, test.test, initialTask);
   }
 
@@ -241,6 +260,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     setRunning(false);
     setReview(null);
     setError('');
+    lastCursorRef.current = null;
     setSaveState('idle');
     setSavedAt('');
   }
@@ -252,6 +272,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
     setReview(null);
     setPagesError(false);
     setError('');
+    lastCursorRef.current = null;
     if (currentTest) syncSaveIndicator(currentTest.book, currentTest.test, next);
   }
 
@@ -281,6 +302,35 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
       () => onNotice('写作草稿已复制。'),
       () => onNotice('复制失败，可以手动选中文本。'),
     );
+  }
+
+  /** 素材页“插入”：有真题草稿时插到光标处；没有时复制并提示先选一套。 */
+  function insertFromCorpus(snippet: string): void {
+    const clean = snippet.trim();
+    if (!clean) return;
+    if (!currentTest) {
+      const clipboard = navigator.clipboard;
+      if (!clipboard) {
+        onNotice('复制失败，可以手动选中文本。');
+        return;
+      }
+      void clipboard.writeText(clean).then(
+        () => onNotice('已复制；先选一套真题，就能直接插进草稿。'),
+        () => onNotice('复制失败，可以手动选中文本。'),
+      );
+      return;
+    }
+    const base = text;
+    let cursor = lastCursorRef.current;
+    if (cursor === null || cursor < 0 || cursor > base.length) cursor = base.length;
+    const before = base.slice(0, cursor);
+    const after = base.slice(cursor);
+    const lead = before && !/[\s]$/.test(before) ? '\n' : '';
+    const tail = after && !/^[\s]/.test(after) ? '\n' : '';
+    const next = `${before}${lead}${clean}${tail}${after}`;
+    setMode('cambridge');
+    setPendingInsert({ text: next, caret: before.length + lead.length + clean.length });
+    onNotice('已插入草稿。');
   }
 
   async function grade(): Promise<void> {
@@ -347,7 +397,11 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
         <div>
           <h3>雅思写作</h3>
           <p className="muted">
-            真题模式接剑 15–20 的 Writing 页，草稿自动保存；Task 1/2 都能四维批改。Task 1 的题图模型看不到，默认评语言/结构，粘贴图表信息后可核对数据。练习模式保留生成题批改。
+            {mode === 'corpus'
+              ? '三份讲义整理成的本机素材：观点搭提纲、话题词换表达、功能句套句型；可复制或插进草稿，不调用模型。'
+              : mode === 'practice'
+                ? '生成题练习：按任务完成 / 连贯 / 词汇 / 语法四维批改，适合没有真题页时练手。'
+                : '真题模式接剑 15–20 的 Writing 页，草稿自动保存；Task 1/2 都能四维批改。Task 1 的题图模型看不到，默认评语言/结构，粘贴图表信息后可核对数据。'}
           </p>
         </div>
         <div className="lang-skill-actions">
@@ -365,11 +419,25 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
           >
             AI 练习
           </button>
+          <button
+            type="button"
+            className={`ghost small${mode === 'corpus' ? ' is-active' : ''}`}
+            onClick={() => setMode('corpus')}
+          >
+            素材
+          </button>
         </div>
       </div>
 
       {mode === 'practice' ? (
         <WritingPanel onNotice={onNotice} />
+      ) : mode === 'corpus' ? (
+        <IeltsCorpusPanel
+          onNotice={onNotice}
+          onInsert={insertFromCorpus}
+          canInsert={Boolean(currentTest)}
+          onBack={() => setMode('cambridge')}
+        />
       ) : (
         <>
           {library?.books.length ? (
@@ -529,11 +597,21 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
                     </div>
                   </div>
                   <textarea
+                    ref={textareaRef}
                     className="lang-writing-input ielts-writing-input"
                     rows={20}
                     value={text}
                     placeholder="Write your answer here..."
                     onChange={(event) => updateDraft(event.target.value)}
+                    onSelect={(event) => {
+                      lastCursorRef.current = event.currentTarget.selectionStart;
+                    }}
+                    onClick={(event) => {
+                      lastCursorRef.current = event.currentTarget.selectionStart;
+                    }}
+                    onKeyUp={(event) => {
+                      lastCursorRef.current = event.currentTarget.selectionStart;
+                    }}
                     maxLength={20000}
                   />
                   <div className="lang-skill-footer">

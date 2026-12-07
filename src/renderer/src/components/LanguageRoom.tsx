@@ -988,7 +988,7 @@ export function LanguageRoom({ onNotice }: Props) {
                                     ? '听力专项（仿真）：Section 1–4 风格练习，不是真题。'
                                     : activeTab === 'ielts'
                                       ? '本地剑雅真题：听力页图 + 本机音频 + CBT 答题卡。'
-                                      : '雅思写作：真题 Task 1/2 机考编辑；AI 练习保留四维批改。'}
+                                      : '雅思写作：真题 Task 1/2 机考编辑、AI 练习四维批改、素材查观点/话题词/句式。'}
             </p>
             {!course && !showPhrasebank && activeTab === 'vocab' ? (
               <div className="lang-head-actions">

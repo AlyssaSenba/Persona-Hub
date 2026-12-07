@@ -62,6 +62,7 @@ import { NoteMemory } from './note-memory.ts';
 import { WritingStore } from './writing-store.ts';
 import { LanguageStore } from './language-store.ts';
 import { IeltsLibrary } from './ielts-library.ts';
+import { IeltsWritingCorpusStore } from './ielts-writing-corpus.ts';
 import { IeltsWrongStore } from './ielts-wrong.ts';
 import { HainanStore } from './hainan-store.ts';
 import { HttpError } from './errors.ts';
@@ -228,6 +229,7 @@ const actionStore = new ActionStore(memoryStore);
 const chatHistoryStore = new ChatHistoryStore(DATA_DIR, () => loadSettings().chatRetention);
 const ieltsLibrary = new IeltsLibrary(CONFIG_DIR);
 const ieltsWrong = new IeltsWrongStore(path.join(DATA_DIR, 'ielts-wrong.json'));
+const ieltsCorpus = new IeltsWritingCorpusStore(DATA_DIR);
 const hainanStore = new HainanStore(DATA_DIR);
 const focusStore = new FocusStore(memoryStore, focusMemoryClient, (session) => {
   // 番茄钟的到点/阶段切换由 tick 统一发一条，避免“专注结束”+“休息开始”两条气泡。
@@ -1765,6 +1767,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
         readBody,
         ieltsLibrary,
         ieltsWrong,
+        ieltsCorpus,
         languageStore,
         dataDir: DATA_DIR,
         serveLocalFile,

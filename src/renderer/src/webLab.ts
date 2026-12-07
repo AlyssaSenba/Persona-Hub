@@ -86,6 +86,8 @@ import type {
   IeltsReadingAttempt,
   IeltsWritingDraft,
   IeltsWritingReview,
+  IeltsCorpusProgress,
+  IeltsCorpusSnapshot,
   IeltsWrongQuestion,
   IeltsLibrarySnapshot,
   LearningConsolidateResult,
@@ -785,6 +787,12 @@ export function createWebLab(): LabApi {
       }),
     getIeltsWritingReviews: (limit = 20) =>
       request<{ reviews: IeltsWritingReview[] }>(`/api/ielts/writing/reviews?limit=${limit}`),
+    getIeltsWritingCorpus: () => request<IeltsCorpusSnapshot>('/api/ielts/writing/corpus'),
+    saveIeltsCorpusProgress: (input: { favorites?: string[]; mastered?: string[] }) =>
+      request<{ progress: IeltsCorpusProgress }>('/api/ielts/writing/corpus/progress', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
     getIeltsAttempts: () =>
       request<{ attempts: IeltsAttempt[] }>('/api/ielts/attempts'),
     getIeltsWrong: () => request<{ wrongs: IeltsWrongQuestion[] }>('/api/ielts/wrong'),

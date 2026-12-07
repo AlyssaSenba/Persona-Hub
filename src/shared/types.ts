@@ -1469,6 +1469,64 @@ export interface IeltsWritingReview {
   createdAt: string;
 }
 
+/** 雅思写作素材：话题观点树里的一段（标题或要点）。 */
+export interface IeltsCorpusBlock {
+  kind: 'heading' | 'point';
+  /** 1 = 话题下的主要板块，2/3 = 子标题，4 = 更深一层的要点。 */
+  level: 1 | 2 | 3 | 4;
+  text: string;
+  /** 原始讲义里没有明确层级、按段落保留下来的行。 */
+  loose?: boolean;
+}
+
+export interface IeltsCorpusTopic {
+  id: string;
+  title: string;
+  titleZh: string;
+  blocks: IeltsCorpusBlock[];
+}
+
+export interface IeltsCorpusWord {
+  id: string;
+  categoryId: string;
+  category: string;
+  categoryZh: string;
+  en: string;
+  zh: string;
+}
+
+export interface IeltsCorpusPattern {
+  id: string;
+  fnZh: string;
+  fn: string;
+  pattern: string;
+  usage: string;
+  example: string;
+  note?: string;
+}
+
+/** 写作素材库。正文在本机 data/ielts-writing/corpus.json，不进仓库/安装包。 */
+export interface IeltsWritingCorpus {
+  version: number;
+  source: string;
+  updatedAt: string;
+  topics: IeltsCorpusTopic[];
+  words: IeltsCorpusWord[];
+  patterns: IeltsCorpusPattern[];
+}
+
+export interface IeltsCorpusProgress {
+  favorites: string[];
+  mastered: string[];
+  updatedAt: string;
+}
+
+export interface IeltsCorpusSnapshot {
+  available: boolean;
+  corpus: IeltsWritingCorpus | null;
+  progress: IeltsCorpusProgress;
+}
+
 export type IeltsWrongReason =
   | '没听到'
   | '拼写'
@@ -2535,6 +2593,11 @@ export interface LabApi {
     chartNotes?: string;
   }): Promise<{ review: IeltsWritingReview }>;
   getIeltsWritingReviews(limit?: number): Promise<{ reviews: IeltsWritingReview[] }>;
+  getIeltsWritingCorpus(): Promise<IeltsCorpusSnapshot>;
+  saveIeltsCorpusProgress(input: {
+    favorites?: string[];
+    mastered?: string[];
+  }): Promise<{ progress: IeltsCorpusProgress }>;
   getIeltsWrong(): Promise<{ wrongs: IeltsWrongQuestion[] }>;
   saveIeltsWrong(wrongs: IeltsWrongQuestion[]): Promise<{ wrongs: IeltsWrongQuestion[] }>;
   getHainanState(): Promise<HainanMosState>;

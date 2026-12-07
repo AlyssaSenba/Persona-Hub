@@ -15,6 +15,7 @@ import type { IeltsLibrary } from '../ielts-library.ts';
 import { gradeIeltsReading } from '../ielts-reading-answers.ts';
 import { ieltsWritingPrompt } from '../ielts-writing-prompts.ts';
 import { ieltsWritingPromptForModel, parseIeltsWritingReview } from '../ielts-writing.ts';
+import type { IeltsWritingCorpusStore } from '../ielts-writing-corpus.ts';
 import type { IeltsWrongStore } from '../ielts-wrong.ts';
 import { json } from '../http.ts';
 import { countEnglishWords } from '../language-practice.ts';
@@ -36,6 +37,7 @@ export interface IeltsRouteContext {
   readBody: (req: http.IncomingMessage) => Promise<unknown>;
   ieltsLibrary: IeltsLibrary;
   ieltsWrong: IeltsWrongStore;
+  ieltsCorpus: IeltsWritingCorpusStore;
   languageStore: LanguageStore;
   dataDir: string;
   serveLocalFile: (req: http.IncomingMessage, res: http.ServerResponse, file: string) => void;
@@ -276,6 +278,33 @@ export async function handleIeltsRoute(
       updatedAt: '',
     });
     json(res, 200, { draft });
+    return true;
+  }
+  if (method === 'GET' && p === '/api/ielts/writing/corpus') {
+    json(res, 200, ctx.ieltsCorpus.snapshot());
+    return true;
+  }
+  if (method === 'POST' && p === '/api/ielts/writing/corpus/progress') {
+    const input = (await ctx.readBody(req)) as { favorites?: unknown; mastered?: unknown } | null;
+    if (!input || typeof input !== 'object') {
+      json(res, 400, { error: '请求体必须是对象。' });
+      return true;
+    }
+    if (input.favorites !== undefined && !Array.isArray(input.favorites)) {
+      json(res, 400, { error: 'favorites 必须是数组。' });
+      return true;
+    }
+    if (input.mastered !== undefined && !Array.isArray(input.mastered)) {
+      json(res, 400, { error: 'mastered 必须是数组。' });
+      return true;
+    }
+    try {
+      const progress = ctx.ieltsCorpus.saveProgress(input);
+      json(res, 200, { progress });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      json(res, message.includes('还没导入') ? 400 : 500, { error: message });
+    }
     return true;
   }
   if (method === 'POST' && p === '/api/ielts/writing/review') {

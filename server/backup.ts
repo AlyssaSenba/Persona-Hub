@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** 状态类条目：每天自动备份都包含。 */
-const STATE_DIRS = ['config', 'memory', 'learning', 'chat-archive'];
+const STATE_DIRS = ['config', 'memory', 'learning', 'chat-archive', 'ielts-writing'];
 /** 大体积静态内容（海南课程音频/原卷，约 52MB）：只在手动备份里带，避免每天多占 50MB。 */
 const MEDIA_DIRS = ['hainan'];
 const BACKUP_DIRS = [...STATE_DIRS, ...MEDIA_DIRS];
