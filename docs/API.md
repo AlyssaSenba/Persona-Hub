@@ -1,7 +1,7 @@
 # API — 本地 HTTP 接口与工具契约
 
 > 本文分两部分：**第一部分是当前已实现的本地 HTTP 接口（以 `server/index.mts` 与 `src/shared/types.ts` 为准）**；**第二部分保留早期规划（工具契约、错误码、确认流程的补充设计，尚未全部实现）**。
-> 服务只监听 `127.0.0.1`；发布版每次启动生成随机 token，所有 `/api` 请求要带 `X-Persona-Token`（或 `?token=`），开发版不设置 token 时放行。不是对外 API。
+> 服务只监听 `127.0.0.1`；发布版每次启动用 OS CSPRNG 生成随机 token，所有 `/api` 请求要带 `X-Persona-Token`（或 `?token=`）；发布版传 `PERSONA_API_TOKEN_REQUIRED=1`，缺少 token 时拒绝启动。开发版不设置 token 时放行。不是对外 API。
 
 # 第一部分：当前实现
 
@@ -11,7 +11,7 @@
 - 请求与响应均为 JSON（UTF-8），响应带 `Cache-Control: no-store`；请求体按**字节**上限 5 MB，超过返回 `413`。
 - 出错：HTTP 4xx/5xx，body 为 `{ "error": string }`；非法 JSON `400`，非 JSON POST `415`，未知路径 `404`。
 - 安全：只接受 `Host: 127.0.0.1` / `localhost`；带 `Origin` 的 API 请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`（否则 415）。`/api/events` 只回显允许的 Origin，不再使用 `*`。
-- 本地 API token：发布版由 Tauri 生成随机 token 并通过 `PERSONA_API_TOKEN` 传给 sidecar，`/api/*`（含 `/api/health`）没有 token 返回 401；开发版未设置时直接放行。普通 `fetch` 用 `X-Persona-Token`；EventSource、`<img>`、`<audio>`、`<a>` 等不能设置请求头的场景用 `?token=`，前端统一走 `src/renderer/src/apiUrl.ts` 的 `apiAssetUrl()`，不要手写裸媒体 URL。
+- 本地 API token：发布版由 Tauri 用 OS CSPRNG 生成随机 token 并通过 `PERSONA_API_TOKEN` 传给 sidecar，同时传 `PERSONA_API_TOKEN_REQUIRED=1`；缺少 token 时 sidecar 拒绝启动。设置 token 后 `/api/*`（含 `/api/health`）没有 token 返回 401；开发版未设置时直接放行。普通 `fetch` 用 `X-Persona-Token`；EventSource、`<img>`、`<audio>`、`<a>` 等不能设置请求头的场景用 `?token=`，前端统一走 `src/renderer/src/apiUrl.ts` 的 `apiAssetUrl()`，不要手写裸媒体 URL。
 - 静态资源（`/`、`/assets/*`、`/pet/*`）不需要 token；只有 `/api/*` 需要。
 - 前端通过 `window.lab`（`LabApi`，定义在 `src/shared/types.ts`）调用，由 `src/renderer/src/webLab.ts` 实现为下列 HTTP 请求。
 - `GET /api/settings` 等接口见 A2；`/api/content` 是只读内容包目录，不读 `data/ielts-pages`、`data/hainan`，也不返回文件内容。
@@ -232,7 +232,7 @@ type ActionKind =
   | 'create_task' | 'complete_task' | 'reschedule_task' | 'delete_task'
   | 'create_calendar_event' | 'update_calendar_event' | 'delete_calendar_event'
   | 'save_memory' | 'update_cycle' | 'create_goal' | 'unknown';
-type ActionStatus = 'proposed' | 'confirmed' | 'cancelled' | 'failed';
+type ActionStatus = 'proposed' | 'executing' | 'interrupted' | 'confirmed' | 'cancelled' | 'failed';
 interface ActionRecord {
   id: string; kind: ActionKind; status: ActionStatus;
   preview: string;                      // 给用户看的预览
@@ -749,12 +749,13 @@ interface NoteSnapshot {
 - 重复日程：`scope` 必须是 `occurrence`（仅这一次）/ `following`（此后所有）/ `all`（整个系列），**缺省或非法直接失败卡**；`occurrenceDate` 可选（YYYY-MM-DD），用来选哪一期，不传取最近一次。`update` 的 `all` 按“这次 occurrence 的位移”换算到主事件，保留系列锚点；`following` 遇到后面已有单次例外会 400。
 - 删除的二次确认在前端：`delete_task` / `delete_calendar_event` 的确认卡第一次只进入“再确认一次”（按钮变“确定删除”），再点才调用 `POST /api/actions/confirm`；服务端不知道也不需要一个单独的两阶段接口。
 - SSE：`/api/chat` 的 `ChatEvent` 新增 `{ type: 'tool_proposal', actions: ActionRecord[] }`；正文流结束后、`done` 之前发送。
-- `GET /api/actions?limit=1..100` → `ActionSnapshot`：`action_log` 里的提议/确认/取消/失败记录，最新在前；前端“最近行动”只显示最近 3 条。
+- `GET /api/actions?limit=1..100` → `ActionSnapshot`：`action_log` 里的提议/执行中/中断/确认/取消/失败记录，最新在前；前端“最近行动”只显示最近 3 条。
 - `POST /api/actions/confirm`：`id` 必须存在且 `status=proposed`；按 kind 执行 `ScheduleStore.create` / `ScheduleStore.update`（完成 = `status=done`，改期 = `dueAt`）/ `ScheduleStore.remove` / `CalendarStore.create` / `CalendarStore.update`（`scope` 原样传，重复日程缺 scope 直接 failed）/ `CalendarStore.remove`（`scope` + `occurrenceStart`）/ `MemoryStore.addCard` / `CycleStore.add|update`（经期；同时把 settings 的 `periodLastStart` 同步成最近一次）或写 settings（改周期/经期天数），成功写 `confirmed` + `result`，失败写 `failed` + `error`。执行前会重新校验：任务必须还存在（改期/完成还要求 `status=open`），日程必须还存在；重复日程的 action payload 必须带合法 `scope`，否则 400 + failed；经期记录必须还在、未结束、日期合法。重复确认/取消返回 400。返回 `{ action, message }`。
 - `POST /api/actions/cancel`：只把 `proposed` 改成 `cancelled`，不执行；返回最新 `ActionSnapshot`。
 - 参数规范化：任务/日程时间转 ISO（只有日期按本地 09:00，全天日程用日期字符串）；`reschedule_task` 的新时间与原来相同直接拒绝；`update_calendar_event` 至少改一项，只改开始时间时保持原时长，定时日程拒绝只给日期；`save_memory` 检查 `memoryEnabled`、R18 与敏感内容；非法 JSON/未知工具写 `failed` 记录，不执行。
 - 预览/账本：`preview` 写旧值 → 新值（改期、改日程、完成都带目标标题）；`payload` 存解析后的 id 和旧/新值，只由服务端执行。
 - 账本上限 200 条；提示词只注入最近 5 条 `confirmed`（`save_memory` 只写“保存了一条记忆”，不回声正文；`update_cycle` 只写“更新了经期记录”，不回声日期）。
+- 中断恢复：服务启动时把遗留 `executing` 改为 `interrupted`；`interrupted` 不能被确认/取消/重放，重复提议检查（24h，同 kind + 同标题/到期）把它算作最近一次。没有自动重试或完整幂等协议。
 - 导出：`version=5` 含 `actions`。
 
 ## A11.5 日历二期：拖拽/单次例外/CSV

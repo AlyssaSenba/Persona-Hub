@@ -224,7 +224,7 @@ out/                       构建产物（git 忽略）
 
 ## A8. 安全现状
 
-- 只监听 `127.0.0.1`；未做鉴权，**不要用反向代理 / 端口转发暴露到局域网或公网**。
+- 只监听 `127.0.0.1`。发布版由 Tauri 用 OS CSPRNG（`getrandom`）生成 32 字节随机数并转成 64 位十六进制 token，通过 `PERSONA_API_TOKEN` 传入，同时传 `PERSONA_API_TOKEN_REQUIRED=1`；该标志为 1 而 token 为空时 sidecar 直接退出。开发版无 token 时仍允许本机调试，启动日志标明认证模式。**不要用反向代理 / 端口转发暴露到局域网或公网**。
 - 校验 `Host`（仅 127.0.0.1/localhost）；带 `Origin` 的 API 请求只接受本机、`tauri://localhost`、`http(s)://tauri.localhost`；POST 必须是 `application/json`；`/api/events` 只回具体 Origin，不再用 `Access-Control-Allow-Origin: *`。
 - 静态文件托管用 `path.relative` 校验，拒绝 `..`/绝对路径；畸形 `%` 返回 400；请求体按字节上限 5 MB（`Content-Length` 或累计字节超限都返回 413），并用 `Buffer.concat` 统一解码 UTF-8；非法 JSON 返回 400。
 - 设置/聊天/偏好/主动消息/定时消息/调度状态用临时文件 + `rename` 原子写；JSON 解析失败会改名 `.corrupt-<时间戳>` 保留，不再静默覆盖。
@@ -234,7 +234,7 @@ out/                       构建产物（git 忽略）
 
 ## A9. 验证方式
 
-已有 `npm test`（288 条：新词学习步/毕业调度、到期学习卡回流、日程提示词带结束时间、写作 Task 1/2 真题批改、日语内容不变量（674 词/674 例句/280 语法/主题/振假名）/定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/聊天顺序（同毫秒 user 先 +1ms）/写作（项目隔离、Codex/情节、字号区间、搜索、每日目标、阅读、AI 上下文、记忆卡、导出）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定、删卡不复活）/内容包目录/L1 情节记忆（模型纪要提示词/解析/覆盖校验/格式化/raw 回退/查询评分/筛选/contextPack/提示词段/schema v3 迁移/按 id 取与删除/重算摘要）/记忆整理时机（切段/游标/closed 判定）/记忆注入（分组/他说过的话≤3 条/core 排除 his stance/最近事实通道/敏感不外泄）/记忆卡片（speaker/claim 解析与默认值/frontmatter 重建）/记忆时间（来源消息时间、窗口切分、同分钟兜底、时间来源标注）/专注卡文本可区分/专注陈旧会话收尾/日历 12h 补发/重复日程删除守卫/排程绝对时间优先/focus+schedule+notes+cycle+learning+memory+debug+proactive+hainan+ielts 路由/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，85 条组件/纯函数测试，含写作对话框、树/大纲板拖拽、确认框/书架删除、导出对话框/范围/打开目录、AI 流式解析与面板（含多轮历史）、排版偏好、记忆 P2 归档/查重、日历视图定位、日语主题筛选、设置关于页、新词两键/复习三键，`maxWorkers=4`）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
+已有 `npm test`（348 条：新词学习步/毕业调度、到期学习卡回流、日程提示词带结束时间、写作 Task 1/2 真题批改、日语内容不变量（674 词/674 例句/280 语法/主题/振假名）/定时/重复/预算/5MB 413/气泡页/专注卡/经期中位数与历史/随记（含敏感硬过滤）/首次引导/行动账本（建/完成/改期/删除/改日程、重复日程 scope、确认 CAS 与中断恢复）/聊天流式（localTimeReply、toHistory、演示 SSE chunk→done、cancel）/聊天顺序（同毫秒 user 先 +1ms）/写作（项目隔离、Codex/情节、字号区间、搜索、每日目标、阅读、AI 上下文、记忆卡、导出）/外语（FSRS/词库/导入预览/自定义词表/雅思词表与音标/日语/阅读/写作/聊天纠错/记忆汇总、房间视图判定、删卡不复活）/内容包目录/L1 情节记忆（模型纪要提示词/解析/覆盖校验/格式化/raw 回退/查询评分/筛选/contextPack/提示词段/schema v3 迁移/按 id 取与删除/重算摘要）/记忆整理时机（切段/游标/closed 判定）/记忆注入（分组/他说过的话≤3 条/core 排除 his stance/最近事实通道/敏感不外泄）/记忆卡片（speaker/claim 解析与默认值/frontmatter 重建）/记忆时间（来源消息时间、窗口切分/同分钟兜底/时间来源标注）/专注卡文本可区分/专注陈旧会话收尾/日历 12h 补发/重复日程删除守卫/排程绝对时间优先/focus+schedule+notes+cycle+learning+memory+debug+proactive+hainan+ielts 路由/日历例外/定时消息 ack/memory outbox 幂等/schema 与索引/Origin 与 API token/Zod 请求校验/安全边界，见 A15）。改动后至少执行：`npm run typecheck`、`npm run lint`、`npm test`、`npm run test:ui`（Vitest + Testing Library，102 条组件/纯函数测试，含写作对话框、树/大纲板拖拽、确认框/书架删除、导出对话框/范围/打开目录、AI 流式解析与面板（含多轮历史）、排版偏好、记忆 P2 归档/查重、日历视图定位、日语主题筛选、设置关于页、新词两键/复习三键，`maxWorkers=4`）、`npm run build`，再 `npm start` 在演示模式下走一遍引导、聊天、设置（含用户资料和经期）、随记和调试 patch 流程。改动服务端逻辑时，优先补测试；需要手工往返时用临时工作目录 + `PORT=4199 NO_OPEN=1 npm start`，不要动正在用的 `config/`。
 
 桌面壳改动：开发版 `start-persona-hub-app.cmd`（或设置 `CARGO_TARGET_DIR` 后 `npm run tauri dev`）应能开窗并加载 `Persona Lab`；发布版先设 `CARGO_TARGET_DIR=%LOCALAPPDATA%\PersonaHub\build`，再 `npm run tauri build -- --no-bundle`，安装脚本会识别该位置或仓库内 `src-tauri\target\release`。有用 2026-11-04 构建 + 安装验证；sidecar 日志在 `%LOCALAPPDATA%\PersonaHub\data\logs\sidecar.log`（追加写，超过 5MB 重建）。安装包（NSIS）首次构建需联网下载工具链，本机 2026-10-28 卡在 GitHub 下载，尚未验证。
 
@@ -321,7 +321,7 @@ out/                       构建产物（git 忽略）
 
 ## A15. 自动化测试（2026-11-04）
 
-- `npm test`：Node 24 `node:test` + `--experimental-strip-types`，不装 Jest/Vitest；`--test-isolation=none` 让测试在单进程里跑，避开元框架管道的环境限制。
+- `npm test`：Node 24 `node:test` + `--experimental-strip-types`，不装 Jest/Vitest；默认按测试文件进程隔离，不使用 `--test-isolation=none`，避免跨文件全局 `fetch` mock/模块状态污染。测试不读真实 `data/`，需要 sidecar 时使用临时数据目录和临时端口。
 - `tests/usage.test.mts`：峰时/错峰、缓存命中/未命中/输出单价、`normalizeUsage`、`estimateUsage`、80%/100% 预算边界。
 - `tests/budget-alert.test.mts`：本地日界；79.5% 不提醒、80% 提醒；spawn 临时 sidecar 插入 ¥1.7 费用后 `/api/usage` 只发一条 `system` 提醒，同一天再查/重启 sidecar 都不重复。
 - `tests/scheduled.test.mts`：30 分钟/1 小时 30 分/明天 8 点/周五 15 点/下周二 9 点；拒绝每天/每周；取消订票不误判；无时间文本返回 null。
@@ -341,7 +341,7 @@ out/                       构建产物（git 忽略）
 - `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、首次引导（新数据从 0 开始、完成置 1、重置回 0 且保留其他设置）、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）、行动账本（确认后建任务/记忆、取消不执行、重复确认拒绝；确认后改期写 `dueAt`、完成写 `status=done`、提议后任务被完成则 400 failed、改单次日程写新时间、删除任务/日程后消失、取消删除不删、重复日程缺 scope 400、仅这一次只改一期、此后所有截断系列）、英语（设置/队列/复习/非法评分/加词重复/导入去重/搜索/删除）。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
 - 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身有就绪，但尚未在正常桌面会话跑通，不能算有验证。**
-- CI：`.github/workflows/test.yml` 在 push/PR 跑 Node 24 `npm ci` + `npm run typecheck` + `npm test`；不跑 Tauri/E2E（需要 WebView2/桌面环境）。
+- CI：`.github/workflows/test.yml` 在 push/PR 跑两套：Ubuntu（`npm ci`、typecheck、lint、build、build:app、verify:package、`npm test`、`test:ui`）和 Windows（`npm ci`、typecheck、`npm test`、`test:ui`、`cargo test --manifest-path src-tauri/Cargo.toml`）；Actions 使用 checkout/setup-node v7（Node 24）。不跑 WebView2 E2E。
 
 ## A16. 经期模块最小版（2026-11-04）
 

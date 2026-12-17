@@ -1434,3 +1434,16 @@
   4. 不改课程/周期等产品功能名，不删除对应的本地数据。
 - 理由：个人资料一旦进入公开 Git 历史，删除工作区文件并不能撤回；运行时人设必须与产品默认模板分开。
 - 后果：新安装默认使用通用示例；已安装环境继续使用数据目录里的个人人设。公开历史会被改写，其他克隆需要重新拉取。
+
+## D165 安全与 CI 加固：系统随机 token、账本中断、fail-closed（2026-12-17）
+
+- 状态：accepted（feature 分支已实现，等待 CI 与合并）
+- 背景：代码审查发现本地 API token 使用非密码学随机源；发布环境缺少 token 时会静默放开本地 API；行动账本执行中断与普通失败混在一起。首次 GitHub Actions 在 Ubuntu `npm test` 和 Windows `cargo test` 失败，Actions 旧运行时也被提示弃用。
+- 决定：
+  1. Tauri 用 OS CSPRNG（`getrandom`）生成 32 字节随机数，转成 64 位十六进制 token；保留每次启动生成、sidecar 重启复用同一 token 的生命周期。
+  2. Tauri 启动 sidecar 时设置 `PERSONA_API_TOKEN_REQUIRED=1`；该标志为 1 且 token 为空时 server 直接退出 1。开发浏览器版无 token 时仍允许本机调试，启动日志标明认证模式。
+  3. `ActionStore` 启动把遗留 `executing` 标成 `interrupted`；界面显示“执行中断”，不能确认/取消/重放；重复提议检查把 interrupted 计入 24h 窗口。没有自动重试或完整幂等协议。
+  4. Node 测试去掉 `--test-isolation=none`，按测试文件进程隔离；CI 将 `actions/checkout` / `actions/setup-node` 升到 v7（Node 24）。
+  5. SSE 一次性 ticket 暂不做，后续单独评估。
+- 理由：安全 token 不能依赖 `std` 哈希/伪随机；配置缺失必须 fail-closed；中断状态要和确定失败分开；测试共享进程时全局 `fetch` mock 会跨文件污染。
+- 后果：`npm test` 348、`test:ui` 102、`cargo test` 9；旧安装环境和本地个人人设不受影响。Windows CI 失败原因仍需日志确认；SSE ticket 仍是已知边界。
