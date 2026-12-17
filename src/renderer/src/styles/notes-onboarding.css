@@ -758,6 +758,11 @@
   color: var(--danger);
 }
 
+.action-recent-row.is-interrupted .action-recent-status {
+  background: var(--amber-soft);
+  color: var(--amber-strong);
+}
+
 .action-recent-text {
   flex: 1 1 auto;
   min-width: 0;

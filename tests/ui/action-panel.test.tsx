@@ -68,5 +68,19 @@ describe('ActionPanel', () => {
     expect(screen.getByText('没有执行')).toBeTruthy();
     expect(screen.getByText('创建任务「写周报」')).toBeTruthy();
   });
+
+  it('执行中断记录显示“执行中断”，没有确认按钮', () => {
+    render(
+      <ActionPanel
+        actions={[action({ status: 'interrupted', error: '上次执行被中断' })]}
+        busyId={null}
+        onConfirm={() => undefined}
+        onCancel={() => undefined}
+        onDismiss={() => undefined}
+      />,
+    );
+    expect(screen.getByText('执行中断')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '确认创建' })).toBeNull();
+  });
 });
 

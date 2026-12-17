@@ -44,6 +44,7 @@ const DESTRUCTIVE: ActionRecord['kind'][] = ['delete_task', 'delete_calendar_eve
 const STATUS_LABEL: Record<ActionRecord['status'], string> = {
   proposed: '待确认',
   executing: '正在执行',
+  interrupted: '执行中断',
   confirmed: '已执行',
   cancelled: '已取消',
   failed: '没有执行',
