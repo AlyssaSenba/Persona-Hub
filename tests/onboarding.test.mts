@@ -20,7 +20,7 @@ test('旧数据迁移：空设置从 0 开始，已有设置的老用户视为�
   assert.equal(migrateOnboardingVersion({ onboardingVersion: 0 }), 0);
   assert.equal(migrateOnboardingVersion({ onboardingVersion: 2 }), 2);
   // 老版本 settings 没有 onboardingVersion，但已经有资料 → 不再强制看引导。
-  assert.equal(migrateOnboardingVersion({ userName: '小六', aiName: 'Owl' }), 1);
+  assert.equal(migrateOnboardingVersion({ userName: '测试用户', aiName: '助手' }), 1);
 });
 
 test('只有 0 或强制才显示；版本升级不会强制老用户重看', () => {

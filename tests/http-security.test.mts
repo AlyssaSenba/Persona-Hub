@@ -157,6 +157,14 @@ test('健康检查允许无 Origin 的本机请求', async () => {
   assert.equal(body.ok, true);
 });
 
+test('数据目录没有 persona.md 时回退到 persona.example.md', async () => {
+  const response = await fetch(`http://127.0.0.1:${port}/api/persona`);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { text: string; path: string };
+  assert.match(body.path, /persona\.example\.md$/);
+  assert.match(body.text, /通用人设示例/);
+});
+
 test('非本机 Host 返回 403', async () => {
   const response = await raw('GET', '/api/health', { Host: 'evil.example' });
   assert.equal(response.status, 403);
@@ -344,7 +352,7 @@ test('首次引导状态：新数据从 0 开始，完成后为 1，重置只改
   const savedResponse = await fetch(`http://127.0.0.1:${port}/api/settings`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userName: '小六', aiName: 'Owl', onboardingVersion: 1 }),
+    body: JSON.stringify({ userName: '测试用户', aiName: '助手', onboardingVersion: 1 }),
   });
   assert.equal(savedResponse.status, 200);
   assert.equal(((await savedResponse.json()) as { onboardingVersion: number }).onboardingVersion, 1);
@@ -362,8 +370,8 @@ test('首次引导状态：新数据从 0 开始，完成后为 1，重置只改
   };
   assert.equal(afterReset.onboardingVersion, 0);
   // 只重置引导状态，不删用户资料/聊天/Key。
-  assert.equal(afterReset.userName, '小六');
-  assert.equal(afterReset.aiName, 'Owl');
+  assert.equal(afterReset.userName, '测试用户');
+  assert.equal(afterReset.aiName, '助手');
 });
 
 test('经期历史持久化、中位数预测、日历只读虚拟事件与增删改', async () => {

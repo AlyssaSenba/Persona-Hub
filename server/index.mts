@@ -129,6 +129,10 @@ const ENV_FILE = path.join(DATA_DIR, '.env');
 const PERSONA_FILE = path.resolve(
   process.env.PERSONA_PERSONA_FILE ?? path.join(DATA_DIR, 'persona.md'),
 );
+/** 公开仓库只带示例；个人 persona.md 留在数据目录，不进安装包。 */
+const PERSONA_EXAMPLE_FILE = path.resolve(
+  process.env.PERSONA_PERSONA_EXAMPLE_FILE ?? path.join(ROOT, 'persona.example.md'),
+);
 const RENDERER_DIR = path.resolve(
   process.env.PERSONA_WEB_ROOT ?? path.join(ROOT, 'out', 'renderer'),
 );
@@ -882,14 +886,17 @@ function publicSettings(
 }
 
 function getPersonaText(): { text: string; path: string } {
-  try {
-    return { text: fs.readFileSync(PERSONA_FILE, 'utf8'), path: PERSONA_FILE };
-  } catch {
-    return {
-      path: PERSONA_FILE,
-      text: '# persona.md\n\n（未找到 persona.md。请把 persona.md 放在数据目录，或设置 PERSONA_PERSONA_FILE。）\n',
-    };
+  for (const file of [PERSONA_FILE, PERSONA_EXAMPLE_FILE]) {
+    try {
+      return { text: fs.readFileSync(file, 'utf8'), path: file };
+    } catch {
+      // 继续尝试下一个来源。
+    }
   }
+  return {
+    path: PERSONA_FILE,
+    text: '# persona.md\n\n（未找到 persona.md 或 persona.example.md。请把 persona.md 放在数据目录，或设置 PERSONA_PERSONA_FILE。）\n',
+  };
 }
 
 function patchFile(id: string): string {

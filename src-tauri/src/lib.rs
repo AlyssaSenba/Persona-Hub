@@ -559,7 +559,7 @@ fn spawn_sidecar(
     let app_dir = app.path().resource_dir()?.join("app");
     let persona = data_dir.join("persona.md");
     if !persona.exists() {
-        std::fs::copy(app_dir.join("persona.md"), &persona)?;
+        std::fs::copy(app_dir.join("persona.example.md"), &persona)?;
     }
 
     let logs = data_dir.join("logs");
@@ -606,6 +606,7 @@ fn spawn_sidecar(
         .env("NO_OPEN", "1")
         .env("PERSONA_DATA_DIR", data_dir)
         .env("PERSONA_WEB_ROOT", app_dir.join("renderer"))
+        .env("PERSONA_PERSONA_EXAMPLE_FILE", app_dir.join("persona.example.md"))
         .env("PERSONA_PARENT_PID", std::process::id().to_string())
         .env("PERSONA_API_TOKEN", api_token)
         .stdout(Stdio::from(log.try_clone()?))

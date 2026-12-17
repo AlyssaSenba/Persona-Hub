@@ -65,9 +65,9 @@ interface ChatMsg {
 }
 
 const SETTINGS: LabSettings = {
-  aiName: 'Owl',
+  aiName: '助手',
   aiNickname: '',
-  userName: '小六',
+  userName: '测试用户',
   userNickname: '',
   userGender: 'unspecified',
   nationality: '',

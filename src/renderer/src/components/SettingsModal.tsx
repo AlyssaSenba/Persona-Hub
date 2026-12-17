@@ -223,7 +223,7 @@ export function SettingsModal(props: Props) {
                       <input
                         value={form.aiName}
                         onChange={(event) => props.onFormChange({ aiName: event.target.value })}
-                        placeholder="例如：沈砚"
+                        placeholder="例如：小助手"
                       />
                     </label>
                     <label className="field">
@@ -253,7 +253,7 @@ export function SettingsModal(props: Props) {
                     </label>
                     <label className="field">
                       <span>年龄感</span>
-                      <input value="21–27（人设内固定）" readOnly />
+                      <input value="由 persona.md 决定" readOnly />
                     </label>
                     {form.relationship === 'family' ? (
                       <>
@@ -307,7 +307,7 @@ export function SettingsModal(props: Props) {
                       <input
                         value={form.userName}
                         onChange={(event) => props.onFormChange({ userName: event.target.value })}
-                        placeholder="例如：小六"
+                        placeholder="例如：测试用户"
                       />
                     </label>
                     <label className="field">

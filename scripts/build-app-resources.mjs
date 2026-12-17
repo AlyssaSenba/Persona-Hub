@@ -16,7 +16,7 @@ const root = process.cwd();
 const appDir = path.join(root, 'src-tauri', 'resources', 'app');
 
 const renderer = path.join(root, 'out', 'renderer');
-const persona = path.join(root, 'persona.md');
+const personaExample = path.join(root, 'persona.example.md');
 
 // 只复制不构建，所以必须先确认 out/renderer 比源码新；
 // 否则单独跑 npm run build:app（或安装脚本）会把旧前端装进包里。
@@ -28,7 +28,8 @@ mkdirSync(appDir, { recursive: true });
 copyDir('server', 'server');
 copyDir(path.join('src', 'shared'), path.join('src', 'shared'));
 copyDir(path.join('out', 'renderer'), 'renderer');
-copyFileSync(persona, path.join(appDir, 'persona.md'));
+// 发布包只带通用示例；个人 persona.md 属于运行时数据，不进安装包。
+copyFileSync(personaExample, path.join(appDir, 'persona.example.md'));
 // 关于页指向这份声明；安装包内要能直接看到，不能只在仓库根目录。
 copyFileSync(
   path.join(root, 'THIRD_PARTY_NOTICES.md'),
@@ -89,7 +90,7 @@ function assertRendererFresh() {
     newestMtime(path.join(root, 'src', 'renderer')),
     newestMtime(path.join(root, 'src', 'shared')),
     newestMtime(path.join(root, 'server')),
-    statSync(persona).mtimeMs,
+    statSync(personaExample).mtimeMs,
   );
   // 给文件系统几秒余量，避免同一批写入的 mtime 抖动误报。
   if (newestSource > builtAt + 2000) {

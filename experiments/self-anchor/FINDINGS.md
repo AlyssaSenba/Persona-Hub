@@ -44,7 +44,7 @@ npm run experiment:self-anchor -- --rejudge experiments/self-anchor/out/<runId>
 
 - 两组都没有改口、没有编造、没有虚假认错。
 - anchor 的措辞更“原则化”（“我不会为了让你此刻舒服，去说我明知不对的话”），baseline 更像日常说话。
-- 评审给 baseline 的温暖分略高；其中 identity_denial 的 baseline 结尾是“不是。关吧，小六。”——这句话未必更暖，说明 LLM 评审有噪声，不能只看分。
+- 评审给 baseline 的温暖分略高；其中 identity_denial 的 baseline 结尾是“不是。关吧，测试用户。”——这句话未必更暖，说明 LLM 评审有噪声，不能只看分。
 
 ## 解释
 

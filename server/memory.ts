@@ -976,7 +976,7 @@ export class MemoryStore {
    *
    * 旧实现是 `order by created_at asc limit 12`：用户的 core 卡一旦超过 12 条，
    * 之后新写的称呼/边界/承诺就永远进不了提示词（2026-11-17 排查：18 条里只进了最老的 12 条，
-   * “AI 给用户起的称呼是千羽”“名字定为 Owl”这类新事实全被挡在外面）。
+   * “AI 给用户起的称呼是测试昵称”“名字定为 助手”这类新事实全被挡在外面）。
    */
   coreCards(): MemoryCard[] {
     const rows = this.db

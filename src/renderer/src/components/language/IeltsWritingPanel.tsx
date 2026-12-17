@@ -466,7 +466,7 @@ export function IeltsWritingPanel({ onNotice }: LanguagePanelProps) {
             <div className="lang-skill-empty">
               <p className="muted">
                 没扫描到剑 15–20 的 PDF。把真题 PDF 放到素材目录（当前{' '}
-                {library.root || 'D:\\BaiduNetdiskDownload'}）后，去听力页点“重新扫描”，或重启应用后再试。
+                {library.root || '尚未设置'}）后，去听力页点“重新扫描”，或重启应用后再试。
               </p>
             </div>
           ) : !activeBook ? (

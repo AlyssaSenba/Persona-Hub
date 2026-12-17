@@ -350,13 +350,13 @@ test('写作：Codex、情节线、状态标签按 project_id 隔离', () => {
     const codex = writing.createCodexEntry({
       projectId: a.project.id,
       kind: 'character',
-      name: '白意岚',
-      aliases: ['Lucien'],
+      name: '角色丙',
+      aliases: ['测试别名'],
       summary: '美术生',
     });
     assert.equal(codex.entries.length, 1);
     assert.equal(codex.entries[0]?.kind, 'character');
-    assert.deepEqual(codex.entries[0]?.aliases, ['Lucien']);
+    assert.deepEqual(codex.entries[0]?.aliases, ['测试别名']);
     const location = writing.createCodexEntry({
       projectId: a.project.id,
       kind: 'location',

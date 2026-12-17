@@ -11,6 +11,11 @@
 !.env.example
 /secrets/
 
+# 本地人设与个人需求，不随仓库分发
+/persona.md
+/初步要求.txt
+/关于用户.txt
+
 # 运行时私有数据：记忆、聊天、备份、学习记录、试题目录、本机网络信息
 /data/
 /config/

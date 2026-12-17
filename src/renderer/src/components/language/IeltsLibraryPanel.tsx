@@ -595,12 +595,12 @@ export function IeltsLibraryPanel({
       </div>
 
       <details className="ielts-root">
-        <summary>素材目录：{library?.root ?? '扫描中…'}</summary>
+        <summary>素材目录：{library?.root || '未设置'}</summary>
         <div className="ielts-root-row">
           <input
             value={rootInput}
             onChange={(event) => setRootInput(event.target.value)}
-            placeholder="D:\\BaiduNetdiskDownload"
+            placeholder="例如：D:\\ielts-materials"
             spellCheck={false}
           />
           <button type="button" className="ghost small" onClick={() => void saveRoot()} disabled={busy}>
@@ -608,7 +608,7 @@ export function IeltsLibraryPanel({
           </button>
         </div>
         <p className="muted">
-          默认读取 D:\BaiduNetdiskDownload 下的 mp3/pdf；只索引文件名，不复制文件。页图在 data\ielts-pages，缺失时用“完整 PDF”兜底。
+          先在上面填入本机雅思素材目录；只索引目录里的 mp3/pdf，不复制文件。页图在 data\ielts-pages，缺失时用“完整 PDF”兜底。
         </p>
       </details>
 

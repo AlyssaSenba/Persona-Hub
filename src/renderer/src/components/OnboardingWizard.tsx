@@ -149,7 +149,7 @@ export function OnboardingWizard({ mode, form, onFinish, onSkip }: Props) {
                 <input
                   value={draft.userName}
                   maxLength={40}
-                  placeholder="例如：小六"
+                  placeholder="例如：测试用户"
                   onChange={(event) => patch({ userName: event.target.value })}
                 />
               </label>
@@ -190,7 +190,7 @@ export function OnboardingWizard({ mode, form, onFinish, onSkip }: Props) {
                 <input
                   value={draft.aiName}
                   maxLength={40}
-                  placeholder="例如：Owl"
+                  placeholder="例如：助手"
                   onChange={(event) => patch({ aiName: event.target.value })}
                 />
               </label>
@@ -206,10 +206,10 @@ export function OnboardingWizard({ mode, form, onFinish, onSkip }: Props) {
             </div>
             <div className="onboarding-persona">
               <span className="onboarding-persona-label">当前人设</span>
-              <b>男 · 成熟冷静 · 高智 · 外冷内热 · 年龄感 21–27</b>
+              <b>默认示例（可在 persona.md 中修改）</b>
               <span className="muted">
-                来自 persona.md。想换性别/性格：设置 → 调试人设，或直接编辑 data/persona.md；
-                首次引导不重复做人设大改。
+                来自数据目录的 persona.md；缺失时读取 persona.example.md。想改性别/性格：设置 →
+                调试人设，或直接编辑 persona.md；首次引导不重复做人设大改。
               </span>
             </div>
             <p className="hint">名字随时可以在设置 → 人设里改；现在只定一个能开口叫你的称呼。</p>

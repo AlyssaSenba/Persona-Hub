@@ -18,7 +18,7 @@ import { ieltsWritingPrompt } from './ielts-writing-prompts.ts';
  * 找不到的册不会伪造，前端会显示 missingBooks。
  */
 
-const DEFAULT_ROOT = 'D:\\BaiduNetdiskDownload';
+const DEFAULT_ROOT = '';
 const BOOKS = [15, 16, 17, 18, 19, 20, 21, 22];
 const AUDIO_EXT = new Set(['.mp3', '.m4a', '.wav']);
 const PDF_EXT = new Set(['.pdf']);

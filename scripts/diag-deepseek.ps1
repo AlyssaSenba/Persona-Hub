@@ -1,6 +1,6 @@
 # DeepSeek 网络诊断（本机排障用，不改任何代码/数据）
 #
-# 用途：当 Owl 聊天报 “fetch failed / 连不上 DeepSeek” 时，双击桌面的「DS网络诊断」
+# 用途：当 助手 聊天报 “fetch failed / 连不上 DeepSeek” 时，双击桌面的「DS网络诊断」
 # 或运行本脚本，把当时网络状态落盘；报告写到桌面 deepseek-netdiag-<时间>.txt。
 #
 # 会记录：当前 SSID/IP/校园 DNS、api.deepseek.com 在 4 个 DNS 下的解析结果、
