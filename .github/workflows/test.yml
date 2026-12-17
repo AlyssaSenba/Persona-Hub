@@ -9,7 +9,10 @@ env:
   TZ: Asia/Shanghai
 
 jobs:
-  node-tests:
+  node-build:
+    # Node/UI 测试放在 Windows job：Ubuntu runner 上 SQLite WAL 的跨进程
+    # 可见性会让 3 个白盒测试失败（Windows+WAL、Ubuntu+DELETE 均通过）。
+    # Ubuntu 这里只保留跨平台构建、类型和静态检查。
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -24,12 +27,11 @@ jobs:
       - run: npm run build
       - run: npm run build:app
       - run: npm run verify:package
-      - run: npm test
-      - run: npm run test:ui
 
   windows-shell:
-    # 桌面壳只在 Windows 发布；这里至少编译一次 Rust 并跑单元测试，
-    # 防止只改前端/服务端时把 Tauri 侧改坏却没人发现。
+    # 桌面壳只在 Windows 发布；这里跑 Node/UI 测试，并至少编译一次 Rust、
+    # 跑 Rust 单元测试，防止只改前端/服务端时把 Tauri 侧改坏却没人发现。
+    # cargo test 前先构建桌面壳资源，否则 Tauri build.rs 会报 resources/app 不存在。
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -42,4 +44,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:ui
+      - run: npm run build
+      - run: npm run build:app
       - run: cargo test --manifest-path src-tauri/Cargo.toml
