@@ -106,3 +106,35 @@ test('SSE 订阅可以用 query token 建立', async () => {
   assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
   await response.body?.cancel();
 });
+
+test('要求 API token 但缺失时拒绝启动', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-token-required-'));
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PORT: '0',
+    PERSONA_DATA_DIR: tempDir,
+    PERSONA_API_TOKEN_REQUIRED: '1',
+    NO_OPEN: '1',
+  };
+  delete env.PERSONA_API_TOKEN;
+  const child = spawn(
+    process.execPath,
+    ['--experimental-strip-types', '--no-warnings', path.join(process.cwd(), 'server', 'index.mts')],
+    { cwd: process.cwd(), env, stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  try {
+    const result = await new Promise<{ code: number | null; text: string }>((resolve, reject) => {
+      let text = '';
+      child.stderr?.on('data', (chunk) => {
+        text += String(chunk);
+      });
+      child.once('error', reject);
+      child.once('exit', (code) => resolve({ code, text }));
+    });
+    assert.equal(result.code, 1);
+    assert.match(result.text, /PERSONA_API_TOKEN_REQUIRED/);
+  } finally {
+    child.kill();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
