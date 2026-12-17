@@ -125,7 +125,7 @@ npm run verify:package
 
 - 主要入口：`server/`（Node 服务）、`src/renderer/`（React 界面）、`src-tauri/`（桌面壳）、`docs/`（设计与记录）。
 - 改了前端必须跑 `npm run build`；更新打包资源还要跑 `npm run build:app`。
-- CI 在 push/PR 跑 typecheck、lint、build、Node 测试、UI 测试和 Windows 的 Rust 测试。测试使用临时数据目录，不读取真实聊天、记忆或 Key。
+- CI 在 push/PR 跑 Ubuntu 的 typecheck、lint、build、打包资源校验，以及 Windows 的 Node 测试、UI 测试和 Rust 测试。测试使用临时数据目录，不读取真实聊天、记忆或 Key。
 
 ## 当前状态
 

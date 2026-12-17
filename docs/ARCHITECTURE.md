@@ -341,7 +341,7 @@ out/                       构建产物（git 忽略）
 - `tests/http-security.test.mts`：spawn 临时 sidecar（临时 `PERSONA_DATA_DIR`）；Host 403、evil Origin 403、Tauri Origin CORS、text/plain 415、**5MB+ 请求体 413**、路径穿越、导出无 Key、备份无 `.env`、预算超限拦截、首次引导（新数据从 0 开始、完成置 1、重置回 0 且保留其他设置）、经期历史（`/api/cycle/*` 创建/中位数/日历虚拟事件/修改/删除/清空 + 设置 `periodLastStart` 跟随）、随记（隐藏/可见创建、切换、删除、导出含随记且不残留隐藏内容）、行动账本（确认后建任务/记忆、取消不执行、重复确认拒绝；确认后改期写 `dueAt`、完成写 `status=done`、提议后任务被完成则 400 failed、改单次日程写新时间、删除任务/日程后消失、取消删除不删、重复日程缺 scope 400、仅这一次只改一期、此后所有截断系列）、英语（设置/队列/复习/非法评分/加词重复/导入去重/搜索/删除）。
 - 测试不读真实 `data/`、不读 `.env`/Key（除临时假 key）、不调用模型；`npm run typecheck` 也包含 `tests/**/*.mts`。
 - 真实桌面气泡 E2E：`scripts/e2e-bubble.ps1`（`npm run e2e:bubble`）用临时 `PERSONA_HUB_HOME` + release exe 启动，主窗口 `--autostart` 隐藏，排两条 10/11 秒提醒，等 scheduled → proactive → SSE → `show_bubble`，再用 Win32 `EnumWindows` 断言气泡窗口可见、尺寸、位于桌宠上方；不碰 `%LOCALAPPDATA%\PersonaHub\data`。**2026-11-04 本机 DSH 沙箱下 WebView2 创建报 `E_UNEXPECTED`（工作区低完整性/临时目录 ACL），脚本本身有就绪，但尚未在正常桌面会话跑通，不能算有验证。**
-- CI：`.github/workflows/test.yml` 在 push/PR 跑两套：Ubuntu（`npm ci`、typecheck、lint、build、build:app、verify:package、`npm test`、`test:ui`）和 Windows（`npm ci`、typecheck、`npm test`、`test:ui`、`cargo test --manifest-path src-tauri/Cargo.toml`）；Actions 使用 checkout/setup-node v7（Node 24）。不跑 WebView2 E2E。
+- CI：`.github/workflows/test.yml` 在 push/PR 跑两套：Ubuntu（`npm ci`、typecheck、lint、build、build:app、verify:package）和 Windows（`npm ci`、typecheck、`npm test`、`test:ui`、build、build:app、`cargo test --manifest-path src-tauri/Cargo.toml`）；Actions 使用 checkout/setup-node v7（Node 24）。Node/UI/Rust 测试都在 Windows，原因是 Ubuntu runner 上 SQLite WAL 的跨进程可见性会让 3 个白盒测试失败（根因和取舍见 D166）。不跑 WebView2 E2E。
 
 ## A16. 经期模块最小版（2026-11-04）
 

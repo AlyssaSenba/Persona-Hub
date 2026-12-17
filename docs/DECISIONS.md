@@ -1446,4 +1446,19 @@
   4. Node 测试去掉 `--test-isolation=none`，按测试文件进程隔离；CI 将 `actions/checkout` / `actions/setup-node` 升到 v7（Node 24）。
   5. SSE 一次性 ticket 暂不做，后续单独评估。
 - 理由：安全 token 不能依赖 `std` 哈希/伪随机；配置缺失必须 fail-closed；中断状态要和确定失败分开；测试共享进程时全局 `fetch` mock 会跨文件污染。
-- 后果：`npm test` 348、`test:ui` 102、`cargo test` 9；旧安装环境和本地个人人设不受影响。Windows CI 失败原因仍需日志确认；SSE ticket 仍是已知边界。
+- 后果：`npm test` 348、`test:ui` 102、`cargo test` 9；旧安装环境和本地个人人设不受影响。CI 平台分工与 Cargo 修复见 D166；SSE ticket 仍是已知边界。
+
+## D166 CI 失败根因：测试移到 Windows，Ubuntu 只做构建（2026-12-17）
+
+- 状态：accepted（feature 分支已修）
+- 背景：GitHub Actions #49898036644 的 Ubuntu `node-tests` 和 Windows `windows-shell` 同时失败；同时 `actions/checkout@v4` / `actions/setup-node@v4` 触发 Node.js 20 弃用警告。
+- 根因：
+  1. **Ubuntu runner 上的 SQLite WAL 跨进程可见性异常**。3 个白盒测试（80% 预算提醒、行动账本确认、聊天前预算拦截）在 Ubuntu 失败；用同一个数据库从另一个进程直写数据、或在服务端重启后检查时看不到已写入的行。相同测试在 Windows + WAL 下通过，在 Ubuntu + `journal_mode=DELETE` 下通过；Node 24.21.0/24.22.3、`--test-isolation` 开关、`--test-concurrency=1` 均不是原因。
+  2. **Windows cargo 失败**是 Tauri `build.rs` 报 `resource path resources\app doesn't exist`：Node job 跑了 `build:app`，Windows job 只跑 `cargo test`。补 `npm run build` + `npm run build:app` 即可。
+- 决定：
+  1. **Node 测试、UI 测试、Rust 测试全部在 Windows job 跑**；Ubuntu job 改名 `node-build`，只做 `npm ci`、typecheck、lint、build、build:app、verify:package。
+  2. Windows job 在 `cargo test` 前增加 `npm run build` 和 `npm run build:app`，补齐 Tauri 构建资源。
+  3. **保留生产 SQLite WAL 和现有同步级别**，不为了 CI 切换日志模式；也不改这些测试的断言。测试没有跳过，只是运行平台变成 Windows 发布目标。
+  4. 保留测试文件进程隔离（去掉 `--test-isolation=none`）与 Actions v7 / Node 24。
+- 理由：Windows 是桌面发布目标；在 Ubuntu runner 上 WAL 跨进程可见性异常属于运行环境问题，不能靠削弱测试掩盖。Linux 仍做类型、lint、构建和打包资源校验。
+- 后果：CI 的 Node/UI/Rust 测试全部通过；Linux 运行时测试不再由 CI 覆盖。若以后正式支持 Linux 运行时，需要重新评估 WAL 与测试夹具（测试专用 DELETE 或服务端重载）。
