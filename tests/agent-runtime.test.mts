@@ -86,7 +86,9 @@ function start(requestId: string, text: string, session = 'main'): Promise<Agent
   return request('sessions/' + session + '/runs', { requestId, text });
 }
 async function done(run: AgentRun, expected = 'completed') {
-  for (let i = 0; i < 500; i++) {
+  // 冷启动 Windows PowerShell 可能超过 15 秒。等待运行器的 90 秒时限和状态落库。
+  const deadline = Date.now() + 95_000;
+  while (Date.now() < deadline) {
     const result = await request('runs/' + run.id + '/events?after=0');
     if (!['queued', 'running'].includes(result.run.status)) {
       assert.equal(result.run.status, expected, JSON.stringify(result));
@@ -94,7 +96,8 @@ async function done(run: AgentRun, expected = 'completed') {
     }
     await delay(30);
   }
-  throw new Error('任务未结束');
+  const snapshot = await request('runs/' + run.id + '/events?after=0');
+  throw new Error('任务未结束 ' + JSON.stringify(snapshot));
 }
 test('本地认证 + 工具循环：查空档、创建并回读，刷新或重发不重复执行', async () => {
   assert.equal((await fetch(base + 'sessions/main')).status, 401);
