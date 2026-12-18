@@ -141,6 +141,7 @@ npm run verify:package
 | [`HANDOVER`](docs/HANDOVER.md) | 当前快照、未完成项、构建/安装与踩坑 |
 | [`STATUS`](docs/STATUS.md) | 按版本记录的变更与验证 |
 | [`ARCHITECTURE`](docs/ARCHITECTURE.md) / [`API`](docs/API.md) | 当前实现、数据结构与本地 HTTP 接口 |
+| [个人伙伴与任务执行架构](docs/AGENT_RUNTIME.md) | 设计评审稿，包含会话、上下文、工具执行和迁移验收方案 |
 | [`PRD`](docs/PRD.md) / [`DECISIONS`](docs/DECISIONS.md) | 产品需求、验收标准与决策记录 |
 | [`MEMORY`](docs/MEMORY.md) / [`MEMORY_MODULES`](docs/MEMORY_MODULES.md) | 记忆分层、写入、召回和模块接入 |
 | [`WRITING_MODULE`](docs/WRITING_MODULE.md) / [`PLAN_AND_ROOM_CHAT`](docs/PLAN_AND_ROOM_CHAT.md) | 写作与计划/房间聊天的设计 |
