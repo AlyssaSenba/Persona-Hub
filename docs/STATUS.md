@@ -1,5 +1,11 @@
 # STATUS — 当前进度、下一步与交接备注
 
+## 2026-12-18 · 个人任务运行器
+
+当前源码已接入多步任务、会话隔离、上下文压缩、后台委托、本机命令与 MCP。入口见[任务架构](AGENT_RUNTIME.md)和[界面](AGENT_UI.md)。当前验证用 `npm test`、`npm run test:ui`、`npm run typecheck`、`npm run lint`、`npm run build`、`npm run build:app`、`npm run verify:package`。Linux 回归包含临时独立安装目录和模拟模型，不代表真实第三方服务联调。以下为此前历史快照。
+
+---
+
 > 代码基线：源码 2.219 / 安装版 2.218；`npm test` 348、`test:ui` 102、lint 284 文件 0 告警；最新交接见 [HANDOVER](HANDOVER.md) §0.0.0。
 > 分支：`main`；当前分支与推送状态以 `git status -sb` 为准。
 > 当前可用形态：本地优先的桌面 AI 伙伴（Tauri 2 桌面壳 + Node sidecar；浏览器版用于开发调试）。功能范围与入口见 [README](../README.md)。

@@ -1,5 +1,24 @@
 # API — 本地 HTTP 接口与工具契约
 
+## 会话和任务接口（当前默认）
+
+以下请求同样使用本地应用认证，另带 `X-Persona-Client: 1` 和 JSON 请求体。会话 ID 进行 URL 编码。主聊为 `main`，专项线程为 `writing:<作品 ID>`、`practice:<练习 ID>`、`private:<临时 ID>`。后台线程由服务内部分配。字段见[共享类型](../src/shared/agent.ts)，输入校验见[路由](../server/routes/agent.ts)。
+
+| 方法与路径 | 输入和响应 |
+|---|---|
+| GET /api/sessions/:id | messages、hasMore、run 快照 |
+| POST /api/sessions/:id/runs | requestId、text，可选 room、context、replaceFrom。返回 AgentRun。同请求重发返回原任务，编号复用、同会话并发返回 409。重新生成禁用工具 |
+| POST /api/sessions/:id/clear | 停止并清理线程，保留请求摘要防重放 |
+| GET /api/runs/:id/events?after=0 | 返回最新 run 与大于指定序号的 events。流式正文从 run.text 读取，轮询断线不取消运行 |
+| POST /api/runs/:id/cancel | 取消后续步骤，返回当前状态 |
+| POST /api/runs/:id/resume | waiting 传 approve=true，paused 可补充 text。unknown 拒绝重放 |
+| GET、POST /api/agent/settings | 读写 mode 和 connections，返回连接状态。模式为 trust、ask、disabled |
+| POST /api/agent/tools | 测试已启用的连接并列举工具，禁用模式拒绝 |
+| POST /api/agent/authorize、/api/agent/disconnect | 按 id 登录或断开 |
+| GET /api/agent/jobs、POST /api/agent/jobs/cancel | 读取最近委托、按 id 停止 |
+
+状态包括 queued、running、waiting、paused、unknown、completed、partial、failed、cancelled。后文 /api/chat、/api/actions 仅供兼容旧调用方与遗留确认卡。
+
 > 本文分两部分：**第一部分是当前已实现的本地 HTTP 接口（以 `server/index.mts` 与 `src/shared/types.ts` 为准）**；**第二部分保留早期规划（工具契约、错误码、确认流程的补充设计，尚未全部实现）**。
 > 服务只监听 `127.0.0.1`；发布版每次启动用 OS CSPRNG 生成随机 token，所有 `/api` 请求要带 `X-Persona-Token`（或 `?token=`）；发布版传 `PERSONA_API_TOKEN_REQUIRED=1`，缺少 token 时拒绝启动。开发版不设置 token 时放行。不是对外 API。
 

@@ -1,5 +1,11 @@
 # HANDOVER — 会话交接与继续开发指南
 
+## 2026-12-18 · 个人任务运行器
+
+当前源码已接入多步任务、会话隔离、上下文压缩、后台委托、本机命令与 MCP。入口见[任务架构](AGENT_RUNTIME.md)和[界面](AGENT_UI.md)。当前验证用 `npm test`、`npm run test:ui`、`npm run typecheck`、`npm run lint`、`npm run build`、`npm run build:app`、`npm run verify:package`。Linux 回归包含临时独立安装目录和模拟模型，不代表真实第三方服务联调。以下为此前历史快照。
+
+---
+
 > 最后更新：2026-12-07 16:45（Asia/Shanghai）
 > 状态：2.131–2.219；最新 2.219（雅思写作素材库）。源码 **2.219**；安装版仍是 **2.218**（本轮未重建 Tauri）；`npm test` 348、`test:ui` 102、lint 284；`main` 推送状态以 `git status -sb` 为准；工作区干净（提交后）。
 > 用途：上下文重置 / 换新会话时，**先读 §0.0.0（2.219 最新续接）**，再按指针读细节；§0.0.0-prev 是 2.218 历史。
