@@ -1,15 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  readSync,
-  rmSync,
-  writeSync,
-} from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
@@ -88,70 +80,12 @@ export function childEnv(): Record<string, string> {
   return Object.fromEntries(allowed.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])));
 }
 
-// The wrapper joins the job before starting the target. Its non-inheritable
-// job handle closes on exit, including termination of this supervisor.
-const windowsSupervisor = `
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class TaskJob {
-  [DllImport("kernel32.dll")] static extern IntPtr CreateJobObject(IntPtr attrs, string name);
-  [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int cls, IntPtr info, int size);
-  [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr proc);
-  public static void Attach() {
-    var job = CreateJobObject(IntPtr.Zero, null);
-    var limits = new byte[IntPtr.Size == 8 ? 144 : 112];
-    var pin = GCHandle.Alloc(limits, GCHandleType.Pinned);
-    try {
-      Marshal.WriteInt32(pin.AddrOfPinnedObject(), 16, 0x2000);
-      if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, pin.AddrOfPinnedObject(), limits.Length)
-          || !AssignProcessToJobObject(job, new IntPtr(-1))) throw new Exception("Job Object unavailable");
-    } finally { pin.Free(); }
-  }
-}
-'@
-[TaskJob]::Attach()
-$spec = ConvertFrom-Json $env:PERSONA_JOB
-Remove-Item Env:PERSONA_JOB
-$owner = Get-Process -Id $spec.owner
-$info = New-Object System.Diagnostics.ProcessStartInfo
-$info.UseShellExecute = $false
-$info.FileName = $spec.file
-$info.Arguments = $spec.args
-$proc = [System.Diagnostics.Process]::Start($info)
-while (-not $proc.WaitForExit(500)) { if ($owner.HasExited) { exit 1 } }
-exit $proc.ExitCode
-`;
-
-function winArg(value: string) {
-  return '"' + value.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, (s) => s + s) + '"';
-}
-export function launchSpec(file: string, args: string[], env: Record<string, string>) {
+export function launchSpec(file: string, args: string[], env: Record<string, string>, cmd = false) {
   if (process.platform !== 'win32') return { command: file, args, env };
-  const runner = join(
-    process.env.SystemRoot ?? 'C:\\Windows',
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe',
-  );
-  if (!existsSync(runner)) throw new Error('需要 Windows PowerShell 来管理进程组');
-  const line =
-    /^(.*[\\/])?cmd(\.exe)?$/i.test(file) && args[2] === '/c'
-      ? '/d /s /c "' + args[3] + '"'
-      : args.map(winArg).join(' ');
   return {
-    command: runner,
-    args: [
-      '-NoLogo',
-      '-NoProfile',
-      '-NonInteractive',
-      '-EncodedCommand',
-      Buffer.from(windowsSupervisor, 'utf16le').toString('base64'),
-    ],
-    env: { ...env, PERSONA_JOB: JSON.stringify({ file, args: line, owner: process.pid }) },
+    command: process.execPath,
+    args: [fileURLToPath(new URL('./windows-job.mjs', import.meta.url))],
+    env: { ...env, PERSONA_JOB: JSON.stringify({ file, args, owner: process.pid, cmd }) },
   };
 }
 
@@ -166,7 +100,7 @@ function commandFor(spec: z.infer<typeof start>) {
       : spec.shell === 'powershell' || spec.shell === 'pwsh'
         ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', spec.script]
         : ['-c', spec.script];
-  return launchSpec(spec.shell, args, { ...childEnv(), ...spec.env });
+  return launchSpec(spec.shell, args, { ...childEnv(), ...spec.env }, spec.shell === 'cmd');
 }
 
 const previewLimit = 8192;
@@ -309,8 +243,11 @@ export class ShellHost {
         cwd,
         detached: process.platform !== 'win32',
         windowsHide: true,
-        stdio: 'pipe',
-      });
+        stdio:
+          process.platform === 'win32' && spec.background
+            ? ['pipe', 'pipe', 'pipe', 'ipc']
+            : 'pipe',
+      }) as ChildProcessWithoutNullStreams;
     } catch (e) {
       stdout.close();
       stderr.close();
@@ -409,7 +346,10 @@ export class ShellHost {
     if (!spec.background) child.stdin.end();
     if (spec.background) {
       await new Promise<void>((resolve) => {
-        child.once('spawn', resolve);
+        if (process.platform === 'win32') {
+          child.once('message', () => resolve());
+          child.once('close', () => resolve());
+        } else child.once('spawn', resolve);
         child.once('error', () => resolve());
       });
       if (!error) return snapshot();

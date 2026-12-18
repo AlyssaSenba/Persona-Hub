@@ -78,6 +78,7 @@ for (const name of [
   '@napi-rs/keyring',
 ])
   stageDependency(name);
+if (process.platform === 'win32') stageDependency('koffi');
 
 // 复制 npm 正在使用的 Node，保证 sidecar 和开发时版本一致。
 const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';

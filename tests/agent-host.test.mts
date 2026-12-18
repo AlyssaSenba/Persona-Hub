@@ -63,6 +63,8 @@ test('程序执行分离输出，支持文件产物和按行回读，限制任�
   assert.equal((command.data as { stdout: string }).stdout.trim(), 'hello');
   const missing = await host.execute('shell_exec', { program: 'missing-persona-executable' }, ctx);
   assert.equal(missing.ok, false);
+  const background = await host.execute('shell_exec', { program: 'missing-persona-executable', background: true }, ctx);
+  assert.equal(background.ok, false);
 });
 
 test('后台管道支持追加输入、查询、停止与超时', async (t) => {
