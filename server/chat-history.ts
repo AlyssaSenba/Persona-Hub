@@ -40,6 +40,7 @@ function normalizeMessages(input: unknown): ChatMessage[] {
     map.set(message.id, {
       id: message.id,
       role: message.role,
+      ...(typeof message.room === 'string' ? { room: message.room } : {}),
       content: message.content.slice(0, MAX_MESSAGE_CHARS),
       createdAt,
     });
@@ -140,6 +141,10 @@ export class ChatHistoryStore {
     return stabilizeChatOrder(
       this.readAllArchive().filter((message) => !clearedAt || message.createdAt > clearedAt),
     );
+  }
+
+  replaceWindow(messages: ChatMessage[]): void {
+    this.write(normalizeMessages(messages));
   }
 
   clear(): void {
@@ -286,10 +291,7 @@ export class ChatHistoryStore {
       }
       if (!fs.existsSync(this.chatFile)) return;
       fs.mkdirSync(backups, { recursive: true });
-      fs.copyFileSync(
-        this.chatFile,
-        path.join(backups, `chat-before-archive-${stamp()}.json`),
-      );
+      fs.copyFileSync(this.chatFile, path.join(backups, `chat-before-archive-${stamp()}.json`));
     } catch (error) {
       // 备份是保险，不是归档的前置条件；失败时继续归档，避免把消息丢掉。
       console.warn('[chat] 归档前备份失败：', error);

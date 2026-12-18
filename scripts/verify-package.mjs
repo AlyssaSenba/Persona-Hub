@@ -1,11 +1,14 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
 const root = process.cwd();
-const appDir = path.join(root, 'src-tauri', 'resources', 'app');
+const stagedDir = path.join(root, 'src-tauri', 'resources', 'app');
+const appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-standalone-'));
+process.on('exit', () => fs.rmSync(appDir, { recursive: true, force: true, maxRetries: 3 }));
+fs.cpSync(stagedDir, appDir, { recursive: true });
 const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';
 const nodePath = path.join(appDir, nodeName);
 const serverPath = path.join(appDir, 'server', 'index.mts');
@@ -71,6 +74,10 @@ async function waitForHealth() {
 
 try {
   await waitForHealth();
+  const agent = await fetch(`http://127.0.0.1:${port}/api/sessions/main`, {
+    headers: { 'X-Persona-Client': '1' },
+  });
+  if (!agent.ok || !Array.isArray((await agent.json()).messages)) fail('独立安装目录无法读取会话');
   const checks = [
     ['/', 'text/html'],
     ['/pet.html', 'text/html'],
@@ -92,3 +99,15 @@ try {
     // 临时目录删不掉不影响结果。
   }
 }
+
+// Run the complete task loop with a local provider fixture and the staged executable.
+// The test harness stays outside the distributed application.
+const checks = spawnSync(
+  process.execPath,
+  ['--experimental-strip-types', '--no-warnings', '--test', 'tests/agent-runtime.test.mts'],
+  {
+    env: { ...process.env, PERSONA_TEST_APP: appDir },
+    stdio: 'inherit',
+  },
+);
+if (checks.status !== 0) fail('独立目录任务回归失败。');

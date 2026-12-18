@@ -348,6 +348,8 @@ export class MemoryStore {
   private readonly dir: string;
   private readonly cardsDir: string;
   private readonly dbFile: string;
+  private readonly deletionFile:string;
+  private readonly removed=new Set<string>();
   private db: DatabaseSync;
   private readonly moduleStateProviders = new Map<string, (room?: string) => string>();
 
@@ -355,6 +357,11 @@ export class MemoryStore {
     this.dir = path.join(dataDir, 'memory');
     this.cardsDir = path.join(this.dir, 'cards');
     this.dbFile = path.join(dataDir, 'memory.sqlite');
+    // Deletion IDs live outside the restored directories; never store the deleted text here.
+    this.deletionFile=path.join(dataDir,'data','memory-deletions.json');
+    if(fs.existsSync(this.deletionFile)){
+      for(const key of JSON.parse(fs.readFileSync(this.deletionFile,'utf8')))this.removed.add(key);
+    }
     fs.mkdirSync(this.cardsDir, { recursive: true });
     this.db = new DatabaseSync(this.dbFile);
     this.db.exec('pragma journal_mode=WAL');
@@ -439,6 +446,8 @@ export class MemoryStore {
     this.migrateColumns();
     this.migrateEpisodeColumns();
     this.migrateSchema();
+    const purge=this.db.prepare('delete from memory_episodes where id=?');
+    for(const key of this.removed)if(key.startsWith('episode:'))purge.run(key.slice(8));
     this.rebuildFromFiles();
     this.normalizeSensitiveSharePolicies();
     this.autoApproveCandidates();
@@ -611,6 +620,10 @@ export class MemoryStore {
           );
           continue;
         }
+        if (card && this.removed.has('card:'+card.id)){
+          fs.unlinkSync(file);
+          continue;
+        }
         if (card) this.insert(card, false);
       }
       this.db.exec('commit');
@@ -748,7 +761,14 @@ export class MemoryStore {
   }
 
   /** 用户删除一条情节：只删 L1 行，聊天原文仍在 chat.json/归档里。 */
+  private forgetId(key:string){
+    fs.mkdirSync(path.dirname(this.deletionFile),{recursive:true});
+    atomicWriteFile(this.deletionFile,JSON.stringify([...this.removed,key]));
+    this.removed.add(key);
+  }
+
   deleteEpisode(id: string): boolean {
+    if(this.episodeById(id))this.forgetId('episode:'+id);
     const result = this.db.prepare('delete from memory_episodes where id = ?').run(id);
     return Number(result.changes) > 0;
   }
@@ -880,6 +900,7 @@ export class MemoryStore {
           throw new Error('记忆卡片文件删除失败，索引未删除；请关闭占用它的程序后重试。');
         }
       }
+      this.forgetId('card:'+id);
       this.db.prepare('delete from memories where id = ?').run(id);
       this.db.prepare('delete from memory_fts where id = ?').run(id);
       return this.snapshot();
@@ -1084,6 +1105,8 @@ export class MemoryStore {
   }
 
   transaction<T>(run: () => T): T {
+    // 工具执行器已在外层事务中绑定业务变更与回执，失败统一回滚。
+    if(this.db.isTransaction) return run();
     this.db.exec('begin immediate');
     try {
       const result = run();

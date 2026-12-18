@@ -469,6 +469,21 @@ function scheduledReply(due: Date, now: Date, content: string): string {
   return `好，${when}，我会让应用${what}到点主窗口关着就会冒泡，开着就只进聊天记录（app 要开着，关到托盘也算）。要取消就说“取消定时消息”。`;
 }
 
+export function simpleSchedulingIntent(text: string) {
+  if (
+    /然后|顺便|并且|同时|再帮|以及|[；;\n]|[，,。].{0,5}(创建|查|安排|同步|写|打开|生成|执行|导出)/.test(
+      text,
+    )
+  )
+    return false;
+  if (!/提醒|叫我|定时|主动消息|待发|冒个泡|通知我|发(个|一条|条)?消息/.test(text)) return false;
+  return (
+    REMINDER_WORDS.test(text) ||
+    (CANCEL_COMMAND.test(text) && CANCEL_CONTEXT.test(text)) ||
+    (LIST_COMMAND.test(text) && LIST_CONTEXT.test(text))
+  );
+}
+
 export function handleSchedulingMessage(
   text: string,
   store: ScheduledStore,

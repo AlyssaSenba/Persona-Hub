@@ -10,9 +10,7 @@ env:
 
 jobs:
   node-build:
-    # Node/UI 测试放在 Windows job：Ubuntu runner 上 SQLite WAL 的跨进程
-    # 可见性会让 3 个白盒测试失败（Windows+WAL、Ubuntu+DELETE 均通过）。
-    # Ubuntu 这里只保留跨平台构建、类型和静态检查。
+    # 两个平台均验证实际安装目录下的多步任务、Shell 与 MCP。
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -24,6 +22,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm test
+      - run: npm run test:ui
       - run: npm run build
       - run: npm run build:app
       - run: npm run verify:package
@@ -46,4 +46,5 @@ jobs:
       - run: npm run test:ui
       - run: npm run build
       - run: npm run build:app
+      - run: npm run verify:package
       - run: cargo test --manifest-path src-tauri/Cargo.toml

@@ -72,6 +72,8 @@ import { handleCalendarRoute } from './routes/calendar.ts';
 import { handleLanguageStoreRoute } from './routes/language.ts';
 import { handleLanguageAiRoute } from './routes/language-ai.ts';
 import { handleChatRoute } from './routes/chat.ts';
+import { AgentRuntime } from './agent-runtime.ts';
+import { handleAgentRoute } from './routes/agent.ts';
 import { handleContentRoute } from './routes/content.ts';
 import { handleDataRoute } from './routes/data.ts';
 import { handleDebugRoute } from './routes/debug.ts';
@@ -142,9 +144,11 @@ const RENDERER_DIR = path.resolve(
   process.env.PERSONA_WEB_ROOT ?? path.join(ROOT, 'out', 'renderer'),
 );
 const PARENT_PID = Number(process.env.PERSONA_PARENT_PID) || 0;
+let restoredSnapshot = false;
 // 恢复请求必须在任何 store 打开数据库/读文件之前应用（见 server/backup.ts）。
 try {
   const restore = applyPendingRestore(DATA_DIR);
+  restoredSnapshot = Boolean(restore && 'restored' in restore);
   if (restore && 'error' in restore) console.error('[restore]', restore.error);
   else if (restore && 'restored' in restore) console.log(`[restore] ${restore.restored}`);
 } catch (error) {
@@ -604,7 +608,7 @@ function actionContext(): ActionContext {
   };
 }
 
-/** 只有用户点“确认”后才会调用这里；把账本里的参数落到真实模块。 */
+/** 通过执行策略或旧版确认卡后，把账本里的参数落到真实模块。 */
 function executeAction(action: ActionRecord): {
   summary: string;
   result: Record<string, unknown>;
@@ -1211,9 +1215,8 @@ function exportData(): { path: string; createdAt: string; bytes: number } {
   return { path: file, createdAt, bytes: Buffer.byteLength(text, 'utf8') };
 }
 
-function clearChatHistory(): void {
-  // 只清当前窗口；归档仍在，但 clearedAt 会挡住“加载更早”和导出。
-  chatHistoryStore.clear();
+async function clearChatHistory(): Promise<void> {
+  await agent.clear('main');
 }
 
 function openDataDir(): void {
@@ -1433,6 +1436,17 @@ const chatStreamContext: ChatStreamContext = {
   actionContext,
   recordUsage: recordChatUsage,
 };
+const agent = new AgentRuntime({
+  home: DATA_DIR,
+  ctx: chatStreamContext,
+  executeAction,
+  restoredSnapshot,
+  remainingCny: () => {
+    const budget = dailyBudgetCny();
+    return budget ? budget - usageStore.todayCostCny() : Infinity;
+  },
+});
+
 
 /**
  * 只接受本机 Host。浏览器里的恶意网页即使通过 DNS rebinding 解析到 127.0.0.1，
@@ -1509,7 +1523,7 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     applyCors(res, origin);
     res.writeHead(204, {
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Persona-Token',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Persona-Token, X-Persona-Client',
       'Access-Control-Max-Age': '600',
     });
     res.end();
@@ -1531,6 +1545,8 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
     json(res, 200, { ok: true, pid: process.pid });
     return;
   }
+
+  if (await handleAgentRoute(agent, req, res, url, readBody, openBrowser)) return;
 
   if (await handleContentRoute(req, res, url)) return;
 
@@ -1865,12 +1881,12 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, ur
 function openBrowser(url: string): void {
   const [command, args]: [string, string[]] =
     process.platform === 'win32'
-      ? ['cmd', ['/c', 'start', '""', url]]
+      ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
       : process.platform === 'darwin'
         ? ['open', [url]]
         : ['xdg-open', [url]];
   const child = spawn(command, args, { stdio: 'ignore', detached: true });
-  child.on('error', () => console.log(`没能自动打开浏览器，请手动访问 ${url}`));
+  child.on('error', () => console.log('没能自动打开浏览器，请使用应用内链接。'));
   child.unref();
 }
 
@@ -1899,12 +1915,18 @@ const server = http.createServer((req, res) => {
   })();
 });
 
+function shutdown() {
+  server.close();
+  void agent.close().finally(() => process.exit(0));
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
 if (PARENT_PID > 0) {
   const timer = setInterval(() => {
     try {
       process.kill(PARENT_PID, 0);
     } catch {
-      process.exit(0);
+      shutdown();
     }
   }, 2000);
   timer.unref();

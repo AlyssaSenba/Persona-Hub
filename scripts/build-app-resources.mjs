@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -36,16 +37,47 @@ copyFileSync(
   path.join(appDir, 'THIRD_PARTY_NOTICES.md'),
 );
 
-// 服务端运行时依赖目前只有 zod（其余都是 Node 内置）；打包时必须一起带上，
-// 否则发布版 sidecar 启动就会 Cannot find package 'zod'。
-for (const name of ['zod']) {
-  const from = path.join(root, 'node_modules', name);
-  if (!existsSync(from)) fail(`缺少服务端运行时依赖 ${name}，先运行 npm ci。`);
-  mkdirSync(path.join(appDir, 'node_modules'), { recursive: true });
-  cpSync(from, path.join(appDir, 'node_modules', name), { recursive: true });
+// 按当前平台已安装的锁文件依赖树收集 sidecar 依赖，保留嵌套版本和原生可选包。
+const packages = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages;
+const staged = new Set();
+function stageDependency(name, parent = '', optional = false) {
+  let scope = parent;
+  while (true) {
+    const key = path.posix.join(scope, 'node_modules', name);
+    if (staged.has(key)) return;
+    const pkg = packages[key];
+    if (pkg && existsSync(path.join(root, key, 'package.json'))) {
+      staged.add(key);
+      cpSync(path.join(root, key), path.join(appDir, key), {
+        recursive: true,
+        filter: (source) => path.basename(source) !== 'node_modules',
+      });
+      for (const dep of Object.keys({
+        ...pkg.dependencies,
+        ...pkg.peerDependencies,
+        ...pkg.optionalDependencies,
+      })) {
+        stageDependency(
+          dep,
+          key,
+          Boolean(pkg.optionalDependencies?.[dep] || pkg.peerDependenciesMeta?.[dep]?.optional),
+        );
+      }
+      return;
+    }
+    if (!scope) break;
+    scope = scope.slice(0, scope.lastIndexOf('node_modules/')).replace(/\/$/, '');
+  }
+  if (!optional) fail('缺少服务端依赖 ' + name + '，请运行 npm ci。');
 }
-
-// 重复日程展开已改为 server 内的本地日期算法，不再需要 rrule/tslib。
+for (const name of [
+  'zod',
+  'ai',
+  '@ai-sdk/deepseek',
+  '@modelcontextprotocol/client',
+  '@napi-rs/keyring',
+])
+  stageDependency(name);
 
 // 复制 npm 正在使用的 Node，保证 sidecar 和开发时版本一致。
 const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';

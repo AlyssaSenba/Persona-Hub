@@ -7,7 +7,7 @@ import { parseBody } from '../validation.ts';
 
 export interface ChatRouteContext {
   readBody: (req: http.IncomingMessage) => Promise<unknown>;
-  clearChatHistory: () => void;
+  clearChatHistory: () => Promise<void>;
   loadChatHistory: () => ChatMessage[];
   saveChatHistory: (messages: unknown[]) => ChatMessage[];
   historyStore: {
@@ -35,7 +35,7 @@ export async function handleChatRoute(
   }
 
   if (method === 'POST' && p === '/api/chat/history/clear') {
-    ctx.clearChatHistory();
+    await ctx.clearChatHistory();
     json(res, 200, { ok: true });
     return true;
   }
