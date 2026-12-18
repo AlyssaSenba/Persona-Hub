@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -176,7 +176,7 @@ test('确认先 CAS 到 executing：重复占用被拒，确认后落库', () =>
   }
 });
 
-test('启动时把中断的 executing 标成 failed 并提示检查', () => {
+test('启动时把中断的 executing 标成 interrupted，不能确认或重放', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'persona-actions-'));
   const memory = new MemoryStore(dir);
   try {
@@ -188,11 +188,14 @@ test('启动时把中断的 executing 标成 failed 并提示检查', () => {
     });
     assert.equal(first.beginConfirm(action.id)?.status, 'executing');
 
-    // 模拟执行中崩溃后重启：不能让用户再点一次确认，先标失败并提示检查。
+    // 模拟执行中崩溃后重启：标成 interrupted，不能再确认或自动重放。
     const reopened = new ActionStore(memory);
     const recovered = reopened.get(action.id);
-    assert.equal(recovered?.status, 'failed');
+    assert.equal(recovered?.status, 'interrupted');
     assert.match(recovered?.error ?? '', /中断/);
+    assert.equal(reopened.beginConfirm(action.id), null);
+    assert.throws(() => reopened.markConfirmed(action.id, {}), /已经处理过/);
+    assert.equal(reopened.hasRecentDuplicate('create_task', { title: '中断' }), true);
   } finally {
     try {
       memory.connection.close();

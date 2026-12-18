@@ -107,7 +107,7 @@ Windows 可双击 `start-persona-lab-web.cmd`，Linux 运行 `./start-persona-la
 
 - 开发版运行数据在项目根目录；安装版在 `%LOCALAPPDATA%\PersonaHub\data`。`memory/cards/*.md` 是记忆真相源，`memory.sqlite` 同时保存记忆索引、任务、日历、外语进度和行动账本；删除 `memory.sqlite` 会一起丢失这些状态。
 - 设置 → 文件可立即备份（不含 `.env`/Key）、每天自动备份并保留 7 天、从备份恢复（重启后生效）、导出不含 Key 的 JSON。
-- 服务只监听 `127.0.0.1`；发布版每次启动生成随机本地 API token。不要把端口暴露到局域网或公网。
+- 服务只监听 `127.0.0.1`；发布版每次启动用系统随机源生成本地 API token，缺少 token 时拒绝启动。不要把端口暴露到局域网或公网。
 - API Key 只在本地 `.env` 或内存中；配置、响应和界面只回显“已配置”和来源。仓库已忽略 `.env`、`data/`、`config/`、`persona.md`、聊天、记忆、数据库和构建产物。
 - 模型调用、学习批改和调试会消耗 tokens；设置 → 模型显示今日/本月用量和估算费用。达到每日预算后拒绝模型调用，本地功能不受影响。
 
@@ -125,7 +125,7 @@ npm run verify:package
 
 - 主要入口：`server/`（Node 服务）、`src/renderer/`（React 界面）、`src-tauri/`（桌面壳）、`docs/`（设计与记录）。
 - 改了前端必须跑 `npm run build`；更新打包资源还要跑 `npm run build:app`。
-- CI 在 push/PR 跑 typecheck、lint、build、Node 测试、UI 测试和 Windows 的 Rust 测试。测试使用临时数据目录，不读取真实聊天、记忆或 Key。
+- CI 在 push/PR 跑 Ubuntu 的 typecheck、lint、build、打包资源校验，以及 Windows 的 Node 测试、UI 测试和 Rust 测试。测试使用临时数据目录，不读取真实聊天、记忆或 Key。
 
 ## 当前状态
 

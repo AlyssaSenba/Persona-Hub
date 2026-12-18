@@ -28,7 +28,7 @@ const KINDS: ActionKind[] = [
   'create_goal',
   'unknown',
 ];
-const STATUSES: ActionStatus[] = ['proposed', 'executing', 'confirmed', 'cancelled', 'failed'];
+const STATUSES: ActionStatus[] = ['proposed', 'executing', 'interrupted', 'confirmed', 'cancelled', 'failed'];
 
 function parseJson(value: string | null): Record<string, unknown> | null {
   if (!value) return null;
@@ -65,14 +65,14 @@ export class ActionStore {
       );
       create index if not exists action_log_created on action_log(created_at);
     `);
-    // 进程在“执行中”崩溃时，副作用可能已经发生（例如任务已建）。启动时标成 failed
-    // 并提示先检查，避免用户再点一次确认导致重复创建。
+    // 进程在“执行中”崩溃时，副作用可能已经发生（例如任务已建）。启动时保留为 interrupted，
+    // 与普通 failed 分开；这类记录不能再确认或重放，需要用户先核对实际状态。
     this.memory.connection
       .prepare(
-        `update action_log set status = 'failed', error = ?, updated_at = ? where status = 'executing'`,
+        `update action_log set status = 'interrupted', error = ?, updated_at = ? where status = 'executing'`,
       )
       .run(
-        '上次执行中断，可能已经生效；请先在任务/日程里确认，再决定是否重试。',
+        '上次执行被中断，无法确认是否已生效；请先在任务/日程里核对，再重新操作。',
         new Date().toISOString(),
       );
   }
@@ -136,7 +136,7 @@ export class ActionStore {
     const row = this.memory.connection
       .prepare(
         `select 1 as hit from action_log
-          where kind = ? and status in ('proposed', 'executing', 'confirmed') and created_at >= ?
+          where kind = ? and status in ('proposed', 'executing', 'interrupted', 'confirmed') and created_at >= ?
             and json_extract(payload_json, '$.title') = ?
             and (? = '' or json_extract(payload_json, '$.dueAt') = ?)
           limit 1`,

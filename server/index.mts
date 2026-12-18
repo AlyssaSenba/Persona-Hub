@@ -118,6 +118,11 @@ const PORT = (() => {
  * （EventSource 不能带 header，所以也接受 ?token=）。开发版不设，保持原行为。
  */
 const API_TOKEN = String(process.env.PERSONA_API_TOKEN ?? '').trim();
+const API_TOKEN_REQUIRED = process.env.PERSONA_API_TOKEN_REQUIRED === '1';
+if (API_TOKEN_REQUIRED && !API_TOKEN) {
+  console.error('PERSONA_API_TOKEN_REQUIRED=1，但没有提供 PERSONA_API_TOKEN；拒绝以无认证模式启动。');
+  process.exit(1);
+}
 const ROOT = process.cwd();
 /** 打包后由 Tauri 传入可写数据目录；开发时不设，沿用项目根目录。 */
 const DATA_DIR = path.resolve(process.env.PERSONA_DATA_DIR ?? ROOT);
@@ -1913,6 +1918,11 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`Persona Lab (web) is running at ${url}`);
   console.log(`PERSONA_HUB_PORT=${actualPort}`);
   console.log(`PERSONA_HUB_DATA=${DATA_DIR}`);
+  console.log(
+    API_TOKEN
+      ? 'API 认证：本地 token 已启用。'
+      : 'API 认证：开发模式（未设置 token，仅本机环路可访问）。',
+  );
   if (process.env.NO_OPEN !== '1') {
     openBrowser(url);
   }

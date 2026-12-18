@@ -533,21 +533,15 @@ fn wait_for_health(port: u16, child: &mut Child, api_token: &str, timeout: Durat
 
 /// 每次启动生成一次；sidecar 重启沿用同一个，主窗/桌宠通过 initialization_script 拿到。
 fn generate_api_token() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let now = || {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|value| value.as_nanos())
-            .unwrap_or(0)
-    };
-    let mut first = std::collections::hash_map::RandomState::new().build_hasher();
-    first.write_u128(now());
-    first.write_u32(std::process::id());
-    let mut second = std::collections::hash_map::RandomState::new().build_hasher();
-    second.write_u64(first.finish());
-    second.write_u128(now());
-    second.write_u32(std::process::id());
-    format!("{:016x}{:016x}", first.finish(), second.finish())
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("无法从系统随机源生成本地 API token");
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut token = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        token.push(HEX[(byte >> 4) as usize] as char);
+        token.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    token
 }
 
 /// 启动打包进 resources 的 Node sidecar；数据目录由 Tauri 传入，源文件不被修改。
@@ -609,6 +603,7 @@ fn spawn_sidecar(
         .env("PERSONA_PERSONA_EXAMPLE_FILE", app_dir.join("persona.example.md"))
         .env("PERSONA_PARENT_PID", std::process::id().to_string())
         .env("PERSONA_API_TOKEN", api_token)
+        .env("PERSONA_API_TOKEN_REQUIRED", "1")
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
         .spawn()?;
@@ -1197,5 +1192,16 @@ mod tests {
         assert_eq!(data.visible, false);
         assert_eq!(data.items.len(), 0);
         assert_eq!(data.nonce, before.wrapping_add(1));
+    }
+
+    #[test]
+    fn api_token_is_64_lowercase_hex_chars_and_changes_between_calls() {
+        let first = generate_api_token();
+        let second = generate_api_token();
+        assert_eq!(first.len(), 64);
+        assert!(first
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch)));
+        assert_ne!(first, second);
     }
 }

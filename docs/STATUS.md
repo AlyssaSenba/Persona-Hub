@@ -1,6 +1,6 @@
 # STATUS — 当前进度、下一步与交接备注
 
-> 代码基线：源码 2.219 / 安装版 2.218；`npm test` 347、`test:ui` 101、lint 284 文件 0 告警；最新交接见 [HANDOVER](HANDOVER.md) §0.0.0。
+> 代码基线：源码 2.219 / 安装版 2.218；`npm test` 348、`test:ui` 102、lint 284 文件 0 告警；最新交接见 [HANDOVER](HANDOVER.md) §0.0.0。
 > 分支：`main`；当前分支与推送状态以 `git status -sb` 为准。
 > 当前可用形态：本地优先的桌面 AI 伙伴（Tauri 2 桌面壳 + Node sidecar；浏览器版用于开发调试）。功能范围与入口见 [README](../README.md)。
 
