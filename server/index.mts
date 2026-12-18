@@ -1167,7 +1167,7 @@ function stamp(): string {
 
 function backupData(): { path: string; createdAt: string; files: string[] } {
   const result = createBackup(DATA_DIR, 'manual', {
-    checkpoint: () => memoryStore.connection.exec('pragma wal_checkpoint(TRUNCATE)'),
+    snapshot: (file) => memoryStore.connection.prepare('vacuum into ?').run(file),
   });
   return { path: result.path, createdAt: result.createdAt, files: result.files };
 }
@@ -1976,7 +1976,7 @@ calendarTimer.unref();
 const autoBackup = (): void => {
   try {
     autoBackupIfDue(DATA_DIR, {
-      checkpoint: () => memoryStore.connection.exec('pragma wal_checkpoint(TRUNCATE)'),
+      snapshot: (file) => memoryStore.connection.prepare('vacuum into ?').run(file),
     });
   } catch (error) {
     console.error('[backup] auto backup failed:', error);

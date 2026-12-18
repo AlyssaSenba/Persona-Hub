@@ -66,13 +66,13 @@ function backupRoot(dataDir: string): string {
 }
 
 /**
- * 生成一份备份。`checkpoint` 由调用方传入（有 SQLite 连接时先 wal_checkpoint），
+ * 在线数据库使用 SQLite 自身快照，避免直接打开并关闭 WAL 文件干扰进程锁。
  * 备份过程是同步的，Node 单线程下不会夹进新的写入。
  */
 export function createBackup(
   dataDir: string,
   kind: 'manual' | 'auto',
-  options: { checkpoint?: () => void; now?: Date; includeMedia?: boolean } = {},
+  options: { snapshot?: (file: string) => void; now?: Date; includeMedia?: boolean } = {},
 ): BackupResult {
   const now = options.now ?? new Date();
   const includeMedia = options.includeMedia ?? kind === 'manual';
@@ -82,12 +82,6 @@ export function createBackup(
     throw new Error(`备份已存在：${name}`);
   }
   fs.mkdirSync(dir, { recursive: true });
-  try {
-    options.checkpoint?.();
-  } catch {
-    // 有读者时 checkpoint 可能失败；仍复制主库 + WAL。
-  }
-
   const files: string[] = [];
   const dirs = includeMedia ? BACKUP_DIRS : STATE_DIRS;
   for (const entry of dirs) {
@@ -96,7 +90,17 @@ export function createBackup(
     fs.cpSync(source, path.join(dir, entry), { recursive: true });
     files.push(`${entry}/`);
   }
+  if (options.snapshot) {
+    try {
+      options.snapshot(path.join(dir, 'memory.sqlite'));
+      files.push('memory.sqlite');
+    } catch (error) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw error;
+    }
+  }
   for (const entry of BACKUP_FILES) {
+    if (options.snapshot && entry.startsWith('memory.sqlite')) continue;
     const source = path.join(dataDir, entry);
     if (!fs.existsSync(source) || !fs.statSync(source).isFile()) continue;
     fs.copyFileSync(source, path.join(dir, entry));
@@ -139,7 +143,9 @@ export function listBackups(dataDir: string): BackupInfo[] {
 
 /** 自动备份只保留最近 N 天；手动备份不自动删。 */
 export function pruneAutoBackups(dataDir: string, keep = AUTO_BACKUP_KEEP): string[] {
-  const autos = listBackups(dataDir).filter((item) => item.kind === 'auto');
+  const autos = listBackups(dataDir)
+    .filter((item) => item.kind === 'auto')
+    .sort((a, b) => b.name.localeCompare(a.name));
   const removed: string[] = [];
   for (const item of autos.slice(Math.max(0, keep))) {
     try {
@@ -155,7 +161,7 @@ export function pruneAutoBackups(dataDir: string, keep = AUTO_BACKUP_KEEP): stri
 /** 每天最多一份自动备份；已经存在今天的就跳过。 */
 export function autoBackupIfDue(
   dataDir: string,
-  options: { checkpoint?: () => void; now?: Date } = {},
+  options: { snapshot?: (file: string) => void; now?: Date } = {},
 ): BackupResult | null {
   const now = options.now ?? new Date();
   const name = `auto-${localDay(now)}`;
@@ -200,7 +206,9 @@ export function stageRestore(dataDir: string, name: string): RestoreMarker {
  * 启动时应用“待恢复”标记：先把当前条目移到 backups/pre-restore-<时间>/，
  * 再把备份内容复制回来。必须在 MemoryStore 打开数据库之前调用。
  */
-export function applyPendingRestore(dataDir: string): { restored: string } | { error: string } | null {
+export function applyPendingRestore(
+  dataDir: string,
+): { restored: string } | { error: string } | null {
   const marker = pendingRestore(dataDir);
   if (!marker) return null;
   const markerFile = path.join(dataDir, 'restore-pending.json');
@@ -231,6 +239,9 @@ export function applyPendingRestore(dataDir: string): { restored: string } | { e
       fs.existsSync(path.join(source, entry)),
     );
     for (const entry of entries) moveAside(entry);
+    if (entries.includes('memory.sqlite')) {
+      for (const suffix of ['-wal', '-shm', '-journal']) moveAside('memory.sqlite' + suffix);
+    }
     for (const entry of entries) copyBack(entry);
     fs.rmSync(markerFile, { force: true });
     const logDir = path.join(dataDir, 'logs');

@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -110,6 +111,39 @@ test('没有恢复标记时 applyPendingRestore 返回 null', () => {
   const f = fixture();
   try {
     assert.equal(applyPendingRestore(f.dir), null);
+  } finally {
+    f.close();
+  }
+});
+
+test('在线快照只恢复已保存版本，丢弃之后的 WAL 旁文件', () => {
+  const f = fixture();
+  const file = path.join(f.dir, 'memory.sqlite');
+  try {
+    fs.unlinkSync(file);
+    const db = new DatabaseSync(file);
+    db.exec(
+      "pragma journal_mode=WAL; create table runs(id text); insert into runs values('original')",
+    );
+    const backup = createBackup(f.dir, 'manual', {
+      snapshot: (target) => db.prepare('vacuum into ?').run(target),
+    });
+    assert.equal(backup.files.includes('memory.sqlite-wal'), false);
+    db.exec("insert into runs values('later')");
+    db.close();
+    fs.writeFileSync(file + '-wal', 'old');
+    stageRestore(f.dir, backup.name);
+    assert.deepEqual(applyPendingRestore(f.dir), { restored: backup.name });
+    assert.equal(fs.existsSync(file + '-wal'), false);
+    const restored = new DatabaseSync(file);
+    assert.deepEqual(
+      restored
+        .prepare('select id from runs')
+        .all()
+        .map((row) => row.id),
+      ['original'],
+    );
+    restored.close();
   } finally {
     f.close();
   }
