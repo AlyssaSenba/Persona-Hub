@@ -39,6 +39,7 @@ import { appendDueLearningCards } from '@shared/languageQueue';
 
 interface Props {
   onNotice: (text: string) => void;
+  onPractice?: (practice: { id: string; context: string }) => void;
 }
 
 const STATE_LABEL: Record<LanguageCardState, string> = {
@@ -119,7 +120,7 @@ function cardFront(
 }
 
 /** 外语房间：今日编排 + 词汇（英语/日语）+ 输入/输出 + 雅思专项。 */
-export function LanguageRoom({ onNotice }: Props) {
+export function LanguageRoom({ onNotice, onPractice }: Props) {
   /** 房间级页签：今天是根，练习/资料在它下面；不再由词表演示。 */
   const [roomTab, setRoomTab] = useState<'today' | 'practice' | 'library'>('today');
   const [tab, setTab] = useState<
@@ -242,7 +243,20 @@ export function LanguageRoom({ onNotice }: Props) {
     }
     return items;
   }, [dailyListeningEnabled, skillsEnabled, isJapanese]);
+  const [round, setRound] = useState('');
   const activeTab = tabItems.some(([key]) => key === tab) ? tab : 'vocab';
+  useEffect(() => {
+    if (!snapshot) return;
+    const exercise = !snapshot.settings.configured ? 'setup' :
+      roomTab === 'practice' ? course ?? activeTab : roomTab;
+    const vocab = exercise === 'vocab';
+    const target = exercise === 'ielts' && ieltsTarget ? JSON.stringify(ieltsTarget) : '';
+    const deck = currentDeck?.id;
+    onPractice?.({
+      id: [deck, exercise, vocab ? round : target].join('.'),
+      context: JSON.stringify({ exercise, deck, target, word: vocab ? current?.lemma : undefined }),
+    });
+  }, [roomTab, course, activeTab, currentDeck?.id, round, ieltsTarget, current?.lemma, onPractice, snapshot?.settings.configured]);
   /** 今天页的“顺手做一段”：按今天计划里实际在学的词表给 1–3 个入口。 */
   const extras = useMemo(() => {
     const planDecks = (plan?.decks ?? [])
@@ -357,6 +371,7 @@ export function LanguageRoom({ onNotice }: Props) {
         setImportPreview(null);
         setSelectedLines(new Set());
       }
+      setRound(crypto.randomUUID());
       setQueue(cards);
       setIndex(0);
       setRevealed(false);
@@ -393,6 +408,7 @@ export function LanguageRoom({ onNotice }: Props) {
     async (mode: LanguageQueueMode = 'due', notify = false, group?: LanguageGroup) => {
       try {
         const result = await window.lab.getLanguageQueue(mode, group?.number);
+        if (notify) setRound(crypto.randomUUID());
         setQueue(result.cards);
         setQueueMode(mode);
         setActiveGroup(group ?? null);

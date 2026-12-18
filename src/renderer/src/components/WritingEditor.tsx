@@ -1,3 +1,4 @@
+import {setWritingSelection} from '../store/writingDock';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -207,6 +208,8 @@ export const WritingEditor = forwardRef<WritingEditorHandle, Props>(function Wri
           if (update.selectionSet || update.docChanged) {
             setSelectionSize(sizeAtSelection(update.view));
             setHasSelection(!update.state.selection.main.empty);
+            const {from,to}=update.state.selection.main;
+            setWritingSelection(sceneId,from,to);
           }
         }),
         EditorView.contentAttributes.of({ 'aria-label': '写作正文' }),

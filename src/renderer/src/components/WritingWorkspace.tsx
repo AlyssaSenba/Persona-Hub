@@ -176,9 +176,9 @@ export function WritingWorkspace({ projectId, onBack, onNotice }: Props) {
   const activeScene = detail?.scenes.find((scene) => scene.id === activeSceneId) ?? null;
 
   useEffect(() => {
-    setWritingDockContext(projectId, activeSceneId);
-    return () => clearWritingDockContext();
-  }, [projectId, activeSceneId]);
+    setWritingDockContext(projectId,activeSceneId,saveState==='saved'?activeScene?.updatedAt:undefined);
+  }, [projectId,activeSceneId,saveState,activeScene?.updatedAt]);
+  useEffect(()=>()=>clearWritingDockContext(),[]);
   const activeChapter =
     detail?.chapters.find((chapter) => chapter.id === activeScene?.chapterId) ?? null;
   const beats = detail?.beats.filter((beat) => beat.sceneId === activeSceneId) ?? [];

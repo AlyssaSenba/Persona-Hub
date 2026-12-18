@@ -1,3 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useAgentThread } from './useAgentThread';
+import { RunProgress, TrustNotice, PrivateChat } from './components/AgentThread';
 import {
   lazy,
   Suspense,
@@ -16,9 +19,8 @@ import type {
   PreviewResult,
   ProactiveMessage,
   PublicSettings,
-  WeatherReport,
 } from '@shared/types';
-import { compareChatMessages, nextChatTimes } from '@shared/chat-order';
+import { compareChatMessages } from '@shared/chat-order';
 import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { DebugModal } from './components/DebugModal';
 import { CompareModal } from './components/CompareModal';
@@ -90,11 +92,6 @@ const DEFAULT_FORM: LabSettings = {
   activePatchIds: [],
 };
 
-function uid(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
 function timeLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
@@ -129,23 +126,28 @@ export default function App() {
   const [settings, setSettings] = useState<PublicSettings | null>(null);
   const [theme, setTheme] = useState<ThemeSettings>(() => loadTheme());
   const [form, setForm] = useState<LabSettings>(DEFAULT_FORM);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const thread = useAgentThread('main');
+  const { messages, setMessages, historyHasMore, setHistoryHasMore, streaming, error, setError } = thread;
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!thread.receipt) return;
+    for (const key of ['calendar', 'schedule', 'plan-today', 'focus', 'language-state', 'language-today']) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+    window.dispatchEvent(new Event('persona:tool-result'));
+  }, [thread.receipt, queryClient]);
+  const [practice, setPractice] = useState<{ id: string; context: string }>();
+  const [privateOpen, setPrivateOpen] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [patches, setPatches] = useState<PersonaPatch[]>([]);
   const [personaPath, setPersonaPath] = useState('');
   const [input, setInput] = useState('');
-  const [streaming, setStreaming] = useState(false);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState(false);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
-  const [historyOk, setHistoryOk] = useState(false);
-
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('persona');
   const [view, setView] = useState<View>('chat');
-  const [sidebarHidden, setSidebarHidden] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(() => window.innerWidth <= 720);
   const [debugOpen, setDebugOpen] = useState(false);
   const [onboardingMode, setOnboardingMode] = useState<'hidden' | 'required' | 'preview'>('hidden');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -173,23 +175,25 @@ export default function App() {
   } | null>(null);
   const [compareBusy, setCompareBusy] = useState<string | null>(null);
 
-  const requestRef = useRef<string | null>(null);
-  const assistantRef = useRef<string | null>(null);
   const chatRef = useRef<HTMLElement | null>(null);
   const preserveScrollRef = useRef<number | null>(null);
   const actionRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
-  const historyRetryTimer = useRef<number | null>(null);
   const onboardingDecided = useRef(false);
   /** 服务端判定“隔了 24 小时以上、已开新的一段”时，记下旧窗口最后一条消息的时间。 */
-  const resetBeforeRef = useRef<string | null>(null);
-
   function focusComposer(): void {
     window.requestAnimationFrame(() => composerRef.current?.focus());
   }
 
+  function navigate(next: View): void {
+    if (next !== 'language') setPractice(undefined);
+    setView(next);
+    if (window.innerWidth <= 720) setSidebarHidden(true);
+  }
+
   function openSettings(section: SettingsSection = 'persona'): void {
     setSettingsSection(section);
+    if (window.innerWidth <= 720) setSidebarHidden(true);
     setSettingsOpen(true);
   }
 
@@ -205,13 +209,13 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    if (!sidebarHidden) return;
+    if (!sidebarHidden || privateOpen) return;
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') setSidebarHidden(false);
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sidebarHidden]);
+  }, [sidebarHidden,privateOpen]);
 
   useEffect(() => {
     if (ready) focusComposer();
@@ -224,8 +228,8 @@ export default function App() {
       return;
     }
     if (onboardingMode !== 'hidden') return;
-    if (ready && view === 'chat') focusComposer();
-  }, [ready, view, settingsOpen, debugOpen, onboardingMode]);
+    if (ready && view === 'chat' && !privateOpen) focusComposer();
+  }, [ready, view, settingsOpen, debugOpen, onboardingMode,privateOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -287,97 +291,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = window.lab.onChatEvent((event) => {
-      if (event.requestId !== requestRef.current) return;
-      if (event.type === 'chunk') {
-        const assistantId = assistantRef.current;
-        if (!assistantId) return;
-        setMessages((previous) =>
-          previous.map((message) =>
-            message.id === assistantId ? { ...message, content: message.content + event.text } : message,
-          ),
-        );
-      }
-      if (event.type === 'history_reset') {
-        // 24 小时没聊：服务端已把旧窗口归档并清空；这里只留本轮的新消息，别把旧记录再带回去。
-        resetBeforeRef.current = event.clearedBefore;
-        setHistoryHasMore(true);
-        setNotice(`距上次对话已 ${event.gapText}，聊天已开新的一段；记忆还在。`);
-      }
-      if (event.type === 'tool_proposal') {
-        setActions((current) => mergeActions(current, event.actions));
-        // 只有工具调用、没有正文时，不要留下一个空的“…”气泡。
-        const assistantId = assistantRef.current;
-        if (assistantId) {
-          setMessages((previous) =>
-            previous.filter(
-              (message) => !(message.id === assistantId && !message.content.trim()),
-            ),
-          );
-        }
-      }
-      if (event.type === 'done') {
-        const cutoff = resetBeforeRef.current;
-        resetBeforeRef.current = null;
-        if (cutoff) {
-          // 只保留本轮（cutoff 之后）的消息；旧记录已经在 chat-archive 里，能用“加载更早”翻回来。
-          setMessages((previous) => previous.filter((message) => message.createdAt > cutoff));
-        }
-        const assistantId = assistantRef.current;
-        if (assistantId) {
-          setMessages((previous) =>
-            previous.filter(
-              (message) => !(message.id === assistantId && !message.content.trim()),
-            ),
-          );
-        }
-        setStreaming(false);
-        requestRef.current = null;
-        assistantRef.current = null;
-      }
-      if (event.type === 'error') {
-        const assistantId = assistantRef.current;
-        if (assistantId) {
-          setMessages((previous) =>
-            previous.map((message) =>
-              message.id === assistantId
-                ? { ...message, content: `[错误] ${event.error}` }
-                : message,
-            ),
-          );
-        }
-        setError(event.error);
-        setStreaming(false);
-        requestRef.current = null;
-        assistantRef.current = null;
-      }
-    });
-    return unsubscribe;
-  }, []);
-
-  useEffect(() => {
     let mounted = true;
-    Promise.allSettled([window.lab.getChatHistory(), window.lab.getProactive()]).then(
-      ([historyResult, proactiveResult]) => {
-        if (!mounted) return;
-        const history = historyResult.status === 'fulfilled' ? historyResult.value.messages : [];
-        const proactive = proactiveResult.status === 'fulfilled' ? proactiveResult.value : [];
-        setMessages((previous) =>
-          mergeMessages(previous, [...history, ...proactiveMessages([], proactive)]),
-        );
-        setHistoryHasMore(
-          historyResult.status === 'fulfilled' && historyResult.value.hasMore === true,
-        );
-        setHistoryLoaded(true);
-        if (historyResult.status === 'fulfilled') {
-          setHistoryOk(true);
-        } else {
-          // 读失败时先禁止写，否则 250ms 后会把空数组覆盖到 chat.json。
-          setHistoryOk(false);
-          setNotice('聊天记录没读出来；先不覆盖本地记录，正在重试。');
-        }
-      },
-    );
+    void window.lab.getProactive().then(items => {
+      if (mounted) setMessages((previous) => proactiveMessages(previous, items));
+    }).catch(() => setNotice('暂时读不到主动消息。'));
     const unsubscribe = window.lab.onProactiveEvent((item) => {
       setMessages((previous) => proactiveMessages(previous, [item]));
     });
@@ -385,50 +302,7 @@ export default function App() {
       mounted = false;
       unsubscribe();
     };
-  }, []);
-
-  // 历史读取成功后恢复正常保存；失败时每 3 秒重试，避免一次抖动丢掉整份记录。
-  useEffect(() => {
-    if (!historyLoaded || historyOk) return;
-    let cancelled = false;
-    const retry = async (): Promise<void> => {
-      try {
-        const result = await window.lab.getChatHistory();
-        if (cancelled) return;
-        setMessages((previous) => mergeMessages(previous, result.messages));
-        setHistoryHasMore(result.hasMore === true);
-        setHistoryOk(true);
-      } catch {
-        if (!cancelled) {
-          historyRetryTimer.current = window.setTimeout(() => void retry(), 3000);
-        }
-      }
-    };
-    historyRetryTimer.current = window.setTimeout(() => void retry(), 1500);
-    return () => {
-      cancelled = true;
-      if (historyRetryTimer.current !== null) {
-        window.clearTimeout(historyRetryTimer.current);
-      }
-    };
-  }, [historyLoaded, historyOk]);
-
-  // 只持久化普通聊天（主动消息另有 proactive.json）；流式期间不写，结束后再存。
-  useEffect(() => {
-    if (!ready || !historyLoaded || !historyOk || streaming) return;
-    const history = messages.filter(
-      (message) =>
-        !message.proactive &&
-        !message.content.startsWith('[错误]') &&
-        !(message.role === 'assistant' && !message.content.trim()),
-    );
-    const timer = window.setTimeout(() => {
-      void window.lab.saveChatHistory({ messages: history }).catch(() => {
-        // 存历史失败不影响当前聊天。
-      });
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [messages, streaming, ready, historyLoaded, historyOk]);
+  }, [setMessages]);
 
   // 从归档里往前翻一页；保持当前阅读位置，不要跳回最底部。
   async function loadEarlier(): Promise<void> {
@@ -567,64 +441,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  async function startRequest(
-    text: string,
-    history: ChatMessage[],
-    room?: string,
-  ): Promise<void> {
-    const requestId = uid();
-    const assistantId = uid();
-    // 用户消息和回复必须是两个递增时间；同一毫秒会在重启排序时被 id 打乱。
-    const [userAt, assistantAt] = nextChatTimes(history);
-    const userMessage: ChatMessage = {
-      id: uid(),
-      role: 'user',
-      content: text,
-      createdAt: userAt,
-      ...(room ? { room } : {}),
-    };
-    const assistantMessage: ChatMessage = {
-      id: assistantId,
-      role: 'assistant',
-      content: '',
-      createdAt: assistantAt,
-      ...(room ? { room } : {}),
-    };
-    // 只把最近一段发给服务端：模型侧本来也只取最近 20 条（toHistory），
-    // 整段可见历史（上限 200/500）会在长会话里撞上接口的条数上限并整条消息失败。
-    const sentHistory = history.slice(-40);
-
-    requestRef.current = requestId;
-    assistantRef.current = assistantId;
-    setMessages([...history, userMessage, assistantMessage]);
-    setStreaming(true);
-    setError('');
-
-    try {
-      const result = await window.lab.sendChat({
-        requestId,
-        text,
-        history: sentHistory,
-        ...(room ? { room } : {}),
-      });
-      if (!result.started) {
-        setStreaming(false);
-        requestRef.current = null;
-        assistantRef.current = null;
-        setError('消息没有发出去，请稍后再试。');
-      }
-    } catch (reason) {
-      setStreaming(false);
-      requestRef.current = null;
-      assistantRef.current = null;
-      setError(reason instanceof Error ? reason.message : String(reason));
-    }
-  }
-
-  function weatherShortcutText(report: WeatherReport): string {
-    return `现在 ${report.current.temperature}℃，${report.current.description}，体感 ${report.current.apparent}℃；今天 ${report.today.min}–${report.today.max}℃，${report.today.description}，降水概率 ${report.today.precipitationProbability}%。`;
-  }
-
   async function runShortcut(text: string): Promise<boolean> {
     if (text === '开始专注') {
       setView('focus');
@@ -643,29 +459,12 @@ export default function App() {
       return true;
     }
 
-    if (text !== '天气') return false;
-
-    let reply = '天气还没取到：先去设置里的“天气与提醒”手动选一个城市。';
-    try {
-      const report = await window.lab.getWeather();
-      if (report) reply = weatherShortcutText(report);
-    } catch {
-      reply = '天气没取到，稍后再试。';
-    }
-    setMessages((previous) => {
-      const [userAt, assistantAt] = nextChatTimes(previous);
-      return [
-        ...previous,
-        { id: uid(), role: 'user', content: text, createdAt: userAt },
-        { id: uid(), role: 'assistant', content: reply, createdAt: assistantAt },
-      ];
-    });
-    return true;
+    return false;
   }
 
   async function send(): Promise<void> {
     const text = input.trim();
-    if (!text || streaming) return;
+    if (!text || streaming || !thread.ready || thread.busy) return;
 
     if (settings?.safeWord && text === settings.safeWord) {
       setInput('');
@@ -674,43 +473,11 @@ export default function App() {
       return;
     }
 
-    setInput('');
     focusComposer();
     setError('');
-    if (await runShortcut(text)) return;
-    await startRequest(text, messages);
-  }
-
-  /** 房间抽屉发送：走同一条 startRequest/历史，房间只作为上下文标签。 */
-  async function sendRoom(text: string, room: string): Promise<void> {
-    const body = text.trim();
-    if (!body || streaming) return;
-    setError('');
-    await startRequest(body, messages, room);
-  }
-
-  async function stop(): Promise<void> {
-    const requestId = requestRef.current;
-    const assistantId = assistantRef.current;
-    if (requestId) {
-      try {
-        await window.lab.cancelChat(requestId);
-      } catch (reason) {
-        // 取消失败就别假装已停止：保留 requestRef，用户可以再点一次。
-        setNotice(reason instanceof Error ? reason.message : String(reason));
-        return;
-      }
+    if ((await runShortcut(text)) || (await thread.send(text))) {
+      setInput((current) => current.trim() === text ? '' : current);
     }
-    // 停止后同一请求的 done 不会再回来，空占位要在这里清掉，否则会被写进聊天记录。
-    if (assistantId) {
-      setMessages((previous) =>
-        previous.filter((message) => !(message.id === assistantId && !message.content.trim())),
-      );
-    }
-    setStreaming(false);
-    requestRef.current = null;
-    assistantRef.current = null;
-    focusComposer();
   }
 
   function previousUserText(messageId: string): string {
@@ -927,7 +694,7 @@ export default function App() {
         if (status !== 'error') markFeedback(assistantId, status);
       });
     }
-    await startRequest(lastUser.content, messages.slice(0, index));
+    await thread.send(lastUser.content, lastUser.room, lastUser.id);
   }
 
   function onComposerKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): void {
@@ -1173,7 +940,7 @@ export default function App() {
           <button
             type="button"
             className={view === 'chat' ? 'active' : ''}
-            onClick={() => setView('chat')}
+            onClick={() => navigate('chat')}
             aria-current={view === 'chat' ? 'page' : undefined}
           >
             <span>对话</span>
@@ -1182,7 +949,7 @@ export default function App() {
           <button
             type="button"
             className={view === 'focus' ? 'active' : ''}
-            onClick={() => setView('focus')}
+            onClick={() => navigate('focus')}
             aria-current={view === 'focus' ? 'page' : undefined}
           >
             <span>专注</span>
@@ -1191,7 +958,7 @@ export default function App() {
           <button
             type="button"
             className={view === 'language' ? 'active' : ''}
-            onClick={() => setView('language')}
+            onClick={() => navigate('language')}
             aria-current={view === 'language' ? 'page' : undefined}
           >
             <span>外语</span>
@@ -1200,7 +967,7 @@ export default function App() {
           <button
             type="button"
             className={view === 'writing' ? 'active' : ''}
-            onClick={() => setView('writing')}
+            onClick={() => navigate('writing')}
             aria-current={view === 'writing' ? 'page' : undefined}
           >
             <span>写作</span>
@@ -1209,7 +976,7 @@ export default function App() {
           <button
             type="button"
             className={view === 'schedule' ? 'active' : ''}
-            onClick={() => setView('schedule')}
+            onClick={() => navigate('schedule')}
             aria-current={view === 'schedule' ? 'page' : undefined}
           >
             <span>日程</span>
@@ -1218,7 +985,7 @@ export default function App() {
           <button
             type="button"
             className={view === 'notes' ? 'active' : ''}
-            onClick={() => setView('notes')}
+            onClick={() => navigate('notes')}
             aria-current={view === 'notes' ? 'page' : undefined}
           >
             <span>随记</span>
@@ -1295,7 +1062,7 @@ export default function App() {
             </h1>
             <p>
               {view === 'chat'
-                ? '聊天是主页面；专注、外语、写作和日程是同一个他的房间。'
+                ? '主聊天 · 各房间共享这段对话。'
                 : view === 'focus'
                   ? '计时、绑定任务；结束后只提醒，不替你完成任务。'
                   : view === 'language'
@@ -1304,10 +1071,11 @@ export default function App() {
                       ? '书架选作品，一次只写一本；自动保存，导出 Markdown。'
                       : view === 'notes'
                         ? '只属于你的本子；写完再决定要不要让 AI 看见。'
-                        : '日历、任务和到点提醒；聊天里不能静默建日程。'}
+                        : '日历、任务和到点提醒。'}
             </p>
           </div>
           <div className="topbar-right">
+            {view === 'chat' ? <button type="button" className="ghost" onClick={()=>setPrivateOpen(true)}>临时对话</button>:null}
             <span className={`status ${modeLabel === '演示模式' ? 'demo' : 'live'}`}>{modeLabel}</span>
             <button
               type="button"
@@ -1320,7 +1088,7 @@ export default function App() {
                   : '隐藏左右侧栏，专注当前内容（Esc 退出）'
               }
             >
-              {sidebarHidden ? '退出全屏' : '全屏'}
+              {window.innerWidth<=720?(sidebarHidden?'菜单':'收起菜单'):sidebarHidden?'退出全屏':'全屏'}
             </button>
             <button type="button" className="ghost" onClick={openDebug}>
               调试
@@ -1328,6 +1096,8 @@ export default function App() {
           </div>
         </header>
 
+        {privateOpen?<PrivateChat onExit={()=>setPrivateOpen(false)}/>:null}
+        <TrustNotice open={()=>openSettings('agent')}/>
         <Suspense
           fallback={
             <div className="room">
@@ -1352,7 +1122,7 @@ export default function App() {
               </button>
             </div>
           ) : null}
-          {messages.length === 0 ? (
+          {messages.length === 0 && thread.ready ? (
             <div className="empty">
               <div className="empty-title">先聊一句</div>
               <p>试试“今天好累”，或者“你哄哄我”。觉得哪句不对，点它，按 Ctrl+Shift+D 调。</p>
@@ -1493,6 +1263,7 @@ export default function App() {
         </section>
 
         <footer className="composer">
+          <RunProgress thread={thread} stop={false}/>
           <textarea
             ref={composerRef}
             value={input}
@@ -1513,15 +1284,15 @@ export default function App() {
             </div>
             <div className="composer-buttons">
               {streaming ? (
-                <button type="button" className="danger" onClick={() => void stop()}>
+                <button type="button" className="danger" disabled={thread.busy} onClick={() => void thread.act("cancel")}>
                   停止
                 </button>
               ) : (
                 <>
-                  <button type="button" className="ghost" onClick={() => void regenerate()}>
+                  <button type="button" className="ghost" disabled={thread.busy || !thread.ready} onClick={() => void regenerate()}>
                     重生成
                   </button>
-                  <button type="button" className="primary" onClick={() => void send()}>
+                  <button type="button" className="primary" disabled={thread.busy || !thread.ready} onClick={() => void send()}>
                     发送
                   </button>
                 </>
@@ -1538,13 +1309,14 @@ export default function App() {
         ) : view === 'focus' ? (
           <FocusRoom onNotice={setNotice} />
         ) : view === 'language' ? (
-          <LanguageRoom onNotice={setNotice} />
+          <LanguageRoom onNotice={setNotice} onPractice={setPractice} />
         ) : (
           <CalendarRoom onNotice={setNotice} />
         )}
         </Suspense>
         {view !== 'chat' ? (
           <ChatDock
+            key={view}
             room={view}
             messages={messages}
             streaming={streaming}
@@ -1557,7 +1329,8 @@ export default function App() {
               setActions((current) => current.filter((action) => action.id !== id))
             }
             onNotice={setNotice}
-            onSend={sendRoom}
+            thread={thread}
+            practice={practice}
             onOpenChat={() => setView('chat')}
           />
         ) : null}

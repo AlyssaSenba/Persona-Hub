@@ -1,3 +1,5 @@
+import { AgentJobs } from './AgentJobs';
+import {AgentPreferences} from './AgentPreferences';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
@@ -43,6 +45,7 @@ export type SettingsSection =
   | 'persona'
   | 'profile'
   | 'model'
+  | 'agent'
   | 'weather'
   | 'appearance'
   | 'patches'
@@ -56,6 +59,7 @@ const NAV: Array<{ id: SettingsSection; label: string; hint: string }> = [
   { id: 'persona', label: '人设', hint: '名字、关系、称呼' },
   { id: 'profile', label: '关于你', hint: '性别、所在地、经期' },
   { id: 'model', label: '模型', hint: 'Key、演示模式' },
+  { id: 'agent', label: '执行与连接', hint: '工具、MCP 服务' },
   { id: 'weather', label: '天气与提醒', hint: '城市、饭点、网络' },
   { id: 'appearance', label: '外观', hint: '主题色、亮/暗' },
   { id: 'patches', label: 'persona patch', hint: '生效与停用' },
@@ -397,6 +401,7 @@ export function SettingsModal(props: Props) {
               </section>
             ) : null}
 
+            {active === 'agent' ? <><AgentJobs /><AgentPreferences /></> : null}
             {active === 'model' ? (
               <section className="form-section">
                 <h3>模型</h3>
@@ -670,7 +675,7 @@ export function SettingsModal(props: Props) {
 
         <footer className="modal-foot">
           <span className="hint">
-            {active === 'learning'
+            {active==='agent'?'执行与连接单独保存。':active === 'learning'
               ? '磨合里的动作即时生效，不需要保存。'
               : active === 'about'
                 ? '关于页只读，不需要保存。'
@@ -678,9 +683,9 @@ export function SettingsModal(props: Props) {
           </span>
           <div className="modal-foot-right">
             <button type="button" className="ghost" onClick={props.onClose}>
-              {active === 'learning' || active === 'about' ? '关闭' : '取消'}
+              {active === 'agent' || active === 'learning' || active === 'about' ? '关闭' : '取消'}
             </button>
-            {active === 'learning' || active === 'about' ? null : (
+            {active === 'agent' || active === 'learning' || active === 'about' ? null : (
               <button type="button" className="primary" onClick={props.onSave} disabled={saving}>
                 {saving ? '保存中…' : '保存'}
               </button>

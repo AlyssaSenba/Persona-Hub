@@ -203,7 +203,13 @@ function closeProactiveSourceIfIdle(): void {
 }
 
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export class ResponseError extends Error {
+  constructor(public status: number, message:string) {
+    super(message);
+  }
+}
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     headers: {
@@ -221,7 +227,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // 不是 JSON 就用原文
     }
-    throw new Error(message || `请求失败（HTTP ${response.status}）`);
+    throw new ResponseError(response.status, message || `请求失败（HTTP ${response.status}）`);
   }
   return (await response.json()) as T;
 }

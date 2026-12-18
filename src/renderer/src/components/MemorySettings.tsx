@@ -193,6 +193,12 @@ export function MemorySettings({ form, onFormChange }: Props) {
     setBusy('');
   }
 
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener('persona:tool-result', refresh);
+    return () => window.removeEventListener('persona:tool-result', refresh);
+  }, [showArchivedEpisodes]);
+
   async function toggleEpisode(episode: MemoryEpisodeView): Promise<void> {
     if (expandedId === episode.id) {
       setExpandedId(null);
